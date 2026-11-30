@@ -156,7 +156,7 @@ under MPI every rank is aborted after the parcel loop). A column 2 that is not a
 setup (`IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0`, the record, block, face, cell and
 the field printed first), and so does a 411/413 cell under `drag = NoDrag`
 (`IGLOO: bc.txt 411/413 inlet: the speed over delta needs a drag law (drag = NoDrag)`). Verified by
-`test_injection_ratio`, `test_bc_families` and the `inlet-delta`, `refuse-bc-delta-negative`,
+`test_injection_ratio`, `test_bc_families` and the `inlet-delta`, `inlet-delta-u0`, `refuse-bc-delta-negative`,
 `refuse-bc-delta-zero`, `refuse-bc-delta-nan`, `refuse-delta-nodrag` and `stop-delta-march-nonfinite` cases (see
 [Injection](../vv/injection.md#inlet-lattices)).
 
