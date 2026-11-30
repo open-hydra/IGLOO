@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Boundary codes 105 and 106 (cut-overlap faces) in `bc.txt` stop the setup with
+  `IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`, at the first such header, instead of
+  the legacy-schema stop on their payload; tests `refuse-cut-code` (a 105 first) and `refuse-cut-code-106`.
 - Injection: the boundary codes 411 and 413, a 401 and a 403 whose payload field 2 is an injection length δ [m] in
   place of kV. Each parcel starts at the speed ratio a particle of its own diameter, released at rest, reaches over δ
   in the gas of its injection cell under the run's drag law (`Lib_Drag::injectionSpeedRatio`); every other field,
