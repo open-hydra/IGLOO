@@ -7,7 +7,9 @@
   bc-delta-negative/INPUT/bc.txt  every inlet record coded 411, its field 2 (the injection length delta) -1e-3 m;
   bc-delta-zero/INPUT/bc.txt      every inlet record coded 411, field 2 0;
   bc-delta-nan/INPUT/bc.txt       every inlet record coded 411, field 2 NaN;
-  delta-nodrag/INPUT/bc.txt       every inlet record coded 411, field 2 1e-3 m (the case's input.ini sets NoDrag).
+  delta-nodrag/INPUT/bc.txt       every inlet record coded 411, field 2 1e-3 m (the case's input.ini sets NoDrag);
+  bc-delta-no-g/INPUT/bc.txt      every inlet record coded 411, field 2 1e-3 m, its 10th field G dropped (nine fields);
+  bc-delta-krho-negative/INPUT/bc.txt  every inlet record coded 411, field 2 1e-3 m, field 1 negated.
 
 Run from tests/infrastructure/refusals/; the output is committed."""
 import os
@@ -67,6 +69,19 @@ def as_411(lines, field2):
     return out, n
 
 
+def drop_g(lines):
+    """The 10th field (G) of every 411 payload line dropped."""
+    out, n = [], 0
+    for i, ln in enumerate(lines):
+        if i > 0 and lines[i - 1].split()[-1:] == ["411"] and len(lines[i - 1].split()) == 6:
+            tok = ln.split()
+            assert len(tok) == 10
+            ln = ln[:ln.rindex(tok[9])].rstrip() + "\n"
+            n += 1
+        out.append(ln)
+    return out, n
+
+
 def main():
     src = open(SRC).readlines()
     lg, n = legacy(src)
@@ -90,6 +105,18 @@ def main():
         os.makedirs(os.path.join(case, "INPUT"), exist_ok=True)
         open(os.path.join(case, "INPUT", "bc.txt"), "w").writelines(dl)
         print(f"{case}/INPUT/bc.txt: {n} inlet records coded 411, field 2 = {field2}")
+    dl, _ = as_411(src, "1.00000E-03")
+    ng, n = drop_g(dl)
+    assert n > 0
+    os.makedirs(os.path.join("bc-delta-no-g", "INPUT"), exist_ok=True)
+    open(os.path.join("bc-delta-no-g", "INPUT", "bc.txt"), "w").writelines(ng)
+    print(f"bc-delta-no-g/INPUT/bc.txt: {n} inlet records coded 411, field 2 = 1e-3 m, field G dropped")
+    nk, n = negative_krho(src)
+    nk, m = as_411(nk, "1.00000E-03")
+    assert n > 0 and m == n
+    os.makedirs(os.path.join("bc-delta-krho-negative", "INPUT"), exist_ok=True)
+    open(os.path.join("bc-delta-krho-negative", "INPUT", "bc.txt"), "w").writelines(nk)
+    print(f"bc-delta-krho-negative/INPUT/bc.txt: {n} inlet records coded 411, field 2 = 1e-3 m, field 1 negated")
 
 
 if __name__ == "__main__":

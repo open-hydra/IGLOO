@@ -1,8 +1,8 @@
 # Verification matrix
 
-One row per registered CTest entry (421 in a serial build: 357 e2e + 63 unit incl. `self_test`,
+One row per registered CTest entry (423 in a serial build: 359 e2e + 63 unit incl. `self_test`,
 `registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 30 `mpi-*`
-rows in their own section, 451).
+rows in their own section, 453).
 Companion to [`REFERENCES.md`](REFERENCES.md) (bibliography — all `[tags]`
 below resolve there). Regenerate the reconciliation with
 `ctest --test-dir build/verif -N`.
@@ -428,6 +428,8 @@ oracle possible.
 | **refuse-bc-delta-zero** | — (kind 8, refusal) | *setup refusal*: as `refuse-bc-delta-negative` with field 2 0 → the same stop | as `drag-stokes` | own `bc.txt` (411, field 2 0) |
 | **refuse-bc-delta-nan** | — (kind 8, refusal) | *setup refusal*: as `refuse-bc-delta-negative` with field 2 `NaN` → the same stop | as `drag-stokes` | own `bc.txt` (411, field 2 NaN) |
 | **refuse-delta-nodrag** | — (kind 8, refusal) | *setup refusal*: every inlet recoded 411 with δ = 1e-3 m and `drag = NoDrag` → `IGLOO: bc.txt 411/413 inlet: the speed over delta needs a drag law (drag = NoDrag)` (a law without drag has no speed over δ: C_d = 0, an infinite relaxation time) | as `drag-stokes` | own `bc.txt` (411, field 2 1e-3) |
+| **refuse-bc-delta-no-g** | — (kind 8, refusal) | *setup refusal*: every inlet recoded 411 with δ = 1e-3 m and its 10th field G dropped (`refusals/make_bc_refusals.py`) → `IGLOO: bc.txt 411 line without G (an ATLAS before the mixture rule): regenerate it` (a 411 is a 401: the same check, the record's own code in the stop) | as `drag-stokes` | own `bc.txt` (411, nine fields) |
+| **refuse-bc-delta-krho-negative** | — (kind 8, refusal) | *setup refusal*: every inlet recoded 411 with δ = 1e-3 m and field 1, krho/(1 − krho_tot), negated (`refusals/make_bc_refusals.py`) → `IGLOO: bc.txt 411 inlet: krho/(1 - krho_tot) and G must be finite and >= 0`, the cell and the smallest values printed first | as `drag-stokes` | own `bc.txt` (411, field 1 < 0) |
 | **stop-delta-march-nonfinite** | — (kind 8, run-time stop) | *stop at the injection*: a 411 inlet whose speed ratio over δ is not finite at a finite gas speed > 0 (gas viscosity 0, Stokes) → `IGLOO: the speed ratio over delta is not finite: inlet 411 of block 1 face 1 cell (1,1), family 1, parcel diameter  1.18900E-05 m, delta  1.00000E-03 m, gas speed  1.00000E+01 m/s`, after "Placing particles", no "Stop condition" (RED without the stop: exit 0, the parcels leave at −U) | own 2×2×2 box (`refusals/make_gas_refusals.py`), `MIL` 0 | own `bc.txt` (four 411 records, δ 1e-3 m) |
 | **refuse-gas-no-density** | — (kind 8, refusal) | *setup refusal*: a gas file whose density variable is renamed (`refusals/make_gas_refusals.py`) → `IGLOO: the gas file has no density variable (Roi(s) or rho(s))` at the gas import (RED on an import that ends on a bare `error stop 1`: exit 1, no payload) | own `solfile.tec`: a 2×2×2 box, `"Roi( 1 )"` renamed `"Q( 1 )"` | as `drag-stokes` |
 | **drag-stokes-dopri5** | `[Stokes]` (drag-stokes's oracle, symlinked) | `ode-solver = H-dopri5`, otherwise `drag-stokes` (`etab-e2e-dopri5` and the `*-dopri5` repeatability twins run the explicit solver too). RED on a DOPRI5 whose per-step call keeps Hairer's eleven-argument `SOLOUT`: IGLOO's interrupt never reaches DOPRI5 and every parcel dies at injection (NMAX exceeded); green with the six-argument call `SOLOUT(NACCPT+1,XOLDS,X,Y,N,IRTRN)` and a silent label 79: 25/25, resid/tol 0.014 | as `drag-stokes` | as `drag-stokes` |
@@ -584,12 +586,12 @@ under `mpiexec` would otherwise pass every oracle while decomposing nothing.
 
 ## Reconciliation
 
-357 `e2e`-labelled + 63 `unit`-labelled + the optional `vortex-cloud-3way` = **421 CTest entries** in a
-serial build (+30 `mpi-*` under `USE_MPI`, 451), all green (counted from `tests/CMakeLists.txt`). The 357
+359 `e2e`-labelled + 63 `unit`-labelled + the optional `vortex-cloud-3way` = **423 CTest entries** in a
+serial build (+30 `mpi-*` under `USE_MPI`, 453), all green (counted from `tests/CMakeLists.txt`). The 359
 `e2e` entries are the 193 `igloo_e2e_case` solver cases, two further oracles on `khrt-e2e`'s run
 (`khrt-e2e-rt`, the KHRT RT-shatter persistence gate, and `khrt-e2e-threads`, the same case at 1/2/4
 threads), the five `threads-*` thread-count gates, `window-khrt-e2e` (the particle files' ordered window under a
-64 KiB budget), the sixteen `repeat-*` two-sweep gates, the one hundred and thirty-seven `refuse-*` setup-refusal gates, the
+64 KiB budget), the sixteen `repeat-*` two-sweep gates, the one hundred and thirty-nine `refuse-*` setup-refusal gates, the
 `stop-delta-march-nonfinite` run-time stop gate, `vv-order`
 (the record-order independence of fourteen V&V figures) and `check-order` (of nine gate printouts). The
 63 `unit` entries are 50 compiled unit tests, the property-table reader on its six fixtures

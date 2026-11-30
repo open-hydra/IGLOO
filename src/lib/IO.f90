@@ -730,6 +730,7 @@ contains
     character(len=512) :: lineString
     integer            :: ipos, lawc, irec, nDelta
     logical            :: psdNotice
+    character(len=3)   :: codeTxt     !> the record's own code (401 or 411) in a message
 
     totFam = 0
     do mat = 1, nm
@@ -937,17 +938,18 @@ contains
             ! is krho): refused
             propBuffer(10) = 0._R8
             if (cell%bcdef == 401 .or. cell%bcdef == 411) then
+              write(codeTxt,'(I3)') cell%bcdef
               if (nTok < 10) then
-                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: a 401 inlet line without its 10th field G, '// &
-                  'the fixed mass flux of the cell: written by an ATLAS before the mixture rule over the dispersed '// &
-                  'phases (its field 1 is krho); regenerate it with ATLAS BCB'
-                error stop 'IGLOO: bc.txt 401 line without G (an ATLAS before the mixture rule): regenerate it'
+                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: a '//codeTxt//' inlet line without its 10th '// &
+                  'field G, the fixed mass flux of the cell: written by an ATLAS before the mixture rule over the '// &
+                  'dispersed phases (its field 1 is krho); regenerate it with ATLAS BCB'
+                error stop 'IGLOO: bc.txt '//codeTxt//' line without G (an ATLAS before the mixture rule): regenerate it'
               endif
               read(tok(10),*,iostat=ios) propBuffer(10)
               if (ios /= 0) then
-                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: the 10th field G of a 401 inlet line is not '// &
-                  'a number'
-                error stop 'IGLOO: bc.txt 401 field G unreadable'
+                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: the 10th field G of a '//codeTxt//' inlet '// &
+                  'line is not a number'
+                error stop 'IGLOO: bc.txt '//codeTxt//' field G unreadable'
               endif
             endif
             ! Col 2 of a 411/413 line: the injection length delta [m], a finite number > 0 (an unreadable token reads 0,
@@ -995,10 +997,11 @@ contains
           ! .not. (x >= 0 .and. x <= huge): negative, NaN and infinite alike (min/minval would pass a NaN by)
           if (any(.not. (cell%properties(1:totFam, [1, 10]) >= 0._R8 .and. &
                          cell%properties(1:totFam, [1, 10]) <= huge(1._R8)))) then
-            write(*,'(A,I0,A,I0,A,I0,A,I0,A,ES13.6,A,ES13.6)') ' [IGLOO::read_cdp_bc_file] 401 inlet, block ', b, &
-              ' face ', f, ' cell (', m, ',', n, '): smallest krho/(1 - krho_tot) ', &
+            write(codeTxt,'(I3)') cell%bcdef
+            write(*,'(A,I0,A,I0,A,I0,A,I0,A,ES13.6,A,ES13.6)') ' [IGLOO::read_cdp_bc_file] '//codeTxt//' inlet, block ', &
+              b, ' face ', f, ' cell (', m, ',', n, '): smallest krho/(1 - krho_tot) ', &
               minval(cell%properties(1:totFam, 1)), ', smallest G ', minval(cell%properties(1:totFam, 10))
-            error stop 'IGLOO: bc.txt 401 inlet: krho/(1 - krho_tot) and G must be finite and >= 0'
+            error stop 'IGLOO: bc.txt '//codeTxt//' inlet: krho/(1 - krho_tot) and G must be finite and >= 0'
           endif
         endif
         end associate

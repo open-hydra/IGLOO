@@ -33,7 +33,8 @@ change of any constant turns them red. They verify no model; they pin the transc
 
 An invalid input must stop the solver at setup with exit code 128, the `error stop` message on
 standard error, nothing injected and no output. The checker is shown to catch a healthy case, so it
-cannot pass vacuously. All 137 are refused.
+cannot pass vacuously. All 139 are refused; one more case, `stop-delta-march-nonfinite`, stops at the first
+parcel's injection instead (a run-time stop, the same exit and message rule).
 
 | Area | Refused inputs |
 |---|---|
