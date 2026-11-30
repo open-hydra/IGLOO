@@ -210,9 +210,9 @@ tolerance).
 
 ## Counts
 
-423 tests in a serial build: 359 end-to-end entries (193 solver cases, two more oracles on
-`khrt-e2e`'s run, 139 setup refusals, one run-time stop, 16 two-sweep gates, 5 thread-count gates and three order
-gates)
+423 tests in a serial build: 359 end-to-end entries (194 solver cases, two more oracles on
+`khrt-e2e`'s run, 134 setup refusals, one run-time stop, 16 two-sweep gates, 5 thread-count gates, three order
+gates and four exchange gates)
 and 63 unit entries, plus the optional
 `vortex-cloud-3way`, which runs hydra's three-way comparison and is skipped where hydra or an ICE
 binary is absent. An MPI build registers 30 more `mpi-*` cases, 453 in all.

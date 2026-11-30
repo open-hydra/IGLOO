@@ -669,6 +669,11 @@ contains
         write(*,*) '  Legacy-schema bc.txt? Regenerate it (ATLAS BCB) before running IGLOO.'
         error stop 'IGLOO: bc.txt line is not six integers with a 3-digit code (legacy schema?)'
       endif
+      !> cut-overlap faces (105, 106) are not read by this version: stop at the header, before their payload lines
+      if (code == 105 .or. code == 106) then
+        write(*,'(A)') '[ERROR] IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
+        error stop 'IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
+      endif
       nrec = nrec + 1
       call skipPayload(u, code)
     enddo

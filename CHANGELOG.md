@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Boundary codes 105 and 106 (cut-overlap faces) in `bc.txt` stop the setup with
+  `IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`, at the first such header, instead of
+  the legacy-schema stop on their payload; tests `refuse-cut-code` (a 105 first) and `refuse-cut-code-106`.
+
 ## [2.0.1] - 2026-12-10
 
 ### Changed

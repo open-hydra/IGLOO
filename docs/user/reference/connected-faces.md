@@ -140,6 +140,7 @@ Under `gas-order = 2` each code also sets the **gas** ghost ring, a separate que
 | `101` | **Interpolated** — the partner block's gas at the ghost node. |
 | `201` | **Interpolated**, as 101, at the node's periodic image. |
 | `102` | **Interpolated** — the overlapping block's gas at the ghost node. |
+| `105`, `106` | — |
 | `100` | Linear fill. |
 | `300` | **Mirror ghost** — the ghost node is the mirror image of the node one step inside (behind the edge of two planes: the point that puts the centre of the four nodes around the edge on it) and takes the mirrored state, so the sampled `v_n` is 0 over the whole plane and only the velocity along the edge is left on the edge of two planes. Scalars and tangential velocity are even across the plane: where the next node inside lies on the normal (skew below 0.1) the plane takes the value of the fit $a + b\,d^2$ through the two nodes ($d$ the distance from the plane), elsewhere the first node's value. A fitted scalar that is not positive falls back to the first node's value. The nodes on the axis of an axisymmetric mesh keep the axis rule (code 200 below). |
 | `200` | Linear fill; a ghost node on the axis is then overridden: the scalars and the axis-parallel velocity take the value on the axis of the fit $a + b\,r^2$ through the first two cells of the index line (the first cell's value where there is no second cell, where the radius does not grow along the line, or where a fitted scalar is not positive), the velocity normal to the axis is zero. |
