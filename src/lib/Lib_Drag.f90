@@ -5,6 +5,7 @@ module IGLOO_Lib_Drag
   private
   public :: assign_drag
   public :: drag
+  public :: injectionSpeedRatio
 
 contains
 
@@ -326,5 +327,65 @@ contains
     Cd = a1+a2/(Re+toll)+a3/(Re*Re+toll)
 
   end function drag_Morsi_Alexander
+
+  !> The speed ratio K = v/U a particle released at rest reaches over the acceleration length delta in a gas moving at
+  !  the constant speed U along its path, under the drag law dragSelect alone: dv/dt = (U - v)/tau(w), w = U - v the
+  !  slip, tau(w) = 4 rhoP d^2/(3 Cd Re muG) the relaxation time of the drag source (Re = rhoG w d/muG, slip Mach
+  !  w/sqrt(gam Rg Tg), temperature ratio Tp/Tg, Cd = drag(Re, Ma, gam, Tr, dragSelect)); Cd -> 24/Re gives
+  !  rhoP d^2/(18 muG). With v = U (1 - exp(-W)), dx/dW = U (1 - exp(-W)) tau(U exp(-W)) from x(0) = 0: composite
+  !  Simpson in W on panels of width H = 0.05; in the panel where x first reaches delta, 60 bisection steps on the end
+  !  Ws of a three-point Simpson from the panel's start, K = 1 - exp(-Ws); W = 40 without reaching delta gives K = 1.
+  !  K = -1 (the caller keeps its kV): delta not > 0, U not > 0 or not finite, or a step that is not finite and >= 0
+  !  (a drag law without a finite relaxation time). No state, no random draw: safe in the parcel loop.
+  pure function injectionSpeedRatio(U, delta, d, rhoP, rhoG, muG, gam, Rg, Tg, Tp, dragSelect) result(K)
+    implicit none
+    integer,  intent(in) :: dragSelect
+    real(R8), intent(in) :: U, delta, d, rhoP, rhoG, muG, gam, Rg, Tg, Tp
+    real(R8) :: K
+    real(R8), parameter :: H = 0.05_R8, WMAX = 40._R8
+    real(R8) :: aG, Tr, x, W, fa, fm, fb, dx, lo, hi, Ws, part
+    integer  :: it
+
+    K = -1._R8
+    if (.not. (delta > 0._R8) .or. .not. (U > 0._R8 .and. U <= huge(U))) return
+    aG = sqrt(gam*Rg*Tg)
+    Tr = Tp/Tg
+    x = 0._R8; W = 0._R8; fa = dxdW(0._R8)
+    do while (W < WMAX)
+      fm = dxdW(W + 0.5_R8*H); fb = dxdW(W + H)
+      dx = H/6._R8*(fa + 4._R8*fm + fb)
+      if (.not. (dx >= 0._R8 .and. dx <= huge(dx))) return
+      if (x + dx >= delta) then
+        lo = W; hi = W + H
+        do it = 1, 60
+          Ws = 0.5_R8*(lo + hi)
+          part = (Ws - W)/6._R8*(fa + 4._R8*dxdW(0.5_R8*(W + Ws)) + dxdW(Ws))
+          if (x + part < delta) then
+            lo = Ws
+          else
+            hi = Ws
+          endif
+        enddo
+        K = 1._R8 - exp(-0.5_R8*(lo + hi))
+        return
+      endif
+      x = x + dx; W = W + H; fa = fb
+    enddo
+    K = 1._R8
+
+  contains
+
+    !> dx/dW at W: the slip w = U exp(-W), the particle speed U - w, times the relaxation time at that slip.
+    pure function dxdW(Wv) result(gW)
+      real(R8), intent(in) :: Wv
+      real(R8) :: gW, e, w, Re, Cd
+      e  = exp(-Wv)
+      w  = U*e
+      Re = rhoG*w*d/muG
+      Cd = drag(Re, w/aG, gam, Tr, dragSelect)
+      gW = U*(1._R8 - e)*4._R8*rhoP*d*d/(3._R8*Cd*Re*muG)
+    end function dxdW
+
+  end function injectionSpeedRatio
 
 end module IGLOO_Lib_Drag

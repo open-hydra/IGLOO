@@ -1881,3 +1881,6 @@ endif()
 igloo_unit_test(test_heat_probes standard/temperature "unit;standard;heat")
 # test_drag_probes: XD1/XD2 Crowe/Hermsen Cd finite, XD3/XD5 Putnam/Wen-Yu plateaus, XD4 Henderson continuous at Ma 1.75
 igloo_unit_test(test_drag_probes standard/drag "unit;standard;drag")
+# test_injection_ratio: IR1-IR6, the speed ratio a particle released at rest reaches over an injection length delta
+# (Lib_Drag::injectionSpeedRatio): Stokes closed form, the laws' creeping limits, monotone in d, delta -> 0, no ratio
+igloo_unit_test(test_injection_ratio standard/drag "unit;standard;drag;injection")

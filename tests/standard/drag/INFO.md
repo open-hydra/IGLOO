@@ -19,6 +19,24 @@ Citation tags resolve in [../../REFERENCES.md](../../REFERENCES.md).
 | E6a | analytic | `[CGW78]` + derived | ISBN 0-12-176950-X | Stokes drag in the linear gas field u_g = G(x − x_c) + u₀, G = diag(100, −20, 200) s⁻¹, set at the 8 nodes of the unit cube and sampled by production's trilinear map (`nodes`, `verts` of the driver: gas-order 2, warm-started Newton); per axis X'' + X'/τ − (g/τ)X = 0 about the zero x* of u_g, X = A e^{λ₊t} + B e^{λ₋t}, λ± = (−1 ± √(1 + 4gτ))/(2τ) | `x`, `v`: relL∞ each at 10 end times (adaptive, rtol = atol = 1e-10); `p_obs ≈ 4 ± 0.3` over Δt/τ = {0.4, 0.2, 0.1} (fixed step) | x₀ = (0.51, 0.8, 0.495) m, v₀ = 0, u₀ = (0.3, −0.2, 0.1) m/s, x_c the cell centre, t ≤ 2τ (the parcel stays 0.20 m inside the cell); `NoHeat`; tolerances 10× the floors (x 3.2e-10, v 6.3e-9) | **PASS** (x 3.1e-11, v 6.3e-10; p = 3.890/3.954). RED with the sampler's Newton stopped at the absolute residual 1e-5 m (a warm start within 1e-5 m accepted without a step): x 1.1e-6, v 2.8e-5, p = −1.13/2.84 |
 | E6b | analytic | `[CGW78]` + derived | ISBN 0-12-176950-X | E6a's field on a distorted cell: vertex 7 moved 0.1 m (10 % of the edge) along (1, 1, 1); the nodes carry the linear field at their positions, so the trilinear map reproduces it exactly at the converged local coordinates and any error is the inverse map's | as E6a | as E6a | **PASS** (x 2.6e-11, v 5.2e-10; p = 3.890/3.954). RED as E6a: x 1.1e-6, v 2.9e-5, p = −1.04/2.86 |
 
+### test_injection_ratio — the speed ratio over an injection length
+
+`Lib_Drag::injectionSpeedRatio`, which gives a 411/413 inlet's parcel its speed: the ratio K = v/U a particle
+released at rest reaches over the length δ in a gas at the constant speed U, under the production `drag` (Re, slip
+Mach, γ, T_p/T_g), marched in W = −ln(1 − v/U) by composite Simpson (panels of 0.05) with 60 bisection steps in the
+crossing panel, K = 1 past W = 40. The closed form is solved in the test by bisection on K, independent of the march.
+
+| id | mode | source | doi | locus | compared | settings_provenance | status |
+|---|---|---|---|---|---|---|---|
+| IR1a | analytic | `[CGW78]` | ISBN 0-12-176950-X | Stokes law from rest over δ: −ln(1 − K) − K = δ/(Uτ), τ = ρ_p d²/(18μ) | `K: max abs` over d = 1, 3, 10, 30, 100, 300, 750 µm × δ = 1e-6, 1e-4, 5e-4, 2e-3, 2.3e-2 m | U = 3.87 m/s, μ = 1e-4, ρ_p = 2700, ρ_g = 1; tolerance 1e-8 (the march's quadrature and bisection) | **PASS** (1.8e-9) |
+| IR1b | analytic | `[CGW78]` | ISBN 0-12-176950-X | the laws with a Stokes limit that read Re only (Schlichting, Schiller–Naumann, Chang, Wen–Yu, Putnam, Clift–Gauvin, Morsi–Alexander) in creeping flow against the same closed form | `K: max abs` over δ = 0.1, 1, 3 Uτ | d = 1 µm, U = 1e-3 m/s, ρ_g = 1, μ = 1e-4, 300 K air: Re(U) = 1e-5 ≤ 1e-4 and Ma(U) = 2.9e-6 ≤ 1e-5 asserted; tolerance 1e-3 | **PASS** (1.0e-5) |
+| IR1c | analytic | `[CGW78]` | ISBN 0-12-176950-X | the compressible laws (Carlson–Hoglund, Henderson, Crowe, Hermsen) in creeping continuum flow | as IR1b | d = 100 µm, U = 1e-7 m/s, ρ_g = 100: Re(U) = 1e-5, Ma(U) = 2.9e-10, Ma/Re = 2.9e-5 ≤ 1e-4 asserted (their rarefaction terms grow with Ma/Re); tolerance 1e-3 | **PASS** (2.0e-5) |
+| IR2 | limit | derived | n/a | a 1 µm particle over δ = 1 mm reaches the gas speed | `1 − K` (worst over laws 2–13, U = 1, 4, 20 m/s) | ρ_g = 6, μ = 9e-5, T = 3400 K, γ = 1.2, R = 300 (a motor chamber), ρ_p = 2700; K > 0.999 | **PASS** (1 − K ≤ 1.3e-13) |
+| IR3 | limit | derived | n/a | K non-increasing in d at fixed δ | the largest rise of K between neighbouring d = 1 … 400 µm (must be ≤ 0) and K(1 µm) − K(400 µm) > 0.1, every law 1–13 | δ = 1 mm, U = 4 m/s, the IR2 gas | **PASS** (rise 0; K(1 µm) − K(400 µm) ≥ 0.58, Newton the smallest) |
+| IR4 | limit | derived | n/a | δ → 0 gives K → 0 | K at δ = 1e-3 … 1e-13 m strictly decreasing, K(1e-13 m) < 1e-3 | d = 100 µm, Stokes and Henderson, the IR2 gas | **PASS** (K(1e-13 m) = 1.7e-6 Stokes, 2.7e-6 Henderson) |
+| IR5 | contract | derived | n/a | no ratio (−1, the caller's fallback) for U = 0, U < 0, U NaN or infinite, δ = 0, δ < 0, δ NaN, and NoDrag (C_d = 0, no finite relaxation time); a regular input gives K > 0 | the count of K ≠ −1 | d = 50 µm, the IR2 gas | **PASS** (0) |
+| IR6 | contract | derived | n/a | the routine holds no state and draws no random number: an OpenMP loop gives the serial bits and the random seed is unchanged | the count of differing K over 520 cases (laws 1–13, d 1–400 µm, δ 1e-5–2.3e-2 m) | the IR2 gas, T_p = 2300 K | **PASS** (0) |
+
 ## Gated elsewhere
 
 | id | mode | reason |
