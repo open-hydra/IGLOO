@@ -19,6 +19,10 @@ program test_injection_ratio
     !   IR5   U = 0, U < 0, U NaN or infinite: K = 1 exactly (no march); no ratio (K = -1): delta 0, negative or
     !         NaN, NoDrag and a zero gas viscosity (no finite relaxation time)
     !   IR6   the same K, bit for bit, from an OpenMP loop as from a serial one, and the random stream untouched
+    !   IR7   Henderson's law in a grain-port gas (U 3.87 m/s, rho_g 3.06, mu 1e-4, T_g = T_p 3388 K, gamma 1.2,
+    !         R 410.4, rho_p 2700), d = 1..750 um, delta 5e-3 and 2.3e-2 m: K against an independent double-precision
+    !         reference to 1e-9 relative -- a Python transcription of Lib_Drag's Henderson law (slip Mach w/sqrt(gamma
+    !         R T_g), Tr = T_p/T_g) driving the same march (W = -ln(1 - v/U), Simpson panels of 0.05, 60 bisections)
     !
     ! The closed form is solved here by bisection on K (200 steps), independent of the march.
     !
@@ -48,6 +52,7 @@ program test_injection_ratio
     call run_IR4(ok_all)
     call run_IR5(ok_all)
     call run_IR6(ok_all)
+    call run_IR7(ok_all)
 
     call finalize_report(exit_code)
     if (ok_all .and. exit_code == 0) then
@@ -228,6 +233,34 @@ contains
         real(R8) :: K
         K = injectionSpeedRatio(U, delta, 50.0e-6_R8, RHO_P, CH_RHO, CH_MU, CH_GAM, CH_R, CH_T, CH_T, law)
     end function ratio
+
+    !> IR7: Henderson's law against the reference ratios, d (um) x delta (m), relative difference <= 1e-9.
+    subroutine run_IR7(ok_all)
+        logical, intent(inout) :: ok_all
+        real(R8), parameter :: U = 3.87_R8, RG = 3.06_R8, MU = 1.0e-4_R8, TG = 3388.0_R8, GAM = 1.2_R8, &
+                               RGAS = 410.4_R8, RP = 2700.0_R8
+        real(R8), parameter :: D_UM(6) = [1.0_R8, 10.0_R8, 30.0_R8, 100.0_R8, 300.0_R8, 750.0_R8]
+        real(R8), parameter :: DELTA(2) = [5.0e-3_R8, 2.3e-2_R8]
+        real(R8), parameter :: KREF(6, 2) = reshape([ &
+            1.000000000000_R8, 0.999934001054_R8, 0.857640302351_R8, 0.443917585515_R8, 0.207810804361_R8, &
+            0.108020823941_R8, &
+            1.000000000000_R8, 1.000000000000_R8, 0.996272999836_R8, 0.732150117241_R8, 0.395486979788_R8, &
+            0.217422067197_R8], [6, 2])
+        real(R8) :: K, rel, worst
+        integer  :: i, l
+        worst = 0.0_R8
+        do l = 1, 2
+            do i = 1, 6
+                K = injectionSpeedRatio(U, DELTA(l), D_UM(i)*1.0e-6_R8, RP, RG, MU, GAM, RGAS, TG, TG, HENDERSON)
+                rel = abs(K - KREF(i, l))/KREF(i, l)
+                worst = max(worst, rel)
+                write(*,'(a,f6.0,a,es9.2,a,f15.12,a,f15.12,a,es9.2)') '  IR7 d ', D_UM(i), ' um delta ', DELTA(l), &
+                    ' m: K ', K, ' reference ', KREF(i, l), ' rel ', rel
+            end do
+        end do
+        call report('IR7_henderson_reference', 'worst relative difference', worst, 1.0e-9_R8, &
+                    worst <= 1.0e-9_R8, ok_all)
+    end subroutine run_IR7
 
     !> IR6: an OpenMP loop gives the serial bits; the random stream is not drawn.
     subroutine run_IR6(ok_all)
