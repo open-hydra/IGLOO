@@ -335,8 +335,9 @@ contains
   !  rhoP d^2/(18 muG). With v = U (1 - exp(-W)), dx/dW = U (1 - exp(-W)) tau(U exp(-W)) from x(0) = 0: composite
   !  Simpson in W on panels of width H = 0.05; in the panel where x first reaches delta, 60 bisection steps on the end
   !  Ws of a three-point Simpson from the panel's start, K = 1 - exp(-Ws); W = 40 without reaching delta gives K = 1.
-  !  K = -1 (the caller keeps its kV): delta not > 0, U not > 0 or not finite, or a step that is not finite and >= 0
-  !  (a drag law without a finite relaxation time). No state, no random draw: safe in the parcel loop.
+  !  U not > 0 or not finite: K = 1, no march (U -> 0+ shrinks the relaxation length U tau to 0). K = -1, no ratio:
+  !  delta not > 0, or a step that is not finite and >= 0 (no finite relaxation time: a drag law without drag, or a
+  !  non-finite or zero gas or particle state). No state, no random draw: safe in the parcel loop.
   pure function injectionSpeedRatio(U, delta, d, rhoP, rhoG, muG, gam, Rg, Tg, Tp, dragSelect) result(K)
     implicit none
     integer,  intent(in) :: dragSelect
@@ -347,7 +348,10 @@ contains
     integer  :: it
 
     K = -1._R8
-    if (.not. (delta > 0._R8) .or. .not. (U > 0._R8 .and. U <= huge(U))) return
+    if (.not. (delta > 0._R8)) return
+    K = 1._R8
+    if (.not. (U > 0._R8 .and. U <= huge(U))) return
+    K = -1._R8
     aG = sqrt(gam*Rg*Tg)
     Tr = Tp/Tg
     x = 0._R8; W = 0._R8; fa = dxdW(0._R8)

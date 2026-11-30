@@ -11,7 +11,7 @@ to run the tests and find a case.
 ctest --test-dir build/verif -L infrastructure --output-on-failure
 ```
 
-The setup refusals live in [`refusals/`](refusals/INFO.md): each is registered as `refuse-<folder>` and checked by `../tools/check_refusal.py` (exit 128, the `error stop` message, nothing integrated, no output). Several refusal inputs are written by the `make_*.py` scripts in that folder.
+The setup refusals live in [`refusals/`](refusals/INFO.md): each is registered as `refuse-<folder>` and checked by `../tools/check_refusal.py` (exit 128, the `error stop` message, nothing integrated, no output). Several refusal inputs are written by the `make_*.py` scripts in that folder. One folder there, `delta-march-nonfinite`, holds a run-time stop instead: registered as `stop-delta-march-nonfinite` and checked by `check_refusal.py --at-injection` (the `error stop` exit and message after the particles are placed, no normal end).
 
 An end-to-end case can also be run by hand from its folder, after one `./tests/test.sh` build:
 

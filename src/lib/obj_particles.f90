@@ -344,8 +344,8 @@ contains
   !  lies outside the injection cell by the containment test, and need not be on the face).
   !  A 411 (413) cell is a 401 (403) whose column 2 is the injection length delta: the parcel takes, in place of kV,
   !  the speed ratio a particle of its diameter released at rest reaches over delta by the drag law in the injection
-  !  cell's gas (injectionSpeedRatio). noRatio: that ratio could not be had (the cell's gas speed not > 0 or not
-  !  finite, or no finite relaxation time); the parcel then starts at rest (ratio 0, the limit of a vanishing drag).
+  !  cell's gas (injectionSpeedRatio). noRatio: the cell's gas speed is not > 0 or not finite, the ratio is then 1
+  !  without a march (the limit U -> 0+). A ratio that is not finite at a finite gas speed > 0 is a defect: stop.
   subroutine initializePart(self,block,gasblock,rhoTab,noRatio)
     use IGLOO_data_block, only: obj_flowblock
     use IGLOO_Mod_MPI,    only: mpi_size_, region_fail
@@ -428,17 +428,39 @@ contains
   contains
 
     !> kV becomes the speed ratio over delta (column 2) of a particle of the parcel's diameter, at the density its
-    !  injection mass gives at the injection temperature, in the gas of the injection cell (i,j,k); 0, and noRatio
-    !  set, when the ratio cannot be had.
+    !  injection mass gives at the injection temperature, in the gas of the injection cell (i,j,k). A gas speed not
+    !  > 0 or not finite: 1, no march, noRatio set. No finite ratio at a finite speed > 0: the inlet, the parcel and
+    !  the gas state named, then the stop (MPI: flagged, the parcel dropped, every rank aborted after the loop).
     subroutine ratioOverDelta()
-      real(R8) :: delta
+      character(len=400) :: msg
+      real(R8) :: delta, rhoP
       delta = kV                                       !> column 2 of a 411/413 cell
-      kV = injectionSpeedRatio(normVgas, delta, self%d, self%injectionDensity(rhoTab, self%tp), &
-                               sum(gasblock(b)%density(:,i,j,k)), gasblock(b)%mil(i,j,k), gasblock(b)%gam(i,j,k), &
-                               gasblock(b)%R(i,j,k), gasblock(b)%temperature(i,j,k), self%tp, dragSelect)
-      if (kV < 0._R8) then
-        kV = 0._R8
+      if (.not. (normVgas > 0._R8 .and. normVgas <= huge(normVgas))) then
+        kV = 1._R8
         if (present(noRatio)) noRatio = .true.
+        return
+      endif
+      rhoP = self%injectionDensity(rhoTab, self%tp)
+      kV = injectionSpeedRatio(normVgas, delta, self%d, rhoP, sum(gasblock(b)%density(:,i,j,k)), &
+                               gasblock(b)%mil(i,j,k), gasblock(b)%gam(i,j,k), gasblock(b)%R(i,j,k), &
+                               gasblock(b)%temperature(i,j,k), self%tp, dragSelect)
+      if (kV < 0._R8) then
+        write(msg,'(A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,ES12.5,A,ES12.5,A,ES12.5,A)') &
+          'IGLOO: the speed ratio over delta is not finite: inlet ', block(b)%face(f)%cell(m,n)%bcdef, ' of block ', &
+          b, ' face ', f, ' cell (', m, ',', n, '), family ', self%famID, ', parcel diameter ', self%d, &
+          ' m, delta ', delta, ' m, gas speed ', normVgas, ' m/s'
+        write(*,'(A)') ' [ERROR] '//trim(msg)
+        write(*,'(A,4ES12.5,A,ES12.5)') '         gas density, viscosity, temperature, gamma ', &
+          sum(gasblock(b)%density(:,i,j,k)), gasblock(b)%mil(i,j,k), gasblock(b)%temperature(i,j,k), &
+          gasblock(b)%gam(i,j,k), '; particle density ', rhoP
+        kV = 0._R8
+        !> MPI: no stop inside the parallel loop; flag it and drop the parcel.
+        if (mpi_size_ > 1) then
+          call region_fail(trim(msg))
+          self%gone = .true.
+          return
+        endif
+        error stop trim(msg)
       endif
     end subroutine ratioOverDelta
 

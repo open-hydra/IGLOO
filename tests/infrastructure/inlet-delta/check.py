@@ -49,7 +49,7 @@ TOL_U = HALF + 1.0e-7                  # the print, then the march (quadrature a
 N_PARCELS = 25
 X_OUT = 0.15
 SETUP = "[IGLOO] injection length delta (codes 411/413) on 15 inlet cells"
-FALLBACK = "injected at rest: no speed ratio over delta"
+FALLBACK = "411/413 inlet given the speed ratio 1, no march over delta"
 
 
 def closed_k(g):

@@ -26,8 +26,8 @@ The 13 closures of `Lib_Drag`, called through the production right-hand side.
 - **Injection speed ratio** (IR1–IR6, `test_injection_ratio`) — the speed ratio a particle released at rest reaches
   over an injection length δ (the 411/413 inlets): the Stokes closed form $-\ln(1-K) - K = \delta/(U\tau)$ to
   1.8e-9, every law with a Stokes limit in creeping flow to 1e-3, $K > 0.999$ for 1 µm over 1 mm, $K$
-  non-increasing in $d$, $K \to 0$ as $\delta \to 0$, no ratio where the gas speed is not positive or the law has
-  no drag, the same bits from an OpenMP loop.
+  non-increasing in $d$, $K \to 0$ as $\delta \to 0$, $K = 1$ without a march where the gas speed is not positive
+  or not finite, no ratio where the law has no drag or the gas no viscosity, the same bits from an OpenMP loop.
 - **Value pins** (XD1–XD5) — finite Crowe and Hermsen $C_d$ at $\mathrm{Re} = 10^3$, $\mathrm{Ma} = 2$;
   the Putnam plateau 0.4392 and the Wen–Yu plateau 0.43 as published; continuity of Henderson's
   transonic bridge at $\mathrm{Ma} = 1.75$.

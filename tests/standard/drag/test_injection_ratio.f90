@@ -16,8 +16,8 @@ program test_injection_ratio
     !   IR3   K non-increasing in d (1..400 um) at delta = 1 mm, U = 4 m/s, every law (Newton included), and
     !         K(1 um) - K(400 um) > 0.1
     !   IR4   delta -> 0 (1e-3..1e-13 m, d = 100 um, Stokes and Henderson): K strictly decreasing, K(1e-13) < 1e-3
-    !   IR5   no ratio (K = -1, the caller keeps its kV): U = 0, U < 0, U NaN or infinite, delta 0, negative or
-    !         NaN, and NoDrag (no finite relaxation time)
+    !   IR5   U = 0, U < 0, U NaN or infinite: K = 1 exactly (no march); no ratio (K = -1): delta 0, negative or
+    !         NaN, NoDrag and a zero gas viscosity (no finite relaxation time)
     !   IR6   the same K, bit for bit, from an OpenMP loop as from a serial one, and the random stream untouched
     !
     ! The closed form is solved here by bisection on K (200 steps), independent of the march.
@@ -200,10 +200,10 @@ contains
         call report('IR4_delta_to_zero', 'K(1e-13 m)', last, 1.0e-3_R8, last < 1.0e-3_R8 .and. rise < 0.0_R8, ok_all)
     end subroutine run_IR4
 
-    !> IR5: the inputs that give no ratio.
+    !> IR5: a gas speed not > 0 or not finite gives 1 without a march; the inputs without a ratio give -1.
     subroutine run_IR5(ok_all)
         logical, intent(inout) :: ok_all
-        real(R8) :: nan, inf, K(9)
+        real(R8) :: nan, inf, K(10)
         nan = ieee_value(nan, ieee_quiet_nan); inf = ieee_value(inf, ieee_positive_inf)
         K(1) = ratio(0.0_R8, 1.0e-3_R8, STOKES)
         K(2) = ratio(-4.0_R8, 1.0e-3_R8, STOKES)
@@ -213,10 +213,13 @@ contains
         K(6) = ratio(4.0_R8, -1.0e-3_R8, STOKES)
         K(7) = ratio(4.0_R8, nan, STOKES)
         K(8) = ratio(4.0_R8, 1.0e-3_R8, NODRAG)
-        K(9) = ratio(4.0_R8, 1.0e-3_R8, HENDERSON)
-        write(*,'(a,9f6.2)') '  IR5 K = ', K
-        call report('IR5_no_ratio', 'count of K /= -1', real(count(K(1:8) /= -1.0_R8), R8), 0.0_R8, &
-                    all(K(1:8) == -1.0_R8) .and. K(9) > 0.0_R8, ok_all)
+        K(9) = injectionSpeedRatio(4.0_R8, 1.0e-3_R8, 50.0e-6_R8, RHO_P, CH_RHO, 0.0_R8, CH_GAM, CH_R, CH_T, CH_T, STOKES)
+        K(10) = ratio(4.0_R8, 1.0e-3_R8, HENDERSON)
+        write(*,'(a,10f6.2)') '  IR5 K = ', K
+        call report('IR5_bad_speed_and_no_ratio', 'count of K off 1 (bad U) or off -1 (no ratio)', &
+                    real(count(K(1:4) /= 1.0_R8) + count(K(5:9) /= -1.0_R8), R8), 0.0_R8, &
+                    all(K(1:4) == 1.0_R8) .and. all(K(5:9) == -1.0_R8) .and. K(10) > 0.0_R8 .and. K(10) < 1.0_R8, &
+                    ok_all)
     end subroutine run_IR5
 
     function ratio(U, delta, law) result(K)

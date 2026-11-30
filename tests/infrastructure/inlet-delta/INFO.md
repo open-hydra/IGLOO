@@ -29,7 +29,7 @@ W = −ln(1 − v/u_g)). K = 0.344180, 0.166080 and 0.459049 for δ = 1.0e-3, 2.
 - D3 25 exits, every one at x = 0.15; the exit mass flow of rows 1–2 (411 and 401: krho/(1 − krho_tot) times the
   cell's gas flow) one value, that of rows 3–5 (413 and 403) gp·A = 2.0e-4 kg/s, to the E13.6 print.
 - D4 the run log carries the setup line `[IGLOO] injection length delta (codes 411/413) on 15 inlet cells: ...`
-  once and no line of parcels injected at rest.
+  once and no line of parcels given the ratio 1 for a gas speed of 0 or not finite.
 
 **RED.**
 - A solver that reads 411/413 as 401/403 and keeps field 2 as kV: the 15 parcels of rows 1, 3 and 4 start at

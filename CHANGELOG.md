@@ -11,8 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   place of kV. Each parcel starts at the speed ratio a particle of its own diameter, released at rest, reaches over δ
   in the gas of its injection cell under the run's drag law (`Lib_Drag::injectionSpeedRatio`); every other field,
   the mass flow and the direction are the 401's and the 403's. A field 2 that is not a finite number above 0, or a
-  411/413 inlet under `drag = NoDrag`, stops the setup; the setup log counts the 411/413 cells, and the run log the
-  parcels that could have no ratio (started at rest). See docs/user/boundary-conditions.md.
+  411/413 inlet under `drag = NoDrag`, stops the setup; the setup log counts the 411/413 cells. A cell whose gas speed
+  is 0 or not finite gives the ratio 1 without a march (the run log counts those parcels per sweep); a ratio that is
+  not finite at a finite gas speed above 0 stops the run, naming the inlet cell, the family and the parcel diameter.
+  See docs/user/boundary-conditions.md.
 - Coupling: `IGLOO_Mod_Exchange` (`src/lib/coupling/`), the one module a parent code needs to exchange with IGLOO:
   `exchange_rate` and `gas_rate` (what the parcels give the gas, deposit and absorb), `track_processed` (the state the
   processed mass leaves at), `add_absorption_rate` and `absorption_packet` (mass offered to the parcels, from the gas

@@ -144,14 +144,20 @@ $\tau = \rho_p d^2/(18\mu_g)$ and $-\ln(1 - K) - K = \delta/(U\tau)$. IGLOO inte
 $dx/dW = U (1 - e^{-W})\, \tau(U e^{-W})$ in $W = -\ln(1 - v/U)$ by composite Simpson on panels of 0.05, bisects
 (60 steps) the panel where $x$ reaches $\delta$, and gives $K = 1 - e^{-W}$; $K = 1$ when $W$ reaches 40 first
 (a 1 µm particle over a centimetre, for example). The setup log counts the cells once:
-`[IGLOO] injection length delta (codes 411/413) on N inlet cells: ...`. A parcel whose cell gas speed is not
-above 0 or not finite, or whose drag gives no finite relaxation time, starts at rest; the run log counts those
-parcels once per sweep: `[IGLOO] N parcel(s) of a 411/413 inlet injected at rest: ...`. A column 2 that is not a
-finite number above 0 stops the setup (`IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0`,
-the record, block, face, cell and the field printed first), and so does a 411/413 cell under `drag = NoDrag`
+`[IGLOO] injection length delta (codes 411/413) on N inlet cells: ...`. A parcel whose cell gas speed is 0 or
+not finite takes $K = 1$ without a march (the limit $U \to 0^+$, where the relaxation length $U\tau$ vanishes: the
+parcel leaves at the gas speed, 0, or carries the non-finite gas state on as a 401 with $k_V = 1$ would); the run log
+counts those parcels once per sweep: `[IGLOO] N parcel(s) of a 411/413 inlet given the speed ratio 1, no march over
+delta: ...`. A ratio that is not finite at a finite gas speed above 0 (no finite relaxation time: a zero gas
+viscosity, a zero diameter, a non-finite gas density; also a negative march step, a drag law giving $C_d < 0$) is a defect, not a state to carry on: the run stops
+(`IGLOO: the speed ratio over delta is not finite: inlet 411 of block b face f cell (m,n), family c, parcel diameter
+d m, delta δ m, gas speed U m/s`, the gas density, viscosity, temperature, γ and the particle density printed first;
+under MPI every rank is aborted after the parcel loop). A column 2 that is not a finite number above 0 stops the
+setup (`IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0`, the record, block, face, cell and
+the field printed first), and so does a 411/413 cell under `drag = NoDrag`
 (`IGLOO: bc.txt 411/413 inlet: the speed over delta needs a drag law (drag = NoDrag)`). Verified by
 `test_injection_ratio`, `test_bc_families` and the `inlet-delta`, `refuse-bc-delta-negative`,
-`refuse-bc-delta-zero`, `refuse-bc-delta-nan` and `refuse-delta-nodrag` cases (see
+`refuse-bc-delta-zero`, `refuse-bc-delta-nan`, `refuse-delta-nodrag` and `stop-delta-march-nonfinite` cases (see
 [Injection](../vv/injection.md#inlet-lattices)).
 
 For a burning material with an oxide fraction at injection (`carried-0`), the loading (column 1) and the size
