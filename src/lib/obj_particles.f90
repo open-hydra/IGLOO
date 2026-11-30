@@ -146,6 +146,7 @@ module IGLOO_particles
     procedure, pass(self) :: updatePart
     procedure, pass(self) :: initializeCell
     procedure, pass(self) :: initializePart
+    procedure, pass(self) :: injectionDensity
     !> self properties computing
     procedure, pass(self) :: computeMass
     procedure, pass(self) :: injectionMass
@@ -203,6 +204,30 @@ contains
   end function carryInjMass
 
 
+  !> The density at temperature T of the parcel's injection mass over its diameter, m/(pi/6 d^3) as injectionMass
+  !  gives m: the material's (its table at T), or the mixture with the carried material at injection (model 8) or
+  !  with a frozen fraction at rho-solid (models 6, 7).
+  pure function injectionDensity(self, rhoTab, T) result(rho)
+    implicit none
+    class(obj_particle), intent(in) :: self
+    real(R8),            intent(in) :: rhoTab(:), T
+    real(R8) :: rho, f
+    integer  :: phase
+
+    rho = self%rho
+    if (self%varRho) rho = tableValue(rhoTab, Tmin, Tmax, T)
+    f = 0._R8
+    if ((self%model == 6 .or. self%model == 7) .and. self%rhoSol > 0._R8) &
+      call solidPhaseAtInjection(T, self%Tmelt, self%Tnuc, phase, f)
+    if (self%model == 8 .and. self%carry0 > 0._R8) then
+      rho = 1._R8/((1._R8 - self%carry0)/rho + self%carry0/self%rhoCar)
+    elseif (f > 0._R8) then
+      rho = 1._R8/((1._R8 - f)/rho + f/self%rhoSol)
+    endif
+
+  end function injectionDensity
+
+
   !> Number rate npdot = mdot/m of this stream without the geometric cell search (run on a
   !  throwaway copy); BC streams take mdot from their BC cell via initializePart.
   subroutine resolveInjectionRate(self, block, gasblock, rhoTab)
@@ -216,7 +241,7 @@ contains
 
     if (.not. all(self%iInj == [0,0,0,0])) then
       self%i = self%iInj
-      call self%initializePart(block, gasblock)   ! mdot (and v,tp) from the BC cell; no search
+      call self%initializePart(block, gasblock, rhoTab)   ! mdot (and v,tp) from the BC cell; no search
     endif
     !> a frozen injection at rho-solid; a database stream without its temperature is valued liquid
     f = 0._R8
@@ -317,13 +342,19 @@ contains
   !> Injection velocity, temperature and mdot of a boundary-injected particle from its BC cell: the injection cell
   !  iInj on face fInj, whichever cell the search gave the injection point to (self%i is that cell when the point
   !  lies outside the injection cell by the containment test, and need not be on the face).
-  subroutine initializePart(self,block,gasblock)
+  !  A 411 (413) cell is a 401 (403) whose column 2 is the injection length delta: the parcel takes, in place of kV,
+  !  the speed ratio a particle of its diameter released at rest reaches over delta by the drag law in the injection
+  !  cell's gas (injectionSpeedRatio). noRatio: the cell's gas speed is not > 0 or not finite, the ratio is then 1
+  !  without a march (the limit U -> 0+). A ratio that is not finite at a finite gas speed > 0 is a defect: stop.
+  subroutine initializePart(self,block,gasblock,rhoTab,noRatio)
     use IGLOO_data_block, only: obj_flowblock
     use IGLOO_Mod_MPI,    only: mpi_size_, region_fail
     implicit none
     class(obj_particle), intent(inout) :: self
     type(obj_block),     intent(in)    :: block(nb)
     type(obj_flowblock), intent(in)    :: gasblock(nb)
+    real(R8),            intent(in)    :: rhoTab(:)        !> the material's density table (a varying density)
+    logical, optional,   intent(out)   :: noRatio
     real(R8) :: normVgas, dir(3)
     real(R8) :: krho, kV, alphap, betap, kT
     integer  :: b, i, j, k, f, m, n
@@ -331,12 +362,13 @@ contains
 
     b = self%iInj(1); i = self%iInj(2); j = self%iInj(3); k = self%iInj(4); f = self%fInj
     call block(b)%ijk2fmn(i,j,k,f,m,n)
+    if (present(noRatio)) noRatio = .false.
     if (m < 1 .or. n < 1) return
 
     associate(cell => block(b)%face(f)%cell(m,n), &
               prop => block(b)%face(f)%cell(m,n)%properties(self%famID,1:7))
-    !> BC property columns: 1 krho (401) | gp (402/403); 2 kV (401/403) | |v| (402); 3 alphap;
-    !  4 betap ("normal" sentinel > threshold); 5 kT (401) | Tp (402/403); 6 rp; 7 sigmap.
+    !> BC property columns: 1 krho (401/411) | gp (402/403/413); 2 kV (401/403) | |v| (402) | delta (411/413);
+    !  3 alphap; 4 betap ("normal" sentinel > threshold); 5 kT (401/411) | Tp (402/403/413); 6 rp; 7 sigmap.
     krho   = prop(1)
     kV     = prop(2)
     alphap = prop(3)
@@ -361,9 +393,10 @@ contains
 
     if (m+n /= 0) then
       select case (cell%bcdef)
-      case (401)
-        self%stateVar(4:6) = kV * normVgas * dir
+      case (401, 411)
         self%tp            = kT * gasblock(b)%temperature(i,j,k)
+        if (cell%bcdef == 411) call ratioOverDelta()
+        self%stateVar(4:6) = kV * normVgas * dir
         ! mdot_p = krho'/Ninj * (mdotGas + G area): krho' = krho/(1 - krho_tot) (col 1) and G (col 10), krho_tot and
         ! G of the cell over every dispersed phase, as ATLAS writes them (the mixture rule)
         self%mdot = krho / self%Ninj * &
@@ -373,10 +406,11 @@ contains
         self%stateVar(4:6) = kV * dir
         self%tp            = kT
         self%mdot          = krho * cell%area / self%Ninj
-      case (403)
-        ! Col 2 = kV scaling; col 5 = absolute Tp [K]; col 1 = gp.
-        self%stateVar(4:6) = kV * normVgas * dir
+      case (403, 413)
+        ! Col 2 = kV scaling (413: delta); col 5 = absolute Tp [K]; col 1 = gp.
         self%tp            = kT
+        if (cell%bcdef == 413) call ratioOverDelta()
+        self%stateVar(4:6) = kV * normVgas * dir
         self%mdot          = krho * cell%area / self%Ninj
       case default
         write(*,'(A)') ' [initializePart] Particle Initialization Failed'
@@ -390,6 +424,45 @@ contains
       end select
     endif
     end associate
+
+  contains
+
+    !> kV becomes the speed ratio over delta (column 2) of a particle of the parcel's diameter, at the density its
+    !  injection mass gives at the injection temperature, in the gas of the injection cell (i,j,k). A gas speed not
+    !  > 0 or not finite: 1, no march, noRatio set. No finite ratio at a finite speed > 0: the inlet, the parcel and
+    !  the gas state named, then the stop (MPI: flagged, the parcel dropped, every rank aborted after the loop).
+    subroutine ratioOverDelta()
+      character(len=400) :: msg
+      real(R8) :: delta, rhoP
+      delta = kV                                       !> column 2 of a 411/413 cell
+      if (.not. (normVgas > 0._R8 .and. normVgas <= huge(normVgas))) then
+        kV = 1._R8
+        if (present(noRatio)) noRatio = .true.
+        return
+      endif
+      rhoP = self%injectionDensity(rhoTab, self%tp)
+      kV = injectionSpeedRatio(normVgas, delta, self%d, rhoP, sum(gasblock(b)%density(:,i,j,k)), &
+                               gasblock(b)%mil(i,j,k), gasblock(b)%gam(i,j,k), gasblock(b)%R(i,j,k), &
+                               gasblock(b)%temperature(i,j,k), self%tp, dragSelect)
+      if (kV < 0._R8) then
+        write(msg,'(A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,ES12.5,A,ES12.5,A,ES12.5,A)') &
+          'IGLOO: the speed ratio over delta is not finite: inlet ', block(b)%face(f)%cell(m,n)%bcdef, ' of block ', &
+          b, ' face ', f, ' cell (', m, ',', n, '), family ', self%famID, ', parcel diameter ', self%d, &
+          ' m, delta ', delta, ' m, gas speed ', normVgas, ' m/s'
+        write(*,'(A)') ' [ERROR] '//trim(msg)
+        write(*,'(A,4ES12.5,A,ES12.5)') '         gas density, viscosity, temperature, gamma ', &
+          sum(gasblock(b)%density(:,i,j,k)), gasblock(b)%mil(i,j,k), gasblock(b)%temperature(i,j,k), &
+          gasblock(b)%gam(i,j,k), '; particle density ', rhoP
+        kV = 0._R8
+        !> MPI: no stop inside the parallel loop; flag it and drop the parcel.
+        if (mpi_size_ > 1) then
+          call region_fail(trim(msg))
+          self%gone = .true.
+          return
+        endif
+        error stop trim(msg)
+      endif
+    end subroutine ratioOverDelta
 
   end subroutine initializePart
 

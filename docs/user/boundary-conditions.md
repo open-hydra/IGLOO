@@ -68,7 +68,9 @@ The last column is what the code does to the **gas** ghost ring under `gas-order
 | `200` | Axisymmetric wedge | Position and velocity are rotated by $\pm\Delta\theta$ about the x-axis to fold the particle back into the wedge sector. `face6` (+k) rotates by $-\Delta\theta$; `face5` (-k) by $+\Delta\theta$. $\Delta\theta$ is the wedge angle, computed from the mesh k-layer geometry. | Linear fill; a ghost node on the axis is then overridden: the scalars and the axis-parallel velocity take the value on the axis of the fit $a + b\,r^2$ through the first two cells of the index line (the first cell's value where there is no second cell, where the radius does not grow along the line, or where a fitted scalar is not positive), the velocity normal to the axis is zero. |
 | `401` | Inlet (krho) | Injection boundary; mass loading `krho` ≥ 0 per family, the fraction of the flow of the mixture. ATLAS writes column 1 as $k_\rho/(1-k_{\rho,\mathrm{tot}})$ and column 10 as $G$, $k_{\rho,\mathrm{tot}}$ the sum of `krho` over every family of every dispersed phase of the cell and $G$ the sum of the mass fluxes `gp` of its 402/403 records (the gas not included): the particle mass flow is $\dot{m}_p = \frac{k_\rho}{1-k_{\rho,\mathrm{tot}}} (\dot{m}_\mathrm{gas} + G A_\mathrm{cell})$. A 401 line without column 10 (an ATLAS before this rule), or a column 1 or $G$ that is negative or not finite, stops the setup (see [Several families](#several-families)); a family whose column 1 is 0 in a cell pins no parcel there. | Linear fill. |
 | `402` | Inlet (mass flux) | Injection boundary; particle mass flow specified as a flux $g_p$ [kg/(s·m²)]: $\dot{m}_p = g_p \cdot A_\mathrm{cell}$. | Linear fill. |
-| `403` | Inlet (mass flux variant) | Same as 402, used for a second injection family type. | Linear fill. |
+| `403` | Inlet (mass flux variant) | Same as 402, the speed a factor $k_V$ on the gas speed (column 2) and the temperature absolute (column 5). | Linear fill. |
+| `411` | Inlet (krho, injection length) | A 401 whose column 2 is the injection length $\delta$ [m] in place of $k_V$: the parcels start at the speed of [The injection length](#the-injection-length-delta); every other column, the mass flow and the checks as 401. | Linear fill. |
+| `413` | Inlet (mass flux, injection length) | A 403 whose column 2 is the injection length $\delta$ [m] in place of $k_V$; every other column and the mass flow as 403. | Linear fill. |
 | All others | Wall / outflow | The parcel leaves the domain. Its exit position, speed, impact angle, cell face area and the face's code (`bc`) are recorded in `outloc-<mat>.dat`. | `301` — the code ATLAS writes for a dispersed phase at a `type = wall` patch, and therefore the one a gas-solid wall reaches IGLOO as — keeps the linear fill with the interior partner's normal velocity reflected into the ghost (`v_g·n = −v_i·n`): the sampled `v_n` is 0 at the face centres; a non-positive extrapolated scalar falls back to zero-gradient. Every other code, `400` (the box generators' outlet/side tag) included, keeps the linear fill. |
 
 !!! note "Default is wall/outflow"
@@ -85,7 +87,7 @@ The last column is what the code does to the **gas** ghost ring under `gas-order
 
 ## Injection Patches
 
-Injection faces (`bcdef` 401–403) are the only faces where particles enter the domain.
+Injection faces (`bcdef` 401–403, 411 and 413) are the only faces where particles enter the domain.
 
 ### Placing the parcels (`[IGLOO-BC]`)
 
@@ -118,7 +120,7 @@ Per-cell injection properties stored in `bc.txt` columns (after the `bcdef` colu
 | Column | Quantity |
 |--------|---------|
 | 1 | $k_\rho/(1-k_{\rho,\mathrm{tot}})$ (401, as ATLAS writes it) or mass flux `gp` [kg/(s·m²)] (402/403) |
-| 2 | Particle velocity fraction $k_V = \|v_p\| / \|u_g\|$ |
+| 2 | Particle velocity fraction $k_V = \|v_p\| / \|u_g\|$ (401/403); the absolute speed [m/s] (402); the injection length $\delta$ [m] (411/413) |
 | 3 | Flow angle α (in-plane inclination from mesh normal) |
 | 4 | Flow angle β (out-of-plane) |
 | 5 | Initial temperature $T_p$ [K] |
@@ -126,7 +128,37 @@ Per-cell injection properties stored in `bc.txt` columns (after the `bcdef` colu
 | 7 | Width $\sigma_p$: the diameter standard deviation [m] of a Normal or LogNormal, the spread $n$ of a Rosin–Rammler law; $\sigma_p \le 0$ turns a law name into a Dirac; unused by a size-distribution file |
 | 8 | Size distribution: a law name — `Dirac`, `Normal`, `LogNormal`, `RosinRammler` (any case) — or the path of a size-distribution file; absent → Dirac |
 | 9 | Per-cell injection spacing override `ds` [m] (0 → use global `[IGLOO-BC] ds`) |
-| 10 | 401 only: $G$, the sum of the mass fluxes `gp` [kg/(s·m²)] of the 402/403 records of the cell over every dispersed phase (required) |
+| 10 | 401 and 411 only: $G$, the sum of the mass fluxes `gp` [kg/(s·m²)] of the 402/403 records of the cell over every dispersed phase (required) |
+
+### The injection length $\delta$ {#the-injection-length-delta}
+
+A 411 (413) cell is a 401 (403) whose column 2 is a length $\delta > 0$ [m]: each parcel starts, in place of
+$k_V$, at the speed ratio $K = v/U$ that a particle of its own (sampled) diameter, released at rest, reaches over the
+distance $\delta$ in the gas of its injection cell under the drag law of `[IGLOO-Models] drag`; $U$ is the gas speed
+of that cell, the one $k_V$ multiplies on a 401/403, and the direction is the 401/403 one. The drag gives
+$dv/dt = (U - v)/\tau(w)$, $\tau(w) = 4\rho_p d^2/(3 C_d \mathrm{Re}\, \mu_g)$ at the slip $w = U - v$, with
+$\mathrm{Re} = \rho_g w d/\mu_g$, the slip Mach number $w/a_g$, the temperature ratio $T_p/T_g$ ($T_p$ the parcel's
+injection temperature) and $\rho_p$ the density of its injection mass at $T_p$ (the material's table, or its mixture
+with the carried material at injection or with a frozen fraction); with $C_d = 24/\mathrm{Re}$,
+$\tau = \rho_p d^2/(18\mu_g)$ and $-\ln(1 - K) - K = \delta/(U\tau)$. IGLOO integrates
+$dx/dW = U (1 - e^{-W})\, \tau(U e^{-W})$ in $W = -\ln(1 - v/U)$ by composite Simpson on panels of 0.05, bisects
+(60 steps) the panel where $x$ reaches $\delta$, and gives $K = 1 - e^{-W}$; $K = 1$ when $W$ reaches 40 first
+(a 1 µm particle over a centimetre, for example). The setup log counts the cells once:
+`[IGLOO] injection length delta (codes 411/413) on N inlet cells: ...`. A parcel whose cell gas speed is 0 or
+not finite takes $K = 1$ without a march (the limit $U \to 0^+$, where the relaxation length $U\tau$ vanishes: the
+parcel leaves at the gas speed, 0, or carries the non-finite gas state on as a 401 with $k_V = 1$ would); the run log
+counts those parcels once per sweep: `[IGLOO] N parcel(s) of a 411/413 inlet given the speed ratio 1, no march over
+delta: ...`. A ratio that is not finite at a finite gas speed above 0 (no finite relaxation time: a zero gas
+viscosity, a zero diameter, a non-finite gas density; also a negative march step, a drag law giving $C_d < 0$) is a defect, not a state to carry on: the run stops
+(`IGLOO: the speed ratio over delta is not finite: inlet 411 of block b face f cell (m,n), family c, parcel diameter
+d m, delta δ m, gas speed U m/s`, the gas density, viscosity, temperature, γ and the particle density printed first;
+under MPI every rank is aborted after the parcel loop). A column 2 that is not a finite number above 0 stops the
+setup (`IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0`, the record, block, face, cell and
+the field printed first), and so does a 411/413 cell under `drag = NoDrag`
+(`IGLOO: bc.txt 411/413 inlet: the speed over delta needs a drag law (drag = NoDrag)`). Verified by
+`test_injection_ratio`, `test_bc_families` and the `inlet-delta`, `inlet-delta-u0`, `refuse-bc-delta-negative`,
+`refuse-bc-delta-zero`, `refuse-bc-delta-nan`, `refuse-delta-nodrag` and `stop-delta-march-nonfinite` cases (see
+[Injection](../vv/injection.md#inlet-lattices)).
 
 For a burning material with an oxide fraction at injection (`carried-0`), the loading (column 1) and the size
 columns (6–8) describe the whole particle, metal and oxide, its diameter the equal-volume sphere of both

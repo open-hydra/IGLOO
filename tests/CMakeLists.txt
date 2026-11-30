@@ -10,7 +10,7 @@
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
-#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_tokens/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,gas-no-density,scatter-floor-{sign,count}}
+#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_tokens/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births} (e2e)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
@@ -369,6 +369,17 @@ message(STATUS "error stop exit code (${CMAKE_Fortran_COMPILER_ID}): ${IGLOO_ERR
 function(igloo_refusal_case name casedir expected labels)
     add_test(NAME ${name}
         COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; $<TARGET_FILE:IGLOO> 1>run_out.txt 2>run_err.txt; echo $? > rc.txt; python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_refusal.py \"${expected}\""
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
+    set_tests_properties(${name} PROPERTIES
+        LABELS "${labels}"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M;IGLOO_ERROR_STOP_RC=${IGLOO_ERROR_STOP_RC};IGLOO_EXE=$<TARGET_FILE:IGLOO>"
+        TIMEOUT 120)
+endfunction()
+# A case the solver must STOP at a parcel's injection, past setup: tools/check_refusal.py --at-injection needs the same
+# exit and stop payload as a refusal, "Placing particles" in the log and no "Stop condition" line.
+function(igloo_injection_stop_case name casedir expected labels)
+    add_test(NAME ${name}
+        COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; $<TARGET_FILE:IGLOO> 1>run_out.txt 2>run_err.txt; echo $? > rc.txt; python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_refusal.py --at-injection \"${expected}\""
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
     set_tests_properties(${name} PROPERTIES
         LABELS "${labels}"
@@ -1558,6 +1569,26 @@ igloo_refusal_case(refuse-bc-no-g          infrastructure/refusals/bc-no-g
                    "IGLOO: bc.txt 401 line without G (an ATLAS before the mixture rule): regenerate it" "e2e;refusal;infrastructure;bc")
 igloo_refusal_case(refuse-krho-negative    infrastructure/refusals/krho-negative
                    "IGLOO: bc.txt 401 inlet: krho/(1 - krho_tot) and G must be finite and >= 0" "e2e;refusal;infrastructure")
+# A 411/413 inlet (a 401/403 whose field 2 is the injection length delta): a field 2 that is negative, zero or not
+# finite; and a run without a drag law (NoDrag), which has no speed over delta to give.
+igloo_refusal_case(refuse-bc-delta-negative infrastructure/refusals/bc-delta-negative
+                   "IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0" "e2e;refusal;infrastructure;bc")
+igloo_refusal_case(refuse-bc-delta-zero    infrastructure/refusals/bc-delta-zero
+                   "IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0" "e2e;refusal;infrastructure;bc")
+igloo_refusal_case(refuse-bc-delta-nan     infrastructure/refusals/bc-delta-nan
+                   "IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0" "e2e;refusal;infrastructure;bc")
+igloo_refusal_case(refuse-delta-nodrag     infrastructure/refusals/delta-nodrag
+                   "IGLOO: bc.txt 411/413 inlet: the speed over delta needs a drag law (drag = NoDrag)" "e2e;refusal;infrastructure;bc")
+# The 401 checks on a 411 line (a 401 whose field 2 is delta), the record's own code in the stop: no G (field 10), and
+# field 1 krho/(1 - krho_tot) negative.
+igloo_refusal_case(refuse-bc-delta-no-g    infrastructure/refusals/bc-delta-no-g
+                   "IGLOO: bc.txt 411 line without G (an ATLAS before the mixture rule): regenerate it" "e2e;refusal;infrastructure;bc")
+igloo_refusal_case(refuse-bc-delta-krho-negative infrastructure/refusals/bc-delta-krho-negative
+                   "IGLOO: bc.txt 411 inlet: krho/(1 - krho_tot) and G must be finite and >= 0" "e2e;refusal;infrastructure;bc")
+# A 411 inlet whose speed ratio over delta is not finite at a finite gas speed > 0 (gas viscosity 0): the run stops at the
+# first parcel's injection, naming the inlet, the family and the parcel diameter.
+igloo_injection_stop_case(stop-delta-march-nonfinite infrastructure/refusals/delta-march-nonfinite
+                   "IGLOO: the speed ratio over delta is not finite: inlet 411 of block 1 face 1 cell (1,1), family 1, parcel diameter  1.18900E-05 m, delta  1.00000E-03 m, gas speed  1.00000E+01 m/s" "e2e;refusal;infrastructure;bc")
 # A gas file without a density variable (a box whose Roi( 1 ) is renamed, make_gas_refusals.py).
 igloo_refusal_case(refuse-gas-no-density   infrastructure/refusals/gas-no-density
                    "IGLOO: the gas file has no density variable" "e2e;refusal;infrastructure")
@@ -1617,6 +1648,13 @@ igloo_e2e_case(inj-pack-polar infrastructure/inj-pack-polar "e2e;infrastructure;
 # inlet-401-g: drag-stokes's 401 inlet with the 10th field G (the cell's fixed mass flux, ATLAS's mixture rule over the
 # dispersed phases) = rho_g U: the exit mass flow field 1 (mdot_gas + G A) per cell, and mdot-max's N_pmin with G (5).
 igloo_e2e_case(inlet-401-g infrastructure/inlet-401-g "e2e;infrastructure;injection")
+# inlet-delta: drag-stokes's box with rows coded 411 and 413 (a 401 and a 403 whose field 2 is the injection length
+# delta) beside a 401 and a 403 row: a 411/413 parcel starts at the speed ratio a particle released at rest reaches over
+# delta by Stokes drag (closed form), in place of kV
+igloo_e2e_case(inlet-delta infrastructure/inlet-delta "e2e;infrastructure;injection")
+# inlet-delta-u0: a 2x2x2 box with the gas at rest and four 411 cells: each parcel takes the speed ratio 1 without a
+# march over delta, counted once per sweep on the [IGLOO] line check.py pins
+igloo_e2e_case(inlet-delta-u0 infrastructure/inlet-delta-u0 "e2e;infrastructure;injection")
 # inlet-zero-load: two-fam-bc's inlet with field 1 zero on family A's rows 1-2 and on every record of family B
 # (ATLAS's 401 of krho 0): no parcel pinned there, none carrying zero mass (dropZeroFlow).
 igloo_e2e_case(inlet-zero-load infrastructure/inlet-zero-load "e2e;infrastructure;injection")
@@ -1881,3 +1919,6 @@ endif()
 igloo_unit_test(test_heat_probes standard/temperature "unit;standard;heat")
 # test_drag_probes: XD1/XD2 Crowe/Hermsen Cd finite, XD3/XD5 Putnam/Wen-Yu plateaus, XD4 Henderson continuous at Ma 1.75
 igloo_unit_test(test_drag_probes standard/drag "unit;standard;drag")
+# test_injection_ratio: IR1-IR7, the speed ratio a particle released at rest reaches over an injection length delta
+# (Lib_Drag::injectionSpeedRatio): Stokes closed form, the laws' creeping limits, monotone in d, delta -> 0, no ratio
+igloo_unit_test(test_injection_ratio standard/drag "unit;standard;drag;injection")

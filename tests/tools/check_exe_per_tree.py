@@ -7,9 +7,9 @@ file). Fails on
   (0) a function(igloo_<name> ...) of tests/CMakeLists.txt whose body runs $<TARGET_FILE:IGLOO> and is
       not one of the helpers rule (2) checks;
   (1) a registered test whose command or properties name <source>/bin/IGLOO or <source>/bin/DocGen;
-  (2) a test registered through igloo_e2e_case, igloo_e2e_case_mpi, igloo_refusal_case or
-      igloo_threads_case whose ENVIRONMENT lacks IGLOO_EXE (the executable its check.py runs for a
-      sibling case);
+  (2) a test registered through igloo_e2e_case, igloo_e2e_case_mpi, igloo_refusal_case,
+      igloo_injection_stop_case or igloo_threads_case whose ENVIRONMENT lacks IGLOO_EXE (the executable
+      its check.py runs for a sibling case);
   (3) a tests/**/*.py that builds the path bin/IGLOO anywhere but in the default of an IGLOO_EXE read
       (os.environ.get("IGLOO_EXE", <path>) or os.getenv("IGLOO_EXE", <path>)).
 The MPI gates that take the executable as an argument (mpi-consistency, mpi-consistency-two-mat,
@@ -23,7 +23,8 @@ import re
 import subprocess
 import sys
 
-HELPERS = ("igloo_e2e_case", "igloo_e2e_case_mpi", "igloo_refusal_case", "igloo_threads_case")
+HELPERS = ("igloo_e2e_case", "igloo_e2e_case_mpi", "igloo_refusal_case", "igloo_injection_stop_case",
+           "igloo_threads_case")
 SHARED = ("IGLOO", "DocGen")
 SKIP_DIRS = ("OUTPUT", "__pycache__")
 SKIP_PREFIXES = ("ref-", "tec_n", "_run-")

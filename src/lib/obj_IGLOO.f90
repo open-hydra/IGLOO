@@ -421,6 +421,7 @@ contains
                                 trajOn, scatOn, dNscat, npFloor, scatterFloor, trajSample, threshold, &
                                 probeOn, probeIDs, axisym, nSectorFold, nMultiFold, nStencilRefresh, &
                                 nConnHit, nSweepHit, nRimExit, nInjNoCell, nDualMiss, nInjMoved, nKHRTwarn, &
+                                nInjNoRatio, &
                                 unitSnap, snapOn, timeOn, tEnd, frozenOn, unitPlane, planeOn, &
                                 massTolBurnout, kMassTol
     use IGLOO_IC,         only: initialize_fields
@@ -478,6 +479,7 @@ contains
     self%stateIsFresh = .false.
     nSectorFold = 0; nMultiFold = 0; nStencilRefresh = 0; nConnHit = 0; nSweepHit = 0; nRimExit = 0
     nInjNoCell = 0; nDualMiss = 0; nInjMoved = 0; nKHRTwarn = 0
+    nInjNoRatio = 0
     allocate(nLKfail(nm)); nLKfail = 0
 
     sourceSwitch = self%srcSwitch
@@ -1059,6 +1061,11 @@ contains
     call mpi_allreduce_sum_i4_array(noCell, 1)
     if (mpi_is_root .and. noCell(1) > 0) write(*,'(A,I0,A)') ' [IGLOO] ', noCell(1), &
       ' parcel(s) whose injection point lies outside its injection cell: given to the cell that holds it'
+    noCell = [nInjNoRatio]
+    call mpi_allreduce_sum_i4_array(noCell, 1)
+    if (mpi_is_root .and. noCell(1) > 0) write(*,'(A,I0,A)') ' [IGLOO] ', noCell(1), &
+      ' parcel(s) of a 411/413 inlet given the speed ratio 1, no march over delta: the injection cell''s gas speed'// &
+      ' is 0 or not finite'
     if (any(self%material(:)%brkupSelect == 3)) then
       khrtWarn = [nKHRTwarn]
       call mpi_allreduce_sum_i4_array(khrtWarn, 1)
@@ -1329,10 +1336,10 @@ contains
 
   !> Resize a particle array to newCapacity, preserving the leading entries.
   !> Drop the pinned boundary parcels of family fam whose injection cell injects nothing for it: column 1 of the
-  !  cell's 401-403 payload is zero (401: krho/(1 - krho_tot); 402/403: gp), so the parcel would carry zero mass. The
-  !  parcels kept stay in their pinning order, renumbered 1..n (the IDs solve gives them each sweep, and from which it
-  !  seeds their random streams); a parcel of an
-  !  assigned stream (iInj all 0) is kept. ndrop: the parcels dropped.
+  !  cell's 401-403/411/413 payload is zero (401/411: krho/(1 - krho_tot); 402/403/413: gp), so the parcel would carry
+  !  zero mass. The parcels kept stay in their pinning order, renumbered 1..n (the IDs solve gives them each sweep,
+  !  and from which it seeds their random streams); a parcel of an assigned stream (iInj all 0) is kept. ndrop: the
+  !  parcels dropped.
   subroutine dropZeroFlow(gr, block, fam, ndrop)
     use IGLOO_data_phases, only: obj_group
     implicit none
@@ -1354,7 +1361,7 @@ contains
         if (am > 0) then
           associate(cell => block(p%iInj(1))%face(p%fInj)%cell(am, an))
           select case (cell%bcdef)
-          case (401:403)
+          case (401:403, 411, 413)
             if (allocated(cell%properties)) keep = cell%properties(fam, 1) /= 0._R8
           end select
           end associate

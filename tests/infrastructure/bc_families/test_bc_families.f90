@@ -45,6 +45,12 @@ program test_bc_families
     !   F8  the field mollifier's link table (buildInterfaceLinks) on F7's block: 8 links, each face-3
     !       cell joined to the face-4 cell of its column and back, both normal to index direction 2.
     !       RED: a table of the 101 records only holds no link
+    !   F9  two copies, 411 (a 401 whose field 2 is the injection length delta), lines of 10 fields: code
+    !       411, field 2 in column 2 (fam 1 0.023 m, fam 2 1.5e-3 m), G (field 10) in column 10 as on a 401
+    !       line. RED a reader without 411: pass 0 stops at the first 411 record (its payload read as a header)
+    !   F10 two copies, 413 (a 403 whose field 2 is delta), lines of 9 fields: code 413, column 2 (fam 1
+    !       0.01 m, fam 2 2.0e-4 m), column 10 0 (G is a 401/411 field). RED a reader taking G from every line
+    !       of a 401-like code set: stops on the 413 line without a 10th field
     !
     ! A triple (a, b, g) is a family's payload columns 1, 6 and 10: krho/(1 - krho_tot) (401) or gp
     ! (402), rp, and G (401; ATLAS writes one per cell, the same on its copies: told apart here, so a
@@ -74,6 +80,8 @@ program test_bc_families
     call f5_ds
     call f6_chimera
     call f7_connection_2d
+    call f9_delta_411
+    call f10_delta_413
 
     if (nfail == 0) then
         print '(a)', ''
@@ -99,6 +107,7 @@ contains
         call read_cdp_bc_file('famtest-F1-', mat, geo, gas)
         call expectInlet('F1', geo(1), 401, [0.1_real64, 0.1_real64], [1.0e-6_real64, 1.0e-6_real64], &
                          [0.5_real64, 0.5_real64])
+        call expectCol2('F1', geo(1), [0.1_real64, 0.1_real64])
         call expectTags('F1', geo(1), 3)
     end subroutine f1_one_copy
 
@@ -181,6 +190,40 @@ contains
             nfail = nfail + 1
         endif
     end subroutine f5_ds
+
+    !> F9 -- 411 lines: a 401 whose field 2 is the injection length delta, G (field 10) read as on a 401 line.
+    subroutine f9_delta_411
+        type(obj_block)                 :: geo(1)
+        type(obj_flowblock)             :: gas(1)
+        type(obj_material), allocatable :: mat(:)
+        integer :: u
+        call setup(geo, reshape([4, 3, 1], [3, 1]), mat, [1, 1])
+        open(newunit=u, file='INPUT/famtest-F9-bc.txt', status='replace', action='write')
+        call writeCopy(u, 1, 4, 3, 1, 411, 0.1_real64, 1.0e-6_real64, 0.0_real64, 0.5_real64, 0.023_real64)
+        call writeCopy(u, 1, 4, 3, 1, 411, 0.2_real64, 2.0e-6_real64, 0.0_real64, 0.7_real64, 1.5e-3_real64)
+        close(u)
+        call read_cdp_bc_file('famtest-F9-', mat, geo, gas)
+        call expectInlet('F9', geo(1), 411, [0.1_real64, 0.2_real64], [1.0e-6_real64, 2.0e-6_real64], &
+                         [0.5_real64, 0.7_real64])
+        call expectCol2('F9', geo(1), [0.023_real64, 1.5e-3_real64])
+    end subroutine f9_delta_411
+
+    !> F10 -- 413 lines: a 403 whose field 2 is delta, nine fields, column 10 left 0.
+    subroutine f10_delta_413
+        type(obj_block)                 :: geo(1)
+        type(obj_flowblock)             :: gas(1)
+        type(obj_material), allocatable :: mat(:)
+        integer :: u
+        call setup(geo, reshape([4, 3, 1], [3, 1]), mat, [1, 1])
+        open(newunit=u, file='INPUT/famtest-F10-bc.txt', status='replace', action='write')
+        call writeCopy(u, 1, 4, 3, 1, 413, 0.1_real64, 1.0e-6_real64, 0.0_real64, 0.0_real64, 0.01_real64)
+        call writeCopy(u, 1, 4, 3, 1, 413, 0.2_real64, 2.0e-6_real64, 0.0_real64, 0.0_real64, 2.0e-4_real64)
+        close(u)
+        call read_cdp_bc_file('famtest-F10-', mat, geo, gas)
+        call expectInlet('F10', geo(1), 413, [0.1_real64, 0.2_real64], [1.0e-6_real64, 2.0e-6_real64], &
+                         [0.0_real64, 0.0_real64])
+        call expectCol2('F10', geo(1), [0.01_real64, 2.0e-4_real64])
+    end subroutine f10_delta_413
 
 
     !> F6 -- chimera (102) facelets: face 2 of block 1 (4 x 3 x 1) names cells of block 2, face 1
@@ -378,10 +421,13 @@ contains
 
     !> One copy of block b's boundary table in the ATLAS layout: header "b i j k f code" per face
     !  cell (fmn2ijk's face rule), f = 1..6, n outer, m inner; face 1 carries code1 and a payload
-    !  line in drag-stokes's form, G (field 10) last on a 401 line only (ATLAS), every other face 400.
-    subroutine writeCopy(u, b, nx, ny, nz, code1, col1, rp, ds, g)
+    !  line in drag-stokes's form, field 2 0.1 or col2, G (field 10) last on a 401/411 line only (ATLAS),
+    !  every other face 400.
+    subroutine writeCopy(u, b, nx, ny, nz, code1, col1, rp, ds, g, col2)
         integer,      intent(in) :: u, b, nx, ny, nz, code1
         real(real64), intent(in) :: col1, rp, ds, g
+        real(real64), intent(in), optional :: col2
+        real(real64) :: c2
         integer :: f, m, n, i, j, k, mend(6), nend(6)
         mend(1:2) = ny; nend(1:2) = nz
         mend(3:4) = nx; nend(3:4) = nz
@@ -397,11 +443,13 @@ contains
             end select
             if (f == 1) then
                 write(u, '(6i8)') b, i, j, k, f, code1
-                if (code1 == 401) then
-                    write(u, '(2(2x,es12.5),2(3x,a),3(2x,es12.5),3x,a,2(2x,es12.5))') col1, 0.1_real64, &
+                c2 = 0.1_real64
+                if (present(col2)) c2 = col2
+                if (code1 == 401 .or. code1 == 411) then
+                    write(u, '(2(2x,es12.5),2(3x,a),3(2x,es12.5),3x,a,2(2x,es12.5))') col1, c2, &
                         'normal,', 'normal,', 1.0_real64, rp, 0.0_real64, 'Dirac', ds, g
                 else
-                    write(u, '(2(2x,es12.5),2(3x,a),3(2x,es12.5),3x,a,2x,es12.5)') col1, 0.1_real64, &
+                    write(u, '(2(2x,es12.5),2(3x,a),3(2x,es12.5),3x,a,2x,es12.5)') col1, c2, &
                         'normal,', 'normal,', 1.0_real64, rp, 0.0_real64, 'Dirac', ds
                 endif
             else
@@ -525,6 +573,20 @@ contains
             end associate
         enddo
     end subroutine expectInlet
+
+    !> Face-1 inlet cells of blk: column 2 (kV, |v| or the injection length delta) per family.
+    subroutine expectCol2(lab, blk, col2)
+        character(*),    intent(in) :: lab
+        type(obj_block), intent(in) :: blk
+        real(real64),    intent(in) :: col2(:)
+        integer :: m, fam
+        do m = 1, blk%Ny
+            do fam = 1, size(col2)
+                call expectEq(lab//' cell '//itoa(m)//' fam '//itoa(fam)//' col2', &
+                              blk%face(1)%cell(m, 1)%properties(fam, 2), col2(fam))
+            enddo
+        enddo
+    end subroutine expectCol2
 
     !> Inlet cells of blk: exactly n401 cells tagged 401, all on face 1; every other cell 400.
     subroutine expectTags(lab, blk, n401)

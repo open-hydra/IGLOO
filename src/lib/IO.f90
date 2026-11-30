@@ -707,17 +707,18 @@ contains
   !  filled per sweep by fillGhostGradient/fillGhostPartners -- never here.
   subroutine read_cdp_bc_file(name,material,geoblock,gasblock)
     use, intrinsic :: iso_fortran_env, only : R8 => real64
-    use IGLOO_variables,             only: nb, nm, mesh2D, dsSwitch
+    use IGLOO_variables,             only: nb, nm, mesh2D, dsSwitch, dragSelect
     use IGLOO_data_block,            only: obj_block, obj_flowblock, obj_bc_cell
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_RayFaceIntersection3D, only: computeArea
     use IGLOO_Lib_Statistics,        only: DiracDistr, TableDistrBase
+    use IGLOO_Mod_MPI,               only: mpi_is_root
     implicit none
     character(len=*)     , intent(in)    :: name
     type(obj_material)   , intent(in)    :: material(nm)
     type(obj_block)      , intent(inout) :: geoblock(nb)
     type(obj_flowblock)  , intent(inout) :: gasblock(nb)
-    integer, parameter :: nPropDP = 10      !> inlet columns: 1-7 numbers, 8 the law, 9 ds, 10 G (401)
+    integer, parameter :: nPropDP = 10      !> inlet columns: 1-7 numbers, 8 the law, 9 ds, 10 G (401, 411)
     integer            :: b, mat, p, f, m, n, i, mend(6), nend(6)
     integer            :: u, dumi, totFam, ci_n, s, ios, nTok, readLine(9)
     integer            :: c, nCopies, nrec, nFaceTot, nfb, ic, code, hdr(5), nchi(2)
@@ -727,8 +728,9 @@ contains
     real(R8)           :: vertices(3, 8)
     character(len=256) :: tok(nPropDP)
     character(len=512) :: lineString
-    integer            :: ipos, lawc
+    integer            :: ipos, lawc, irec, nDelta
     logical            :: psdNotice
+    character(len=3)   :: codeTxt     !> the record's own code (401 or 411) in a message
 
     totFam = 0
     do mat = 1, nm
@@ -801,7 +803,7 @@ contains
                 read(u,*)
               case (102)
                 call readChimera(u, cell)
-              case (401:403)
+              case (401:403, 411, 413)
                 read(u,*)
                 if (allocated(cell%properties)) deallocate(cell%properties)
                 allocate(cell%properties(1:totFam, 1:nPropDP))
@@ -845,6 +847,7 @@ contains
     rewind(u)
 
     !> PASS 2: re-scan the file, populate cell%properties and connections; copy c fills family c.
+    irec = 0
     do b = 1, size(geoblock)
       blkDef: associate(blk => geoblock(b), gas => gasblock(b))
       mend(1:2) = blk%Ny; nend(1:2) = blk%Nz
@@ -855,6 +858,7 @@ contains
         associate(cell => blk%face(f)%cell(m,n))
 
         read(u,*) dumi, dumi, dumi, dumi, dumi, cell%bcdef
+        irec = irec + 1
 
         select case (cell%bcdef)
 
@@ -880,8 +884,9 @@ contains
           case (102)
             call skipPayload(u, 102)
 
-          ! Inflows — blank/tab tokens (a slash is an ordinary character); legacy 7-column files
-          case (401:403)
+          ! Inflows — blank/tab tokens (a slash is an ordinary character); legacy 7-column files. 411 and 413 are 401
+          ! and 403 whose field 2 is the injection length delta [m] in place of kV
+          case (401:403, 411, 413)
             read(u,'(A)',advance='no',iostat=ios) lineString     !> ios = 0: the line fills the buffer
             if (ios == 0) then
               write(*,'(A,I0,A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: an inlet payload line of ', &
@@ -927,23 +932,34 @@ contains
               propBuffer(9) = 0._R8
             endif
             if (propBuffer(9) > 0._R8) dsSwitch = .true.
-            ! Col 10 (401): G, the sum of gp over the 402/403 records of the cell in the files of every dispersed
+            ! Col 10 (401, 411): G, the sum of gp over the 402/403 records of the cell in the files of every dispersed
             ! phase, by which ATLAS writes krho/(1 - krho_tot) in col 1 (the mixture rule over the phases): the family
             ! injects col 1 times (mdotGas + G area). A 401 line without it is from an ATLAS before the rule (its col 1
             ! is krho): refused
             propBuffer(10) = 0._R8
-            if (cell%bcdef == 401) then
+            if (cell%bcdef == 401 .or. cell%bcdef == 411) then
+              write(codeTxt,'(I3)') cell%bcdef
               if (nTok < 10) then
-                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: a 401 inlet line without its 10th field G, '// &
-                  'the fixed mass flux of the cell: written by an ATLAS before the mixture rule over the dispersed '// &
-                  'phases (its field 1 is krho); regenerate it with ATLAS BCB'
-                error stop 'IGLOO: bc.txt 401 line without G (an ATLAS before the mixture rule): regenerate it'
+                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: a '//codeTxt//' inlet line without its 10th '// &
+                  'field G, the fixed mass flux of the cell: written by an ATLAS before the mixture rule over the '// &
+                  'dispersed phases (its field 1 is krho); regenerate it with ATLAS BCB'
+                error stop 'IGLOO: bc.txt '//codeTxt//' line without G (an ATLAS before the mixture rule): regenerate it'
               endif
               read(tok(10),*,iostat=ios) propBuffer(10)
               if (ios /= 0) then
-                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: the 10th field G of a 401 inlet line is not '// &
-                  'a number'
-                error stop 'IGLOO: bc.txt 401 field G unreadable'
+                write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: the 10th field G of a '//codeTxt//' inlet '// &
+                  'line is not a number'
+                error stop 'IGLOO: bc.txt '//codeTxt//' field G unreadable'
+              endif
+            endif
+            ! Col 2 of a 411/413 line: the injection length delta [m], a finite number > 0 (an unreadable token reads 0,
+            ! a 'normal' one the direction sentinel), or refused
+            if (cell%bcdef == 411 .or. cell%bcdef == 413) then
+              if (.not. (propBuffer(2) > 0._R8 .and. propBuffer(2) < threshold)) then
+                write(*,'(A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A,I0,A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: record ', &
+                  irec, ' (block ', b, ' face ', f, ' cell (', m, ',', n, '), copy ', c, '), a ', cell%bcdef, &
+                  ' inlet line: its field 2, the injection length delta "'//trim(tok(2))//'", is not a finite number > 0'
+                error stop 'IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0'
               endif
             endif
             if (nCopies == 1) then
@@ -966,8 +982,9 @@ contains
     enddo
     close(u)
 
-    !> A 401 cell injects col 1, krho/(1 - krho_tot), times (mdotGas + G area), G col 10 (ATLAS): both finite and
-    !> >= 0, or refuse.
+    !> A 401 (411) cell injects col 1, krho/(1 - krho_tot), times (mdotGas + G area), G col 10 (ATLAS): both finite and
+    !> >= 0, or refuse. The 411/413 cells are counted once; their speed comes from the drag law, so NoDrag is refused.
+    nDelta = 0
     do b = 1, size(geoblock)
       blkKrho: associate(blk => geoblock(b))
       mend(1:2) = blk%Ny; nend(1:2) = blk%Nz
@@ -975,20 +992,32 @@ contains
       mend(5:6) = blk%Nx; nend(5:6) = blk%Ny
       do f = 1, 6; do n = 1, nend(f); do m = 1, mend(f)
         associate(cell => blk%face(f)%cell(m,n))
-        if (cell%bcdef == 401) then
+        if (cell%bcdef == 411 .or. cell%bcdef == 413) nDelta = nDelta + 1
+        if (cell%bcdef == 401 .or. cell%bcdef == 411) then
           ! .not. (x >= 0 .and. x <= huge): negative, NaN and infinite alike (min/minval would pass a NaN by)
           if (any(.not. (cell%properties(1:totFam, [1, 10]) >= 0._R8 .and. &
                          cell%properties(1:totFam, [1, 10]) <= huge(1._R8)))) then
-            write(*,'(A,I0,A,I0,A,I0,A,I0,A,ES13.6,A,ES13.6)') ' [IGLOO::read_cdp_bc_file] 401 inlet, block ', b, &
-              ' face ', f, ' cell (', m, ',', n, '): smallest krho/(1 - krho_tot) ', &
+            write(codeTxt,'(I3)') cell%bcdef
+            write(*,'(A,I0,A,I0,A,I0,A,I0,A,ES13.6,A,ES13.6)') ' [IGLOO::read_cdp_bc_file] '//codeTxt//' inlet, block ', &
+              b, ' face ', f, ' cell (', m, ',', n, '): smallest krho/(1 - krho_tot) ', &
               minval(cell%properties(1:totFam, 1)), ', smallest G ', minval(cell%properties(1:totFam, 10))
-            error stop 'IGLOO: bc.txt 401 inlet: krho/(1 - krho_tot) and G must be finite and >= 0'
+            error stop 'IGLOO: bc.txt '//codeTxt//' inlet: krho/(1 - krho_tot) and G must be finite and >= 0'
           endif
         endif
         end associate
       enddo; enddo; enddo
       end associate blkKrho
     enddo
+    if (nDelta > 0) then
+      if (dragSelect == 14) then
+        write(*,'(A,I0,A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: ', nDelta, ' inlet cell(s) of code 411/413, whose'// &
+          ' parcels take the speed a particle reaches by drag over the injection length delta: drag = NoDrag has none'
+        error stop 'IGLOO: bc.txt 411/413 inlet: the speed over delta needs a drag law (drag = NoDrag)'
+      endif
+      if (mpi_is_root) write(*,'(A,I0,A)') ' [IGLOO] injection length delta (codes 411/413) on ', nDelta, &
+        ' inlet cells: their parcels leave at the speed ratio a particle released at rest reaches over delta by the'// &
+        ' drag law, in place of kV'
+    endif
 
     call checkChimera(geoblock)
 
@@ -1640,13 +1669,13 @@ contains
 
 
   !> Skip the payload of a bc.txt record whose header carries `code`: one line for a 101/201
-  !  connection or a 401-403 inlet; the counts line and the donor lines of a 102 chimera facelet.
+  !  connection or a 401-403/411/413 inlet; the counts line and the donor lines of a 102 chimera facelet.
   subroutine skipPayload(u, code)
     implicit none
     integer, intent(in) :: u, code
     integer :: nchi(2), d
     select case (code)
-    case (101, 201, 401:403); read(u,*)
+    case (101, 201, 401:403, 411, 413); read(u,*)
     case (102)
       call readChimeraCounts(u, nchi)
       do d = 1, sum(nchi)

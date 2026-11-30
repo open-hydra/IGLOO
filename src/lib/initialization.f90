@@ -717,12 +717,12 @@ subroutine compute_ds(block,gas,f,m,n,i,j,k,vertices,group,ds,mdotMax,R,single,d
   associate(cell => block%face(f)%cell(m,n), &
             prop => block%face(f)%cell(m,n)%properties(group%famID,1:7))
   select case (cell%bcdef)
-  case (401)
+  case (401, 411)
     ! mdot_p = krho'/Ninj · (mdotGas + G area), krho' col 1 and G col 10 (ATLAS's mixture rule over the phases)
     ! NpMin (~ Ninj when mdot_p hits mdotMax) inverts that relation.
     NpMin = ceiling(prop(1) / mdotMax * &
                     (abs(cell%mdotGas) + cell%properties(group%famID,10) * cell%area))
-  case (402, 403)
+  case (402, 403, 413)
     ! prop(1) is gp [kg/(s·m²)]; mdot_p = gp*area/Ninj => NpMin = gp*area/mdotMax
     NpMin = ceiling(prop(1) * cell%area / mdotMax)
   case default
@@ -740,7 +740,7 @@ subroutine compute_ds(block,gas,f,m,n,i,j,k,vertices,group,ds,mdotMax,R,single,d
 
 end subroutine compute_ds
 
-!> Whether a boundary cell injects mass (bcdef 401-420 inlet/outlet, 501-502 SRM grain).
+!> Whether a boundary cell injects mass (bcdef 401-420 inlet/outlet -- 411/413 included --, 501-502 SRM grain).
 logical function isInj(bcdef)
   implicit none
   integer, intent(in) :: bcdef

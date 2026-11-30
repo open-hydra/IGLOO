@@ -11,7 +11,7 @@ to run the tests and find a case.
 ctest --test-dir build/verif -L infrastructure --output-on-failure
 ```
 
-The setup refusals live in [`refusals/`](refusals/INFO.md): each is registered as `refuse-<folder>` and checked by `../tools/check_refusal.py` (exit 128, the `error stop` message, nothing integrated, no output). Several refusal inputs are written by the `make_*.py` scripts in that folder.
+The setup refusals live in [`refusals/`](refusals/INFO.md): each is registered as `refuse-<folder>` and checked by `../tools/check_refusal.py` (exit 128, the `error stop` message, nothing integrated, no output). Several refusal inputs are written by the `make_*.py` scripts in that folder. One folder there, `delta-march-nonfinite`, holds a run-time stop instead: registered as `stop-delta-march-nonfinite` and checked by `check_refusal.py --at-injection` (the `error stop` exit and message after the particles are placed, no normal end).
 
 An end-to-end case can also be run by hand from its folder, after one `./tests/test.sh` build:
 
@@ -87,6 +87,8 @@ adding a test) are in [`../README.md`](../README.md).
 | [`inj-pack-polar/`](inj-pack-polar/INFO.md) | One hexagonal lattice over an annular-sector inlet |
 | [`inlet-401-g/`](inlet-401-g/INFO.md) | The 401 inlet's field G |
 | [`inlet-402-403/`](inlet-402-403/INFO.md) | The particle inlets 402 and 403 |
+| [`inlet-delta/`](inlet-delta/INFO.md) | The inlets 411 and 413: an injection length in place of kV |
+| [`inlet-delta-u0/`](inlet-delta-u0/INFO.md) | A 411 inlet in a gas at rest: the speed ratio 1, counted once per sweep |
 | [`inlet-zero-load/`](inlet-zero-load/INFO.md) | An inlet cell that injects nothing pins no parcel |
 | [`inner-loop-cap/`](inner-loop-cap/INFO.md) | The inner loop's cap, reached by every parcel |
 | [`periodic-2d/`](periodic-2d/INFO.md) | Translational periodic faces (201) on a one-layer box |

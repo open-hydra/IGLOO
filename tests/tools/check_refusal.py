@@ -20,6 +20,12 @@ PASS requires ALL of:
      "Compute particles dynamics" or "Stop condition" line, and no OUTPUT/*.dat.
 A green solver (rc 0, output written) FAILS this gate on every count: proven on drag-stokes
 (see tests/infrastructure/refusals/INFO.md).
+
+    check_refusal.py --at-injection "<expected message substring>" [...]
+
+A stop at a parcel's injection (after setup): 1 and 2 as above; 3 becomes "Placing particles" in
+the log (the stop came after the particles were placed) and no "Stop condition" line (the run did
+not end on its own); OUTPUT/ is not inspected (a sweep opens its files before its first parcel).
 """
 import glob
 import os
@@ -27,8 +33,11 @@ import sys
 
 
 def main(argv):
+    at_injection = len(argv) > 1 and argv[1] == "--at-injection"
+    if at_injection:
+        argv = argv[:1] + argv[2:]
     if len(argv) < 2:
-        print("[FAIL] usage: check_refusal.py <expected substring> [...]")
+        print("[FAIL] usage: check_refusal.py [--at-injection] <expected substring> [...]")
         return 2
     expected = argv[1:]
     stop_rc = int(os.environ.get("IGLOO_ERROR_STOP_RC", "128"))
@@ -61,6 +70,16 @@ def main(argv):
             where = " (it is in run_out.txt, but the run did not END on it)" if s in log else ""
             print(f"[FAIL] expected error-stop payload not found in run_err.txt: {s!r}{where}")
             rc = 1
+    if at_injection:
+        if "Placing particles" not in log:
+            print("[FAIL] no 'Placing particles' in the log -- the run stopped before the injection")
+            rc = 1
+        if "Stop condition" in log:
+            print("[FAIL] 'Stop condition' in the log -- the run ended on its own")
+            rc = 1
+        if rc == 0:
+            print(f"[PASS] stopped at the injection (exit {code})")
+        return rc
     for marker in ("Placing particles", "Compute particles dynamics", "Stop condition"):
         if marker in log:
             print(f"[FAIL] '{marker}' in the log -- the solver integrated before/without refusing")
