@@ -29,7 +29,7 @@ adding a test) are in [`../README.md`](../README.md).
 
 | Folder | CTest | What it checks |
 |---|---|---|
-| [`drag/`](drag/INFO.md) | `test_drag`, `test_drag_lit`, `test_drag_probes` | Verifies the per-particle momentum ODE under various drag closures, using the production RHS + production integrator path |
+| [`drag/`](drag/INFO.md) | `test_drag`, `test_drag_lit`, `test_drag_probes`, `test_injection_ratio` | Verifies the per-particle momentum ODE under various drag closures, using the production RHS + production integrator path |
 | [`temperature/`](temperature/INFO.md) | `test_temperature`, `test_heat_nu`, `test_radiation`, `test_heat_probes` | Verifies the per-particle thermal ODE under various heat closures |
 
 ## End-to-end cases

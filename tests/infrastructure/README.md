@@ -87,6 +87,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`inj-pack-polar/`](inj-pack-polar/INFO.md) | One hexagonal lattice over an annular-sector inlet |
 | [`inlet-401-g/`](inlet-401-g/INFO.md) | The 401 inlet's field G |
 | [`inlet-402-403/`](inlet-402-403/INFO.md) | The particle inlets 402 and 403 |
+| [`inlet-delta/`](inlet-delta/INFO.md) | The inlets 411 and 413: an injection length in place of kV |
 | [`inlet-zero-load/`](inlet-zero-load/INFO.md) | An inlet cell that injects nothing pins no parcel |
 | [`inner-loop-cap/`](inner-loop-cap/INFO.md) | The inner loop's cap, reached by every parcel |
 | [`periodic-2d/`](periodic-2d/INFO.md) | Translational periodic faces (201) on a one-layer box |

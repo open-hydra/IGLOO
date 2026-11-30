@@ -45,7 +45,7 @@ No prior build is needed. The script
 A healthy run ends with
 
 ```
-100% tests passed, 0 tests failed out of 413
+100% tests passed, 0 tests failed out of 419
 [report] .../build/verif/tests/verification_report.md: N/N rows PASS, M csv files
 ```
 
@@ -210,8 +210,8 @@ tolerance).
 
 ## Counts
 
-413 tests in a serial build: 350 end-to-end entries (191 solver cases, two more oracles on
-`khrt-e2e`'s run, 133 setup refusals, 16 two-sweep gates, 5 thread-count gates and three order gates)
-and 62 unit entries, plus the optional
+419 tests in a serial build: 355 end-to-end entries (192 solver cases, two more oracles on
+`khrt-e2e`'s run, 137 setup refusals, 16 two-sweep gates, 5 thread-count gates and three order gates)
+and 63 unit entries, plus the optional
 `vortex-cloud-3way`, which runs hydra's three-way comparison and is skipped where hydra or an ICE
-binary is absent. An MPI build registers 30 more `mpi-*` cases, 443 in all.
+binary is absent. An MPI build registers 30 more `mpi-*` cases, 449 in all.
