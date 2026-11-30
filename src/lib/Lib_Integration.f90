@@ -22,7 +22,7 @@ contains
                                 eulerSwitch,sourceSwitch, phaseChange,     &
                                 bodyAccel, srcBodyForce, axisym,           &
                                 nSectorFold, nMultiFold, nStencilRefresh,  &
-                                nInjNoCell, nInjMoved,                     &
+                                nInjNoCell, nInjMoved, nInjNoRatio,        &
                                 trajOn, scatOn, dNscat, npFloor, sixOverPi, pi, &
                                 epsBurn, mBurnAbs,                         &
                                 planeOn, planeX, failAfter, maxInnerIter, nm, nsm, &
@@ -128,6 +128,7 @@ contains
     logical  :: foldOnly   !> sector fold with no cell crossing
     integer  :: nSect
     logical  :: consumed   !> droplet ended INSIDE the domain with mass still on it
+    logical  :: noRatio    !> injection: a 411/413 parcel without a speed ratio over delta (it starts at rest)
     real(R8) :: shedM, shedV(3)   !> KH shed of this segment: the child's birth mass flow and velocity
     real(R8) :: mdotSeg           !> model 3: the stream flow over this segment, before a shed at its end
     real(R8) :: hShed, vShed
@@ -230,7 +231,11 @@ contains
         part%stateVar(4:6) = part%vInj   ! DB hand-off (pin_particles can't write stateVar pre-allocation)
         call part%dbInjectionFallback(gas, iu)
       else
-        call part%initializePart(geoblock,gasblock)
+        call part%initializePart(geoblock,gasblock,rhoTab,noRatio)
+        if (noRatio) then
+          !$OMP ATOMIC
+          nInjNoRatio = nInjNoRatio + 1
+        endif
       endif
       !> a solidifying parcel integrates T whatever its table
       if (part%varCp .and. .not. mod_isSolid) then; part%stateVar(7) = lookupTab(hTab,part%tp)
