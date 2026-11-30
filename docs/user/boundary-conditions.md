@@ -22,6 +22,7 @@ Each record carries a code, which says what happens to a particle that reaches t
 | `101` | Connection | it continues in the neighbouring block ([Connections & Chimera](boundaries/connections.md)) |
 | `201` | Periodic | it re-enters through the partner face with the same velocity ([Periodic faces](boundaries/connections.md#periodic-faces-201)) |
 | `102` | Chimera | it continues in the block that overlaps ([Chimera](boundaries/connections.md#chimera-faces-102)) |
+| `105`, `106` | Cut-overlap | not supported by this version: the setup stops ([Connections & Chimera](boundaries/connections.md)) |
 | `100` | Unresolved connection | it leaves: ATLAS found no partner or donor |
 | `200` | Axisymmetry | it is rotated back into the wedge ([Axisymmetry](boundaries/symmetry-walls.md#axisymmetry-200)) |
 | `300` | Symmetry | it is reflected ([Symmetry](boundaries/symmetry-walls.md#symmetry-300)) |
@@ -76,7 +77,7 @@ ATLAS translates these to numeric `bcdef` codes in `bc.txt`. IGLOO does not pars
 
 | Codes | Page |
 |---|---|
-| `101`, `201`, `102`, `100` | [Connections & Chimera](boundaries/connections.md) |
+| `101`, `201`, `102`, `105`, `106`, `100` | [Connections & Chimera](boundaries/connections.md) |
 | `300`, `200`, `301` and the others | [Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md) |
 | `401`–`403`, `411`, `413` | [Inlets](boundaries/inlets.md) |
 | The records, and the copies of several families | [Boundary-Condition Records](reference/boundary-conditions.md) |

@@ -11,6 +11,12 @@ with ONE record of the bc file spoiled:
   chimera-copies      copy 2 of that record writes the counts 2 0 against copy 1's 1 1 (the
                       same number of payload lines, so the file still reads record by record)
 
+and the INPUT/ of the two cut-overlap refusal cases, the same box with no record spoiled but its
+chimera records recoded (the payload lines of a 102 kept):
+
+  cut-code            every one of block 1 written 105, every one of block 2 106
+  cut-code-106        every one written 106 (its solfile.tec a link to cut-code's)
+
     make_chimera.py          (run from this directory; the output is committed)
 """
 import os
@@ -49,7 +55,8 @@ def first_chimera(recs, copy):
     return hits[(copy - 1) * per_copy]
 
 
-def spoil(name, edit, copy=1):
+def box_input(name):
+    """Writes the box into <name>/INPUT; returns that directory and the records of its bc file."""
     d = os.path.join(HERE, name, "INPUT")
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
@@ -58,15 +65,40 @@ def spoil(name, edit, copy=1):
     box.write_phase(os.path.join(d, "phase.txt"), 2)
     os.symlink(os.path.join("..", "..", "..", "..", "common", "properties.dat"),
                os.path.join(d, "properties.dat"))
-    recs = records(os.path.join(d, "bc.txt"))
-    r = first_chimera(recs, copy)
-    recs[r][1] = edit(recs[r][1])
+    return d, records(os.path.join(d, "bc.txt"))
+
+
+def write_records(d, recs):
     with open(os.path.join(d, "bc.txt"), "w") as f:
         for head, payload in recs:
             f.write(head + "\n")
             for ln in payload:
                 f.write(ln + "\n")
+
+
+def spoil(name, edit, copy=1):
+    d, recs = box_input(name)
+    r = first_chimera(recs, copy)
+    recs[r][1] = edit(recs[r][1])
+    write_records(d, recs)
     print(f"{name}/INPUT: record {r + 1} spoiled")
+
+
+def recode(name, codes, solfile=None):
+    """Every 102 header written with the code of its block in codes (the code alone replaced); solfile: the case whose
+    solfile.tec this one links to, in place of a copy of its own."""
+    d, recs = box_input(name)
+    if solfile:
+        os.remove(os.path.join(d, "solfile.tec"))
+        os.symlink(os.path.join("..", "..", solfile, "INPUT", "solfile.tec"), os.path.join(d, "solfile.tec"))
+    n = 0
+    for rec in recs:
+        t = rec[0].split()
+        if t[5] == "102":
+            rec[0] = rec[0].rstrip()[:-3] + codes[t[0]]
+            n += 1
+    write_records(d, recs)
+    print(f"{name}/INPUT: {n} chimera records recoded {' / '.join(sorted(set(codes.values())))}")
 
 
 def counts_three(p):
@@ -98,6 +130,8 @@ def main():
     spoil("chimera-donor-cell", donor_cell)
     spoil("chimera-weights", weight)
     spoil("chimera-copies", copy_counts, copy=2)
+    recode("cut-code", {"1": "105", "2": "106"})
+    recode("cut-code-106", {"1": "106", "2": "106"}, solfile="cut-code")
 
 
 if __name__ == "__main__":
