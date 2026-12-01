@@ -12,7 +12,7 @@ with ONE record of the bc file spoiled:
                       same number of payload lines, so the file still reads record by record)
 
 and the INPUT/ of the two cut-overlap refusal cases, the same box with no record spoiled but its
-chimera records recoded (the payload lines of a 102 kept):
+chimera records recoded (the payload lines of a 102 kept) and no cut file:
 
   cut-code            every one of block 1 written 105, every one of block 2 106
   cut-code-106        every one written 106 (its solfile.tec a link to cut-code's)

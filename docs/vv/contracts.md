@@ -33,7 +33,7 @@ change of any constant turns them red. They verify no model; they pin the transc
 
 An invalid input must stop the solver at setup with exit code 128, the `error stop` message on
 standard error, nothing injected and no output. The checker is shown to catch a healthy case, so it
-cannot pass vacuously. All 139 are refused; one more case, `stop-delta-march-nonfinite`, stops at the first
+cannot pass vacuously. All 177 are refused; one more case, `stop-delta-march-nonfinite`, stops at the first
 parcel's injection instead (a run-time stop, the same exit and message rule).
 
 | Area | Refused inputs |
@@ -49,6 +49,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 | Sections of `input.ini` | a key out of its section (a constant in `[IGLOO-Physics]`, `mollify` in `[IGLOO-IO]`); a section given twice; a section that is not read (`[IGLOO-General]`, `[IGLOO-Properties]`, …) |
 | Boundary file | record counts that are neither one copy nor one per family; copies that disagree; five spoiled chimera payloads; a periodic face without a periodic partner; an off-centre wedge; a pure 2D gas file; legacy headers; an empty payload; $\sum k_\rho \ge 1$ or a negative $k_\rho$; a 411/413 injection length (field 2) that is not a finite number above 0, or a 411/413 inlet under `NoDrag`; a 411/413 speed ratio that is not finite at a finite gas speed above 0 (a run-time stop at the injection, `stop-delta-march-nonfinite`); a gas file without density |
 | Gas order 2 | 101 and 201 faces whose orientation integers disagree with the partner cells |
+| Cut overlap | 105/106 records without the cut file (two cases), or the reverse (one); chimera and cut-overlap records in one file (one); thirty-five spoiled cut files and 105/106 payloads (version, syntax, ranges, duplicates, groups, volumes, pieces, retired cells and their donors and weights, the 105/106 records' blocks, donors and weights, the blocks of a pair, covered inlets); six controls read and accepted (four valid cut meshes, a 106 donor in the owner's first ghost layer, a partner's volume 5e-10 off), which this version then does not track |
 | Injection | ten defective size distributions (missing, unsorted, negative, zero radius, …) |
 | Output | a malformed `plane-x`, `scatter-floor` or `body-accel` |
 | Erosion | fifteen `[IGLOO-Erosion]` inputs: missing or unknown model, bad wall density, constants missing, out of range or given twice |

@@ -10,7 +10,7 @@
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
-#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},cut-code,cut-code-106,periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
+#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ cut_reader/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ cut-box-cross/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},cut-{code,code-106,shift,end,end3,donor-face,partner-vol-in,stray,mixed,pairs-empty,version,syntax,cell-range,cell-twice,vopen,vopen-zero,partner-vol,face-twice,piece-cell,piece-face,piece-nopair,retired-twice,retired-edge,retired-donor,retired-donor-cut,weights-range,weights-sum,weights-scale,retired-gap,group-pair,small-alone,uncut-retired,donor105-range,donor105,donor105-member,donor105-empty,donor105-nopair,donor-edge,donor106-nopair,facelet106-nopair,weights105,inlet-covered,inlet-covered-411,inlet-retired},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births} (e2e)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
@@ -224,6 +224,18 @@ igloo_unit_test(test_ghost_bc           infrastructure/ghost_bc           "unit;
 # F2-F5 (per-family krho/rp/gp/ds, one and two blocks) while the one-copy control F1 passes either way.
 # F8: the mollifier's link table joins a 201 pair (0 links on a table of 101 records only).
 igloo_unit_test(test_bc_families        infrastructure/bc_families        "unit;infrastructure;bc;io")
+# A cut-overlap mesh (codes 105/106 and the cut file) read through read_cdp_bc_file and read_cut_file, on the fixture
+# of tools/make_cut_case.py d1 (G 12^3 cells cut by H 6^3 cells), and the coupler's queries owner_of, cut_class and
+# group_volume: the closed form's classes, groups and holders, the volumes CELLS prints, and a mesh without the cut.
+# RED with the groups' holder replaced by the partner after the reader's checks: 96 cells off; with the holder rule
+# itself taken as the partner the reader refuses the fixture at its 105 donors (BCB writes the holders there); a
+# reader without the cut does not build it.
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/cut_reader/INPUT)
+foreach(_f cutd1-bc.txt cutd1-cut.txt)
+    configure_file(infrastructure/cut_reader/INPUT/${_f} ${CMAKE_CURRENT_BINARY_DIR}/cut_reader/INPUT/${_f} COPYONLY)
+endforeach()
+igloo_unit_test(test_cut_reader         infrastructure/cut_reader         "unit;infrastructure;cut")
+set_tests_properties(test_cut_reader PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cut_reader")
 # the ord2 dual must TILE the domain: its boundary cells straddle the boundary face, so an
 # unclipped one dilutes its deposited density by the outside fraction. Pins sum(dual cellVol)
 # == domain volume plus the per-cell 1/2, 1/4, 1/8 factors. NO e2e case GATES the 3D branch: the
@@ -1349,13 +1361,104 @@ igloo_refusal_case(refuse-chimera-weights  infrastructure/refusals/chimera-weigh
 igloo_refusal_case(refuse-chimera-copies   infrastructure/refusals/chimera-copies
                    "IGLOO: bc.txt family copies do not repeat the chimera donor counts of copy 1" "e2e;refusal;infrastructure;bc;chimera")
 # Cut-overlap faces (105, 106; refusals/make_chimera.py: the same box with its 102 records written 105 on block 1 and
-# 106 on block 2, or 106 on both), which this version does not read: a stop at the first such header, a 105 in
-# refuse-cut-code, a 106 in refuse-cut-code-106. RED on a reader without the stop (or without it for that code): the
-# payload's counts line read as the next header, the legacy-schema stop.
+# 106 on block 2, or 106 on both) without the cut file they need: refused once bc.txt is read, 105 and 106 records in
+# refuse-cut-code, 106 records alone in refuse-cut-code-106. RED on a reader without the cut (or without it for that
+# code): the payload's counts line read as the next header, the legacy-schema stop.
 igloo_refusal_case(refuse-cut-code         infrastructure/refusals/cut-code
-                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+                   "IGLOO: cut.txt: INPUT/cut.txt is missing: bc.txt holds cut-overlap (105/106) records" "e2e;refusal;infrastructure;bc;cut")
 igloo_refusal_case(refuse-cut-code-106     infrastructure/refusals/cut-code-106
+                   "IGLOO: cut.txt: INPUT/cut.txt is missing: bc.txt holds cut-overlap (105/106) records" "e2e;refusal;infrastructure;bc;cut")
+# The cut-overlap reader's set-up checks (refusals/make_cut.py: drag-stokes's box cut by an owner block, INPUT of four
+# meshes and one spoiled copy per check). Each case holds one spoil and stops with its text; the controls (the four
+# meshes, a 106 donor in H's first ghost layer across one face, a partner's volume 5e-10 off) pass every check and stop
+# with the text of a cut-overlap mesh this version does not track. RED on a reader without the cut: every case holding
+# a 105/106 record stops at that record's text, and refuse-cut-stray (105/106 written 400) runs to the end.
+igloo_refusal_case(refuse-cut-box-cross    infrastructure/cut-box-cross
                    "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-shift        infrastructure/refusals/cut-shift
+                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-end          infrastructure/refusals/cut-end
+                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-end3          infrastructure/refusals/cut-end3
+                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor-face   infrastructure/refusals/cut-donor-face
+                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-partner-vol-in infrastructure/refusals/cut-partner-vol-in
+                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-stray        infrastructure/refusals/cut-stray
+                   "IGLOO: cut.txt: INPUT/cut.txt is present but bc.txt holds no cut-overlap (105/106) record" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-mixed        infrastructure/refusals/cut-mixed
+                   "IGLOO: chimera (102) and cut-overlap (105/106) records in one bc.txt are not supported" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-pairs-empty   infrastructure/refusals/cut-pairs-empty
+                   "IGLOO: bc.txt: a 105 facelet (block 2 face 1 cell (1,1)) is on a block that cuts no block (PAIRS)" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-version      infrastructure/refusals/cut-version
+                   "IGLOO: cut.txt: format version 2: this version reads CUT 1" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-syntax       infrastructure/refusals/cut-syntax
+                   "IGLOO: cut.txt: line 306: cannot read the line FACES <count>" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-cell-range   infrastructure/refusals/cut-cell-range
+                   "IGLOO: cut.txt: CELLS line 6: cell out of range (block 1 cell 61 1 1)" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-cell-twice   infrastructure/refusals/cut-cell-twice
+                   "IGLOO: cut.txt: CELLS line 7: block 1 cell 20 1 1 is listed twice" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-vopen        infrastructure/refusals/cut-vopen
+                   "IGLOO: cut.txt: block 1 cell 21 1 1: open volume 3.750000E-07 outside (0, V = 2.500000E-07]" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-vopen-zero    infrastructure/refusals/cut-vopen-zero
+                   "IGLOO: cut.txt: block 1 cell 21 1 1: open volume 0.000000E+00 outside (0, V = 2.500000E-07]" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-partner-vol   infrastructure/refusals/cut-partner-vol
+                   "IGLOO: cut.txt: block 1 cell 20 1 1: volume 2.500000E-07 is not this mesh's 2.500000E-07 (relative difference 2.00E-09)" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-face-twice   infrastructure/refusals/cut-face-twice
+                   "IGLOO: cut.txt: FACES line 308: block 1 face 1 21 1 1 is listed twice" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-piece-cell    infrastructure/refusals/cut-piece-cell
+                   "IGLOO: cut.txt: piece 1 names a cell of G that is not cut (block 1 cell 1 1 1)" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-piece-face    infrastructure/refusals/cut-piece-face
+                   "IGLOO: cut.txt: piece 1 names a facelet of H that is not 105 (block 2 face 3 cell (1,1))" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-piece-nopair  infrastructure/refusals/cut-piece-nopair
+                   "IGLOO: cut.txt: piece 1: block 1 does not cut block 3 (PAIRS)" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-retired-twice infrastructure/refusals/cut-retired-twice
+                   "IGLOO: cut.txt: RETIRED line 532: block 1 cell 22 1 1 is listed twice" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-retired-edge infrastructure/refusals/cut-retired-edge
+                   "IGLOO: cut.txt: RETIRED donor (block 2 cell 0 0 1) is neither a cell of block 2 nor of its first ghost layer across one face" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-retired-donor infrastructure/refusals/cut-retired-donor
+                   "IGLOO: cut.txt: RETIRED donor (block 1 cell 22 1 1) is a retired cell" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-retired-donor-cut infrastructure/refusals/cut-retired-donor-cut
+                   "IGLOO: cut.txt: RETIRED donor (block 1 cell 1 1 1) is not in a block that cuts block 1" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-weights-range infrastructure/refusals/cut-weights-range
+                   "IGLOO: cut.txt: RETIRED line 529: a weight of block 1 cell 22 1 1 is outside [0, 1]" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-weights-sum   infrastructure/refusals/cut-weights-sum
+                   "IGLOO: cut.txt: RETIRED line 529: the weights of block 1 cell 22 1 1 do not sum to 1" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-weights-scale infrastructure/refusals/cut-weights-scale
+                   "IGLOO: cut.txt: RETIRED line 529: the weights of block 1 cell 22 1 1 do not sum to 1" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-retired-gap  infrastructure/refusals/cut-retired-gap
+                   "IGLOO: cut.txt: the retired cells and the RETIRED records differ (block 1 cell 22 1 1)" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-group-pair   infrastructure/refusals/cut-group-pair
+                   "IGLOO: cut.txt: group 1 is not a pair of one cut cell below half open and one partner" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-small-alone  infrastructure/refusals/cut-small-alone
+                   "IGLOO: cut.txt: block 1 cell 21 1 1: open fraction 0.3000000000 below 0.5 and no group" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-uncut-retired infrastructure/refusals/cut-uncut-retired
+                   "IGLOO: cut.txt: block 1 cell 22 1 1 is retired beside a cell that is neither cut nor retired" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor105-range infrastructure/refusals/cut-donor105-range
+                   "IGLOO: bc.txt: a 105 donor (block 2 cell 20 1 1) is not a cell of another block of the mesh" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor105      infrastructure/refusals/cut-donor105
+                   "IGLOO: bc.txt: a 105 donor (block 1 cell 22 1 1) is a retired cell" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor105-member infrastructure/refusals/cut-donor105-member
+                   "IGLOO: bc.txt: a 105 donor (block 1 cell 21 1 1) is a group's member other than its holder" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor105-empty infrastructure/refusals/cut-donor105-empty
+                   "IGLOO: bc.txt: a 105 facelet (block 2 face 1 cell (1,1)) has no layer-1 donor" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor105-nopair infrastructure/refusals/cut-donor105-nopair
+                   "IGLOO: bc.txt: a 105 donor (block 3 cell 1 1 1) is not in a block that block 1 cuts" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor-edge   infrastructure/refusals/cut-donor-edge
+                   "IGLOO: bc.txt: a 106 donor (block 1 cell 0 0 1) is neither a cell of block 1 nor of its first ghost layer across one face" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-donor106-nopair infrastructure/refusals/cut-donor106-nopair
+                   "IGLOO: bc.txt: a 106 donor (block 3 cell 1 1 1) is not in a block that cuts block 2" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-facelet106-nopair infrastructure/refusals/cut-facelet106-nopair
+                   "IGLOO: bc.txt: a 106 facelet (block 3 face 1 cell (1,1)) is on a block no block cuts (PAIRS)" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-weights105   infrastructure/refusals/cut-weights105
+                   "IGLOO: bc.txt: the layer-1 donors of a 105 facelet (block 2 face 1 cell (1,1)) do not sum to 1" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-inlet-covered infrastructure/refusals/cut-inlet-covered
+                   "IGLOO: block 2 face 3 cell (29,1): an inlet facelet is covered by block 1 (cut-overlap): not supported" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-inlet-covered-411 infrastructure/refusals/cut-inlet-covered-411
+                   "IGLOO: block 2 face 3 cell (29,1): an inlet facelet is covered by block 1 (cut-overlap): not supported" "e2e;refusal;infrastructure;bc;cut")
+igloo_refusal_case(refuse-cut-inlet-retired infrastructure/refusals/cut-inlet-retired
+                   "IGLOO: block 2 face 3 cell (30,1): an inlet facelet is covered by block 1 (cut-overlap): not supported" "e2e;refusal;infrastructure;bc;cut")
 # A one-sided periodic (201) face (refusals/make_periodic.py: face 3 names face-4 partners whose records are 400):
 # the field mollifier's link table refuses it. RED on a link table without 201 records: the run integrates, exit 0.
 igloo_refusal_case(refuse-periodic-not-mutual infrastructure/refusals/periodic-not-mutual

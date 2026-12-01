@@ -8,9 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Boundary codes 105 and 106 (cut-overlap faces) in `bc.txt` stop the setup with
-  `IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`, at the first such header, instead of
-  the legacy-schema stop on their payload; tests `refuse-cut-code` (a 105 first) and `refuse-cut-code-106`.
+- Cut-overlap meshes: the boundary codes 105 and 106 (an owner block's facelets on the cut, the cut block's facelets
+  inside the owner; a chimera record's payload, layer-1 donors kept) and the cut file `INPUT/<prefix>cut.txt` that
+  ATLAS's BCB writes beside `bc.txt` are read and checked at setup (`Lib_Cut.f90`, module `IGLOO_cut`): each
+  inconsistency of the file, of the 105/106 donors and weights (a donor, a piece or a record outside its pair
+  included), a chimera record beside them and an inlet the owner covers stops the setup with its reason, and the
+  setup line counts the pairs, facelets, cut cells, groups and retired cells. Volumes are checked against IGLOO's to
+  1e-9 relative. A valid cut-overlap mesh then stops with
+  `IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`: no parcel is tracked on it yet.
+  `IGLOO_Mod_Exchange` answers `owner_of`, `cut_class` and `group_volume` for a cell. `tests/tools/make_cut_case.py`
+  writes cut-overlap fixtures of axis-aligned blocks by BCB's rules. Tests `test_cut_reader`, `refuse-cut-*` (a
+  case per check, six accepted controls); `refuse-cut-code` and `refuse-cut-code-106` (105/106 records without the cut
+  file) stop at the missing file. See docs/user/reference/connected-faces.md.
 
 ## [2.0.1] - 2026-12-10
 

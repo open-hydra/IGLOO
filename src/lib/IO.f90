@@ -669,11 +669,6 @@ contains
         write(*,*) '  Legacy-schema bc.txt? Regenerate it (ATLAS BCB) before running IGLOO.'
         error stop 'IGLOO: bc.txt line is not six integers with a 3-digit code (legacy schema?)'
       endif
-      !> cut-overlap faces (105, 106) are not read by this version: stop at the header, before their payload lines
-      if (code == 105 .or. code == 106) then
-        write(*,'(A)') '[ERROR] IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
-        error stop 'IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
-      endif
       nrec = nrec + 1
       call skipPayload(u, code)
     enddo
@@ -712,7 +707,7 @@ contains
             select case (cell%bcdef)
               case (101,201)
                 read(u,*)
-              case (102)
+              case (102, 105, 106)
                 call readChimera(u, cell)
               case (401:403, 411, 413)
                 read(u,*)
@@ -733,7 +728,7 @@ contains
                 ' does not repeat the faces of family 1, at record ', ic
               error stop 'IGLOO: bc.txt family copies do not repeat the faces of copy 1'
             endif
-            if (code == 102) then
+            if (code == 102 .or. code == 105 .or. code == 106) then
               call readChimeraCounts(u, nchi)
               if (any(nchi /= cell%chimN)) then
                 write(*,'(A,I0,A,I0,A,I0)') ' [IGLOO::read_cdp_bc_file] family ', c, ' of block ', b, &
@@ -791,9 +786,9 @@ contains
             cell%connectionFace  = readLine(ci_n)
             cell%orient = readLine(ci_n+1:ci_n+4)
 
-          ! Chimera: the donors were taken in pass 1
-          case (102)
-            call skipPayload(u, 102)
+          ! Chimera and cut-overlap: the donors were taken in pass 1
+          case (102, 105, 106)
+            call skipPayload(u, cell%bcdef)
 
           ! Inflows — blank/tab tokens (a slash is an ordinary character); legacy 7-column files. 411 and 413 are 401
           ! and 403 whose field 2 is the injection length delta [m] in place of kV
@@ -935,7 +930,7 @@ contains
   end subroutine read_cdp_bc_file
 
 
-  !> Layer-1 donors of a 102 facelet (block, i, j, k and a volume weight per line) kept on the cell;
+  !> Layer-1 donors of a 102, 105 or 106 facelet (block, i, j, k and a weight per line) kept on the cell;
   !  the layer-2 lines are read and dropped.
   subroutine readChimera(u, cell)
     use IGLOO_data_block, only: obj_bc_cell
@@ -963,7 +958,7 @@ contains
   end subroutine readChimera
 
 
-  !> The counts line of a 102 record: the donor counts of the two ghost layers.
+  !> The counts line of a 102, 105 or 106 record: the donor counts of the two ghost layers.
   subroutine readChimeraCounts(u, nchi)
     implicit none
     integer, intent(in)  :: u
@@ -1580,14 +1575,15 @@ contains
 
 
   !> Skip the payload of a bc.txt record whose header carries `code`: one line for a 101/201
-  !  connection or a 401-403/411/413 inlet; the counts line and the donor lines of a 102 chimera facelet.
+  !  connection or a 401-403/411/413 inlet; the counts line and the donor lines of a 102 chimera facelet
+  !  and of a 105/106 cut-overlap facelet.
   subroutine skipPayload(u, code)
     implicit none
     integer, intent(in) :: u, code
     integer :: nchi(2), d
     select case (code)
     case (101, 201, 401:403, 411, 413); read(u,*)
-    case (102)
+    case (102, 105, 106)
       call readChimeraCounts(u, nchi)
       do d = 1, sum(nchi)
         read(u,*)
