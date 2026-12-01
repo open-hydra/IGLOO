@@ -63,7 +63,7 @@ The last column is what the code does to the **gas** ghost ring under `gas-order
 | `101` | Conformal connection | Conformal block interface: the particle continues in the partner block (see [Block Connections](#block-connections-code-101)). An extra data line follows with the partner block/i/j(/k)/face and the four orientation integers. | **Interpolated** — the partner block's gas at the ghost node. |
 | `201` | Periodic transport | Translational periodicity: position is shifted by the vector from the exit face center to the partner face center; velocity is unchanged. The partner cell is read from the extra data line. | **Interpolated**, as 101, at the node's periodic image. |
 | `102` | Chimera (overset) face | The block overlaps another one: the particle continues in whichever block contains it (see [Chimera faces](#chimera-faces-code-102)); one found in no block leaves the domain there. The record carries the donor cells of the two ghost layers behind the facelet. | **Interpolated** — the overlapping block's gas at the ghost node. |
-| `105`, `106` | Cut-overlap face | Not supported by this version: IGLOO stops at setup with `IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`. | — |
+| `105`, `106` | Cut-overlap face | An owner block cuts another one: 105 is a facelet of the owner on the cut, 106 a facelet of the cut block inside the owner; the records carry a 102's donor payload and the cut itself is in `INPUT/<prefix>cut.txt` (see [Cut-overlap faces](#cut-overlap-faces-codes-105-106)). Read and checked; no parcel is tracked on such a mesh yet: the setup then stops with `IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`. | — |
 | `100` | Unresolved connection | ATLAS's code for a connection or chimera facelet that found no partner or donor; header only. The particle leaves the domain there. | Linear fill. |
 | `300` | Symmetry / reflection | Velocity is reflected through the face normal (elastic wall). Grazing impacts ($v_n / \|v\| < 0.02$) slide along the face to prevent micro-bounce skating, set back `graze-standoff` parcel diameters inside the cell; in the corner of two symmetry faces the parcel is set clear of both (`corner-clear`). | **Mirror ghost** — the ghost node is the mirror image of the node one step inside (behind the edge of two planes: the point that puts the centre of the four nodes around the edge on it) and takes the mirrored state, so the sampled `v_n` is 0 over the whole plane and only the velocity along the edge is left on the edge of two planes. Scalars and tangential velocity are even across the plane: where the next node inside lies on the normal (skew below 0.1) the plane takes the value of the fit $a + b\,d^2$ through the two nodes ($d$ the distance from the plane), elsewhere the first node's value. A fitted scalar that is not positive falls back to the first node's value. The nodes on the axis of an axisymmetric mesh keep the axis rule (code 200 below). |
 | `200` | Axisymmetric wedge | Position and velocity are rotated by $\pm\Delta\theta$ about the x-axis to fold the particle back into the wedge sector. `face6` (+k) rotates by $-\Delta\theta$; `face5` (-k) by $+\Delta\theta$. $\Delta\theta$ is the wedge angle, computed from the mesh k-layer geometry. | Linear fill; a ghost node on the axis is then overridden: the scalars and the axis-parallel velocity take the value on the axis of the fit $a + b\,r^2$ through the first two cells of the index line (the first cell's value where there is no second cell, where the radius does not grow along the line, or where a fitted scalar is not positive), the velocity normal to the axis is zero. |
@@ -345,6 +345,62 @@ uniform over the cell it is split from). A facelet with an empty layer 1 keeps z
 `test_mollify_blocks` (U-M (ii), (iii)) and `test_bc_families` (F6b).
 
 ---
+
+## Cut-overlap faces (codes 105, 106)
+
+An owner block H covers part of a block G, and G is cut along H's boundary: every point of the domain belongs to one
+cell — a cell of H, an untouched or cut cell of G, or a group. ATLAS's BCB writes the facelets of H on the cut as 105
+and the facelets of G inside H as 106, each with the payload of a chimera record (the donor counts of the two ghost
+layers, then the donor lines `block i j k weight`, layer 1 first): the donors of a 105 are cells of G (a group's
+holder), those of a 106 cells of H or of H's first ghost layer across one face. It writes the cut beside `bc.txt`, in
+`INPUT/<prefix>cut.txt`:
+
+```
+CUT 1
+# a comment line
+PAIRS np        then np lines   H G ratio n_coarser
+CELLS nc        then nc lines   block i j k class group volume xc yc zc
+FACES nf        then nf lines   block d i j k Sx Sy Sz xf yf zf
+PIECES npc      then npc lines  Hb Hi Hj Hk Hf Gb Gi Gj Gk Sx Sy Sz xp yp zp
+RETIRED nr      then per cell   block i j k nd, and nd lines Hb Hi Hj Hk weight
+```
+
+A cell of G is untouched (class 0), cut (1: `volume` its open volume, `(xc, yc, zc)` its open centroid) or retired
+(2: wholly inside H). A cut cell with less than half of its volume open is merged with one face neighbour, its
+partner: an untouched cell (class 0, its whole volume) or a cut cell with half or more of its volume open (class 1, its
+open volume). The two form a group (`group` > 0, ids of the whole file), held by the member with the lower (k, j, i). A face `d i j k` lies between cells `n` and `n + 1` along `d` (`n` the index
+written; 0 and N are the block's boundary faces). A piece is the part of one 105 facelet of H inside one cut cell.
+A retired cell's donors are cells of H (or of H's first ghost layer across one face) with trilinear weights. The
+donors and the pieces of a pair lie in its two blocks: a 105 facelet's donors in G, a 106 facelet's and a retired
+cell's in H.
+
+IGLOO reads the 105/106 records as chimera records (copy 1's layer-1 donors kept) and then the cut file, and stops
+the setup, with the reason, on: a cut file without 105/106 records or 105/106 records without the cut file; chimera
+(102) and cut-overlap records in one file; a version other than `CUT 1`; a line it cannot read; an index out of range;
+a cell, face or retired cell listed twice; a class outside 0-2 or a class 0 without a group; a group that is not one
+cut cell below half open and one partner (half open or more within 1e-9); a cut cell below half open (beyond 1e-9) in
+no group; an open volume outside (0, V] or a partner's volume other than the mesh's (both to 1e-9 relative, V the
+cell's volume as IGLOO computes it from the nodes of the gas file: ATLAS's own where the writer keeps 17 significant
+digits, as ORION's does; the tolerance also holds nodes of 16 digits up to coordinates 3e5 cells from the origin); a
+piece whose cell of G is not cut, whose facelet of H is not a 105, or whose blocks are not a pair; a retired
+cell without its RETIRED record or the reverse; a RETIRED donor that is retired, across an edge or a corner of H, or in
+a block that does not cut the retired cell's (G's own cells among them); a RETIRED weight outside [0, 1], or weights
+not summing to 1 within 1e-12; a retired cell beside a cell that is neither cut nor retired; a 105 facelet on a block
+that cuts none or a 106 facelet on a block none cuts (PAIRS); a 105/106 facelet without a layer-1 donor; a 105 or 106
+donor that is not a cell of another block; a 105 donor that is retired, a group's member other than its holder, or in
+a block the facelet's block does not cut; a 106 donor across an edge or a corner of H, or in a block that does not cut
+the facelet's; layer-1 weights of a 105/106 not summing to 1 within 1e-12; an inlet facelet (401-403, 411, 413) on a
+retired cell, or on a cut cell whose face is in FACES (an inlet H covers in part). Of FACES
+IGLOO keeps only the faces on the blocks' boundaries, for that last check. The setup line
+
+```
+ [IGLOO] cut-overlap: <p> pair(s), <n5> owner facelets (105), <n6> cut-block facelets (106), <c> cut cells (<g> groups), <r> retired cells
+```
+
+follows, and this version then stops (`IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`):
+no parcel is tracked on a cut-overlap mesh yet. The coupler's queries `owner_of`, `cut_class` and `group_volume`
+(`IGLOO_Mod_Exchange`) answer for each cell of G the cell holding its data, its class and the volume its data refer
+to. Verified by `test_cut_reader` and the `refuse-cut-*` cases (see [Contracts](../vv/contracts.md#refusals)).
 
 ## Connected faces: the particle search
 
