@@ -79,6 +79,7 @@ contains
     use IGLOO_IO_INI, only: read_IGLOO_input
     use IGLOO_Lib_Statistics, only: initRandomSeed
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
+    use IGLOO_cut,            only: read_cut_file, cutMesh
     use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
     use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion
@@ -152,6 +153,12 @@ contains
       endif
     endif
     call read_cdp_bc_file(IGLOO_phase_prefix,self%material,self%geoblock,self%gasblock)
+    !> A cut-overlap mesh (105/106 records): its cut file read and checked; this version tracks no parcel on it.
+    call read_cut_file(IGLOO_phase_prefix, self%geoblock)
+    if (cutMesh) then
+      write(*,'(A)') '[ERROR] IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
+      error stop 'IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
+    endif
     !> [IGLOO-Erosion]: the faces holding a wall cell and their sums (an empty entry per block otherwise).
     call setupWall(self%geoblock, self%wall, nm, nWallFace)
     if (erosionOn .and. mpi_is_root) then

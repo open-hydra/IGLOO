@@ -10,7 +10,7 @@ face (`bcdef`). Some codes add a line to the header:
 |---|---|
 | `401`, `402`, `403`, `411`, `413` | the [inlet columns](#inlet-columns) |
 | `101`, `201` | the [connection line](#connection-line) |
-| `102` | the [donors](#chimera-donors) |
+| `102`, `105`, `106` | the [donors](#chimera-donors) |
 | `100` and the others | nothing |
 
 ## Inlet columns

@@ -7,8 +7,8 @@ usage: python3 -B bc401.py [--check] [--families N] <bc.txt> [<bc.txt> ...]
        from bc401 import convert; convert(path, families=N, quiet=True)   (a generator, after writing)
 
 Records as IGLOO reads them: a header of 6 integers (block i j k face code), then one payload line for 101, 201 and
-401-403, a counts line and n1 + n2 donor lines for 102, nothing for the other codes. The table may be repeated once per
-family (copies); per cell, over its copies in file order: krhoTot = the sum of field 1 of its 401 records (a one-copy
+401-403, a counts line and n1 + n2 donor lines for 102, 105 and 106, nothing for the other codes. The table may be repeated
+once per family (copies); per cell, over its copies in file order: krhoTot = the sum of field 1 of its 401 records (a one-copy
 file: its value added once per family, IGLOO's rule; the families from --families or the sibling <prefix>phase.txt,
 the sum of the group counts of its material lines, or 1 without that file), G = the sum of field 1 of its 402/403 records (likewise). Each 401
 payload becomes k' = krho/(1 - krhoTot) in place of krho (17 significant digits: the double read back is the one
@@ -39,7 +39,7 @@ def walk(lines):
         code = int(t[5])
         if code in (101, 201, 401, 402, 403):
             pay = [i + 1]
-        elif code == 102:
+        elif code in (102, 105, 106):
             n1, n2 = (int(x) for x in lines[i + 1].replace(',', ' ').split()[:2])
             pay = list(range(i + 1, i + 2 + n1 + n2))
         else:

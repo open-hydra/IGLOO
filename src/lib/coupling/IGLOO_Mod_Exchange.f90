@@ -23,6 +23,11 @@
 !                         mass fraction of its vapour (evaporation), the effective oxidiser mole fraction (Beckstead);
 !                         without it, a dry gas and a pure oxidiser
 !
+!  On a cut-overlap mesh (codes 105/106 and the cut file), where every point belongs to one cell:
+!    owner_of      the cell holding a cell's data: itself, the holder of its group, none for a retired cell
+!    cut_class     0 untouched, 1 cut, 2 retired (0 everywhere on a mesh without the cut)
+!    group_volume  the volume a cell's data refer to: its own, its open volume, its group's; 0 when retired
+!
 !  material_id gives a material's index from its name, gen_diameter the diameter (its constant d-gen) the
 !  coupler gives the drops of the mass a burning material generates in another phase. A refusal comes back in plain words in `why` (empty when
 !  accepted); nothing is changed then.
@@ -35,6 +40,7 @@ module IGLOO_Mod_Exchange
   public :: material_id, gen_diameter, exchange_rate, gas_rate, track_processed
   public :: absorption_packet, add_absorption_rate, add_removal_rate, add_birth_rate, clear_import_rates
   public :: set_gas_fraction
+  public :: owner_of, cut_class, group_volume
 
   !> One material's exchange in one cell [per second].
   type :: exchange_t
@@ -349,6 +355,63 @@ contains
     why = ''
     if (m < 1 .or. m > size(igloo%material)) why = 'no material of this run has that index'
   end function refuse_material
+
+
+  !> The cell [block, i, j, k] holding the data of geometry cell (i, j, k) of block b: the cell itself, or on a
+  !  cut-overlap mesh the holder of its group; [0, 0, 0, 0] for a retired cell and for a cell outside the run's blocks.
+  function owner_of(igloo, b, i, j, k) result(o)
+    use IGLOO_cut, only: cutMesh, cutBlk
+    type(obj_IGLOO), intent(in) :: igloo
+    integer,         intent(in) :: b, i, j, k
+    integer :: o(4)
+
+    o = 0
+    if (.not. cell_of_run(igloo, b, i, j, k)) return
+    o = [b, i, j, k]
+    if (cutMesh) o = cutBlk(b)%hold(:, i, j, k)
+  end function owner_of
+
+
+  !> The class of geometry cell (i, j, k) of block b on a cut-overlap mesh: 0 untouched, 1 cut, 2 retired; 0 on a mesh
+  !  without the cut; -1 for a cell outside the run's blocks.
+  integer function cut_class(igloo, b, i, j, k) result(c)
+    use IGLOO_cut, only: cutMesh, cutBlk
+    type(obj_IGLOO), intent(in) :: igloo
+    integer,         intent(in) :: b, i, j, k
+
+    c = -1
+    if (.not. cell_of_run(igloo, b, i, j, k)) return
+    c = 0
+    if (cutMesh) c = cutBlk(b)%cls(i, j, k)
+  end function cut_class
+
+
+  !> The volume [m3] the data of geometry cell (i, j, k) of block b refer to: the cell's, on a cut-overlap mesh its
+  !  open volume (a cut cell) or its group's (both members of a group); 0 for a retired cell and for a cell outside the
+  !  run's blocks.
+  real(R8) function group_volume(igloo, b, i, j, k) result(v)
+    use IGLOO_cut, only: cutMesh, cutBlk
+    type(obj_IGLOO), intent(in) :: igloo
+    integer,         intent(in) :: b, i, j, k
+
+    v = 0._R8
+    if (.not. cell_of_run(igloo, b, i, j, k)) return
+    v = igloo%geoblock(b)%cellVol(i, j, k)
+    if (cutMesh) v = cutBlk(b)%vown(i, j, k)
+  end function group_volume
+
+
+  !> Geometry cell (i, j, k) of block b is a cell of the run.
+  logical function cell_of_run(igloo, b, i, j, k)
+    type(obj_IGLOO), intent(in) :: igloo
+    integer,         intent(in) :: b, i, j, k
+
+    cell_of_run = .false.
+    if (.not. allocated(igloo%geoblock)) return
+    if (b < 1 .or. b > size(igloo%geoblock)) return
+    cell_of_run = i >= 1 .and. i <= igloo%geoblock(b)%Nx .and. j >= 1 .and. j <= igloo%geoblock(b)%Ny .and. &
+                  k >= 1 .and. k <= igloo%geoblock(b)%Nz
+  end function cell_of_run
 
 
   !> '' for a material index and a geometry cell of the run, else why not.

@@ -1,0 +1,7 @@
+CUT       1
+# make_cut_case.py shift: the closed-form cut of axis-aligned blocks, BCB's rules, snap 6.30E-15 m
+PAIRS       0
+CELLS       0
+FACES       0
+PIECES       0
+RETIRED       0

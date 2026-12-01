@@ -22,7 +22,7 @@ Each record carries a code, which says what happens to a particle that reaches t
 | `101` | Connection | it continues in the neighbouring block ([Connections & Chimera](boundaries/connections.md)) |
 | `201` | Periodic | it re-enters through the partner face with the same velocity ([Periodic faces](boundaries/connections.md#periodic-faces-201)) |
 | `102` | Chimera | it continues in the block that overlaps ([Chimera](boundaries/connections.md#chimera-faces-102)) |
-| `105`, `106` | Cut-overlap | not supported by this version: the setup stops ([Connections & Chimera](boundaries/connections.md)) |
+| `105`, `106` | Cut-overlap | read and checked, then the setup stops: no parcel is tracked on such a mesh yet ([Cut-overlap faces](reference/connected-faces.md#cut-overlap-faces-105-106)) |
 | `100` | Unresolved connection | it leaves: ATLAS found no partner or donor |
 | `200` | Axisymmetry | it is rotated back into the wedge ([Axisymmetry](boundaries/symmetry-walls.md#axisymmetry-200)) |
 | `300` | Symmetry | it is reflected ([Symmetry](boundaries/symmetry-walls.md#symmetry-300)) |
