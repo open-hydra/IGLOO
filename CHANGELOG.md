@@ -19,6 +19,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   writes cut-overlap fixtures of axis-aligned blocks by BCB's rules. Tests `test_cut_reader`, `refuse-cut-*` (a
   case per check, six accepted controls); `refuse-cut-code` and `refuse-cut-code-106` (105/106 records without the cut
   file) stop at the missing file. See docs/user/boundary-conditions.md.
+- Cut-overlap meshes, what the parcels deposit (not yet reached: the setup still stops at a valid cut-overlap mesh).
+  A parcel's deposits go to the cell holding its geometry cell's data (`IGLOO_cut`'s `deposit_cell`: the cell, or
+  its group's holder) at both gas orders, a per-volume (Eulerian) deposit divided by the volume those data refer to
+  (`deposit_volume`), and the accumulators keep the geometry cells' shape there at gas order 2; the absorbed, removed
+  and held mass and the absorption and removal shares are written and read on that cell. The mollifier smooths such
+  a mesh on the cells' own volumes with no flux across a face of a retired cell (`binomial_smooth`, `sweepLinked`
+  and `mollifyBlocks` take the closed faces as an optional argument; without it their arithmetic is unchanged), a
+  group carried by both members during the passes and gathered on its holder after them (`cut_smooth`), and the log
+  prints the deposited composite before and after the smoothing. `source.tec` and `euler<fam>.tec` end with the
+  cells' `cut_class` there. `IGLOO_Mod_Exchange`'s `add_absorption_rate`, `add_removal_rate` and `add_birth_rate`
+  refuse a retired cell and a group's other member with their reasons; a birth starts at the position its cell
+  stands for (a cut cell's open centroid). Tests `test_cut_owner`, `test_mollify_blocks` U-C1..U-C8.
 - Injection: the boundary codes 411 and 413, a 401 and a 403 whose payload field 2 is an injection length δ [m] in
   place of kV. Each parcel starts at the speed ratio a particle of its own diameter, released at rest, reaches over δ
   in the gas of its injection cell under the run's drag law (`Lib_Drag::injectionSpeedRatio`); every other field,

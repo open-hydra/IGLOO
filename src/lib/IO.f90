@@ -1157,12 +1157,14 @@ contains
 
   !> Write the source (source.tec) and per-family eulerian (euler<fam>.tec) grid fields: the stream writer from the
   !  blocks' arrays, ORION's writer from their copies under IGLOO_TEC_FAST=0 or when the stream writer fails; `tag` is
-  !  the sweep suffix appended to the file names.
+  !  the sweep suffix appended to the file names. On a cut-overlap mesh both files end with the cells' cut_class (0
+  !  untouched, 1 cut, 2 retired).
   subroutine write_outfield(material,geoblock,sourceblock,eulerblock,srcSwitch,eulSwitch,tag)
     use IR_Precision
     use Lib_Tecplot
     use Lib_ORION_data
     use IGLOO_Mod_TecASCII, only: tec_fast_enabled
+    use IGLOO_cut, only: cutMesh
     use IGLOO_variables, only: llen, nm, nfam, IGLOO_phase_prefix
     use IGLOO_data_block, only: obj_block, obj_sourceblock, obj_eulerblock
     use IGLOO_data_phases, only: obj_material
@@ -1188,6 +1190,7 @@ contains
         varnames = trim(varnames)//'"'//trim('wdot(')//trim(material(i)%matName)//')"'
       enddo
       varnames = trim(varnames)//trim('"Fx" "Fy" "Fz" "E"')
+      if (cutMesh) varnames = trim(varnames)//' "cut_class"'
       write(*,*)
       write(*,*)' Writing tec-fomat file: ',trim(file),'.tec'
       write(*,*)
@@ -1213,6 +1216,7 @@ contains
         file = 'euler'//trim(adjustl(str(.true.,fam)))
         varnames = ''
         varnames = trim(varnames)//trim('"rho<sub>p" "u<sub>p" "v<sub>p" "w<sub>p" "T<sub>p" "n<sub>p"')
+        if (cutMesh) varnames = trim(varnames)//' "cut_class"'
         fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//'.tec'
         E_IO = 1
         if (tec_fast_enabled()) then
@@ -1237,6 +1241,7 @@ contains
     use Lib_ORION_data
     use IGLOO_variables, only: nb, nm
     use IGLOO_data_block, only: obj_block, obj_sourceblock
+    use IGLOO_cut, only: cutMesh, cutBlk
     implicit none
     class(obj_block)     , intent(in)    :: geoblock(:)
     type(obj_sourceblock), intent(in)    :: sourceblock(:)
@@ -1259,10 +1264,11 @@ contains
       do k = 0, geoblock(b)%Nz;  do j = 0, geoblock(b)%Ny;  do i = 0, geoblock(b)%Nx
         oBlock%mesh(1:3,i,j,k) = geoblock(b)%node(:,i,j,k)
       enddo;  enddo;  enddo
-      allocate(oBlock%vars(1:nm+4,1:geoblock(b)%Nx,1:geoblock(b)%Ny,1:geoblock(b)%Nz))
+      allocate(oBlock%vars(1:nm+4+merge(1, 0, cutMesh),1:geoblock(b)%Nx,1:geoblock(b)%Ny,1:geoblock(b)%Nz))
       oBlock%vars(   1:nm  ,:,:,:) = sourceblock(b)%sourceMass(1:nm,:,:,:)
       oBlock%vars(nm+1:nm+3,:,:,:) = sourceblock(b)%sourceMom(1:3,:,:,:)
       oBlock%vars(   nm+4  ,:,:,:) = sourceblock(b)%sourceEn(:,:,:)
+      if (cutMesh) oBlock%vars(nm+5,:,:,:) = real(cutBlk(b)%cls, R8P)
       end associate
     enddo
 
@@ -1276,6 +1282,7 @@ contains
     use Lib_ORION_data
     use IGLOO_variables, only: nb
     use IGLOO_data_block, only: obj_block, obj_eulerblock
+    use IGLOO_cut, only: cutMesh, cutBlk
     implicit none
     class(obj_block)    , intent(in)    :: geoblock(:)
     type(obj_eulerblock), intent(in)    :: eulerblock(:)
@@ -1298,11 +1305,13 @@ contains
       do k = 0, geoblock(b)%Nz;  do j = 0, geoblock(b)%Ny;  do i = 0, geoblock(b)%Nx
         oBlock%mesh(1:3,i,j,k) = geoblock(b)%node(:,i,j,k)
       enddo;  enddo;  enddo
-      if (.not.allocated(oBlock%vars)) allocate(oBlock%vars(1:6,1:geoblock(b)%Nx,1:geoblock(b)%Ny,1:geoblock(b)%Nz))
+      if (.not.allocated(oBlock%vars)) &
+        allocate(oBlock%vars(1:6+merge(1, 0, cutMesh),1:geoblock(b)%Nx,1:geoblock(b)%Ny,1:geoblock(b)%Nz))
       oBlock%vars( 1 ,:,:,:) = eulerblock(b)%density(:,:,:)
       oBlock%vars(2:4,:,:,:) = eulerblock(b)%velocity(1:3,:,:,:)
       oBlock%vars( 5 ,:,:,:) = eulerblock(b)%temperature(:,:,:)
       oBlock%vars( 6 ,:,:,:) = eulerblock(b)%np(:,:,:)
+      if (cutMesh) oBlock%vars(7,:,:,:) = real(cutBlk(b)%cls, R8P)
       end associate
     enddo
 
@@ -1317,6 +1326,7 @@ contains
     use IGLOO_Mod_TecASCII, only: tec_grid_t, tec_grid_open, tec_grid_zone, tec_grid_field, tec_grid_close
     use IGLOO_variables, only: nb, nm, nsm
     use IGLOO_data_block, only: obj_block, obj_sourceblock
+    use IGLOO_cut, only: cutMesh, cutBlk
     implicit none
     class(obj_block)     , intent(in) :: geoblock(:)
     type(obj_sourceblock), intent(in) :: sourceblock(:)
@@ -1341,7 +1351,7 @@ contains
       if (any(lbound(sourceblock(b)%sourceEn) /= 1) .or. any(ubound(sourceblock(b)%sourceEn) /= [nx, ny, nz])) return
       nmax = max(nmax, int(nx + 1, I8)*int(ny + 1, I8)*int(nz + 1, I8))
     enddo
-    stat = tec_grid_open(g, fname, varnames, nm + 4, -10._R8, nmax)
+    stat = tec_grid_open(g, fname, varnames, nm + 4 + merge(1, 0, cutMesh), -10._R8, nmax)
     if (stat /= 0) return
     do b = 1, nb
       nx = geoblock(b)%Nx;  ny = geoblock(b)%Ny;  nz = geoblock(b)%Nz
@@ -1356,6 +1366,7 @@ contains
         call tec_grid_field(g, sourceblock(b)%sourceMom(d, 1:nx, 1:ny, 1:nz))
       enddo
       call tec_grid_field(g, sourceblock(b)%sourceEn(1:nx, 1:ny, 1:nz))
+      if (cutMesh) call tec_grid_field(g, real(cutBlk(b)%cls, R8))
     enddo
     stat = tec_grid_close(g)
   end function source_fast
@@ -1369,6 +1380,7 @@ contains
     use IGLOO_Mod_TecASCII, only: tec_grid_t, tec_grid_open, tec_grid_zone, tec_grid_field, tec_grid_close
     use IGLOO_variables, only: nb
     use IGLOO_data_block, only: obj_block, obj_eulerblock
+    use IGLOO_cut, only: cutMesh, cutBlk
     implicit none
     class(obj_block)    , intent(in) :: geoblock(:)
     type(obj_eulerblock), intent(in) :: eulerblock(:)
@@ -1394,7 +1406,7 @@ contains
       if (any(lbound(eulerblock(b)%np) /= 1) .or. any(ubound(eulerblock(b)%np) /= [nx, ny, nz])) return
       nmax = max(nmax, int(nx + 1, I8)*int(ny + 1, I8)*int(nz + 1, I8))
     enddo
-    stat = tec_grid_open(g, fname, varnames, 6, -10._R8, nmax)
+    stat = tec_grid_open(g, fname, varnames, 6 + merge(1, 0, cutMesh), -10._R8, nmax)
     if (stat /= 0) return
     do b = 1, nb
       nx = geoblock(b)%Nx;  ny = geoblock(b)%Ny;  nz = geoblock(b)%Nz
@@ -1408,6 +1420,7 @@ contains
       enddo
       call tec_grid_field(g, eulerblock(b)%temperature(1:nx, 1:ny, 1:nz))
       call tec_grid_field(g, eulerblock(b)%np(1:nx, 1:ny, 1:nz))
+      if (cutMesh) call tec_grid_field(g, real(cutBlk(b)%cls, R8))
     enddo
     stat = tec_grid_close(g)
   end function euler_fast

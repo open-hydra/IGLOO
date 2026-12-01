@@ -13,7 +13,7 @@ cells of their own block — so the guard checks that the total changed by exact
 took (`exchanged`, per block). Without an aligned link each block goes through `binomial_smooth` on its
 own.
 
-## Tests (`test_mollify_blocks.f90`, ctest `test_mollify_blocks`, labels `unit;infrastructure;mollify;t1`)
+## Tests (`test_mollify_blocks.f90`, ctest `test_mollify_blocks`, labels `unit;infrastructure;mollify;cut;t1`)
 
 A one-block grid with a random field q in [−1, 1] and random cell volumes V in [0.5, 1.5] is cut into
 blocks along whole index planes, every face cell on a cut linked to the cell across it (both ways, as
@@ -38,6 +38,14 @@ through `binomial_smooth`, 8 passes each.
 | U-M (i) | the chimera overlap mirror (`IGLOO_overlap`): a 12 × 5 × 4 grid of warped cells cut into two blocks overlapping by four columns, the overlap map built from the geometry (`buildOverlapMap`), random owner-only fields (each overlap cell's deposit in the block that owns it, 0 in the other); after `mirrorSource` each block's source equals the grid's on its range bit for bit, after `mirrorEuler` its eulerian densities to 1e-14 of the field scale (measured 1.5e-16: the amount moves as q·V_source/V_target, and the compiler's division can leave an ULP although the two volumes are equal); the coverage count is 2 in the overlap and 1 elsewhere, the covered fraction cov exactly 2.0 and 1.0, the map pairs 80 cells each way, the mirrored totals equal the other block's owner deposits and their sum Σ(n − 1)·S, to 1e-14 of Σ\|S\| | PASS |
 | U-M (ii) | the grid cut into two blocks overlapping by whole columns (block 1 = columns 1…i1, block 2 = i0…Nx), each holding the grid's values on its range (the mirror's result on coincident cells); block 1's face-2 cells and block 2's face-1 cells are chimera links with one donor of weight 1, the cell across the face in the other block: each block equals the uncut grid through `binomial_smooth` to 1e-13 of the field scale — 12 × 9 × 8 overlapping by four columns, 14 × 11 × 1 (2D), 10 × 7 × 6 overlapping by one column, and 80 × 12 × 12 above the OpenMP threshold (measured ≤ 1.6e-16) | PASS |
 | U-M (iii) | the guard's identity on the same blocks: each block's Σ q·V after the passes minus before equals what its chimera cells took (`exchanged`), to 1e-13 of Σ \|q\|·V (measured ≤ 2.9e-16), both exchanges non-zero | PASS |
+| U-C1 | the smoothing of a cut-overlap mesh (`IGLOO_cut`'s `cut_smooth`, 8 passes; cut data set by hand): a column of 32 unit cells, 17…32 retired, a unit deposit in the cut cell 16: nothing enters the retired cells (exactly 0), the sum stays 1; with the faces open (`binomial_smooth` without the mask) P(Bin(16,1/2) ≥ 9) = 26333/65536 enters them, exactly | PASS |
+| U-C2 | `test_cut_reader`'s fixture D1 (G 12³ cut by H 6³; its own copy in `INPUT/`): a unit deposit in each of its 448 band cells (class 0 or 1 with a cut or retired cell among its 26), on its holder: retired share exactly 0, \|final − raw\|/raw ≤ 1.1e-13 (measured 3.8e-16), the groups' other members 0; today's rule (cell volumes, faces open, no group) leaks 7.8958032e-02 of them into retired cells (the derivation's 7.895803e-02) | PASS |
+| U-C3 | an all-open mask against none, to 1e-13 of the field scale: `binomial_smooth` on 12 × 9 × 8 and 80 × 12 × 12 random grids, `mollifyBlocks` on 12 × 9 × 8 cut along x (101 links); measured ≤ 2.6e-16, 504, 6587 and 412 cells differing in their bits (the masked loop is another loop in the default build). Whether the path without a mask computes what it did before the mask existed is not this leg's: it is measured by building both and comparing their output, outside the suite | PASS |
+| U-C4 | D1 with its 96 groups: (a) a random positive deposit in each of the 1880 non-retired cells, on its holder: \|final − raw\|/raw 1.2e-15, retired share 0, no negative value, the other members 0; (b) a unit deposit in each group's holder only: final/raw 1 (0.99999999999999922); (c) (a)'s deposits as Eulerian densities per the volume the holder's data refer to: the amount (Σ q·V_own outside groups, each group's value times its volume) kept to 6.0e-16, both members equal | PASS |
+| U-C5 | a group's partner beside retired cells (cut data set by hand: an 8³ block, cells 6…8 along i retired, cells 5 cut, the cut cell (4,4,4) merged with (5,4,4) and (5,6,7) with (5,6,6), held by (4,4,4) and (5,6,6)): random deposits, 1.8e-16, retired share exactly 0 | PASS |
+| U-C6 | U-C5 with open fractions at the merge band's edge (0.5 − 1e-9) for the first group and a sliver (1e-9) for the second group's cut cell: 3.5e-16, retired share exactly 0, no negative value | PASS |
+| U-C7 | two columns of 8 cells joined by a 101 link, the four cells of block 2 nearest it retired, a unit deposit beside the link: nothing crosses the linked face (exactly 0), the sum stays 1 | PASS |
+| U-C8 | the value of every cell against the test's own transcription of the smoothing (its own volumes, groups, closed faces and gather; no module routine): a column of 16 unit cells, 13…16 retired, cell 12 cut (open 0.6) alone, the cut cell 11 (open 0.3) merged with the untouched 10, the cut cell 3 (open 0.3) with the cut cell 4 (open 0.8); random deposits on the holders as amounts and as densities per the holder's volume: every cell to 1e-13 of the largest value (measured 0, 0 cells differing in their bits) | PASS |
 
 ## RED
 
@@ -72,6 +80,19 @@ through `binomial_smooth`, 8 passes each.
   Σ \|q\|·V; the guard, which checks the sum over the blocks, passes.
 - **The donors debited** by what the receivers took (a conservative halo): the guard stops the program
   at the first U-M (ii) case, `Sum(q*V) over the blocks NOT conserved`, 2.8e-2 of Σ \|q\|·V.
+- **The smoother's mask ignored** (every face open): into the retired cells U-C1 0.402, U-C2 32.2 of 448, U-C4 (a)
+  41.0 (and 1.3e5 of the Eulerian density in (c)), U-C5 and U-C6 47, U-C7 0.391; U-C3 then has 0 cells differing.
+- **The group's volume given to the smoother on both members** (the members carrying S_grp/V_grp on V_grp each),
+  planted with the deposit cell taken as the geometry cell itself
+  (`test_cut_owner`'s RED): U-C4 (b), whose deposits sit on the holders, final/raw 1.9999999999999989 (each group's
+  deposit doubled); under both, U-C2 4.3e-1, U-C4 (a) 1.0e-1 and (c) 7.3e-2, U-C5 and U-C6 1.2e-2.
+- **The linked face to a retired cell left open**: the guard stops U-C7, `Sum(q*V) over the blocks NOT conserved`
+  (Σ q·V 1 → 0.371).
+- **Each group's members smoothed on the other's own volume** (in `cut_smooth`): U-C8 1.3e-1 (amounts) and 7.4e-2
+  (densities) of the largest value; U-C4 (c) 3.3e-3. **1 on every cell** in place of the own volumes: U-C8 9.8e-1 and
+  1.2e-1, the D1 legs off by 1e3 (their cells are 1/12³). The same errors made where the reader stores the own volumes
+  (the cell's volume kept, or the members' swapped) leave every leg here green: the start, the passes and the gather
+  share the volumes, and the sums hold for any positive ones; `test_cut_owner`'s W5 catches them.
 
 ## Notes
 

@@ -234,8 +234,8 @@ contains
   end subroutine allocateEUL
 
   !> End-of-solve source finalization: under ord2 the dual-shape accumulators are redistributed
-  !  to geoblock cells by the assembled octant weights (conservative). The caller mollifies
-  !  (mollifySourceBlocks).
+  !  to geoblock cells by the assembled octant weights (conservative); geometry-shaped ones (a
+  !  cut-overlap mesh) are kept. The caller mollifies (mollifySourceBlocks).
   subroutine finalizeSRC(self, geoblock)
     use IGLOO_variables, only: toll, ord2, mesh2D, nsm
     implicit none
@@ -249,7 +249,7 @@ contains
     real(R8), allocatable :: sourceMom_geo(:,:,:,:)
     real(R8), allocatable :: sourceEn_geo(:,:,:)
 
-    if (ord2) then
+    if (ord2 .and. size(self%sourceMass, 2) == geoblock%Nx + 1) then
       gNx = geoblock%Nx;  gNy = geoblock%Ny;  gNz = geoblock%Nz
       allocate(sourceMass_geo(1:nsm(), 1:gNx, 1:gNy, 1:gNz))
       allocate(sourceMom_geo (1:3,  1:gNx, 1:gNy, 1:gNz))
@@ -291,7 +291,8 @@ contains
   end subroutine finalizeSRC
 
   !> End-of-solve eulerian reduction (ord2): the raw dual-shape numerators to geoblock cells, the
-  !  sub-octant-volume mean of each cell's eight dual nodes. The caller then mollifies the conserved
+  !  sub-octant-volume mean of each cell's eight dual nodes; geometry-shaped ones (a cut-overlap
+  !  mesh) are kept. The caller then mollifies the conserved
   !  densities (mollifyEulerBlocks) and normalizes them (normalizeEUL).
   subroutine reduceEUL(self, geoblock)
     use IGLOO_variables, only: toll, ord2, mesh2D
@@ -304,7 +305,7 @@ contains
     real(R8), allocatable :: density_geo(:,:,:), np_geo(:,:,:)
     real(R8), allocatable :: velocity_geo(:,:,:,:), temperature_geo(:,:,:)
 
-    if (ord2) then
+    if (ord2 .and. size(self%density, 1) == geoblock%Nx + 1) then
       gNx = geoblock%Nx;  gNy = geoblock%Ny;  gNz = geoblock%Nz
       allocate(density_geo    (1:gNx, 1:gNy, 1:gNz))
       allocate(np_geo         (1:gNx, 1:gNy, 1:gNz))

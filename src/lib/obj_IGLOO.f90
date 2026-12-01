@@ -443,6 +443,7 @@ contains
                                     TM_REDUCE, TM_FINALIZE, TM_SMOOTH
     use IGLOO_Mod_Footprint,  only: record_footprint
     use IGLOO_overlap,        only: mirrorSource, mirrorEuler, resetCuts
+    use IGLOO_cut,            only: cutMesh, cut_mollify_sources, cut_mollify_euler, cut_composite
     use IGLOO_Lib_Combustion, only: carryLawPath
     use IGLOO_records,        only: rec_setup, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, &
                                     STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT
@@ -463,6 +464,7 @@ contains
     integer, allocatable :: nShedAll(:), shedOff(:)
     ! logical, allocatable :: famDone(:)
     real(R8), allocatable :: relTol(:), absTol(:), exch(:,:)
+    real(R8) :: composite(5, 2)   !> a cut-overlap mesh's deposited composite: before and after the smoothing
     !> A consuming group's burnout slot: its burnout mass [kg] (mass-tol = burnout), 0 otherwise
     real(R8) :: mbGrp
     logical  :: consumeGrp
@@ -979,6 +981,7 @@ contains
     call tm_phase(TM_REDUCE)
     call reduce_accumulators(self%source, self%euler, sourceSwitch, eulerSwitch, self%wall)
     call tm_phase(TM_FINALIZE)
+    if (cutMesh .and. sourceSwitch) composite(:, 1) = cut_composite(self%source)
     !> Chimera: the cut records summed in rank order, then the overlap mirror on the summed deposits (the deposit
     !  cells: geometry cells at gas order 1, dual cells at gas order 2).
     if (allocated(self%ovl%cuts)) then
@@ -1000,8 +1003,10 @@ contains
         enddo
       endif
     endif
-    !> One dual cell per 101 vertex class, before the nonlinear finalize.
-    if (allocated(self%classes)) call combineInterfaceDual(self%source, self%euler, self%classes, self%gasblock)
+    !> One dual cell per 101 vertex class, before the nonlinear finalize (a cut-overlap mesh deposits on geometry
+    !  cells at both gas orders).
+    if (allocated(self%classes) .and. .not. cutMesh) &
+      call combineInterfaceDual(self%source, self%euler, self%classes, self%gasblock)
 
     !> Finalize the source/euler fields: reduce to geoblock shape under ord2, mollify across the
     !  blocks, normalize the eulerian moments.
@@ -1011,8 +1016,18 @@ contains
       enddo
       call tm_nest(TM_SMOOTH)
       allocate(exch(nsm() + 4, nb))
-      call mollifySourceBlocks(self%source, self%geoblock, self%links, self%donors, exch)
+      if (cutMesh) then
+        call cut_mollify_sources(self%source, self%links, self%donors, exch)
+      else
+        call mollifySourceBlocks(self%source, self%geoblock, self%links, self%donors, exch)
+      endif
       call tm_unnest()
+      if (cutMesh) then
+        composite(:, 2) = cut_composite(self%source)
+        if (mpi_is_root) write(*,'(A,5(1X,ES23.15E3),A,5(1X,ES23.15E3))') &
+          ' [IGLOO] cut-overlap: deposited composite (mass, momentum, energy): raw', composite(:, 1), ' final', &
+          composite(:, 2)
+      endif
       !> the chimera halo's exchange joins the mirrored totals: Sum over blocks - mirrored = once-counted
       if (allocated(self%mirrored)) then
         do b = 1, nb
@@ -1037,7 +1052,11 @@ contains
             call self%euler(b, fam)%reduce(self%geoblock(b))
           enddo
           call tm_nest(TM_SMOOTH)
-          call mollifyEulerBlocks(self%euler(:, fam), self%geoblock, self%links, self%donors)
+          if (cutMesh) then
+            call cut_mollify_euler(self%euler(:, fam), self%links, self%donors)
+          else
+            call mollifyEulerBlocks(self%euler(:, fam), self%geoblock, self%links, self%donors)
+          endif
           call tm_unnest()
           do b = 1, nb
             call self%euler(b, fam)%normalize(self%material(m)%hTab, &

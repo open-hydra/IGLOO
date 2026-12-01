@@ -202,10 +202,12 @@ contains
 
 
   !> Allocates the source/euler accumulators per block at the start of solve: gasblock shape
-  !  (1..Nx+1) under ord2, geoblock shape otherwise. Existing allocations are kept.
+  !  (1..Nx+1) under ord2, geoblock shape otherwise and on a cut-overlap mesh (its deposits go to
+  !  the geometry cells holding the data at both gas orders). Existing allocations are kept.
   subroutine allocateAccumulators(srcblock, eulblock, srcSwitch, eulSwitch)
     use IGLOO_variables,  only: nb, nm, nsm, ord2, mesh2D, absColumns
     use IGLOO_data_block, only: obj_sourceblock, obj_eulerblock
+    use IGLOO_cut,        only: cutMesh
     implicit none
     type(obj_sourceblock), intent(inout) :: srcblock(:)
     type(obj_eulerblock),  intent(inout) :: eulblock(:,:)
@@ -215,7 +217,7 @@ contains
     do b = 1, nb
       if (srcblock(b)%Nx <= 0) error stop 'allocateAccumulators: srcblock dims unset'
       !> Active-mesh shape: gasblock range 1..Nx+1 under ord2, geoblock 1..Nx otherwise.
-      if (ord2) then
+      if (ord2 .and. .not. cutMesh) then
         ni = srcblock(b)%Nx + 1
         nj = srcblock(b)%Ny + 1
         if (mesh2D) then; nk = 1
