@@ -27,6 +27,8 @@
 !    owner_of      the cell holding a cell's data: itself, the holder of its group, none for a retired cell
 !    cut_class     0 untouched, 1 cut, 2 retired (0 everywhere on a mesh without the cut)
 !    group_volume  the volume a cell's data refer to: its own, its open volume, its group's; 0 when retired
+!  A coupler reads a cell's rates and posts its offers, removals and births at the cell holding its data (owner_of):
+!  the rates of a retired cell and of a group's other member are 0, and a post to either is refused.
 !
 !  material_id gives a material's index from its name, gen_diameter the diameter (its constant d-gen) the
 !  coupler gives the drops of the mass a burning material generates in another phase. A refusal comes back in plain words in `why` (empty when
@@ -243,10 +245,12 @@ contains
 
 
   !> New parcels of born-only material m (a line with no injection groups): `mass` [kg/s] born at the centre of
-  !  geometry cell (i, j, k) of block b, with velocity u [m/s], temperature T [K] and diameter d [m], one stream.
-  !  Births add up until clear_import_rates.
+  !  geometry cell (i, j, k) of block b (on a cut-overlap mesh at the position the cell stands for, a cut cell's open
+  !  centroid), with velocity u [m/s], temperature T [K] and diameter d [m], one stream. Births add up until
+  !  clear_import_rates.
   subroutine add_birth_rate(igloo, m, b, i, j, k, mass, u, T, d, why)
     use IGLOO_data_phases, only: obj_shed
+    use IGLOO_cut,         only: cutMesh, cutBlk
     type(obj_IGLOO),               intent(inout) :: igloo
     integer,                       intent(in)    :: m, b, i, j, k
     real(R8),                      intent(in)    :: mass, u(3), T, d
@@ -267,6 +271,7 @@ contains
     rec%ipos  = [b, i, j, k]
     rec%igas  = [i, j, k]          !> its gas cell at gas order 1; at order 2 drainBirths finds the dual cell
     rec%pos   = igloo%geoblock(b)%center(:, i, j, k)
+    if (cutMesh) rec%pos = cutBlk(b)%xref(:, i, j, k)
     rec%vel   = u
     rec%temp  = T
     rec%diam  = d
@@ -414,8 +419,9 @@ contains
   end function cell_of_run
 
 
-  !> '' for a material index and a geometry cell of the run, else why not.
+  !> '' for a material index and a geometry cell of the run holding its own data, else why not.
   function refuse_cell(igloo, m, b, i, j, k) result(why)
+    use IGLOO_cut, only: cutMesh, cutBlk
     type(obj_IGLOO), intent(in) :: igloo
     integer,         intent(in) :: m, b, i, j, k
     character(len=:), allocatable :: why
@@ -427,6 +433,12 @@ contains
     elseif (i < 1 .or. i > igloo%geoblock(b)%Nx .or. j < 1 .or. j > igloo%geoblock(b)%Ny .or. &
             k < 1 .or. k > igloo%geoblock(b)%Nz) then
       why = 'the cell lies outside its block'
+    elseif (cutMesh) then
+      if (cutBlk(b)%cls(i, j, k) == 2) then
+        why = 'the cell is retired (cut-overlap): nothing is held there'
+      elseif (any(cutBlk(b)%hold(:, i, j, k) /= [b, i, j, k])) then
+        why = 'the cell is merged into a group: post to its holder (owner_of)'
+      endif
     endif
   end function refuse_cell
 

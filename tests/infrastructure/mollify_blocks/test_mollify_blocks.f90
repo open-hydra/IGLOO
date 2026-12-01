@@ -55,12 +55,45 @@ program test_mollify_blocks
     !        (iii) the guard's identity: each block's Sum(q V) changes by exactly what its 102 cells
     !        took from the donor halo (mollifyBlocks' exchanged), to 1e-13 of Sum(|q| V)
     !
+    ! The smoothing of a cut-overlap mesh (IGLOO_cut's cut_smooth: the cells' own volumes, every face of a retired
+    ! cell closed, a group carried by both members during the passes and gathered on its holder after them), 8
+    ! passes; the D1 fixture is test_cut_reader's (INPUT/cutd1-*.txt: G 12^3 cells cut by H 6^3 cells, 64 retired,
+    ! 152 cut, 96 groups); the sums are bounded by 1.1e-13 relative (a deposit's round-off 1.1e-15 times 100):
+    !   U-C1 a column of 32 unit cells, 17..32 retired, a unit deposit in the cut cell 16: nothing enters the retired
+    !        cells (exactly 0) and the sum stays 1; with the faces open (binomial_smooth without the mask)
+    !        P(Bin(16,1/2) >= 9) = 26333/65536 enters them, exactly
+    !   U-C2 D1, a unit deposit in each of its 448 band cells (class 0 or 1 with a cut or retired cell among its 26),
+    !        on its holder: retired share exactly 0, |final - raw|/raw <= 1.1e-13, the groups' other members 0;
+    !        today's rule (cell volumes, faces open, no group) leaks 7.895803e-02 of them into retired cells
+    !   U-C3 an all-open mask is no mask, to 1e-13 of the field scale (the masked loop is another loop: the default
+    !        build may differ in the last bits, the cells that do are counted): binomial_smooth on 12 x 9 x 8 and
+    !        80 x 12 x 12 (OpenMP) random grids, mollifyBlocks on 12 x 9 x 8 cut along x (101 links)
+    !   U-C4 D1 with groups: (a) a random positive deposit in each of the 1880 non-retired cells, on its holder:
+    !        |final - raw|/raw <= 1.1e-13, retired share 0, no negative value, the other members 0; (b) a unit
+    !        deposit in each group's holder only: final/raw 1 (2 with the group's volume given to the smoother on both
+    !        members); (c) (a)'s deposits as Eulerian densities per the volume the holder's data refer to: the amount
+    !        (Sum q V_own outside groups, each group's value times its volume) kept to 1.1e-13, both members equal
+    !   U-C5 a group's partner beside retired cells: an 8^3 block, cells 6..8 along i retired, cells 5 cut (open
+    !        0.6); the cut cell (4,4,4) (open 0.3) merged with (5,4,4), and (5,6,7) (open 0.3) with (5,6,6), held by
+    !        (4,4,4) and (5,6,6); random deposits: as U-C4 (a)
+    !   U-C6 U-C5 with open fractions at the merge band's edge (0.5 - 1e-9) for the first group and a sliver (1e-9)
+    !        for the second group's cut cell
+    !   U-C7 two columns of 8 cells joined by a 101 link, the four cells of block 2 nearest it retired, a unit
+    !        deposit in block 1's cell beside the link: nothing crosses the linked face (exactly 0), the sum stays 1
+    !   U-C8 the value of every cell against the test's own transcription of the smoothing (its own volumes, groups,
+    !        closed faces and gather): a column of 16 unit cells, 13..16 retired, cell 12 cut (open 0.6) alone, the
+    !        cut cell 11 (open 0.3) merged with the untouched 10, the cut cell 3 (open 0.3) with the cut cell 4 (open
+    !        0.8); random deposits on the holders, as amounts and as densities per the holder's volume: every cell to
+    !        1e-13 of the largest value. RED with cut_smooth giving each group's members the other's own volume:
+    !        1.3e-1 and 7.4e-2 of it; with 1 on every cell: 9.8e-1 and 1.2e-1 (the sums above hold for any positive
+    !        volumes the start, the passes and the gather share)
+    !
     use, intrinsic :: iso_fortran_env, only: real64
-    use IGLOO_Lib_Mollify, only: binomial_smooth, mollifyBlocks, cellLink, blockField, linkDonors
+    use IGLOO_Lib_Mollify, only: binomial_smooth, mollifyBlocks, cellLink, blockField, linkDonors, faceMask
     implicit none
 
     integer, parameter :: NPASS = 8
-    real(real64), parameter :: TOL_CUT = 1.0e-13_real64, TOL_SUM = 1.0e-13_real64
+    real(real64), parameter :: TOL_CUT = 1.0e-13_real64, TOL_SUM = 1.0e-13_real64, TOL_CUTSUM = 1.1e-13_real64
     integer(8) :: seed
     integer :: nfail
 
@@ -89,10 +122,12 @@ program test_mollify_blocks
     call chimeraCase('2D',                   14, 11,  1,  6,  9)
     call chimeraCase('3D one-column overlap', 10,  7,  6,  5,  5)
     call chimeraCase('3D OpenMP',            80, 12, 12, 37, 44)
+    call cutCases()
 
     if (nfail == 0) then
         print '(a)', ''
-        print '(a)', '[PASS] test_mollify_blocks: blocks joined by 101, 201 and 102 links smooth as one block'
+        print '(a)', '[PASS] test_mollify_blocks: blocks joined by 101, 201 and 102 links smooth as one block; a ' // &
+                     'cut-overlap mesh smooths on its owners'
     else
         print '(a)', ''
         print '(a,i0,a)', '[FAIL] test_mollify_blocks: ', nfail, ' assertion(s) failed'
@@ -857,6 +892,485 @@ contains
             nfail = nfail + 1
         endif
     end subroutine verdict
+
+    ! ------------------------------------------------------------------ cut-overlap smoothing
+
+    !> U-C1..U-C7: the smoothing of a cut-overlap mesh (cut_smooth) on the D1 fixture and on cut data set by hand.
+    subroutine cutCases()
+        call cutColumn()
+        call cutD1()
+        call cutOpenMask()
+        call cutRetiredPartner('U-C5 a partner beside retired cells', 0.3_real64, 0.6_real64, 0.3_real64)
+        call cutRetiredPartner('U-C6 open fractions at the merge band''s edge (0.5 - 1e-9) and a sliver (1e-9)', &
+                               0.5_real64 - 1.0e-9_real64, &
+                               0.5_real64 - 1.0e-9_real64, 1.0e-9_real64)
+        call cutLinked()
+        call cutValues(.true.)
+        call cutValues(.false.)
+    end subroutine cutCases
+
+    !> U-C1: a column of 32 cells, 16 retired after cell 16 (cut), a unit deposit in cell 16, 8 passes.
+    subroutine cutColumn()
+        use IGLOO_cut, only: cut_smooth, cutBlk
+        type(blockField), allocatable :: q(:)
+        type(cellLink),   allocatable :: noLinks(:)
+        real(real64) :: p(32, 1, 1), ret, tot, leak
+        call handCut(reshape([32, 1, 1], [3, 1]), 1.0_real64)
+        cutBlk(1)%cls(16, 1, 1) = 1
+        cutBlk(1)%cls(17:32, 1, 1) = 2
+        allocate(q(1), noLinks(0))
+        allocate(q(1)%q(32, 1, 1), source=0.0_real64)
+        q(1)%q(16, 1, 1) = 1.0_real64
+        call cut_smooth(q, noLinks, NPASS, 3, .true.)
+        ret = sum(abs(q(1)%q(17:32, 1, 1)))
+        tot = sum(q(1)%q)
+        call verdict('U-C1 the column: retired share '//es(ret)//' (exactly 0), Sum '//es(tot)//' (1 to 1.1e-13)', &
+                     ret == 0.0_real64 .and. abs(tot - 1.0_real64) <= TOL_CUTSUM, 1)
+        p = 0.0_real64
+        p(16, 1, 1) = 1.0_real64
+        call binomial_smooth(p, cutBlk(1)%vsm, NPASS, 3)
+        leak = sum(p(17:32, 1, 1))
+        call verdict('U-C1 the faces open (binomial_smooth, no mask): '//es15(leak)// &
+                     ' into the retired cells, P(Bin(16,1/2) >= 9) = 26333/65536 exactly', &
+                     leak == 26333.0_real64/65536.0_real64, 1)
+    end subroutine cutColumn
+
+    !> U-C2 and U-C4 on the D1 fixture (INPUT/cutd1-*.txt, test_cut_reader's).
+    subroutine cutD1()
+        use IGLOO_cut,          only: read_cut_file, cut_smooth, deposit_cell, deposit_volume, cutMesh, cutBlk, &
+                                      nGroups, grpHold, grpOther
+        use IGLOO_IO,           only: read_cdp_bc_file
+        use IGLOO_data_block,   only: obj_flowblock
+        use IGLOO_data_phases,  only: obj_material
+        use IGLOO_variables,    only: nb, nm, mesh2D, dsSwitch
+        use IGLOO_module,       only: obj_IGLOO
+        integer, parameter :: NG = 12, NH = 6
+        type(obj_IGLOO)                 :: ig
+        type(obj_flowblock)             :: gas(2)
+        type(obj_material), allocatable :: mat(:)
+        type(blockField),   allocatable :: q(:), qr(:)
+        type(cellLink),     allocatable :: noLinks(:)
+        real(real64), allocatable :: p(:,:,:)
+        real(real64) :: raw, fin, ret, leak, a0, a1, qmin
+        integer :: b, i, j, k, a, c, g, h(4), o(4), nband, noff, hc(3)
+        logical :: inBand
+
+        nb = 2; nm = 1
+        mesh2D = .false.
+        dsSwitch = .false.
+        allocate(mat(1))
+        mat(1)%ngroups = 1
+        allocate(ig%geoblock(2))
+        call cutCube(ig%geoblock(1), NG, [0.0_real64, 1.0_real64])
+        call cutCube(ig%geoblock(2), NH, [0.28_real64, 0.72_real64])
+        call read_cdp_bc_file('cutd1-', mat, ig%geoblock, gas)
+        call read_cut_file('cutd1-', ig%geoblock)
+        if (.not. cutMesh) error stop 'test_mollify_blocks: the D1 fixture is not read as a cut-overlap mesh'
+        allocate(noLinks(0), q(2), qr(2))
+        allocate(q(1)%q(NG, NG, NG), q(2)%q(NH, NH, NH))
+
+        ! U-C2: a unit deposit in each band cell (class 0 or 1 with a class-1/2 cell among its 26), on its holder
+        q(1)%q = 0.0_real64; q(2)%q = 0.0_real64
+        allocate(p(NG, NG, NG), source=0.0_real64)
+        nband = 0
+        do k = 1, NG; do j = 1, NG; do i = 1, NG
+            if (cutBlk(1)%cls(i, j, k) == 2) cycle
+            inBand = .false.
+            do c = max(1, k-1), min(NG, k+1); do b = max(1, j-1), min(NG, j+1); do a = max(1, i-1), min(NG, i+1)
+                if (cutBlk(1)%cls(a, b, c) /= 0) inBand = .true.
+            enddo; enddo; enddo
+            if (.not. inBand) cycle
+            nband = nband + 1
+            hc = deposit_cell(1, i, j, k)
+            q(1)%q(hc(1), hc(2), hc(3)) = q(1)%q(hc(1), hc(2), hc(3)) + 1.0_real64
+            p(i, j, k) = 1.0_real64
+        enddo; enddo; enddo
+        raw = real(nband, real64)
+        call cut_smooth(q, noLinks, NPASS, 3, .true.)
+        ret = sum(abs(q(1)%q), mask=cutBlk(1)%cls == 2)
+        fin = sum(q(1)%q) + sum(q(2)%q)
+        noff = count(cutBlk(1)%grp > 0 .and. q(1)%q /= 0.0_real64 .and. .not. cutHolder(1))
+        call verdict('U-C2 D1, '//itoa(nband)//' band cells (448): retired share '//es(ret)//' (exactly 0), |final - '// &
+                     'raw|/raw '//es(abs(fin - raw)/raw)//' (<= 1.1e-13), groups'' other members non-zero '//itoa(noff), &
+                     nband == 448 .and. ret == 0.0_real64 .and. abs(fin - raw) <= TOL_CUTSUM*raw .and. noff == 0, 1)
+        p = p/ig%geoblock(1)%cellVol
+        call binomial_smooth(p, ig%geoblock(1)%cellVol, NPASS, 3)
+        leak = sum(p*ig%geoblock(1)%cellVol, mask=cutBlk(1)%cls == 2)/raw
+        call verdict('U-C2 today''s rule (cell volumes, faces open, no group): '//es15(leak)// &
+                     ' of the band deposits into retired cells (7.895803e-02)', &
+                     abs(leak - 7.895803e-2_real64) <= 5.0e-9_real64, 1)
+
+        ! U-C4 (a): a random positive deposit in every non-retired cell of both blocks, on its holder
+        q(1)%q = 0.0_real64; q(2)%q = 0.0_real64
+        raw = 0.0_real64
+        do b = 1, 2
+            do k = 1, size(q(b)%q, 3); do j = 1, size(q(b)%q, 2); do i = 1, size(q(b)%q, 1)
+                if (cutBlk(b)%cls(i, j, k) == 2) cycle
+                a0 = 0.5_real64 + uniform()
+                raw = raw + a0
+                hc = deposit_cell(b, i, j, k)
+                q(b)%q(hc(1), hc(2), hc(3)) = q(b)%q(hc(1), hc(2), hc(3)) + a0
+            enddo; enddo; enddo
+        enddo
+        do b = 1, 2
+            qr(b)%q = q(b)%q
+        enddo
+        call cut_smooth(q, noLinks, NPASS, 3, .true.)
+        ret = sum(abs(q(1)%q), mask=cutBlk(1)%cls == 2)
+        fin = sum(q(1)%q) + sum(q(2)%q)
+        qmin = min(minval(q(1)%q), minval(q(2)%q))
+        noff = count(cutBlk(1)%grp > 0 .and. q(1)%q /= 0.0_real64 .and. .not. cutHolder(1))
+        call verdict('U-C4 (a) D1, a deposit in each of the 1880 cells, '//itoa(nGroups)//' groups: |final - raw|/raw '// &
+                     es(abs(fin - raw)/raw)//' (<= 1.1e-13), retired share '//es(ret)//', min '//es(qmin)// &
+                     ', groups'' other members non-zero '//itoa(noff), &
+                     abs(fin - raw) <= TOL_CUTSUM*raw .and. ret == 0.0_real64 .and. qmin >= 0.0_real64 .and. noff == 0, 1)
+
+        ! U-C4 (b): a unit deposit in each group's holder only
+        q(1)%q = 0.0_real64; q(2)%q = 0.0_real64
+        do g = 1, nGroups
+            h = grpHold(:, g)
+            q(h(1))%q(h(2), h(3), h(4)) = q(h(1))%q(h(2), h(3), h(4)) + 1.0_real64
+        enddo
+        raw = real(nGroups, real64)
+        call cut_smooth(q, noLinks, NPASS, 3, .true.)
+        fin = sum(q(1)%q) + sum(q(2)%q)
+        call verdict('U-C4 (b) a unit deposit in each of the '//itoa(nGroups)//' groups'' holders: final/raw '// &
+                     es15(fin/raw)//' (1 to 1.1e-13; the group volume on both members gives 2)', &
+                     abs(fin - raw) <= TOL_CUTSUM*raw, 1)
+
+        ! U-C4 (c): (a)'s deposits as Eulerian densities, per the volume the holder's data refer to; the amount
+        ! Sum q V_own over the cells outside groups plus each group's value times its volume
+        do b = 1, 2
+            do k = 1, size(q(b)%q, 3); do j = 1, size(q(b)%q, 2); do i = 1, size(q(b)%q, 1)
+                q(b)%q(i, j, k) = qr(b)%q(i, j, k)/deposit_volume(b, i, j, k, ig%geoblock(b)%cellVol(i, j, k))
+            enddo; enddo; enddo
+        enddo
+        a0 = eulAmount(q)
+        call cut_smooth(q, noLinks, NPASS, 3, .false.)
+        a1 = eulAmount(q)
+        noff = 0
+        do g = 1, nGroups
+            h = grpHold(:, g); o = grpOther(:, g)
+            if (q(h(1))%q(h(2), h(3), h(4)) /= q(o(1))%q(o(2), o(3), o(4))) noff = noff + 1
+        enddo
+        ret = sum(abs(q(1)%q), mask=cutBlk(1)%cls == 2)
+        call verdict('U-C4 (c) the same as Eulerian densities: |amount after - before|/before '//es(abs(a1 - a0)/a0)// &
+                     ' (<= 1.1e-13), groups whose members differ '//itoa(noff)//', retired share '//es(ret), &
+                     abs(a1 - a0) <= TOL_CUTSUM*a0 .and. noff == 0 .and. ret == 0.0_real64, 1)
+    end subroutine cutD1
+
+    !> The cells of block bb of the current cut data holding their own data.
+    function cutHolder(bb) result(m)
+        use IGLOO_cut, only: cutBlk
+        integer, intent(in) :: bb
+        logical, allocatable :: m(:,:,:)
+        integer :: ii, jj, kk
+        allocate(m(size(cutBlk(bb)%cls, 1), size(cutBlk(bb)%cls, 2), size(cutBlk(bb)%cls, 3)))
+        do kk = 1, size(m, 3); do jj = 1, size(m, 2); do ii = 1, size(m, 1)
+            m(ii, jj, kk) = all(cutBlk(bb)%hold(:, ii, jj, kk) == [bb, ii, jj, kk])
+        enddo; enddo; enddo
+    end function cutHolder
+
+    !> An Eulerian field's amount on the current cut data: Sum q vsm over the cells outside groups and over each group
+    !  its holder's value times its members' volumes.
+    real(real64) function eulAmount(q) result(s)
+        use IGLOO_cut, only: cutBlk, nGroups, grpHold, grpOther
+        type(blockField), intent(in) :: q(:)
+        integer :: b, g, h(4), o(4)
+        s = 0.0_real64
+        do b = 1, size(q)
+            s = s + sum(q(b)%q*cutBlk(b)%vsm, mask=cutBlk(b)%grp == 0)
+        enddo
+        do g = 1, nGroups
+            h = grpHold(:, g); o = grpOther(:, g)
+            s = s + q(h(1))%q(h(2), h(3), h(4))*(cutBlk(h(1))%vsm(h(2), h(3), h(4)) + cutBlk(o(1))%vsm(o(2), o(3), o(4)))
+        enddo
+    end function eulAmount
+
+    !> U-C3: an all-open mask is no mask (binomial_smooth one block, mollifyBlocks across a 101 cut), to 1e-13 of the
+    !  field scale: the masked loop is another loop, which the default build may evaluate differently in the last bits
+    !  (the cells that differ are counted).
+    subroutine cutOpenMask()
+        real(real64), allocatable :: qg(:,:,:), vg(:,:,:), qa(:,:,:)
+        type(faceMask) :: open1
+        type(faceMask), allocatable :: open2(:)
+        type(blockField), allocatable :: bq(:), bv(:), ba(:)
+        type(cellLink),   allocatable :: links(:)
+        integer, allocatable :: lo(:,:), hi(:,:)
+        integer :: nbit, n(3), b, pass
+        real(real64) :: err, scale
+        do pass = 1, 2
+            if (pass == 1) then
+                n = [12, 9, 8]
+            else
+                n = [80, 12, 12]
+            endif
+            call randomGrid(n(1), n(2), n(3), qg, vg)
+            qa = qg
+            call openMask(open1, n)
+            call binomial_smooth(qg, vg, NPASS, 3)
+            call binomial_smooth(qa, vg, NPASS, 3, closed=open1)
+            nbit = count(qa /= qg)
+            err = maxval(abs(qa - qg))/maxval(abs(qg))
+            call verdict('U-C3 binomial_smooth '//itoa(n(1))//' x '//itoa(n(2))//' x '//itoa(n(3))// &
+                         ': an all-open mask against none '//es(err)//' of the field scale (<= 1e-13), '// &
+                         itoa(nbit)//' cells differ in their bits', err <= TOL_CUT, nbit)
+        enddo
+        call randomGrid(12, 9, 8, qg, vg)
+        call cutBlocks(12, 9, 8, [6], [integer::], [integer::], lo, hi)
+        call linkCuts(lo, hi, links)
+        allocate(bq(2), bv(2), ba(2), open2(2))
+        do b = 1, 2
+            bq(b)%q = qg(lo(1,b):hi(1,b), lo(2,b):hi(2,b), lo(3,b):hi(3,b))
+            bv(b)%q = vg(lo(1,b):hi(1,b), lo(2,b):hi(2,b), lo(3,b):hi(3,b))
+            ba(b)%q = bq(b)%q
+            call openMask(open2(b), hi(:,b) - lo(:,b) + 1)
+        enddo
+        call mollifyBlocks(bq, bv, links, NPASS, 3)
+        call mollifyBlocks(ba, bv, links, NPASS, 3, closed=open2)
+        nbit = count(ba(1)%q /= bq(1)%q) + count(ba(2)%q /= bq(2)%q)
+        scale = max(maxval(abs(bq(1)%q)), maxval(abs(bq(2)%q)))
+        err = max(maxval(abs(ba(1)%q - bq(1)%q)), maxval(abs(ba(2)%q - bq(2)%q)))/scale
+        call verdict('U-C3 mollifyBlocks 3D x (101 links): an all-open mask against none '//es(err)// &
+                     ' of the field scale (<= 1e-13), '//itoa(nbit)//' cells differ in their bits', err <= TOL_CUT, nbit)
+    end subroutine cutOpenMask
+
+    subroutine openMask(m, n)
+        type(faceMask), intent(out) :: m
+        integer,        intent(in)  :: n(3)
+        allocate(m%x(0:n(1), n(2), n(3)), m%y(n(1), 0:n(2), n(3)), m%z(n(1), n(2), 0:n(3)))
+        m%x = .false.; m%y = .false.; m%z = .false.
+    end subroutine openMask
+
+    !> U-C5, U-C6: an 8^3 block of unit cells, cells 6..8 along i retired, cells 5 cut (open 0.6); group 1 a cut
+    !  cell (4,4,4) of open volume va with the cut cell (5,4,4) beside the retired cells (open vp), held by (4,4,4);
+    !  group 2 the cut cell (5,6,7) of open volume vs with the cut cell (5,6,6) (open vp), both beside retired
+    !  cells, held by (5,6,6). A random positive deposit in every non-retired cell, on its holder.
+    subroutine cutRetiredPartner(lab, va, vp, vs)
+        use IGLOO_cut, only: cut_smooth, deposit_cell, cutBlk, nGroups, grpHold, grpOther
+        character(*), intent(in) :: lab
+        real(real64), intent(in) :: va, vp, vs
+        type(blockField), allocatable :: q(:)
+        type(cellLink),   allocatable :: noLinks(:)
+        real(real64) :: raw, fin, ret, qmin, a0
+        integer :: i, j, k, hc(3), noff, g, o(4)
+        call handCut(reshape([8, 8, 8], [3, 1]), 1.0_real64)
+        cutBlk(1)%cls(6:8, :, :) = 2
+        cutBlk(1)%cls(5, :, :) = 1
+        cutBlk(1)%vsm(5, :, :) = 0.6_real64
+        cutBlk(1)%cls(4, 4, 4) = 1
+        cutBlk(1)%vsm(4, 4, 4) = va
+        cutBlk(1)%vsm(5, 4, 4) = vp
+        call setGroup(1, [4, 4, 4], [5, 4, 4])
+        cutBlk(1)%vsm(5, 6, 7) = vs
+        cutBlk(1)%vsm(5, 6, 6) = vp
+        call setGroup(1, [5, 6, 7], [5, 6, 6])
+        allocate(q(1), noLinks(0))
+        allocate(q(1)%q(8, 8, 8), source=0.0_real64)
+        raw = 0.0_real64
+        do k = 1, 8; do j = 1, 8; do i = 1, 8
+            if (cutBlk(1)%cls(i, j, k) == 2) cycle
+            a0 = 0.5_real64 + uniform()
+            raw = raw + a0
+            hc = deposit_cell(1, i, j, k)
+            q(1)%q(hc(1), hc(2), hc(3)) = q(1)%q(hc(1), hc(2), hc(3)) + a0
+        enddo; enddo; enddo
+        call cut_smooth(q, noLinks, NPASS, 3, .true.)
+        ret = sum(abs(q(1)%q(6:8, :, :)))
+        fin = sum(q(1)%q)
+        qmin = minval(q(1)%q)
+        noff = 0
+        do g = 1, nGroups
+            o = grpOther(:, g)
+            if (q(1)%q(o(2), o(3), o(4)) /= 0.0_real64) noff = noff + 1
+        enddo
+        call verdict(lab//': |final - raw|/raw '//es(abs(fin - raw)/raw)//' (<= 1.1e-13), retired share '//es(ret)// &
+                     ' (exactly 0), min '//es(qmin)//', groups'' other members non-zero '//itoa(noff)// &
+                     ', holders '//itoa(grpHold(2, 1))//itoa(grpHold(3, 1))//itoa(grpHold(4, 1))//' '// &
+                     itoa(grpHold(2, 2))//itoa(grpHold(3, 2))//itoa(grpHold(4, 2)), &
+                     abs(fin - raw) <= TOL_CUTSUM*raw .and. ret == 0.0_real64 .and. qmin >= 0.0_real64 .and. &
+                     noff == 0 .and. all(grpHold(2:4, 1) == [4, 4, 4]) .and. all(grpHold(2:4, 2) == [5, 6, 6]), 1)
+    end subroutine cutRetiredPartner
+
+    !> U-C7: two columns of 8 cells joined by a 101 link, block 2's cells 1..4 retired: a unit deposit in block 1's
+    !  cell 8, beside the link; no flux crosses the linked face to the retired cell.
+    subroutine cutLinked()
+        use IGLOO_cut, only: cut_smooth, cutBlk
+        type(blockField), allocatable :: q(:)
+        type(cellLink),   allocatable :: links(:)
+        integer, allocatable :: lo(:,:), hi(:,:)
+        real(real64) :: ret, tot
+        call cutBlocks(16, 1, 1, [8], [integer::], [integer::], lo, hi)
+        call linkCuts(lo, hi, links)
+        call handCut(reshape([8, 1, 1, 8, 1, 1], [3, 2]), 1.0_real64)
+        cutBlk(1)%cls(8, 1, 1) = 1
+        cutBlk(2)%cls(1:4, 1, 1) = 2
+        cutBlk(2)%cls(5, 1, 1) = 1
+        allocate(q(2))
+        allocate(q(1)%q(8, 1, 1), q(2)%q(8, 1, 1), source=0.0_real64)
+        q(1)%q(8, 1, 1) = 1.0_real64
+        call cut_smooth(q, links, NPASS, 3, .true.)
+        ret = sum(abs(q(2)%q(1:4, 1, 1)))
+        tot = sum(q(1)%q) + sum(q(2)%q)
+        call verdict('U-C7 a retired cell across a 101 link: retired share '//es(ret)//' (exactly 0), Sum '//es(tot)// &
+                     ' (1 to 1.1e-13), '//itoa(size(links))//' links', &
+                     ret == 0.0_real64 .and. abs(tot - 1.0_real64) <= TOL_CUTSUM, 1)
+    end subroutine cutLinked
+
+    !> U-C8: cut_smooth on a column of 16 cells against the transcription below, every cell; extensive: amounts,
+    !  else densities per the volume the holder's data refer to.
+    subroutine cutValues(extensive)
+        use IGLOO_cut, only: cut_smooth, cutBlk
+        logical, intent(in) :: extensive
+        integer, parameter :: N = 16
+        type(blockField), allocatable :: q(:)
+        type(cellLink),   allocatable :: noLinks(:)
+        real(real64) :: v(N), x(N), y(N), d(N), a0, phiL, phiR, err, top
+        integer      :: hold(N), other(N), i, p, nbit
+        logical      :: retired(N), shutR(0:N)
+        ! the test's own data: volumes, holders (a group's other member points at its holder), retired cells
+        v = 1.0_real64
+        v(3) = 0.3_real64; v(4) = 0.8_real64; v(11) = 0.3_real64; v(12) = 0.6_real64
+        hold = [(i, i = 1, N)]
+        hold(4) = 3; hold(11) = 10
+        other = 0
+        other(3) = 4; other(10) = 11
+        retired = .false.
+        retired(13:N) = .true.
+        ! the same data in the module's arrays
+        call handCut(reshape([N, 1, 1], [3, 1]), 1.0_real64)
+        cutBlk(1)%cls(13:N, 1, 1) = 2
+        cutBlk(1)%cls(3, 1, 1) = 1; cutBlk(1)%cls(4, 1, 1) = 1; cutBlk(1)%cls(11, 1, 1) = 1; cutBlk(1)%cls(12, 1, 1) = 1
+        cutBlk(1)%vsm(:, 1, 1) = v
+        call setGroup(1, [3, 1, 1], [4, 1, 1])
+        call setGroup(1, [10, 1, 1], [11, 1, 1])
+        ! deposits on the holders
+        d = 0.0_real64
+        do i = 1, N
+            if (retired(i)) cycle
+            a0 = 0.5_real64 + uniform()
+            if (extensive) then
+                d(hold(i)) = d(hold(i)) + a0
+            else
+                d(hold(i)) = d(hold(i)) + a0/merge(v(hold(i)) + v(other(hold(i))), v(hold(i)), &
+                                                   other(hold(i)) > 0)
+            endif
+        enddo
+        allocate(q(1), noLinks(0))
+        allocate(q(1)%q(N, 1, 1))
+        q(1)%q(:, 1, 1) = d
+        call cut_smooth(q, noLinks, NPASS, 3, extensive)
+        ! the transcription: start values, NPASS sweeps along the column with every face of a retired cell closed
+        ! (the sweeps across the column move nothing), then the values back and the groups gathered
+        x = d
+        if (extensive) x = d/v
+        do i = 1, N
+            if (other(i) > 0) then
+                if (extensive) then
+                    x(i) = (d(i) + d(other(i)))/(v(i) + v(other(i)))
+                else
+                    x(i) = d(i) + d(other(i))
+                endif
+                x(other(i)) = x(i)
+            endif
+        enddo
+        shutR = .false.
+        do i = 1, N - 1
+            shutR(i) = retired(i) .or. retired(i + 1)
+        enddo
+        do p = 1, NPASS
+            do i = 1, N
+                phiR = 0.0_real64; phiL = 0.0_real64
+                if (i < N) phiR = 0.25_real64*min(v(i), v(i + 1))*(x(i + 1) - x(i))
+                if (i > 1) phiL = 0.25_real64*min(v(i - 1), v(i))*(x(i) - x(i - 1))
+                if (shutR(i)) phiR = 0.0_real64
+                if (shutR(i - 1)) phiL = 0.0_real64
+                y(i) = x(i) + phiR/v(i) - phiL/v(i)
+            enddo
+            x = y
+        enddo
+        do i = 1, N
+            if (other(i) > 0) then
+                if (extensive) then
+                    x(i) = x(i)*v(i) + x(other(i))*v(other(i))
+                    x(other(i)) = 0.0_real64
+                else
+                    x(i) = (x(i)*v(i) + x(other(i))*v(other(i)))/(v(i) + v(other(i)))
+                    x(other(i)) = x(i)
+                endif
+            elseif (extensive .and. hold(i) == i) then
+                x(i) = x(i)*v(i)
+            endif
+        enddo
+        top = maxval(abs(x))
+        err = maxval(abs(q(1)%q(:, 1, 1) - x))/top
+        nbit = count(q(1)%q(:, 1, 1) /= x)
+        call verdict('U-C8 '//trim(merge('amounts  ', 'densities', extensive))//': every cell against the '// &
+                     'transcription '//es(err)//' of the largest value (<= 1e-13), '//itoa(nbit)// &
+                     ' cells differ in their bits', err <= TOL_CUT, nbit)
+    end subroutine cutValues
+
+    !> Cut data set by hand for blocks of dims(:, b) cells: every cell untouched, its own holder, of volume v; no group.
+    subroutine handCut(dims, v)
+        use IGLOO_cut, only: cutMesh, cutBlk, nGroups, grpHold, grpOther, grpVol, grpFileId
+        integer,      intent(in) :: dims(:,:)
+        real(real64), intent(in) :: v
+        integer :: b, i, j, k
+        if (allocated(cutBlk)) deallocate(cutBlk)
+        if (allocated(grpHold)) deallocate(grpHold, grpOther, grpVol, grpFileId)
+        allocate(grpHold(4, 0), grpOther(4, 0), grpVol(0), grpFileId(0))
+        allocate(cutBlk(size(dims, 2)))
+        do b = 1, size(dims, 2)
+            allocate(cutBlk(b)%cls(dims(1,b), dims(2,b), dims(3,b)), cutBlk(b)%grp(dims(1,b), dims(2,b), dims(3,b)), &
+                     source=0)
+            allocate(cutBlk(b)%vsm(dims(1,b), dims(2,b), dims(3,b)), cutBlk(b)%vown(dims(1,b), dims(2,b), dims(3,b)), &
+                     source=v)
+            allocate(cutBlk(b)%hold(4, dims(1,b), dims(2,b), dims(3,b)))
+            do k = 1, dims(3,b); do j = 1, dims(2,b); do i = 1, dims(1,b)
+                cutBlk(b)%hold(:, i, j, k) = [b, i, j, k]
+            enddo; enddo; enddo
+        enddo
+        nGroups = 0
+        cutMesh = .true.
+    end subroutine handCut
+
+    !> The group of cells a and z of block b (their volumes set), held by the lower (k, j, i) of the two.
+    subroutine setGroup(b, a, z)
+        use IGLOO_cut, only: cutBlk, nGroups, grpHold, grpOther, grpVol, grpFileId
+        integer, intent(in) :: b, a(3), z(3)
+        integer :: h(3), o(3)
+        real(real64) :: vg
+        h = a; o = z
+        if (z(3) < a(3) .or. (z(3) == a(3) .and. (z(2) < a(2) .or. (z(2) == a(2) .and. z(1) < a(1))))) then
+            h = z; o = a
+        endif
+        vg = cutBlk(b)%vsm(a(1), a(2), a(3)) + cutBlk(b)%vsm(z(1), z(2), z(3))
+        nGroups = nGroups + 1
+        grpHold = reshape([grpHold, b, h], [4, nGroups])
+        grpOther = reshape([grpOther, b, o], [4, nGroups])
+        grpVol = [grpVol, vg]
+        grpFileId = [grpFileId, nGroups]
+        cutBlk(b)%grp(a(1), a(2), a(3)) = nGroups;  cutBlk(b)%grp(z(1), z(2), z(3)) = nGroups
+        cutBlk(b)%hold(:, a(1), a(2), a(3)) = [b, h];  cutBlk(b)%hold(:, z(1), z(2), z(3)) = [b, h]
+        cutBlk(b)%vown(a(1), a(2), a(3)) = vg;  cutBlk(b)%vown(z(1), z(2), z(3)) = vg
+    end subroutine setGroup
+
+    !> A cube [x(1), x(2)]^3 of n^3 cells through the production geometry path (cell centres, face cells, volumes).
+    subroutine cutCube(blk, n, x)
+        use IGLOO_data_block, only: obj_block
+        type(obj_block), intent(inout) :: blk
+        integer,         intent(in)    :: n
+        real(real64),    intent(in)    :: x(2)
+        integer :: i, j, k
+        blk%Nx = n; blk%Ny = n; blk%Nz = n
+        allocate(blk%node(3, 0:n, 0:n, 0:n))
+        do k = 0, n; do j = 0, n; do i = 0, n
+            blk%node(:, i, j, k) = x(1) + (x(2) - x(1))*[real(i, real64), real(j, real64), real(k, real64)]/n
+        enddo; enddo; enddo
+        allocate(blk%center(3, 1:n, 1:n, 1:n))
+        call blk%compute_geometry
+        call blk%precomputeMetric
+    end subroutine cutCube
 
     ! ------------------------------------------------------------------ fixture
 
