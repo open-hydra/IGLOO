@@ -56,6 +56,7 @@ output written).
 | `refuse-heat-token` | `heat-transfer = no-such-nusselt-law` | `IGLOO: unknown heat model` |
 | `refuse-breakup-token` | `breakup = no-such-breakup-model` | `IGLOO: unknown breakup model` |
 | `refuse-evaporation-token` | `evaporation = no-such-evaporation-model` | `IGLOO: unknown evaporation model` |
+| `refuse-phase-missing` | `phase = nosuch`, no `INPUT/nosuch-phase.txt` | `IGLOO: cannot open the phase file` (the log names the file) |
 | `refuse-phase-token` | own `INPUT/phase.txt` (`A 1 no-such-key=1`), drag-token's `bc.txt`/`solfile.tec` symlinked | `IGLOO: unknown per-material key in the phase file` |
 | `refuse-phase-token-real` | `drag-stokes`'s case, own `phase.txt`: `alpha-e=one` on the line | `IGLOO: a constant of a material is not one finite real number` |
 | `refuse-phase-model` | `drag-stokes`'s case, own `phase.txt`: a model on the line (`A 1 breakup=TAB`) | `IGLOO: a model on the material line of the phase file` |

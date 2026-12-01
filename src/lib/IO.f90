@@ -58,7 +58,10 @@ contains
     character(len=16)      :: vapNames
 
     open(newunit=unit,file='INPUT/'//trim(prefix)//'phase.txt',status='old',iostat=ios)
-    if (ios/=0) error stop ( "Error reading phase file" )
+    if (ios/=0) then
+      write(*,*) ' [ERROR] cannot open INPUT/'//trim(prefix)//'phase.txt: its name comes from phase in [IGLOO-Parameters]'
+      error stop 'IGLOO: cannot open the phase file'
+    endif
     ios = 0; nm = -1
     read(unit,*)!skip first line
     !> Counting materials
