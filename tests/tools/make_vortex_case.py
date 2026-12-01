@@ -104,14 +104,15 @@ def write_input(case_dir, st, time_end=QUARTER, out_time="on", drag="Stokes", ga
     ys = [s[1] for s in seeds]
     ups = [0.0 if at_rest else -OMEGA * y for y in ys]
     vps = [0.0 if at_rest else OMEGA * x for x in xs]
-    general = ["gas-file    = INPUT/solfile.tec",
-               "gas-order   = %d" % gas_order,
-               "print-dcell = 1",
-               "out-file    = S"]
-    if time_end is not None:
-        general.append("time-end    = %s" % repr(float(time_end)))
+    parameters = [] if time_end is None else [
+        "[IGLOO-Parameters]",
+        "time-end    = %s" % repr(float(time_end)),
+        ""]
+    output = ["gas-file    = INPUT/solfile.tec",
+              "print-dcell = 1",
+              "out-file    = S"]
     if out_time is not None:
-        general.append("out-time    = %s" % out_time)
+        output.append("out-time    = %s" % out_time)
     lines = [
         "; vortex-cloud: ICE's verification case I run by IGLOO (tests/tools/make_vortex_case.py).",
         "; A frozen gas in solid-body rotation, u -Omega y and v Omega x with Omega 1 rad/s, on the",
@@ -120,17 +121,18 @@ def write_input(case_dir, st, time_end=QUARTER, out_time="on", drag="Stokes", ga
         "; drag with rho_p 1000 (INPUT/properties.dat), no heat exchange. St %g, d %.6e m." % (st, diameter(st) * diam_factor),
         "; Integration stops at a quarter turn of the gas; every row carries its time (last column)",
         "; and snapshot-A.dat holds each parcel at the stop. Exact per parcel: z(t) is C(t) z0.",
+        ""] + parameters + [
+        "[IGLOO-IO]"] + output + [
         "",
-        "[IGLOO-General]"] + general + [
-        "",
-        "[IGLOO-ODE]",
+        "[IGLOO-Numerics]",
+        "gas-order    = %d" % gas_order,
         "ode-solver   = H-sdirk4",
         "relative-tol = 1e-11",
         "absolute-tol = 1e-11",
         "",
-        "[IGLOO-Models]",
-        "drag = %s" % drag,
-        "heat = NoHeat",
+        "[IGLOO-Physics]",
+        "drag          = %s" % drag,
+        "heat-transfer = NoHeat",
         "",
         "[IGLOO-BC]",
         "x     = " + fmt_list(xs),

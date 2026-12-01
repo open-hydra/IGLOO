@@ -14,18 +14,14 @@ module IGLOO_IO
 
 contains
 
-  !> Read the phase file (one line per material: "<name> <groups> [key=value ...]", the tokens being
-  !  the per-material models ATLAS GPB writes from [GPB-Phase*]), the models file (the constants of the
-  !  burning models, one row per material and kind) and properties.dat (columns named by
-  !  its VARIABLES line: cp, rho, h, an optional Psat and its pair's Lv, Mv, Cpv, optional Sigma,
-  !  Viscosity, Conductivity and Emissivity); breakup/evaporation constants come from [IGLOO-Properties]
-  !  (Lv, Mv, cpv, sigma, mu, emissivity from there or from their columns; k-liq, mu-liq from the material line
-  !  or from their columns; boiling-temperature at boiling-pressure, one atmosphere unless given).
+  !> The materials: the phase file (one line each, "<name> <groups> [key=value ...]", the pairs being its
+  !  constants), the models of [IGLOO-Physics], the constants each needs (IGLOO_Material_Constants: input.ini, else
+  !  the line) and properties.dat (columns named by its VARIABLES line: cp, rho, h, an optional Psat and its pair's
+  !  Lv, Mv, Cpv, optional Sigma, Viscosity, Conductivity and Emissivity; column_used: a column or its constant).
   subroutine read_cdp_properties(prefix,material)
     use, intrinsic :: iso_fortran_env, only : R8 => real64
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
-    use IGLOO_variables,       only: nm, phaseChange, breakup_word, evaporation_word, combustion_word, &
-                                     liqSelect, intfSelect, boilSelect
+    use IGLOO_variables,       only: nm, phaseChange
     use IGLOO_data_phases,     only: obj_material
     use IGLOO_Lib_Properties,  only: Tmin, Tmax, ntok_max, tok_len, nzone_max, TAB_OK, PSAT_OK, PSAT_ABSENT, &
                                      read_variables_line, classify_table_tokens, scan_rows, &
@@ -33,20 +29,21 @@ contains
                                      table_reason, psat_reason, VAP_OK, VAP_ABSENT, validate_vapour_columns, &
                                      vapour_reason, tableValue, COL_OK, COL_ABSENT, validate_positive_column, &
                                      column_reason
-    use IGLOO_IO_INI,          only: ini_Mv, ini_Lv, ini_Tboil, ini_cpv, ini_Le, ini_Yinf, &
-                                        ini_sigma, ini_mu, ini_emissivity, ini_pBoil, &
-                                        set_material_defaults, apply_material_key, finalize_material_models, &
-                                        read_breakup_constants, apply_breakup_tokens, &
-                                        load_models_file, apply_models_rows, check_models_rows
+    use IGLOO_IO_INI,          only: fini, select_material_models, finalize_material_models, &
+                                     read_breakup_constants, refuse_models_file
+    use IGLOO_Material_Constants
+    use IGLOO_Mod_MPI,         only: mpi_is_root
     use Lib_ORION_data
     use Lib_Tecplot
-    use IGLOO_Lib_Breakup,     only: assign_breakup
-    use IGLOO_Lib_Evaporation, only: assign_evaporation, assign_combustion, Patm, Ru, invTboil_at
+    use IGLOO_Lib_Evaporation, only: Patm, Ru, invTboil_at, COMB_BECKSTEAD, COMB_DIRECT
     implicit none
     character(len=32),  intent(in)  :: prefix
     type(obj_material), intent(out), allocatable :: material(:)
-    integer            :: ios, unit, i, p, e
+    integer            :: ios, unit, i, p
     character(len=4096) :: wholestring
+    character(len=4096), allocatable :: lines(:)      !> the rest of each material line, its constants
+    character(len=20),   allocatable :: matNames(:)
+    character(len=:),    allocatable :: model
     character(len=128) :: tok
     character(len=8)   :: hDatum
     type(orion_data)   :: orion
@@ -72,12 +69,12 @@ contains
     if (nm < 1) then
       error stop ( "No particles material found!" )
     endif
-    allocate(material(1:nm))
-    call load_models_file(prefix)
+    allocate(material(1:nm), lines(1:nm), matNames(1:nm))
+    call refuse_models_file(prefix)
     
     rewind(unit)
     read(unit,*)!skip first line
-    !> Material lines: name, group count, then the key=value tokens
+    !> Material lines: name, group count, then the constants as key=value
     do i = 1, nm
       read(unit,'(A)') wholestring
       p = 1
@@ -96,94 +93,80 @@ contains
         error stop 'IGLOO: malformed material line in the phase file'
       endif
 
-      !> Global defaults from [IGLOO-Models] ...
-      material(i)%brkupWord = breakup_word
-      call assign_breakup(breakup_word,material(i)%brkupSelect, &
-                          material(i)%brkupEqOde,material(i)%brkupEvent, &
-                          material(i)%brkupHasChild)
-      material(i)%evapWord = evaporation_word
-      call assign_evaporation(evaporation_word,material(i)%evapSelect)
-      !> a line of 0 groups is never injected (its parcels are born): the section's burning model is not its own
-      if (material(i)%ngroups > 0) call assign_combustion(combustion_word, material(i)%combSelect)
-      material(i)%liqSelect  = liqSelect
-      material(i)%intfSelect = intfSelect
-      material(i)%boilSelect = boilSelect
-      call set_material_defaults(material(i))
-      !> ... then the per-material tokens ATLAS GPB wrote on the material line
-      do
-        call next_token(wholestring, p, tok)
-        if (len_trim(tok) == 0) exit
-        e = index(tok, '=')
-        if (e < 2 .or. e == len_trim(tok)) then
-          write(*,'(A,I0,A)') ' [ERROR] INPUT/'//trim(prefix)//'phase.txt line ', i+1, &
-                              ': token "'//trim(tok)//'" is not key=value'
-          error stop 'IGLOO: malformed material token in the phase file'
-        endif
-        call apply_material_key(i, material(i), tok(1:e-1), tok(e+1:len_trim(tok)))
-      enddo
-      !> ... then the constants of its burning and breakup models, the rows of the models file that name it
-      call apply_models_rows(i, material(i))
+      matNames(i) = material(i)%matName
+      lines(i)    = wholestring(p:)
+    enddo
+    close(unit)
+
+    !> The constants of every material, then its models and those of the constants they use
+    call resolve_constants(fini, matNames, lines)
+    call print_constants()
+    phaseChange = .false.
+    do i = 1, nm
+      call select_material_models(i, material(i))
+      if (material(i)%brkupSelect > 0) call read_breakup_constants(material(i)%brkupSelect, material(i)%bp, &
+                                                                   material(i)%bpMethod, material(i)%bpScale)
+      call apply_constants(i, material(i))
       call finalize_material_models(i, material(i))
-      !> a breaking material's constants: the published defaults, then those its row of the models file gives
-      if (material(i)%brkupSelect > 0) then
-        call read_breakup_constants(material(i)%brkupSelect, material(i)%bp, material(i)%bpMethod, &
-                                    material(i)%bpScale)
-        call apply_breakup_tokens(i, material(i))
-      endif
       if (material(i)%evapSelect > 0) phaseChange = .true.
-      !> interface=LK requires a vapor-fraction-driven evaporation model
-      if (material(i)%intfSelect == 1 .and. material(i)%evapSelect == 1) &
-        error stop '[ERROR] interface=LK needs evaporation in {CEM,CEM-B,ASM,TC}; d2-law is BT-driven, LK inert'
-      !> liquid-conduction=P2T: an evaporating material and one liquid viscosity (k_l and mu_l after the table)
-      if (material(i)%liqSelect > 0 .and. material(i)%evapSelect == 0) &
-        error stop '[ERROR] liquid-conduction=P2T requires an evaporating material'
-      if (material(i)%liqSelect > 0 .and. material(i)%brkupSelect > 0 .and. material(i)%muLiq > 0._R8) &
-        error stop '[ERROR] liquid-conduction=P2T with breakup takes the breakup viscosity: remove mu-liq'
-      !> boiling=ZGR: an evaporating material
-      if (material(i)%boilSelect > 0 .and. material(i)%evapSelect == 0) &
-        error stop '[ERROR] boiling=ZGR requires an evaporating material'
-      !> Solidification validation: h-fus and cp-solid given, rho-solid not negative, T-nuc below T-melt, no other phase model
+      !> The models that exclude each other, before the constants each needs
       if (material(i)%solidSelect > 0) then
-        if (material(i)%hFus  <= 0._R8) error stop '[ERROR] solidification=on requires h-fus > 0 in [GPB-PhaseX]'
-        if (material(i)%cpSol <= 0._R8) error stop '[ERROR] solidification=on requires cp-solid > 0 in [GPB-PhaseX]'
-        if (material(i)%rhoSol < 0._R8) error stop 'IGLOO: rho-solid must be positive'
-        if (material(i)%Tnuc >= material(i)%Tmelt) error stop '[ERROR] solidification=on requires T-nuc < T-melt'
         if (material(i)%evapSelect > 0) &
           error stop '[ERROR] solidification=on is exclusive with evaporation (alumina does not evaporate)'
         if (material(i)%combSelect  > 0) error stop '[ERROR] solidification=on with combustion is not supported'
       endif
-      !> Combustion validation: no breakup coupling, sane burn-law inputs
-      if (material(i)%combSelect == 2) then
+      !> evaporation-interface=LK requires a vapor-fraction-driven evaporation model
+      if (material(i)%intfSelect == 1 .and. material(i)%evapSelect == 1) &
+        error stop '[ERROR] evaporation-interface=LK needs evaporation in {CEM,CEM-B,ASM,TC}; d2-law is BT-driven, LK inert'
+      !> liquid-conduction=P2T: an evaporating material (k_l and mu_l after the table)
+      if (material(i)%liqSelect > 0 .and. material(i)%evapSelect == 0) &
+        error stop '[ERROR] liquid-conduction=P2T requires an evaporating material'
+      !> boiling=ZGR: an evaporating material
+      if (material(i)%boilSelect > 0 .and. material(i)%evapSelect == 0) &
+        error stop '[ERROR] boiling=ZGR requires an evaporating material'
+      if (material(i)%evapSelect > 0) then
+        model = 'evaporation = '//trim(material(i)%evapWord)
+        call require(i, C_TBOIL, model)
+        call require(i, C_LE,    model)
+        call require(i, C_YINF,  model)
+        if (material(i)%intfSelect == 1) call require(i, C_ALPHAE, 'evaporation-interface = LK')
+      endif
+      !> Solidification: its constants, T-nuc below T-melt
+      if (material(i)%solidSelect > 0) then
+        call require(i, C_TMELT, 'solidification = on')
+        call require(i, C_HFUS,  'solidification = on')
+        call require(i, C_CPSOL, 'solidification = on')
+        if (material(i)%Tnuc >= material(i)%Tmelt) error stop '[ERROR] solidification=on requires T-nuc < T-melt'
+      endif
+      !> Combustion: its constants, no breakup; a carried material with Beckstead alone
+      if (material(i)%carryOn .and. material(i)%combSelect /= COMB_BECKSTEAD) &
+        error stop 'IGLOO: carry requires combustion=Beckstead'
+      select case (material(i)%combSelect)
+      case (COMB_DIRECT)
         if (material(i)%brkupSelect > 0) error stop '[ERROR] combustion=direct with breakup is not supported'
-        if (material(i)%qComb < 0._R8) error stop '[ERROR] combustion=direct requires q-comb >= 0'
-        if (material(i)%carryAsked) &
-          error stop '[ERROR] combustion=direct carries no material: carry=<law> belongs to combustion=Beckstead'
+        call require(i, C_QCOMB, 'combustion = direct')
+        call require(i, C_TBURN, 'combustion = direct')
+      case (COMB_BECKSTEAD)
+        if (material(i)%brkupSelect > 0) error stop '[ERROR] combustion=Beckstead with breakup is not supported (deferred)'
+        model = 'combustion = Beckstead'
+        call require(i, C_QCOMB, model)
+        call require(i, C_KBURN, model)
+        call require(i, C_NBURN, model)
+        call require(i, C_XEFF,  model)
+        call require(i, C_BETA,  model)
+        call require(i, C_TIGN,  model)
+      end select
+      if (material(i)%carryOn) then
+        if (material(i)%carryLaw == 0) call require(i, C_SHARE, 'carry = constant')
+        call require(i, C_CARRIED, 'carry')
+        call require(i, C_YIELD,   'carry')
+        if (material(i)%dStop > 0._R8) &
+          error stop '[ERROR] d-stop beside a carried material: it gives its own residue (residue, d-residue)'
       endif
       !> The end of the burn, either model: a residue (d-stop) that stays, or the removal at d-burnout
-      if (material(i)%dStop < 0._R8) error stop '[ERROR] d-stop must be >= 0'
-      if (material(i)%dBurn < 0._R8) error stop '[ERROR] d-burnout must be >= 0'
-      if (material(i)%dGen < 0._R8)  error stop '[ERROR] d-gen must be >= 0'
       if (material(i)%dStop > 0._R8 .and. material(i)%dBurn > 0._R8) &
         error stop '[ERROR] d-stop beside d-burnout: a drop that stops at its residue is never removed; give one'
-      if (material(i)%combSelect == 1) then
-        if (material(i)%dStop > 0._R8 .and. (material(i)%carryShare > 0._R8 .or. material(i)%carryLaw > 0)) &
-          error stop '[ERROR] d-stop beside a carried material: it gives its own residue (residue, d-residue)'
-        if (material(i)%brkupSelect > 0) error stop '[ERROR] combustion=Beckstead with breakup is not supported (deferred)'
-        if (material(i)%Kburn <= 0._R8) error stop '[ERROR] combustion=Beckstead requires K-burn > 0 in [GPB-PhaseX]'
-        if (material(i)%nBurn <= 0._R8 .or. material(i)%nBurn >= 3._R8) &
-          error stop '[ERROR] combustion=Beckstead requires 0 < n-burn < 3'
-        if (material(i)%Xeff <= 0._R8 .or. material(i)%Xeff > 1._R8) &
-          error stop '[ERROR] combustion=Beckstead requires 0 < X-eff <= 1'
-      endif
-      !> either model: q-comb written in the row (0 allowed)
-      if (material(i)%combSelect > 0 .and. .not. material(i)%qcombSet) then
-        write(*,'(a,i0,a)') ' [ERROR] material ', i, ' ('//trim(material(i)%matName)//'): a burning material requires '// &
-          'q-comb, the heat of reaction per kg burnt, in its row of the models file (q-comb=0 written is allowed)'
-        error stop 'IGLOO: combustion without q-comb in its row of the models file'
-      endif
     end do
-    close(unit)
-    call check_models_rows()
 
     !> properties.dat: the VARIABLES line names the columns; the row scan guards what ORION does not check
     tablefile = 'INPUT/'//trim(prefix)//'properties.dat'
@@ -232,46 +215,17 @@ contains
     Ni   = orion%block(1)%Ni
     allocate(colLv(Tmin:Tmax), colMv(Tmin:Tmax), colCpv(Tmin:Tmax), colPs(Tmin:Tmax))
 
-    !> [IGLOO-Properties] vectors must carry one entry per material
-    if (allocated(ini_Mv))    then; if (size(ini_Mv)    /= nm) error stop '[ERROR] [IGLOO-Properties] Mv: size /= number of materials';    endif
-    if (allocated(ini_Lv))    then; if (size(ini_Lv)    /= nm) error stop '[ERROR] [IGLOO-Properties] Lv: size /= number of materials';    endif
-    if (allocated(ini_Tboil)) then; if (size(ini_Tboil) /= nm) error stop '[ERROR] [IGLOO-Properties] boiling-temperature (alias Tboil): size /= number of materials'; endif
-    if (allocated(ini_pBoil)) then; if (size(ini_pBoil) /= nm) error stop '[ERROR] [IGLOO-Properties] boiling-pressure: size /= number of materials'; endif
-    !> boiling-pressure is a pressure for every material, evaporating or not (as ICE)
-    if (allocated(ini_pBoil)) then
-      do i = 1, nm
-        if (.not. (ini_pBoil(i) > 0._R8 .and. ieee_is_finite(ini_pBoil(i)))) then
-          write(*,'(A,I0,A,ES12.5)') ' [ERROR] [IGLOO-Properties] boiling-pressure of material ', i, ' = ', ini_pBoil(i)
-          error stop 'IGLOO: [IGLOO-Properties] boiling-pressure must be positive and finite'
-        endif
-      enddo
-    endif
-    if (allocated(ini_cpv))   then; if (size(ini_cpv)   /= nm) error stop '[ERROR] [IGLOO-Properties] cpv: size /= number of materials';   endif
-    if (allocated(ini_Le))    then; if (size(ini_Le)    /= nm) error stop '[ERROR] [IGLOO-Properties] Le: size /= number of materials';    endif
-    if (allocated(ini_Yinf))  then; if (size(ini_Yinf)  /= nm) error stop '[ERROR] [IGLOO-Properties] Yinf: size /= number of materials';  endif
-    if (allocated(ini_sigma)) then; if (size(ini_sigma) /= nm) error stop '[ERROR] [IGLOO-Properties] sigma: size /= number of materials'; endif
-    if (allocated(ini_mu))    then; if (size(ini_mu)    /= nm) error stop '[ERROR] [IGLOO-Properties] mu: size /= number of materials';    endif
-    if (allocated(ini_emissivity)) then
-      if (size(ini_emissivity) /= nm) error stop '[ERROR] [IGLOO-Properties] emissivity: size /= number of materials'
-    endif
-
     do i = 1, nm
       associate(blk => orion%block(i), mat => material(i))
-      !> grey-body emissivity: refused below 0, cut to 1 above it
-      if (allocated(ini_emissivity)) then
-        if (ini_emissivity(i) < 0._R8) then
-          write(*,'(A,I0,A,ES10.3)') ' [ERROR] [IGLOO-Properties] emissivity of material ', i, ' = ', ini_emissivity(i)
-          error stop 'IGLOO: [IGLOO-Properties] emissivity must not be negative'
-        endif
-        mat%emissivity = ini_emissivity(i)
-        if (mat%emissivity > 1._R8) then
-          write(*,'(A,I0,A,ES10.3,A)') '[WARNING] IGLOO: [IGLOO-Properties] emissivity above 1 cut to 1.0 for material ', &
-                                       i, ' (given ', mat%emissivity, ')'
-          mat%emissivity = 1._R8
-        endif
-        if (mat%emissivity > 0._R8) write(*,'(A,I0,A,ES10.3,A)') '  >> [material ', i, '] emissivity ', &
-                                      mat%emissivity, ': grey-body radiation with the gas temperature'
+      !> grey-body emissivity: cut to 1 above it
+      mat%emissivity = constant_value(C_EMISS, i)
+      if (mat%emissivity > 1._R8) then
+        write(*,'(A,I0,A,ES10.3,A)') '[WARNING] IGLOO: emissivity above 1 cut to 1.0 for material ', &
+                                     i, ' (given ', mat%emissivity, ')'
+        mat%emissivity = 1._R8
       endif
+      if (mat%emissivity > 0._R8) write(*,'(A,I0,A,ES10.3,A)') '  >> [material ', i, '] emissivity ', &
+                                    mat%emissivity, ': grey-body radiation with the gas temperature'
       !> nodes on consecutive kelvins; finite positive cp and rho, h increasing and consistent with cp
       code = check_table_nodes(blk%mesh(1,1:Ni,1,1))
       if (code /= TAB_OK) call refuse_table(tablefile, trim(zone_label(i, mat%matName))//table_reason(code))
@@ -302,82 +256,53 @@ contains
       write(*,'(A,I0,A,ES12.4,A)') '  >> [material ', i, '] enthalpy datum '//trim(mat%hDatum)// &
                                    ' (hOff = ', mat%hOff, ' J/kg)'
 
-      !> sigma and mu of a breaking material: a non-zero Sigma/Viscosity column or the [IGLOO-Properties] entry
+      !> the surface tension and the viscosity of a breaking material: a non-zero Sigma/Viscosity column or the constant
       if (mat%brkupSelect > 0) then
-        given = .false.
-        if (isig > 0) call read_positive_column(i, mat%matName, blk%vars(isig,1:Ni,1,1), 'Sigma', 'sigma', mat%sigTab, given)
-        if (given) then
-          mat%sigVariable = .true.
-          if (allocated(ini_sigma)) then
-            if (ini_sigma(i) /= 0._R8) error stop 'IGLOO: sigma given both in [IGLOO-Properties] and as a properties.dat column'
-          endif
-        else
-          if (allocated(ini_sigma)) mat%sigma = ini_sigma(i)
-          if (.not. (mat%sigma > 0._R8)) &
-            error stop 'IGLOO: Breakup requires sigma > 0: a Sigma column in properties.dat or [IGLOO-Properties] sigma'
+        model = 'breakup = '//trim(mat%brkupWord)
+        call read_positive_column(i, C_SIGMA, isig, 'Sigma', 'sigma', mat%sigTab, mat%sigVariable)
+        if (.not. mat%sigVariable) then
+          call require(i, C_SIGMA, model, 'Sigma')
+          mat%sigma = constant_value(C_SIGMA, i)
         endif
-        given = .false.
-        if (imu > 0) call read_positive_column(i, mat%matName, blk%vars(imu,1:Ni,1,1), 'Viscosity', 'mu', mat%mupTab, given)
-        if (given) then
-          mat%mupVariable = .true.
-          if (allocated(ini_mu)) then
-            if (ini_mu(i) /= 0._R8) error stop 'IGLOO: mu given both in [IGLOO-Properties] and as a properties.dat column'
-          endif
-        else
-          if (allocated(ini_mu)) mat%mup = ini_mu(i)
-          if (.not. (mat%mup > 0._R8)) &
-            error stop 'IGLOO: Breakup requires mu > 0: a Viscosity column in properties.dat or [IGLOO-Properties] mu'
+        call read_positive_column(i, C_MULIQ, imu, 'Viscosity', 'mu', mat%mupTab, mat%mupVariable)
+        if (.not. mat%mupVariable) then
+          call require(i, C_MULIQ, model, 'Viscosity')
+          mat%mup = constant_value(C_MULIQ, i)
         endif
       endif
 
-      !> liquid-conduction=P2T: the liquid conductivity, a non-zero Conductivity column or the token k-liq
+      !> liquid-conduction=P2T: the conductivity and, for a material that does not break, the viscosity of the liquid
       if (mat%liqSelect > 0) then
-        given = .false.
-        if (ikl > 0) call read_positive_column(i, mat%matName, blk%vars(ikl,1:Ni,1,1), 'Conductivity', 'k-liq', &
-                                               mat%klTab, given)
-        if (given) then
-          mat%klVariable = .true.
-          if (mat%kLiq /= 0._R8) &
-            error stop 'IGLOO: k-liq given both on the material line and as a properties.dat Conductivity column'
-        elseif (.not. mat%kLiq > 0._R8) then
-          error stop '[ERROR] liquid-conduction=P2T requires k-liq > 0 or a Conductivity column in properties.dat'
+        call read_positive_column(i, C_KLIQ, ikl, 'Conductivity', 'k-liq', mat%klTab, mat%klVariable)
+        if (.not. mat%klVariable) then
+          call require(i, C_KLIQ, 'liquid-conduction = P2T', 'Conductivity')
+          mat%kLiq = constant_value(C_KLIQ, i)
+        endif
+        if (mat%brkupSelect == 0) then
+          call read_positive_column(i, C_MULIQ, imu, 'Viscosity', 'mu-liq', mat%mupTab, mat%mupVariable)
+          if (.not. mat%mupVariable) then
+            call require(i, C_MULIQ, 'liquid-conduction = P2T', 'Viscosity')
+            mat%muLiq = constant_value(C_MULIQ, i)
+          endif
         endif
       elseif (ikl > 0) then
         if (any(blk%vars(ikl,1:Ni,1,1) /= 0._R8)) write(*,'(A,I0,A)') '  >> [material ', i, &
           '] Conductivity column not used: this material does not run liquid-conduction=P2T'
       endif
-      !> the P2T liquid viscosity of a non-breaking material: a non-zero Viscosity column or the token mu-liq
-      if (mat%liqSelect > 0 .and. mat%brkupSelect == 0) then
-        given = .false.
-        if (imu > 0) call read_positive_column(i, mat%matName, blk%vars(imu,1:Ni,1,1), 'Viscosity', 'mu-liq', &
-                                               mat%mupTab, given)
-        if (given) then
-          mat%mupVariable = .true.
-          if (mat%muLiq /= 0._R8) &
-            error stop 'IGLOO: mu-liq given both on the material line and as a properties.dat Viscosity column'
-        elseif (.not. mat%muLiq > 0._R8) then
-          error stop '[ERROR] liquid-conduction=P2T requires mu-liq > 0 or a Viscosity column in properties.dat'
-        endif
-      elseif (mat%brkupSelect == 0 .and. imu > 0) then
+      if (mat%liqSelect == 0 .and. mat%brkupSelect == 0 .and. imu > 0) then
         if (any(blk%vars(imu,1:Ni,1,1) /= 0._R8)) write(*,'(A,I0,A)') '  >> [material ', i, &
           '] Viscosity column not used: this material neither breaks nor runs liquid-conduction=P2T'
       endif
 
-      !> the grey-body emissivity eps(T): a non-zero Emissivity column or [IGLOO-Properties] emissivity; rows above 1 cut
-      if (ieps > 0) then
-        given = .false.
-        call read_positive_column(i, mat%matName, blk%vars(ieps,1:Ni,1,1), 'Emissivity', 'emissivity', mat%epsTab, &
-                                  given, ': grey-body radiation with the gas temperature')
-        if (given) then
-          if (mat%emissivity /= 0._R8) &
-            error stop 'IGLOO: emissivity given both in [IGLOO-Properties] and as a properties.dat column'
-          nCut = count(mat%epsTab > 1._R8)
-          if (nCut > 0) then
-            write(*,'(A,I0,A,I0,A,ES10.3,A)') '[WARNING] IGLOO: properties.dat Emissivity column above 1 cut to 1.0 '// &
-              'for material ', i, ' (', nCut, ' rows, largest ', maxval(mat%epsTab), ')'
-            where (mat%epsTab > 1._R8) mat%epsTab = 1._R8
-          endif
-          mat%epsVariable = .true.
+      !> the grey-body emissivity eps(T): a non-zero Emissivity column or the constant; rows above 1 cut
+      call read_positive_column(i, C_EMISS, ieps, 'Emissivity', 'emissivity', mat%epsTab, mat%epsVariable, &
+                                ': grey-body radiation with the gas temperature')
+      if (mat%epsVariable) then
+        nCut = count(mat%epsTab > 1._R8)
+        if (nCut > 0) then
+          write(*,'(A,I0,A,I0,A,ES10.3,A)') '[WARNING] IGLOO: properties.dat Emissivity column above 1 cut to 1.0 '// &
+            'for material ', i, ' (', nCut, ' rows, largest ', maxval(mat%epsTab), ')'
+          where (mat%epsTab > 1._R8) mat%epsTab = 1._R8
         endif
       endif
 
@@ -388,77 +313,36 @@ contains
       if (icpv > 0) colCpv = blk%vars(icpv,1:Ni,1,1)
       if (ips  > 0) colPs  = blk%vars(ips, 1:Ni,1,1)
 
-      !> evaporation properties
-      if (phaseChange) then
-        !> constants from [IGLOO-Properties]; Mv, cpv and Lv there or as a properties.dat column, not both
-        if (allocated(ini_Mv)) material(i)%Mv = ini_Mv(i)
-        if (.not. allocated(ini_Mv) .and. all(colMv == 0._R8)) &
-          error stop '[ERROR] Evaporation requires Mv: give it in [IGLOO-Properties] or as the Mv column of properties.dat'
-        if (material(i)%evapSelect > 0 .and. material(i)%Mv /= 0._R8 .and. any(colMv /= 0._R8)) &
-          error stop 'IGLOO: Mv given both in [IGLOO-Properties] and as a properties.dat column'
-        if (allocated(ini_cpv)) material(i)%cpv = ini_cpv(i)
-        if (.not. allocated(ini_cpv) .and. all(colCpv == 0._R8)) &
-          error stop '[ERROR] Evaporation requires cpv: give it in [IGLOO-Properties] or as the Cpv column of properties.dat'
-        if (material(i)%evapSelect > 0 .and. material(i)%cpv /= 0._R8 .and. any(colCpv /= 0._R8)) &
-          error stop 'IGLOO: cpv given both in [IGLOO-Properties] and as a properties.dat column'
-        if (allocated(ini_Le)) then;    material(i)%Le = ini_Le(i)
-        else; error stop '[ERROR] Evaporation requires Le. Provide in [IGLOO-Properties]'
+      !> evaporation: Lv, Mv and cpv are constants or columns of properties.dat (column_used)
+      if (mat%evapSelect > 0) then
+        model = 'evaporation = '//trim(mat%evapWord)
+        if (.not. column_used(i, C_MV,  colMv,  'Mv'))  call require(i, C_MV,  model, 'Mv')
+        if (.not. column_used(i, C_LV,  colLv,  'Lv'))  call require(i, C_LV,  model, 'Lv')
+        if (.not. column_used(i, C_CPV, colCpv, 'Cpv')) then
+          call require(i, C_CPV, model, 'Cpv')
+          colCpv = 0._R8                      !> the constant in place of its column
         endif
-        if (allocated(ini_Yinf)) then;  material(i)%Yinf = ini_Yinf(i)
-        else; error stop '[ERROR] Evaporation requires Yinf. Provide in [IGLOO-Properties]'
-        endif
-        if (allocated(ini_Lv)) material(i)%Lv = ini_Lv(i)
-        if (.not. allocated(ini_Lv) .and. all(colLv == 0._R8)) &
-          error stop '[ERROR] Evaporation requires Lv: give it in [IGLOO-Properties] or as the Lv column of properties.dat'
-        if (material(i)%evapSelect > 0 .and. material(i)%Lv /= 0._R8 .and. any(colLv /= 0._R8)) &
-          error stop 'IGLOO: Lv given both in [IGLOO-Properties] and as a properties.dat column'
-        if (allocated(ini_Tboil)) then; material(i)%Tboil = ini_Tboil(i)
-        else; error stop '[ERROR] Evaporation requires boiling-temperature (alias Tboil) in [IGLOO-Properties]'
-        endif
-        material(i)%pBoil = Patm
-        if (allocated(ini_pBoil)) material(i)%pBoil = ini_pBoil(i)
+        mat%Mv  = constant_value(C_MV,  i)
+        mat%Lv  = constant_value(C_LV,  i)
+        mat%cpv = constant_value(C_CPV, i)
         ! Pre-compute constants
-        material(i)%LvMvOverRu = material(i)%Lv * material(i)%Mv / 8314.46_R8
-        material(i)%invTboil   = 1._R8 / material(i)%Tboil
+        mat%LvMvOverRu = mat%Lv * mat%Mv / 8314.46_R8
+        mat%invTboil   = 1._R8 / mat%Tboil
       endif
-      !> direct combustion: it burns at T-burn of the models file, else at boiling-temperature of [IGLOO-Properties];
-      !  the latent heat of its transfer number is the material's Lv column at that temperature, else Lv of
-      !  [IGLOO-Properties]; given both ways it is refused
-      if (material(i)%combSelect == 2) then
-        if (material(i)%Tburn /= 0._R8) then
-          material(i)%Tboil = material(i)%Tburn
-        else
-          if (.not. allocated(ini_Tboil)) error stop &
-            '[ERROR] combustion=direct requires T-burn in the models file, or boiling-temperature in [IGLOO-Properties]'
-          !> the reference burns at the boiling temperature at one atmosphere (Gallier et al. 2009, p. 3)
-          if (allocated(ini_pBoil)) then
-            if (ini_pBoil(i) /= Patm) then
-              write(*,'(a,i0,a,es12.5,a)') ' [ERROR] material ', i, ': combustion=direct requires T-burn in the '// &
-                'models file: boiling-temperature is given at boiling-pressure ', ini_pBoil(i), ' Pa, and the '// &
-                'burning temperature it stands for is the one at 101325 Pa'
-              error stop 'IGLOO: combustion=direct without T-burn, and boiling-temperature not at one atmosphere'
-            endif
-          endif
-          material(i)%Tboil = ini_Tboil(i)
-        endif
-        if (.not. material(i)%Tboil > 0._R8) &
-          error stop '[ERROR] combustion=direct requires a burning temperature > 0 (T-burn, or boiling-temperature)'
-        given = .false.
-        if (ilv > 0) call read_positive_column(i, mat%matName, colLv, 'Lv', 'Lv', mat%LvTab, given, &
-                                               ': the latent heat of combustion=direct, taken at its burning temperature')
+      !> direct combustion burns at T-burn; the latent heat of its transfer number is the Lv column there, else the
+      !  constant
+      if (mat%combSelect == COMB_DIRECT) then
+        mat%Tboil = mat%Tburn
+        call read_positive_column(i, C_LV, ilv, 'Lv', 'Lv', mat%LvTab, given, &
+                                  ': the latent heat of combustion=direct, taken at its burning temperature')
         if (given) then
-          if (allocated(ini_Lv)) then
-            if (ini_Lv(i) /= 0._R8) error stop 'IGLOO: Lv given both in [IGLOO-Properties] and as a properties.dat column'
-          endif
-          material(i)%Lv = tableValue(mat%LvTab, Tmin, Tmax, material(i)%Tboil)
-          write(*,'(A,I0,A,ES12.5,A,ES12.5,A)') '  >> [material ', i, '] combustion=direct: Lv(', material(i)%Tboil, &
-                                                ' K) = ', material(i)%Lv, ' J/kg'
+          mat%Lv = tableValue(mat%LvTab, Tmin, Tmax, mat%Tboil)
+          write(*,'(A,I0,A,ES12.5,A,ES12.5,A)') '  >> [material ', i, '] combustion=direct: Lv(', mat%Tboil, &
+                                                ' K) = ', mat%Lv, ' J/kg'
         else
-          if (.not. allocated(ini_Lv)) error stop &
-            '[ERROR] combustion=direct requires its latent heat: the Lv column of properties.dat, or Lv in [IGLOO-Properties]'
-          material(i)%Lv = ini_Lv(i)
+          call require(i, C_LV, 'combustion = direct', 'Lv')
+          mat%Lv = constant_value(C_LV, i)
         endif
-        if (.not. material(i)%Lv > 0._R8) error stop '[ERROR] combustion=direct requires a latent heat > 0 (Lv)'
       endif
 
       !> Psat column: tabulated for an evaporating material, all zero keeps Clausius-Clapeyron
@@ -528,7 +412,6 @@ contains
 
       !> boiling-temperature given at boiling-pressure: the same Clausius-Clapeyron line anchored at one atmosphere
       if (mat%evapSelect > 0 .and. mat%pBoil /= Patm) then
-        if (.not. mat%LvMvOverRu > 0._R8) error stop 'IGLOO: boiling-pressure needs Lv > 0 and Mv > 0'
         mat%invTboil = invTboil_at(mat%Tboil, mat%pBoil, mat%LvMvOverRu)
         if (.not. mat%invTboil > 0._R8) error stop &
           'IGLOO: boiling-pressure and boiling-temperature give no one-atmosphere boiling point on the Clausius-Clapeyron line'
@@ -545,19 +428,23 @@ contains
 
   contains
 
-    !> A material's optional positive column: refused when malformed, tabulated when non-zero, absent when all zero.
-    subroutine read_positive_column(i, name, col, label, what, tab, given, tail)
-      integer,               intent(in)    :: i
-      character(len=*),      intent(in)    :: name, label, what
-      real(R8),              intent(in)    :: col(:)
+    !> Column icol (0: absent) of material i, positive, or the constant c in its place: the column is refused when
+    !  malformed, tabulated (given) when it is used, absent when all zero.
+    subroutine read_positive_column(i, c, icol, label, what, tab, given, tail)
+      integer,               intent(in)    :: i, c, icol
+      character(len=*),      intent(in)    :: label, what
       real(R8), allocatable, intent(inout) :: tab(:)
       logical,               intent(out)   :: given
       character(len=*),      intent(in), optional :: tail
-      integer :: c
-      c = validate_positive_column(col)
-      if (c /= COL_OK .and. c /= COL_ABSENT) &
-        call refuse_table(tablefile, trim(zone_label(i, name))//label//' column: '//column_reason(c))
-      given = c == COL_OK
+      real(R8) :: col(Ni)
+      integer  :: code
+      given = .false.
+      if (icol == 0) return
+      col  = orion%block(i)%vars(icol,1:Ni,1,1)
+      code = validate_positive_column(col)
+      if (code /= COL_OK .and. code /= COL_ABSENT) &
+        call refuse_table(tablefile, trim(zone_label(i, matNames(i)))//label//' column: '//column_reason(code))
+      given = column_used(i, c, col, label)
       if (.not. given) return
       allocate(tab(Tmin:Tmax))
       tab(Tmin:Tmax) = col
@@ -569,6 +456,37 @@ contains
                                       Tmin, '..', Tmax, ' K)'
       endif
     end subroutine read_positive_column
+
+
+    !> True when material i takes its column, false when the column is zero or input.ini gives constant c in its place
+    !  (warned). Refused: a latent heat or a molar mass beside its column, which the Psat column goes with, and a
+    !  constant of the phase file beside its column (ATLAS writes one or the other).
+    logical function column_used(i, c, col, label)
+      integer,          intent(in) :: i, c
+      real(R8),         intent(in) :: col(:)
+      character(len=*), intent(in) :: label
+      column_used = .false.
+      if (all(col == 0._R8)) return
+      select case (constant_source(c, i))
+      case (FROM_NONE)
+        column_used = .true.
+      case (FROM_PHASE)
+        write(*,'(A)') ' [ERROR] '//material_label(i)//': '//constant_key(c)//' is given both on the material line '// &
+          'and as the '//label//' column of properties.dat: keep one, or give it in ['//constant_section(c)// &
+          '] of input.ini'
+        error stop 'IGLOO: '//constant_key(c)//' given both on the material line and as a properties.dat column'
+      case (FROM_INI)
+        if (c == C_LV .or. c == C_MV) then
+          write(*,'(A)') ' [ERROR] '//material_label(i)//': ['//constant_section(c)//'] '//constant_key(c)// &
+            ' is set and properties.dat gives the '//label//' column, which its other vapour columns go with: remove '// &
+            'the key, or give - for this material'
+          error stop 'IGLOO: '//constant_key(c)//' given both in input.ini and as a properties.dat column'
+        endif
+        if (mpi_is_root) write(*,'(A,ES12.5,A)') '[WARNING] IGLOO: '//material_label(i)//': '//constant_key(c)// &
+          ' is given by input.ini, ['//constant_section(c)//']', constant_value(c, i), ', and by the '//label// &
+          ' column of properties.dat: the value of input.ini is used'
+      end select
+    end function column_used
 
   end subroutine read_cdp_properties
 
@@ -610,7 +528,7 @@ contains
   end function read_points_table
 
 
-  !> The carried materials: each material that carries one (share > 0 or a law) finds it, a 0-group line of the
+  !> The carried materials: each material that carries one ([IGLOO-Physics] carry) finds it, a 0-group line of the
   !  phase file, by name; the refusals; the carrier takes its density, heat capacity and enthalpy datum, and the
   !  stretch c of its share, yield and n-burn on the lobe table. Every 0-group line holds born parcels only.
   subroutine resolve_carried(material)
@@ -621,7 +539,6 @@ contains
     implicit none
     type(obj_material), intent(inout) :: material(:)
     integer :: i, j, p
-    logical :: carries
 
     carryColumns = .false.
     !> No coupler has asked for anything yet (IGLOO_Mod_Exchange sets these)
@@ -636,18 +553,7 @@ contains
     enddo
     do i = 1, nm
       associate(mat => material(i))
-      !> the share kept: a constant share, or Gallier's law alone (the models file's reader refuses both)
-      if (mat%carryLaw > 0 .and. mat%combSelect == 0) error stop 'IGLOO: carry=Gallier21 requires combustion=Beckstead'
-      carries = mat%carryShare > 0._R8 .or. mat%carryLaw > 0
-      if (mat%carryShare < 0._R8 .or. mat%carryShare > 1._R8) error stop '[ERROR] share must lie in [0, 1]'
-      if (mat%carry0 < 0._R8 .or. mat%carry0 >= 1._R8) error stop '[ERROR] carried-0 must lie in [0, 1)'
-      if (mat%carry0 > 0._R8 .and. .not. (mat%combSelect > 0 .and. carries)) &
-        error stop '[ERROR] carried-0 > 0 requires combustion=Beckstead and share > 0 or carry=Gallier21'
-      if ((len_trim(mat%carriedName) > 0 .or. mat%resOn .or. mat%dRes > 0._R8 .or. mat%carryYield /= 0._R8) .and. &
-          .not. (mat%combSelect > 0 .and. carries)) &
-        error stop '[ERROR] carried, yield, residue and d-residue require combustion=Beckstead and &
-                   &share > 0 or carry=Gallier21'
-      if (carries) then
+      if (mat%carryOn) then
         p = 0
         do j = 1, nm
           if (len_trim(mat%carriedName) > 0 .and. trim(material(j)%matName) == trim(mat%carriedName)) p = j
@@ -657,8 +563,6 @@ contains
           error stop '[ERROR] a carrying material requires carried = a 0-group material of the phase file'
         if (material(p)%combSelect > 0 .or. material(p)%evapSelect > 0 .or. material(p)%brkupSelect > 0) &
           error stop '[ERROR] a carried material cannot burn, evaporate or break up'
-        if (.not. mat%carryYield > 0._R8) &
-          error stop '[ERROR] a carrying material requires yield > 0 (the carried mass formed per kg burnt)'
         if (mat%cpVariable .or. mat%rhoVariable .or. material(p)%cpVariable .or. material(p)%rhoVariable) &
           error stop '[ERROR] a carrying material requires a constant cp and density, its own and the carried one''s'
         if (mat%hDatum /= 'absolute') &
@@ -686,8 +590,7 @@ contains
                                    ': stretch c = ', mat%cStretch
         endif
       endif
-      if (mat%dRes < 0._R8 .or. (mat%dRes > 0._R8 .and. .not. mat%resOn)) &
-        error stop '[ERROR] d-residue must be >= 0, and > 0 only with residue=on'
+      if (mat%dRes > 0._R8 .and. .not. mat%resOn) error stop '[ERROR] d-residue > 0 requires residue=on'
       end associate
     enddo
     !> The log names each born-only line (root rank).

@@ -59,7 +59,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`mhb98-water/`](mhb98-water/INFO.md) | MHB98 Fig. 2 water drop: the M7 slope and wet-bulb plateau |
 | [`mhb98-water-blowing/`](mhb98-water-blowing/INFO.md) | The blowing correction in the right-hand side, and the wet-bulb identity with f₂ |
 | [`mhb98-water-psat/`](mhb98-water-psat/INFO.md) | Tabulated p_sat and vapour data, positive control |
-| [`no-psat/`](no-psat/INFO.md) | `[IGLOO-Properties] psat` is accepted and ignored |
+| [`atlas-line/`](atlas-line/INFO.md) | a material line with every constant, as ATLAS writes it, equals the same constants in `input.ini` |
 | [`scatter-weight-evap/`](scatter-weight-evap/INFO.md) | The scatter cloud's marker count per parcel, evaporating drops |
 | [`tc-box/`](tc-box/INFO.md) | Tonini–Cossali analytical evaporation |
 | [`tc-box-euler/`](tc-box-euler/INFO.md) | Eulerian field of a mass-losing material |

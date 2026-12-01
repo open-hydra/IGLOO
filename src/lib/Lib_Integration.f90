@@ -1003,7 +1003,7 @@ contains
       case(7); nDL = 10; call Run_ODESolver(neq, t1, t2, y, rhs6, no_jacobian, 0, err, deltat, solout)
       case(8); nDL = 10; call Run_ODESolver(neq, t1, t2, y, rhs8, no_jacobian, 0, err, deltat, solout)
       end select
-      !> [IGLOO-ODE] fail-after: model 8 fails once its last accepted time reaches it.
+      !> [IGLOO-Numerics] fail-after: model 8 fails once its last accepted time reaches it.
       if (failAfter > 0._R8 .and. mod_model == 8 .and. err >= 0 .and. timeLocal >= failAfter) err = -1
       if (err < 0) then
         write(*,'(a,i0,a,i0,a,es12.4,a)')                                   &

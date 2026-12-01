@@ -3,7 +3,7 @@
 ## What it guards
 At gas order 2 the right-hand side samples the gas at the trial position the ODE solver hands it: on a planar
 one-layer mesh, `sampleGas2D` → `interp2ndOrder2D`, the bilinear map of the parcel's dual cell. SDIRK4's Newton
-iterations may try states far from the accepted one: here, with `[IGLOO-ODE] mass-tol = off`, the mass slot keeps
+iterations may try states far from the accepted one: here, with `[IGLOO-Numerics] mass-tol = off`, the mass slot keeps
 the default `absolute-tol` 1e-10, above a 4.2e-12 kg drop's mass, the last part of its life is outside the solver's
 error control, and the trial states reach positions of order 1e16 m with a negative mass. An unclamped bilinear map
 evaluated there extrapolates four equal node values into γ and R of order 1e20 with either sign, and the
@@ -30,8 +30,8 @@ cells, none on a node line): d₀ = 20 µm, T₀ = 320 K, u₀ = 0.5 m/s along x
 within u₀ τ₀ = 0.554 mm (τ₀ = ρ_p d₀²/(18 μ_g) = 1.108 ms); CEM evaporation with the Langmuir-Knudsen interface, the
 water constants of `mhb98-water` (L_v 2.462478e6 J/kg, M_v 18.015, T_boil 373.15 K, Clausius-Clapeyron p_sat), then
 burns them out at m_b = min(1e-6 m₀, 1e-20 kg) = 1e-20 kg (m₀ = 4.176e-12 kg, d(m_b) = 26.76 nm). `out-time = on`
-puts `time` on every exit record; `out-file = S` writes the source field. `[IGLOO-ODE] mass-tol = off`; `check.py` writes
-the sibling deck, the same lines without the `[IGLOO-ODE]` section, into `ref-burnout/` and runs it there.
+puts `time` on every exit record; `out-file = S` writes the source field. `[IGLOO-Numerics] mass-tol = off`; `check.py` writes
+the sibling deck, the same lines without `mass-tol`, into `ref-burnout/` and runs it there.
 
 ## What it verifies (`check.py`, inputs, logs and the printed records only)
 

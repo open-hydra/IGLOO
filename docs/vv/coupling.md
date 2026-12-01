@@ -82,7 +82,7 @@ The scatter cloud places markers at a parcel's rate $\dot n_p/\mathrm{d}N_\mathr
 
 `tests/breakup/khrt-plane`, `khrt-exit-children`, `tests/infrastructure/plane-back` · audit
 
-`[IGLOO-General] plane-x` writes one record per parcel per plane crossed.
+`[IGLOO-IO] plane-x` writes one record per parcel per plane crossed.
 
 - **`khrt-plane`** — `khrt-e2e`'s run with four planes (mid-cell, on a face, mid-cell, the outlet):
   each parcel once per plane downstream of its birth, each breakup child's birth on its parent's path.
@@ -109,7 +109,7 @@ The scatter cloud places markers at a parcel's rate $\dot n_p/\mathrm{d}N_\mathr
 | `out-exit-row` | a trajectory ends at its exit, at either gas order and cadence |
 | `out-off` | the trajectory and scatter outputs switched off |
 | `exit-census` | every parcel whose integration stops leaves exactly one exit record |
-| `timing-report` | `timing = on` prints the timing report |
+| `timing-report` | `timers = on` prints the timing report |
 
 ---
 

@@ -20,7 +20,7 @@ lk-neq, there is no LK-vs-VLE signal to assert (asserting it would falsely FAIL)
 Extra, case-specific physics gate: at Re=0 the coupled heat+evaporation balance ties
 the d^2-law slope to the wet-bulb, f2 * 2 pi d k (TG - Twb) = -mdot Lv on the plateau, so
 K = f2 (TG - Twb) 8 kg / (rho_l Lv) (MHB98 eqs. 3, 17-19), f2 = beta/(e^beta - 1) with
-beta = rho_l Pr K/(8 mu_G) (eq. 28) when the case's input.ini sets blowing = LK, f2 = 1
+beta = rho_l Pr K/(8 mu_G) (eq. 28) when the case's input.ini sets evaporation-blowing = LK, f2 = 1
 without it. K (the LSQ slope of d^2(t)) and Twb (the mean Tp) come from the last half of
 the rows, where the droplet sits on the plateau; the identity must hold to TOL_WB_REL --
 this pins the drag-off / Nu=Sh=2 / CEM coupling self-consistency and, with blowing on,
@@ -79,10 +79,10 @@ GAM    = 1.4085719  # NOT a physical gamma: it encodes MHB98's c_p,g = Pr_C*lamb
 R_G    = 287.0      # gas specific gas const  [J/kg/K]  (= Ru/W_C, App.A air W_C=28.97)
 RHO_P  = 997.0      # water density   App.A (properties.dat Density; [GPB-Phase1] rho ignored)
 LV     = 2.462478e6 # latent heat [J/kg] App.A water 2.257e6+2595*(373.15-T_R)
-MV     = 18.015     # vapour molar mass       [kg/kmol]([IGLOO-Properties] Mv)
-TBOIL  = 373.15     # boiling temperature     [K]      ([IGLOO-Properties] Tboil)
-LE     = 1.0        # Lewis number            ([IGLOO-Properties] Le)
-YINF   = 0.0        # ambient vapour mass frac ([IGLOO-Properties] Yinf, dry air)
+MV     = 18.015     # vapour molar mass       [kg/kmol]([IGLOO-Evaporation] vapour-molar-mass)
+TBOIL  = 373.15     # boiling temperature     [K]      ([IGLOO-Evaporation] boiling-temperature)
+LE     = 1.0        # Lewis number            ([IGLOO-Evaporation] lewis-number)
+YINF   = 0.0        # ambient vapour mass frac ([IGLOO-Evaporation] vapour-mass-fraction, dry air)
 ALPHAE = 1.0        # accommodation coeff     ([GPB-Phase1] alpha-e)
 KT     = 0.9463087  # inlet temperature scaling (bc.txt col 5) => Tp0 = KT*T_G = 282 K
 D0     = 1.050095e-3  # injection diameter [m] (bc.txt rp=5.25048e-4 => d=2*rp).
@@ -123,14 +123,14 @@ WB_TAIL_FRAC   = 0.5       # the last half of the path: Twb and K
 
 
 def read_blowing(path="input.ini"):
-    """True when the [IGLOO-Models] section of the case's input.ini sets blowing = LK."""
+    """True when the [IGLOO-Physics] section of the case's input.ini sets evaporation-blowing = LK."""
     section, word = None, "none"
     try:
         for line in open(path):
             s = re.split(r"[;#!]", line, 1)[0].strip()
             if s.startswith("["):
                 section = s.strip("[]").strip()
-            elif section == "IGLOO-Models" and "=" in s and s.split("=", 1)[0].strip() == "blowing":
+            elif section == "IGLOO-Physics" and "=" in s and s.split("=", 1)[0].strip() == "evaporation-blowing":
                 word = s.split("=", 1)[1].strip()
     except FileNotFoundError:
         pass

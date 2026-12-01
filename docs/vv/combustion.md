@@ -94,7 +94,7 @@ Aluminium combustion: Beckstead's $d^n$ burn law (model 5), the oxide cap on a b
 `tests/combustion/burnout-direct` · closed form
 
 - **Setup** — 25 drops of `combustion=direct`, 10 to 29.2 µm (one per inlet cell), injected at 300 K with the gas
-  velocity into `burn-box`'s 600 K gas: `T-burn` 302 K, `q-comb` 3.1e7 J/kg, `Lv` 1.08e7 J/kg, `d-burnout` 3 µm. The
+  velocity into `burn-box`'s 600 K gas: `T-burn` 302 K, `q-comb` 3.1e7 J/kg, `latent-heat` 1.08e7 J/kg, `d-burnout` 3 µm. The
   case runs twice: with `common/properties.dat` (the temperature is the state) and, into `ref-varcp/`, with
   `temp-relax-varcp`'s table, $c_p = 1000 + (T - 250)$ J/(kg K) (the enthalpy is the state).
 - **Reference** — each drop heats to `T-burn` and burns there at a constant temperature

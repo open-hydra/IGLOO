@@ -1,6 +1,6 @@
 # out-off — the trajectory and scatter outputs switched off
 
-**Purpose.** `[IGLOO-General] out-traj` and `out-scatter` take an off-token to suppress the trajectory and the
+**Purpose.** `[IGLOO-IO] out-traj` and `out-scatter` take an off-token to suppress the trajectory and the
 scatter-cloud files; the run's other outputs must not change. No other case switches them off.
 
 **Fixture.** `drag-stokes`'s (`INPUT/` symlinked); `input.ini` is `drag-stokes`'s with `out-traj = off` and

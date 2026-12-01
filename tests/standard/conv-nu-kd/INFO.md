@@ -1,13 +1,13 @@
 # conv-nu-kd — the Kavanau-Drake heat law at Mach > 0
 
-**Purpose.** `conv-nu`'s constant-slip state under `heat = Kavanau-Drake`,
+**Purpose.** `conv-nu`'s constant-slip state under `heat-transfer = Kavanau-Drake`,
 Nu = N₀/(1 + 3.42 (Ma/(Re Pr)) N₀), N₀ = 2 + 0.459 Re^0.55 Pr^0.33 (`[SP8039]` Table II, ref. 72; `[Shim06]` eq. 49,
 both with the exponent 0.33 printed): the continuum base and the rarefaction term both enter the temperature history,
 through the solver's Re, Pr and slip Mach number.
 
 **Fixture.** `INPUT/` is `conv-nu`'s (symlink): the shared box, `body-accel = 0 −200 0`, 25 parcels injected at their
 terminal velocity (κ_v = 1.00033, α = −0.02574 rad), κ_t = 0.5 (T₀ = 300 K in a 600 K gas), d = 11.89 µm, Stokes drag.
-`input.ini` is `conv-nu`'s with `heat = Kavanau-Drake` and `out-time = on`.
+`input.ini` is `conv-nu`'s with `heat-transfer = Kavanau-Drake` and `out-time = on`.
 
 **Oracle** (`check.py`, the shared [`../conv-nu/nu_law_check.py`](../conv-nu/nu_law_check.py)). Re = 0.204062,
 Pr = 0.695423 and Ma = |v_∞|/√(γRT_g) = 5.2431e-4 are constant along every path (Ma/(Re Pr) = 3.6947e-3), so

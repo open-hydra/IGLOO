@@ -18,7 +18,7 @@
 !    add_birth_rate       new parcels of a born-only material (a line with no injection groups), born in a cell
 !    clear_import_rates   drop every offer, removal and birth
 !
-!  material_id gives a material's index from its name, gen_diameter the diameter (d-gen of its combustion row) the
+!  material_id gives a material's index from its name, gen_diameter the diameter (its constant d-gen) the
 !  coupler gives the drops of the mass a burning material generates in another phase. A refusal comes back in plain words in `why` (empty when
 !  accepted); nothing is changed then.
 module IGLOO_Mod_Exchange
@@ -58,7 +58,7 @@ contains
   end function material_id
 
 
-  !> d-gen of material m's combustion row [m]: the diameter the coupler gives the drops of the mass m generates in
+  !> d-gen of material m [m]: the diameter the coupler gives the drops of the mass m generates in
   !  another phase; 0 when the row gives none. IGLOO itself does not use it.
   real(R8) function gen_diameter(igloo, m) result(d)
     type(obj_IGLOO), intent(in) :: igloo

@@ -50,7 +50,7 @@ def fail(msg):
 
 def run_sibling(dirname, extra_ini=""):
     """The box as one block, the same two families, this input.ini (plus extra_ini lines in
-    [IGLOO-General]), into dirname/."""
+    [IGLOO-Numerics]), into dirname/."""
     ref = os.path.join(HERE, dirname)
     shutil.rmtree(ref, ignore_errors=True)
     os.makedirs(os.path.join(ref, "OUTPUT"))
@@ -62,7 +62,7 @@ def run_sibling(dirname, extra_ini=""):
                os.path.join(ref, "INPUT", "properties.dat"))
     ini = open(os.path.join(HERE, "input.ini")).read()
     if extra_ini:
-        ini = ini.replace("[IGLOO-General]\n", "[IGLOO-General]\n" + extra_ini + "\n", 1)
+        ini = ini.replace("[IGLOO-Numerics]\n", "[IGLOO-Numerics]\n" + extra_ini + "\n", 1)
     open(os.path.join(ref, "input.ini"), "w").write(ini)
     with open(os.path.join(ref, "run_out.txt"), "w") as out, open(os.path.join(ref, "run_err.txt"), "w") as err:
         r = subprocess.run([IGLOO], cwd=ref, stdout=out, stderr=err)

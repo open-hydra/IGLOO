@@ -7,7 +7,7 @@ A parcel writes markers at a constant rate r = n_ref/dNscat, n_ref the number ra
 material's floor (a breakup child keeps its parent's), at the instants its accumulator crosses a whole number, inside
 the solver's steps: the k-th marker at t_k = t_birth + (k - frac(ID phi))/r. Each marker carries its weight
 w = np(t_k)/r (column "weight"), the droplets it stands for, np interpolated linearly in its step. The floor is
-F nbar, F the [IGLOO-General] scatter-floor (0.1 when absent) and nbar = Ndot/nStreams the mean of the 25 injected
+F nbar, F the [IGLOO-IO] scatter-floor (0.1 when absent) and nbar = Ndot/nStreams the mean of the 25 injected
 streams' rates; a rate below (1 - 1e-6) F nbar takes the floor.
 
   P1  markers within TOL = 1e-6 m of an x-face plane (x = i dx) are at most 3 x 2 TOL/dx of all markers: a marker
@@ -76,9 +76,9 @@ R_I = 1.0e-4                 # the bracket's printed inputs: m, mdot (E13.6E2), 
 R_B = 2.0e-3                 # B's: dNscat (ES10.3, 5e-4), m through TV (5e-6 per shed piece)
 R_M = 1.0e-5                 # m between rows (E13.6E2)
 R_MX = 2.0e-5                # m at the exit record, from d (E13.6E2, cubed)
-FLOOR_DEFAULT = 0.1          # [IGLOO-General] scatter-floor when absent
+FLOOR_DEFAULT = 0.1          # [IGLOO-IO] scatter-floor when absent
 FLOOR_MARGIN = 1.0e-6        # a rate takes the floor only below (1 - FLOOR_MARGIN) of it
-TRAJ_SAMPLE = 100            # [IGLOO-General] fsample-traj (absent: 100)
+TRAJ_SAMPLE = 100            # [IGLOO-IO] fsample-traj (absent: 100)
 
 
 def fail(msg):
@@ -136,13 +136,13 @@ def cell_volumes(path):
 
 
 def scatter_floor():
-    """[IGLOO-General] scatter-floor of input.ini, the default when absent."""
+    """[IGLOO-IO] scatter-floor of input.ini, the default when absent."""
     sec = None
     for ln in open("input.ini"):
         s = ln.split(";")[0].strip()
         if s.startswith("["):
             sec = s
-        elif sec == "[IGLOO-General]" and "=" in s and s.split("=", 1)[0].strip() == "scatter-floor":
+        elif sec == "[IGLOO-IO]" and "=" in s and s.split("=", 1)[0].strip() == "scatter-floor":
             return float(s.split("=", 1)[1])
     return FLOOR_DEFAULT
 

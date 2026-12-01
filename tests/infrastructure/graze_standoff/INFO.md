@@ -1,6 +1,6 @@
 # INFO — graze_standoff (grazing set-back: a fraction of the parcel, ≤ cell)
 
-Pins the set-back of a grazing impact: `[IGLOO-General] graze-standoff` (default 0.01) parcel diameters, at least
+Pins the set-back of a grazing impact: `[IGLOO-Numerics] graze-standoff` (default 0.01) parcel diameters, at least
 `setbackMin` = 1e-9 m, and never more than the cell it places a particle into. It is a contact length whose contract
 is "≫ roundoff, ≪ cell size". The second half is load-bearing on the axisymmetric AXIS face, which takes the
 reflection path: the axis is precisely where a mesh is radially thin, and on a block whose first radial cell is

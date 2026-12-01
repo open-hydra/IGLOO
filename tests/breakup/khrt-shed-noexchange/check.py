@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """khrt-shed-noexchange: a KH shed hands the child its birth flux; the gas receives nothing.
 
-With drag = NoDrag and heat = NoHeat a parcel's mass, momentum and energy flow is constant between
+With drag = NoDrag and heat-transfer = NoHeat a parcel's mass, momentum and energy flow is constant between
 events, so every segment deposits in - out = 0. The only event is the KH shed, which moves part of
 the parent's flow into a child born at the shed point: the parent's outgoing flow plus the child's
 birth flow equals the parent's incoming flow, so the shed cell receives nothing either. Oracle:

@@ -7,9 +7,9 @@ another order, both enthalpy datums, two materials of which one is tabulated, th
 non-breaking P2T material, two boiling points given away from one atmosphere, and the file ATLAS GPB writes. `test_ini_pipeline` stops at `read_IGLOO_input`; this test drives the next reader.
 
 One executable, six ctest entries, one working directory each (the reader loads `input.ini` from
-the working directory, and the six fixtures need different `[IGLOO-Properties]`):
+the working directory, and the six fixtures need different constants):
 
-| ctest | directory | `[IGLOO-Properties]` |
+| ctest | directory | constants |
 |---|---|---|
 | `test_properties_reader` | `hexadecane/` | tc-hexadecane's (Tboil 560 K, evaporation TC) |
 | `test_properties_reader-two-material` | `two-material/` | the same, one value per material |
@@ -30,7 +30,7 @@ the working directory, and the six fixtures need different `[IGLOO-Properties]`)
 | PR9 | `nm-`, two zones | zone A tabulated (`psat(560 K) = 1 atm`, `psat(1 K) = 0` by underflow); zone B all zero → no table |
 | PR10 | `atlas-` | `H2O(L)` on `[280, 380]`, cp 4184, rho 997, absolute datum `hOff = -17112459.6`, psat(300 K) = `3.533623e+03` as written |
 | PR-V1 | `atlas-` | `Lv`, `Mv`, `Cpv` located by name: both tables built, `Mv = 18.015` from its column; `Lv` and `cpv` through `tableValue` at 250, 298.15, 300, 337.5, 373.15 and 400 K equal to the file's own rows read by the test (list-directed) by the same formula — exact on a node and outside the table, `4 ε` between nodes; the scalar `Lv` = `Lv(298.15 K)` |
-| PR-C2 | `kc-`, two zones, T 280..380 | zone A (`A 1 liquid-conduction=P2T`, no `k-liq`, no `mu-liq`, no breakup): its `Conductivity = 0.1 + 1e-4 T`, `Viscosity = 3e-3 exp(−(T − 280)/100)` and `Emissivity = 0.5 + 0.002 (T − 280)` columns built on `[280, 380]`, bitwise equal to the file's rows read by the test (list-directed), the `Emissivity` row of 1.2 at 300 K at exactly 1 and every other row unchanged; zone B (ITC) all zero: no tables, no flags, `emissivity = 0.5` from `[IGLOO-Properties]` |
+| PR-C2 | `kc-`, two zones, T 280..380 | zone A (`liquid-conduction = P2T ITC`, no `k-liq`, no `mu-liq`, no breakup): its `Conductivity = 0.1 + 1e-4 T`, `Viscosity = 3e-3 exp(−(T − 280)/100)` and `Emissivity = 0.5 + 0.002 (T − 280)` columns built on `[280, 380]`, bitwise equal to the file's rows read by the test (list-directed), the `Emissivity` row of 1.2 at 300 K at exactly 1 and every other row unchanged; zone B (ITC) all zero: no tables, no flags, `emissivity = 0.5` from `[IGLOO-Properties]` |
 | PR-S1 | `sm-`, two zones, T 270..370 | zone A's `Sigma = 0.036 + 1e-3 (T − 300)` and `Viscosity = 0.05 exp(−(T − 300)/10)`: both tables built on `[270, 370]`, bitwise equal to the file's rows read by the test (list-directed) at the 101 nodes; through `tableValue` the end nodes at 200 K and 400 K, NaN at a NaN temperature; zone B all zero: no tables, `sigma = 0.05` and `mu = 1e-3` from `[IGLOO-Properties]` |
 | BP1 | `bp-` zone A (no `Psat` column), `boiling-temperature` 393.15 K at `boiling-pressure` 2e5 Pa, `Lv` 2.26e6, `Mv` 18 | the key read; `invTboil` = 1/T_b + ln(p_B/p_atm)/a to 4u; `psat_CC(T_b)` = p_B and `psat_CC(350 K)` = the closed form p_B exp(−a(1/T − 1/T_b)) to 2e-14; the boiling temperature at p_B = T_b within 1e-12 K |
 | BP2 | `bp-` zone B, a `Psat` column through (406.7 K, 3 atm), `boiling-pressure` 303975 Pa | the column tabulated (checked against `boiling-pressure`, not one atmosphere); its Clausius-Clapeyron anchor folded too, `psat_CC(T_b)` = p_B to 2e-14 |
@@ -74,8 +74,8 @@ clamped to `Tmin`, so ±Inf returns ±Inf, and the NaN lookup raises the invalid
 on any code.
 
 PR-V1 and PR-V2 are RED on one mutation each: the `Lv` (or `Cpv`) names dropped from
-`classify_table_tokens` make the `atlas-water` reader stop at setup (`Evaporation requires Lv: give it in
-[IGLOO-Properties] or as the Lv column of properties.dat`: the fixture's INI carries no `Lv`); each
+`classify_table_tokens` make the `atlas-water` reader stop at setup (`evaporation = CEM requires
+latent-heat`: the fixture's INI carries none); each
 `validate_vapour_columns` branch removed fails its own PR-V2 leg (the slope check both CC legs).
 
 PR-S1 is RED on the reader without the two columns: no table, so its first assertion fails. PR-S1,

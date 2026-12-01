@@ -128,7 +128,7 @@ def in_band(v, a, b, tol):
 def main():
     for f in (PLANES, TRAJ, OUTLOC):
         if not os.path.isfile(f):
-            print(f"[FAIL] {f} not found -- the planes file is written only when [IGLOO-General] plane-x is read")
+            print(f"[FAIL] {f} not found -- the planes file is written only when [IGLOO-IO] plane-x is read")
             return 1
     recs = load_planes()
     traj = load_traj()

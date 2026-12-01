@@ -9,8 +9,8 @@ IGLOO tests for presence on the boundary-injection (FB) path, each with a valid 
 
 | section IGLOO reads it from | decoy keys |
 |---|---|
-| `[IGLOO-General]` | `body-accel = 0.0 0.0 -9.81`, `probe-ids = 3`, `plane-x = 0.05` |
-| `[IGLOO-Properties]` | `psat = 1.0e5`, `Mv = 18.0`, `Lv = 2.26e6`, `cpv = 1900.0`, `Le = 1.0`, `Yinf = 0.0`, `sigma = 0.072`, `mu = 1.0e-3` |
+| `[IGLOO-Parameters]`, `[IGLOO-IO]` | `probe-ids = 3`; `plane-x = 0.05` |
+| `[IGLOO-Physics]`, the sections of the constants | `body-accel = 0.0 0.0 -9.81`, `latent-heat`, `vapour-molar-mass`, `lewis-number`, `sigma`, `mu-liq`, `K-burn`, `T-melt`, `B1`, `evaporation = CEM`, `combustion = Beckstead`, `solidification = on`, `breakup = TAB`, `carry = constant` |
 | `[IGLOO-BC]` | `x = 0.01`, `y = 0.025`, `z = 0.025` |
 
 `check.py` (shared with `foreign-keys-db` through a symlink) runs the same deck cut at its `[decoys]` header into
@@ -33,9 +33,9 @@ Presence tests by option name alone, in any section (FiNeR's `has_option`), one 
 
 | presence test that searches every section | what fails |
 |---|---|
-| all of them | setup stops at the first decoy read, `[IGLOO-General] body-accel: expected 3 values (gx gy gz)` (exit 128): the harness fails the case before `check.py`; `check.py` run by hand fails K1–K4 |
+| all of them | setup stops at the first decoy read, `[IGLOO-Physics] body-accel: expected 3 values (gx gy gz)` (exit 128): the harness fails the case before `check.py`; `check.py` run by hand fails K1–K4 |
 | `body-accel` alone | the same stop |
-| `mu` alone (a property vector) | `[IGLOO-Properties] mu: size /= number of materials` (exit 128) |
+| `solidification` alone | the material freezes: setup stops, `solidification = on requires T-melt` |
 | `x` alone | the run switches to the assigned-position path with no point and stops at `Particles initialized via (x,y,z): specify mdot = ...` (exit 128) |
-| `plane-x` alone | `IGLOO: [IGLOO-General] plane-x is empty` (exit 128): the key counts no value in `[IGLOO-General]` |
-| `probe-ids` alone | nothing: its count in `[IGLOO-General]` is 0 and the branch reads nothing (the structural witness covers it) |
+| `plane-x` alone | `IGLOO: [IGLOO-IO] plane-x is empty` (exit 128): the key counts no value in `[IGLOO-IO]` |
+| `probe-ids` alone | nothing: its count in `[IGLOO-Parameters]` is 0 and the branch reads nothing (the structural witness covers it) |

@@ -1,1 +1,2 @@
-../../../../common/phase.txt
+condensed-dispersed phase
+A 1 emissivity=0.8

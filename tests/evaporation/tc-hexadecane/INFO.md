@@ -21,7 +21,7 @@ temperatures; `Cp` varies, so the drop's state is its enthalpy, the temperature 
 
 ## Case construction
 Same box + injection as `tc-box` (kv=1 ⇒ Re=0, Sh=2, coast at u_g ⇒ t=x/u_g; kt=0.5 ⇒
-T_{d,0}=300 K; d0=20 µm). `evaporation=TC`, `interface=VLE`. The gas is air at 600 K and one
+T_{d,0}=300 K; d0=20 µm). `evaporation=TC`, `evaporation-interface=VLE`. The gas is air at 600 K and one
 atmosphere, TC2012's state, with the gas-film properties of air at the film temperature
 T_r = T_s + (T_∞ − T_s)/3 = 529.1 K (the temperature half of the 1/3 rule at the plateau,
 self-consistent; air's properties, not those of the film's air-vapour mixture): `INPUT/solfile.tec` is

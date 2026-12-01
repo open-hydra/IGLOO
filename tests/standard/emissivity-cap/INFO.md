@@ -1,7 +1,7 @@
 # INFO — standard/emissivity-cap (an emissivity above 1 is cut to 1; e2e)
 
 ## What it verifies
-`[IGLOO-Properties] emissivity` above 1 is not a grey body: setup cuts it to 1.0 and prints one warning per
+`[IGLOO-Phase] emissivity` above 1 is not a grey body: setup cuts it to 1.0 and prints one warning per
 material. The fixture is `rad-cool`'s (`INPUT/` symlinked) with `emissivity = 1.5`; `check.py` imports
 `rad-cool`'s oracle and runs it at `ε = 1` (`T(0.15 m) = 1684.012828 K`).
 

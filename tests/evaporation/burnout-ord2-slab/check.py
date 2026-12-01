@@ -3,7 +3,7 @@
 
 Four 20 um water drops (rho_p 997 from INPUT/properties.dat) start at 320 K and 0.5 m/s along x in a uniform gas at
 rest (350 K, mu 2.0e-5 Pa s; make_fixture.py) and evaporate inside their dual cells down to the burnout mass. The
-case sets [IGLOO-ODE] mass-tol = off: the mass slot keeps the default absolute tolerance 1e-10, the end of each life
+case sets [IGLOO-Numerics] mass-tol = off: the mass slot keeps the default absolute tolerance 1e-10, the end of each life
 is outside SDIRK4's error control, and its Newton trial states sit 1e16 m outside the domain with a negative mass.
 A sibling run of the same case without the key (the default mass-tol = burnout) runs into ref-burnout/. Nothing is
 read from the code under test: the inputs below, the logs and the printed records.
@@ -60,9 +60,9 @@ X0, Y0, Z0 = 0.02, (0.03, 0.045, 0.055, 0.07), 0.0025
 U0, D0, T0 = 0.5, 20.0e-6, 320.0
 MU_G = 2.0e-5
 NPART = 4
-LV, MV, TBOIL, LE, ALPHA_E = 2.462478e6, 18.015, 373.15, 1.0, 1.0   # input.ini [IGLOO-Properties], phase.txt
+LV, MV, TBOIL, LE, ALPHA_E = 2.462478e6, 18.015, 373.15, 1.0, 1.0   # input.ini
 RU, PATM = 8314.46, 101325.0
-ATOL = 1.0e-10                    # [IGLOO-ODE] absolute-tol, the default
+ATOL = 1.0e-10                    # [IGLOO-Numerics] absolute-tol, the default
 K_MASS = 1.0e-3                   # mass-tol = burnout: the mass slot at this fraction of the burnout mass
 BAD = ("cpg<=0", "error stop", "ERROR", "non-finite state", "Run_ODESolver err=", "Inner loop >", "EXIT OF SDIRK4",
        "LK-interface:")
@@ -89,13 +89,13 @@ def source_sum(path):
 
 
 def run_sibling():
-    """The case without its [IGLOO-ODE] section in ref-burnout/; the solver's exit code."""
+    """The case without its mass-tol line in ref-burnout/; the solver's exit code."""
     shutil.rmtree(REF, ignore_errors=True)
     os.makedirs(os.path.join(REF, "OUTPUT"))
     os.symlink(os.path.join(HERE, "INPUT"), os.path.join(REF, "INPUT"))
     text = open(os.path.join(HERE, "input.ini")).read()
-    text = re.sub(r"\[IGLOO-ODE\]\nmass-tol = off\n\n", "", text)
-    if "mass-tol" in text.split("[IGLOO-General]", 1)[1]:
+    text = re.sub(r"^mass-tol\s*=.*\n", "", text, flags=re.M)
+    if "mass-tol" in text.split("[IGLOO-Numerics]", 1)[1]:
         raise ValueError("the sibling deck still sets mass-tol")
     open(os.path.join(REF, "input.ini"), "w").write(text)
     with open(os.path.join(REF, "run_out.txt"), "w") as out, open(os.path.join(REF, "run_err.txt"), "w") as err:

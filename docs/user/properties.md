@@ -4,39 +4,39 @@ A material's properties come from two places:
 
 - **`INPUT/properties.dat`**, one table per material in temperature, written by ATLAS. Heat capacity, density and
   enthalpy always come from it, and any other property may.
-- **`[IGLOO-Properties]`** in `input.ini`, one constant per material, for the properties the table does not give.
-
-Give each property in one place only: a non-zero column beside a non-zero key for the same property stops the run.
+- **constants**, one per material, for the properties the table does not give: in `input.ini`, or on the material's
+  line of the phase file ([Where a constant comes from](models.md#where-a-constant-comes-from)).
 
 ---
 
-## `[IGLOO-Properties]`
+## Constants of the properties
 
-Each key takes one value per material, in the order of the phase file. A material that has the property's column
-gives 0.
+These are in `[IGLOO-Phase]`; the vapour's and the boiling point's are in `[IGLOO-Evaporation]`
+([Evaporation](models.md#evaporation)). A material that takes a property from its column has `-`.
 
-| Key | Unit | Needed by | Column that replaces it |
+| Constant | Unit | Needed by | Or the column |
 | :--- | :---: | :--- | :--- |
-| `Lv` | J/kg | evaporation; `combustion=direct` | `Lv` |
-| `Mv` | kg/kmol | evaporation | `Mv` |
-| `cpv` | J/(kg K) | evaporation (ASM, TC) | `Cpv` |
-| `boiling-temperature` (or `Tboil`) | K | evaporation; `direct` without `T-burn` | — |
-| `boiling-pressure` | Pa | the pressure of `boiling-temperature`; default 101325 | — |
-| `Le` | – | evaporation: the Lewis number | — |
-| `Yinf` | – | evaporation: the far-field vapour mass fraction | — |
+| `latent-heat` | J/kg | evaporation; `combustion = direct` | `Lv` |
+| `k-liq` | W/(m K) | `liquid-conduction = P2T` | `Conductivity` |
+| `mu-liq` | Pa s | breakup; `liquid-conduction = P2T` | `Viscosity` |
 | `sigma` | N/m | breakup: surface tension | `Sigma` |
-| `mu` | Pa s | breakup: liquid viscosity | `Viscosity` |
-| `emissivity` | – | radiation: 0 (default) is off, above 1 is cut to 1 with a warning | `Emissivity` |
-| `psat` | — | accepted and ignored: the saturation pressure is Clausius–Clapeyron's, or the `Psat` column | `Psat` |
+| `emissivity` | – | none: without it, no radiation; above 1 it is cut to 1 with a warning | `Emissivity` |
+
+### A constant beside its column
+
+| Quantity | Constant in `input.ini` | Constant on the line |
+| :--- | :--- | :--- |
+| `k-liq`, `mu-liq`, `sigma`, `emissivity`, `vapour-specific-heat` | it replaces the column, with a warning | the run stops |
+| `latent-heat`, `vapour-molar-mass` | the run stops: `Psat` goes with their columns | the run stops |
 
 **Saturation pressure.** Without a `Psat` column the saturation pressure follows Clausius–Clapeyron through
-(`boiling-temperature`, `boiling-pressure`), using `Lv` and `Mv`. A boiling point given at another pressure than one
-atmosphere is moved once at setup to the boiling point at one atmosphere on the same line, and the log prints both
-([Evaporation](../theory/evaporation.md#saturation-pressure)). Setup stops the run when `Lv` or `Mv` is not positive,
-when the line has no boiling point at one atmosphere, or when `boiling-pressure` is not positive and finite.
+(`boiling-temperature`, `boiling-pressure`), using the latent heat and the vapour's molar mass. A boiling point given
+at another pressure than one atmosphere is moved once at setup to the boiling point at one atmosphere on the same
+line, and the log prints both ([Evaporation](../theory/evaporation.md#saturation-pressure)). Setup stops the run when
+the line has no boiling point at one atmosphere.
 
-**Emissivity.** IGLOO reads its own key only. ICE models the same exchange through `[ICE-Physics] emissivity`: a hydra
-case that runs both condensed solvers sets both keys, with the same value for a material both carry.
+**Emissivity.** ICE models the same exchange with the constant of the same name. The phase files of a hydra case that
+runs both solvers give it to both; a value in `input.ini` goes in each solver's section.
 
 ---
 
@@ -131,9 +131,6 @@ needs an absolute table, since its parcel holds two materials, each on its own d
     **`Sigma`, `Viscosity`, `Conductivity`, `Emissivity`**
 
     - a column zero on some rows only, or a value that is not positive;
-    - a breaking material with neither the column nor the key > 0;
-    - a `P2T` material with neither `Conductivity` nor `k-liq` > 0, or, when it does not break, neither
-      `Viscosity` nor `mu-liq` > 0.
+    - a breaking or `P2T` material with neither the column nor the constant.
 
-    **Any column with its key**: a non-zero key or line word (`k-liq`, `mu-liq`, `emissivity`, ...) beside a
-    non-zero column of the same property.
+    **A column with its constant**: [above](#a-constant-beside-its-column).

@@ -11,7 +11,7 @@ module IGLOO_Lib_Heat
 
 contains
 
-  !> Maps the [IGLOO-Models] heat-model keyword to heatSelect.
+  !> Maps the [IGLOO-Physics] heat-model keyword to heatSelect.
   subroutine assign_heat(heat_word,heatSelect)
     implicit none
     character(len=*), intent(in)  :: heat_word

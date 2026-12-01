@@ -7,7 +7,7 @@ are used only as the measured values to test.
 
 Physics
 -------
-drag = NoDrag gives Cd = 0 and heat = NoHeat gives Nu = 0, so
+drag = NoDrag gives Cd = 0 and heat-transfer = NoHeat gives Nu = 0, so
   Fdrag = (pi/8) Cd d Re mu_g (u_g - v) = 0,   Qdot = Nu k_g pi d (T_g - T_p) = 0
 and the parcel equations reduce to dv/dt = 0, dT_p/dt = 0: every parcel coasts through the
 box at its injection state v0 = kV*|u_g| along the gas direction, T_p0 = kT*T_g, although the

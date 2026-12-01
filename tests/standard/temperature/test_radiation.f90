@@ -13,7 +13,7 @@ program test_radiation
     !        material with eps = 0.8 minus F of the same material with eps = 0 is Qr*cpFactor/m in the energy
     !        equation (models 6 and 7 by phase: Qr/(m c_l), -Qr/(m h_fus) in F(8), Qr/(m c_s)) within 8 ULP
     !        of the larger F, and 0 in every other component; model 1 again on a varying-cp table
-    !        (cpFactor = 1); model 2 again with blowing = LK on the d2-law (mdot /= 0): the term is not
+    !        (cpFactor = 1); model 2 again with evaporation-blowing = LK on the d2-law (mdot /= 0): the term is not
     !        multiplied by f2. d and m are the ones the right-hand side holds (aux for models 1 and 6, rebuilt
     !        from the mass for models 2-5 and 7, typed as the right-hand side rebuilds them; model 7 at a
     !        Z(9) off the injection rate, so its d is not the injection one); model 8 (the oxide cap,

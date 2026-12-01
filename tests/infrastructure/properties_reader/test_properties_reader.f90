@@ -19,9 +19,9 @@ program test_properties_reader
     !   atlas-water   PR10 atlas-: the table ATLAS GPB writes for water with psat-vapour = H2O
     !                 PR-V1 atlas-: its Lv, Mv, Cpv columns by name, Lv(T) and cpv(T) through tableValue
     !   sigma-mu      PR-S1 sm-: zone A's Sigma and Viscosity columns tabulated, zone B all zero (the
-    !                 [IGLOO-Properties] constants)
+    !                 constants of input.ini)
     !   columns       PR-C2 kc-: zone A's Conductivity, Viscosity and Emissivity columns of a non-breaking P2T
-    !                 material (the Emissivity row above 1 cut to 1), zone B all zero (its [IGLOO-Properties] emissivity)
+    !                 material (the Emissivity row above 1 cut to 1), zone B all zero (its emissivity of input.ini)
     !   boiling-pressure  BP1 bp-: material A's boiling-temperature given at boiling-pressure 2e5 Pa, Clausius-Clapeyron:
     !                 the anchor folded, the curve through (T_b, p_B) against the closed form p_B exp(-a (1/T - 1/T_b))
     !                 BP2 bp-: material B's Psat column, through (T_b, 3 atm), checked against its boiling-pressure
@@ -270,7 +270,7 @@ contains
 
     !> PR-S1: a breaking material with Sigma and Viscosity columns takes them as its tables, bitwise at
     !  every node, the end values outside the table and NaN at a NaN temperature; one whose columns are
-    !  zero keeps the [IGLOO-Properties] constants.
+    !  zero keeps the constants of input.ini.
     subroutine sigma_mu_legs(nbad)
         integer, intent(inout) :: nbad
         type(obj_material), allocatable :: mat(:)
@@ -319,13 +319,13 @@ contains
                    .not. allocated(mat(2)%sigTab) .and. .not. allocated(mat(2)%mupTab), &
                    'PR-S1 sm-: zone B all zero, no tables', nbad)
         call check(mat(2)%sigma == 0.05_R8 .and. mat(2)%mup == 1.e-3_R8, &
-                   'PR-S1 sm-: zone B sigma = 0.05, mu = 1e-3 from [IGLOO-Properties]', nbad)
+                   'PR-S1 sm-: zone B sigma = 0.05, mu = 1e-3 from input.ini', nbad)
     end subroutine sigma_mu_legs
 
 
     !> PR-C2: a non-breaking P2T material takes its Conductivity, Viscosity and Emissivity columns as its tables,
     !  bitwise, the Emissivity row above 1 at exactly 1; a material whose three columns are zero allocates nothing
-    !  and keeps its [IGLOO-Properties] emissivity.
+    !  and keeps its emissivity of input.ini.
     subroutine columns_legs(nbad)
         integer, intent(inout) :: nbad
         type(obj_material), allocatable :: mat(:)
@@ -373,7 +373,7 @@ contains
                    .not. allocated(mat(2)%klTab) .and. .not. allocated(mat(2)%mupTab) .and. &
                    .not. allocated(mat(2)%epsTab), 'PR-C2 kc-: zone B all zero, no tables', nbad)
         call check(mat(2)%emissivity == 0.5_R8 .and. mat(1)%emissivity == 0._R8, &
-                   'PR-C2 kc-: zone B emissivity = 0.5 from [IGLOO-Properties], zone A 0', nbad)
+                   'PR-C2 kc-: zone B emissivity = 0.5 from input.ini, zone A 0', nbad)
     end subroutine columns_legs
 
 

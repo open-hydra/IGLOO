@@ -12,7 +12,7 @@ checked against an independently transcribed form of the pinned equation:
 
 `Lev = kg/(cpv·Dv·ρg)` is the vapor-cp Lewis number (= Le·cpg/cpv); the input
 `Le` is the gas-cp film Lewis, converted internally. The e2e companion is
-`tc-box/` (a uniform-gas box with `interface = VLE`).
+`tc-box/` (a uniform-gas box with `evaporation-interface = VLE`).
 
 Citation tags resolve in [../../REFERENCES.md](../../REFERENCES.md).
 

@@ -22,7 +22,7 @@ gated**: `verify.py` draws them, re-digitized from the figure (see Reference dat
 ## Case construction
 `tools/make_box_case.py` variant: uniform air at `T_G=298 K`; **`U=1.9e-4 m/s` is a pure
 clock** (`κ_v=1` ⇒ zero slip ⇒ `Re=0` ⇒ `Nu=Sh=2`, the quiescent limit), so `t = x/U`.
-`evaporation=CEM`+`interface=LK`; dry air `Yinf=0`.
+`evaporation=CEM`+`evaporation-interface=LK`; dry air `Yinf=0`.
 
 **All properties are MHB98's OWN Appendix-A correlations.** The paper publishes
 every correlation *and* its source — air and water both **Harpole (1981)** — and states that
@@ -68,7 +68,7 @@ Three gates, tightest first:
 1. **IGLOO-vs-kernel (tight).** IGLOO `d²(x)` vs the LK-corrected CEM rate law (written
    from the literature, not the code) RK4-integrated along the MEASURED `Tp(x)`; plus the
    coupled-physics identity `K = f₂·(T_G − T_wb)·8k_g/(ρ_l L_v)` (Re=0; MHB98 eqs. 3, 17–19:
-   `f₂ = β/(e^β − 1)`, `β = ρ_l Pr K/(8μ_G)` with `blowing = LK`, `f₂ = 1` here), K and T_wb from the
+   `f₂ = β/(e^β − 1)`, `β = ρ_l Pr K/(8μ_G)` with `evaporation-blowing = LK`, `f₂ = 1` here), K and T_wb from the
    last half of the rows, within **5e-4** (measured 4.4e-5; the tail form's own floor, a coupled RK4 of
    the droplet, is 1.8e-5; a missing or doubled f₂ moves it by 3.1e-3, and with f₂ applied while
    blowing is off the identity fails by 3.1e-3), and the mass-source telescoping audit. At `D₀=1.1 mm` the LK correction is small (`L_K/d≈2e-4`) but the

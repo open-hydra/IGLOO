@@ -5,7 +5,7 @@ at d-burnout, inside the box, their remnant handed to the gas.
 Inputs (not read from the solver's output): burn-box's uniform gas, T_g = 600 K, u_g = 10 m/s, k_g = 0.026 W/m/K,
 gamma = 1.4, R = 287 J/kg/K, so c_pg = gamma R/(gamma - 1) = 1004.5 J/kg/K; 25 drops, d0 = 10 to 29.2 um, injected at
 T0 = 300 K with the gas velocity (bc.txt kv = 1, kt = 0.5); rho_p = 2950 kg/m^3; the models row T-burn = 302 K,
-q-comb = 3.1e7 J/kg, d-burnout = 3 um; Lv = 1.08e7 J/kg ([IGLOO-Properties]). Two runs: this directory, with
+q-comb = 3.1e7 J/kg, d-burnout = 3 um; Lv = 1.08e7 J/kg ([IGLOO-Phase]). Two runs: this directory, with
 common/properties.dat (c_p 1250 J/kg/K constant: the temperature is the state), and the sibling ref-varcp/, the same
 inputs with standard/temp-relax-varcp's table (c_p = 1000 + (T - 250) J/kg/K, rho_p 2950: the enthalpy is the state,
 the temperature read back from the table).
@@ -186,7 +186,7 @@ def sibling(name, table):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "OUTPUT"))
     os.makedirs(os.path.join(d, "INPUT"))
-    for f in ("solfile.tec", "bc.txt", "phase.txt", "models.txt"):
+    for f in ("solfile.tec", "bc.txt", "phase.txt"):
         os.symlink(os.path.realpath(os.path.join(HERE, "INPUT", f)), os.path.join(d, "INPUT", f))
     os.symlink(os.path.realpath(table), os.path.join(d, "INPUT", "properties.dat"))
     shutil.copy(os.path.join(HERE, "input.ini"), os.path.join(d, "input.ini"))

@@ -24,7 +24,7 @@ build an expectation: the inputs below, the product's line and table, and the pr
   D   ref-dres/: d-residue = 5e-6 m and the burning line in two groups (bc.txt's face table written twice): 50
       distinct residue IDs, 1-25 and 26-50 (the second group's at 25 + its parents' IDs); d = 5e-6 m; npdot (the exit
       record's mdot over the birth row's m) = 60.959601 x its parent's (4e-5); R3, R3e; T = 600 K at the outlet
-  F   ref-fail/: [IGLOO-ODE] fail-after = 3.6e-3 s: every parent ends at t* >= 3.6e-3 s; its exit record is its
+  F   ref-fail/: [IGLOO-Numerics] fail-after = 3.6e-3 s: every parent ends at t* >= 3.6e-3 s; its exit record is its
       residue's birth row; m_res = xi nu (m0 - m_Al(t*)), m_Al(t*) from the burn law (Gallier's F by bisection,
       c = 1.397686) at the printed t*: 1e-5; R1, R3, R3e
   G3  in each run: one trajectory zone per parcel, A's titled parent 0, each residue's titled with the ID of the
@@ -62,7 +62,7 @@ _spec.loader.exec_module(cap)                     # Gallier's lobe (exact F), bu
 bb = cap.bb
 IGLOO = os.environ.get("IGLOO_EXE", os.path.abspath(os.path.join(HERE, "..", "..", "..", "bin", "IGLOO")))
 
-# ---- inputs: phase.txt (both lines), models.txt and the table's zones ----
+# ---- inputs: phase.txt (both lines) and the table's zones ----
 KEFF = 2.0e-6 * bb.XEFF
 XI, NU, C_STRETCH = cap.XI, cap.NU, cap.C_STRETCH
 RHO_RES, CL, CS, HF, TM = 3950.0, 1887.6, 1360.0, 1.08949e6, 2327.0
@@ -313,9 +313,9 @@ def check_main(checks):
     checks.append(("R5 residue mdot = (m_res/m0) x parent mdot: worst %.2e <= %.0e" % (w5, TOL_R5), w5 <= TOL_R5))
 
 
-def sibling(name, phase_text, models_text, bc_copies, ode_extra):
-    """A sibling run of this case's input into HERE/<name>/ with its own phase and models files, bc.txt copies,
-    [IGLOO-ODE] lines."""
+def sibling(name, phase_text, bc_copies, ode_extra):
+    """A sibling run of this case's input into HERE/<name>/ with its own phase file, bc.txt copies, [IGLOO-Numerics]
+    lines."""
     d = os.path.join(HERE, name)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "OUTPUT"))
@@ -325,10 +325,9 @@ def sibling(name, phase_text, models_text, bc_copies, ode_extra):
     bc = open(os.path.join(HERE, "INPUT", "bc.txt")).read()
     open(os.path.join(d, "INPUT", "bc.txt"), "w").write(bc * bc_copies)
     open(os.path.join(d, "INPUT", "phase.txt"), "w").write(phase_text)
-    open(os.path.join(d, "INPUT", "models.txt"), "w").write(models_text)
     ini = open(os.path.join(HERE, "input.ini")).read()
     if ode_extra:
-        ini = ini.replace("[IGLOO-ODE]\n", "[IGLOO-ODE]\n" + ode_extra + "\n", 1)
+        ini = ini.replace("[IGLOO-Numerics]\n", "[IGLOO-Numerics]\n" + ode_extra + "\n", 1)
     open(os.path.join(d, "input.ini"), "w").write(ini)
     with open(os.path.join(d, "run_out.txt"), "w") as out, open(os.path.join(d, "run_err.txt"), "w") as err:
         rc = subprocess.run([IGLOO], cwd=d, stdout=out, stderr=err).returncode
@@ -337,9 +336,8 @@ def sibling(name, phase_text, models_text, bc_copies, ode_extra):
 
 def check_d(checks):
     phase = open(os.path.join(HERE, "INPUT", "phase.txt")).read().replace("\nA 1 ", "\nA 2 ", 1)
-    models = open(os.path.join(HERE, "INPUT", "models.txt")).read()
-    models = models.replace("residue=on", "residue=on d-residue=5.0e-6", 1)
-    d, rc = sibling("ref-dres", phase, models, 2, None)
+    phase = phase.replace("residue=on", "residue=on d-residue=5.0e-6", 1)
+    d, rc = sibling("ref-dres", phase, 2, None)
     if rc != 0:
         checks.append(("D sibling run (ref-dres) exit %d" % rc, False))
         return
@@ -370,8 +368,7 @@ def check_d(checks):
 
 
 def check_f(checks):
-    d, rc = sibling("ref-fail", open(os.path.join(HERE, "INPUT", "phase.txt")).read(),
-                    open(os.path.join(HERE, "INPUT", "models.txt")).read(), 1,
+    d, rc = sibling("ref-fail", open(os.path.join(HERE, "INPUT", "phase.txt")).read(), 1,
                     "fail-after   = %.1e" % FAIL_AFTER)
     if rc != 0:
         checks.append(("F sibling run (ref-fail) exit %d" % rc, False))

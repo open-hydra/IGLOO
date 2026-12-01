@@ -17,4 +17,4 @@ symlinked) with `[ICE-Physics] emissivity = 0.9` appended; `check.py` runs the p
 ## RED
 | mutation | what fails |
 |---|---|
-| the presence test by option name alone, in any section | setup stops with `[IGLOO-Properties] emissivity: size /= number of materials` (exit 128), so the case fails before `check.py`; `check.py` run by hand fails K1–K4 |
+| the presence test by option name alone, in any section | setup stops with `[IGLOO-Phase] emissivity: size /= number of materials` (exit 128), so the case fails before `check.py`; `check.py` run by hand fails K1–K4 |

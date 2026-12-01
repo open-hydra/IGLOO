@@ -21,7 +21,7 @@ turn of the gas, `t = QUARTER = π/2`:
 
 **Fixture** (`tests/tools/make_vortex_case.py` regenerate with
 `python3 tests/tools/make_vortex_case.py tests/standard/vortex-cloud-st1 1 --input` and the other three without `--input`). Gas: the square `[−2, 2]²`, 96 × 96 cells (h = 1/24), one cell of thickness h across z (the planar single-layer path), cell-centred `u = −Ω y`, `v = Ω x`, ρ 1.2, T 300, μ 1.8e-5 (`mil` and `mit`), γ 1.4, R 287.05 — linear, so the second-order rebuild samples it exactly (`gas-order = 2`). Every face is 400. Material: `INPUT/properties.dat` at ρ_p 1000, cp 900. Cloud: a lattice of spacing h/2 centred on (0.6, 0) with half-spacing offsets (its weighted centroid is 0.6 to
-4.4e-16): 1672 DB parcels, every seed at least 0.15 h from a node or dual line, seeded at `(−Ω y0, Ω x0)`, T 300, `mdot = ρ_p0(z0) (h/2)² h`. Stokes drag, `heat = NoHeat`, SDIRK4 at 1e-11, `time-end = QUARTER`, `out-time = on`, `out-file = S`. Each list of 1672 values is one 37.6 kB INI line; FiNeR's `count_values` reads 1672 on each.
+4.4e-16): 1672 DB parcels, every seed at least 0.15 h from a node or dual line, seeded at `(−Ω y0, Ω x0)`, T 300, `mdot = ρ_p0(z0) (h/2)² h`. Stokes drag, `heat-transfer = NoHeat`, SDIRK4 at 1e-11, `time-end = QUARTER`, `out-time = on`, `out-file = S`. Each list of 1672 values is one 37.6 kB INI line; FiNeR's `count_values` reads 1672 on each.
 
 **Gates** (`check.py`; the oracle is the closed form above, cross-checked by RK4):
 

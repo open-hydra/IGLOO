@@ -1,18 +1,18 @@
 # Run Settings
 
-`[IGLOO-General]` sets where the gas comes from, what IGLOO writes, and the limits of a run. The keys are grouped
-below by what they do; the [Parameter Registry](registry.md) lists them all in one table.
+Where the gas comes from, what IGLOO writes, and the limits of a run. The keys are grouped below by what they do,
+with the section each one goes in; the [Parameter Registry](registry.md) lists them section by section.
 
 ---
 
 ## The gas and the phase
 
-| Key | Default | Meaning |
-| :--- | :---: | :--- |
-| `gas-file` | — | the Tecplot file of the gas field ([below](#the-gas-file)); not read under hydra, which hands the gas over in memory |
-| `gas-order` | `2` | how the gas is sampled at a parcel: `1` the value of the cell's centre, `2` a second-order reconstruction ([Gas-state interpolation](../theory/governing-equations.md#gas-state-interpolation)) |
-| `phase` | — | the ATLAS name of the condensed phase (`[GPB-Phase*] name`). The input files become `INPUT/<phase>-phase.txt`, `-properties.dat`, `-bc.txt`, and every output takes the prefix `<phase>-`. It must not contain `-`. Absent: the unnamed files standalone, the name hydra assigns under hydra |
-| `body-accel` | `0 0 0` | a uniform body acceleration $g_x\ g_y\ g_z$ [m/s²], gravity for instance |
+| Section | Key | Default | Meaning |
+| :--- | :--- | :---: | :--- |
+| `[IGLOO-IO]` | `gas-file` | — | the Tecplot file of the gas field ([below](#the-gas-file)); not read under hydra, which hands the gas over in memory |
+| `[IGLOO-Numerics]` | `gas-order` | `2` | how the gas is sampled at a parcel: `1` the value of the cell's centre, `2` a second-order reconstruction ([Gas-state interpolation](../theory/governing-equations.md#gas-state-interpolation)) |
+| `[IGLOO-Parameters]` | `phase` | — | the ATLAS name of the condensed phase (`[GPB-Phase*] name`). The input files become `INPUT/<phase>-phase.txt`, `-properties.dat`, `-bc.txt`, and every output takes the prefix `<phase>-`. It must not contain `-`. Absent: the unnamed files standalone, the name hydra assigns under hydra |
+| `[IGLOO-Physics]` | `body-accel` | `0 0 0` | a uniform body acceleration $g_x\ g_y\ g_z$ [m/s²], gravity for instance |
 
 ### The gas file
 
@@ -36,7 +36,7 @@ ORION's reader.
 
 ## What IGLOO writes
 
-The output files are described in [Running IGLOO](using.md#output-files).
+These keys go in `[IGLOO-IO]`. The output files are described in [Running IGLOO](using.md#output-files).
 
 | Key | Default | Meaning |
 | :--- | :---: | :--- |
@@ -45,7 +45,7 @@ The output files are described in [Running IGLOO](using.md#output-files).
 | `out-scatter` | `on` | the scatter cloud |
 | `out-time` | `off` | `on` adds the parcel's time [s] as the last column of every trajectory and exit row |
 | `plane-x` | — | planes normal to $x$ at the listed positions [m], e.g. `plane-x = 0.001 0.18`: one record per crossing in `planes-<mat>.dat` ([Plane crossings](using.md#plane-crossings)). An empty value or a word that is not a number stops the run |
-| `timing` | `off` | `on` prints the wall time of each phase, the parcel counts and the load balance after each write ([Parallelization](../development/parallelization.md#per-phase-timers)) |
+| `timers` | `off` | `on` prints the wall time of each phase, the parcel counts and the load balance after each write ([Parallelization](../development/parallelization.md#per-phase-timers)) |
 
 ### Trajectory rows
 
@@ -77,14 +77,14 @@ A breakup child keeps its parent's rate.
 
 ## Run limits
 
-| Key | Default | Meaning |
-| :--- | :---: | :--- |
-| `time-end` | off | every parcel still in the domain stops at this time [s], with a last trajectory row; its state goes to `snapshot-<mat>.dat` |
-| `max-reflections` | `10000` | a parcel is dropped after this many reflections at boundary faces; below 1 keeps the value in force |
-| `graze-standoff` | `0.01` | after a grazing impact on a symmetry face, the distance the parcel is set back from it, in parcel diameters ([below](#reflections-on-symmetry-faces)); 0 or less is ignored with a notice |
-| `corner-clear` | `on` | after a reflection, set the parcel clear of every symmetry face of its cell, not only the one it hit |
-| `seed` | `42` | the seed of the random draws (injection diameters, TAB and ETAB breakup) |
-| `mdot-max` | `0` | the largest mass flow of one parcel [g/s]; the inlets place more parcels to respect it ([Placing the parcels](boundary-conditions.md#placing-the-parcels-igloo-bc)); 0 is off |
+| Section | Key | Default | Meaning |
+| :--- | :--- | :---: | :--- |
+| `[IGLOO-Parameters]` | `time-end` | off | every parcel still in the domain stops at this time [s], with a last trajectory row; its state goes to `snapshot-<mat>.dat` |
+| `[IGLOO-Numerics]` | `max-reflections` | `10000` | a parcel is dropped after this many reflections at boundary faces; below 1 keeps the value in force |
+| `[IGLOO-Numerics]` | `graze-standoff` | `0.01` | after a grazing impact on a symmetry face, the distance the parcel is set back from it, in parcel diameters ([below](#reflections-on-symmetry-faces)); 0 or less is ignored with a notice |
+| `[IGLOO-Numerics]` | `corner-clear` | `on` | after a reflection, set the parcel clear of every symmetry face of its cell, not only the one it hit |
+| `[IGLOO-Parameters]` | `seed` | `42` | the seed of the random draws (injection diameters, TAB and ETAB breakup) |
+| `[IGLOO-Numerics]` | `mdot-max` | `0` | the largest mass flow of one parcel [g/s]; the inlets place more parcels to respect it ([Placing the parcels](boundary-conditions.md#placing-the-parcels-igloo-bc)); 0 is off |
 
 `time-end`, `max-reflections`, `graze-standoff` and `corner-clear` are read again at every sweep, so a coupled run
 can change them between sweeps (`time-end` only when set at start-up).
@@ -104,6 +104,8 @@ of the other one too.
 ---
 
 ## Smoothing the fields
+
+In `[IGLOO-Numerics]`:
 
 | Key | Default | Meaning |
 | :--- | :---: | :--- |

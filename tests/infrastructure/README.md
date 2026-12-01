@@ -42,7 +42,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`hop_crossing/`](hop_crossing/INFO.md) | `test_hop_crossing` | A reflection's crossing from the step's two end states |
 | [`host_assoc/`](host_assoc/INFO.md) | `test_host_assoc` | Internal procedures address the main program's arrays |
 | [`ini_pipeline/`](ini_pipeline/INFO.md) | `test_ini_pipeline` | INI → module variables |
-| [`material_tokens/`](material_tokens/INFO.md) | `test_material_tokens` | The material-line tokens of the phase file |
+| [`material_constants/`](material_constants/INFO.md) | `test_material_constants` | The constants of the materials and their models |
 | [`mollify_blocks/`](mollify_blocks/INFO.md) | `test_mollify_blocks` | The field mollifier across 101 block interfaces, 201 periodic faces and chimera faces; the chimera overlap mirror |
 | [`pin_grid/`](pin_grid/INFO.md) | `test_pin_grid` | The bucket grid of the 3D injection placement |
 | [`properties_reader/`](properties_reader/INFO.md) | | The `properties.dat` reader |
@@ -113,7 +113,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`sym-plane-hop/`](sym-plane-hop/INFO.md) | Parcels bouncing in place on a symmetry plane: the reflection's crossing |
 | [`sym-plane-skate/`](sym-plane-skate/INFO.md) | Parcels launched along a symmetry plane |
 | [`sym-plane-skate-ord2/`](sym-plane-skate-ord2/INFO.md) | Parcels launched along a symmetry plane at gas order 2 |
-| [`timing-report/`](timing-report/INFO.md) | `[IGLOO-General] timing = on` |
+| [`timing-report/`](timing-report/INFO.md) | `[IGLOO-IO] timers = on` |
 | [`two-fam-bc/`](two-fam-bc/INFO.md) | A particle boundary file with one copy of the inlet table per family |
 | [`two-fam-bc-2blk/`](two-fam-bc-2blk/INFO.md) | Two families on a box of two blocks joined by a 101 connection |
 | [`two-fam-bc-2blk-mollify/`](two-fam-bc-2blk-mollify/INFO.md) | The field mollifier across a 101 block interface |

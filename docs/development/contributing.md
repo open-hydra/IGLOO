@@ -43,8 +43,10 @@ Any change to a key — name, default, type, semantics — requires **two edits*
 
 1. **Runtime reader** `src/lib/Lib_INI.f90` — the code that actually parses
    the key at runtime.
-2. **Doc registry** `src/lib/config/Register_IGLOO.f90` — the doc-only record
-   that `DocGen` uses to generate `docs/user/registry.md`.
+2. **Registry** `src/lib/config/Register_IGLOO.f90` — the record that `DocGen`
+   turns into `docs/user/registry.md`. A key of `[IGLOO-Parameters]`,
+   `[IGLOO-IO]`, `[IGLOO-Numerics]` or `[IGLOO-Physics]` that it does not hold
+   stops the run.
 
 After editing both, rebuild DocGen and regenerate the registry page:
 

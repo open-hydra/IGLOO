@@ -190,7 +190,7 @@ program test_liquid_p2t
     if (.not. in_regime()) nBad = nBad + 1
     nPts = nPts + nZ
     write(*,'(a,i0,a,i0,a)') '  (e) ZGR: ', nZ, ' states (', nReg, &
-                             ' in the boiling regime, the last with heat = NoHeat)'
+                             ' in the boiling regime, the last with heat-transfer = NoHeat)'
     pass = (nBad == 0) .and. (nFail == 0) .and. nReg > 0
     write(*,'(a,i0,a,i0,a,i0,a,i0)') '  (e) ', nPts, ' states: non-finite F ', nBad, ', failed solves ', nFail, &
                                      ', widened brackets ', nWide

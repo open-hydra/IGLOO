@@ -2,7 +2,7 @@
 
 ## Reference
 - **Design / regression test — no external reference paper.** The physics is the closed-form
-  linear-drag response to a uniform body acceleration (`[IGLOO-General] body-accel`); the
+  linear-drag response to a uniform body acceleration (`[IGLOO-Physics] body-accel`); the
   drag law is the same Stokes limit as [../drag-stokes/INFO.md](../drag-stokes/INFO.md)
   (`[SN33]`/`[CGW78]`). This case exists to verify the **body-force term wiring**
   (`Lib_RHS rhsStandard: F(4:6) += bodyAccel`), not to reproduce a published dataset.

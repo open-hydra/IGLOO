@@ -99,7 +99,7 @@ IGLOO places the parcels once, at setup. By default it places them on the inlet 
 | `ds-degen` | `0` | skip inlet cells smaller than this [cm] (collapsed cells at edges); 0 is off |
 | `fsample` | `1` | with one parcel per cell, use only every `fsample`-th inlet cell |
 
-`[IGLOO-General] mdot-max` caps the mass flow of one parcel, so that a heavily loaded cell gets more parcels.
+`[IGLOO-Numerics] mdot-max` caps the mass flow of one parcel, so that a heavily loaded cell gets more parcels.
 
 Giving any of `x`, `y`, `z` places the parcels at those points instead, and ignores the inlets:
 
@@ -134,7 +134,7 @@ Per-cell injection properties stored in `bc.txt` columns (after the `bcdef` colu
 
 A 411 (413) cell is a 401 (403) whose column 2 is a length $\delta > 0$ [m]: each parcel starts, in place of
 $k_V$, at the speed ratio $K = v/U$ that a particle of its own (sampled) diameter, released at rest, reaches over the
-distance $\delta$ in the gas of its injection cell under the drag law of `[IGLOO-Models] drag`; $U$ is the gas speed
+distance $\delta$ in the gas of its injection cell under the drag law of `[IGLOO-Physics] drag`; $U$ is the gas speed
 of that cell, the one $k_V$ multiplies on a 401/403, and the direction is the 401/403 one. The drag gives
 $dv/dt = (U - v)/\tau(w)$, $\tau(w) = 4\rho_p d^2/(3 C_d \mathrm{Re}\, \mu_g)$ at the slip $w = U - v$, with
 $\mathrm{Re} = \rho_g w d/\mu_g$, the slip Mach number $w/a_g$, the temperature ratio $T_p/T_g$ ($T_p$ the parcel's
@@ -222,7 +222,7 @@ The symmetry BC reflects the particle velocity through the outward face normal:
 
 $$v \;\leftarrow\; v - 2(v\cdot\hat{n})\,\hat{n}$$
 
-For grazing impacts ($|v_n|/|v| < 0.02$), the tangential component is preserved and the normal component is zeroed (slide mode), which prevents micro-bounce skating at nearly-parallel trajectories. The parcel is then set back inside the cell by a contact length, the height a parcel pressed onto the plane falls back from before it touches again: `graze-standoff` (`[IGLOO-General]`, default 0.01) parcel diameters, at least 1e-9 m, never more than 1 % of the cell's extent along the normal. The reflections per second of a pressed parcel go about as the inverse square root of that length. In the corner of two symmetry faces the set-back along one normal can leave the parcel beyond the other face; with `corner-clear = on` (the default) it is moved along the face it hit until it stands that length off every symmetry face of its cell. A parcel is dropped after `max-reflections` reflections (default 10000). The three keys are read again from `input.ini` at every sweep.
+For grazing impacts ($|v_n|/|v| < 0.02$), the tangential component is preserved and the normal component is zeroed (slide mode), which prevents micro-bounce skating at nearly-parallel trajectories. The parcel is then set back inside the cell by a contact length, the height a parcel pressed onto the plane falls back from before it touches again: `graze-standoff` (`[IGLOO-Numerics]`, default 0.01) parcel diameters, at least 1e-9 m, never more than 1 % of the cell's extent along the normal. The reflections per second of a pressed parcel go about as the inverse square root of that length. In the corner of two symmetry faces the set-back along one normal can leave the parcel beyond the other face; with `corner-clear = on` (the default) it is moved along the face it hit until it stands that length off every symmetry face of its cell. A parcel is dropped after `max-reflections` reflections (default 10000). The three keys are read again from `input.ini` at every sweep.
 
 The impact itself is taken on the step that crossed the face: the cubic through the step's two end states (positions and velocities at its start and end), at its first crossing of the face plane. Position, velocity and time are those of that point: the velocity there points out of the domain, so its image points back in, and the time after the reflection lies within the step, however short the hops (a parcel pressed onto the plane by a body force rebounds in hops shorter than the solver's steps, a step then holding a whole hop). A specular rebound restarts 1e-12 m inside along the normal, a grazing one at the grazing set-back. A step without usable data (no duration, a chord parallel to the face, no outward crossing on the cubic) takes the crossing on its straight chord. Verified by `test_hop_crossing` and the `sym-plane-hop` case.
 

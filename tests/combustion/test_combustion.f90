@@ -47,7 +47,7 @@ program test_combustion
     real(R8), parameter :: KBURN = 4.28e-6_R8   ! [m^n/s] at X-eff=1
     real(R8), parameter :: NB = 1.8_R8, XEFF = 0.21_R8
     real(R8), parameter :: TIGN = 2350._R8, BETA = 0.3_R8, QCOMB = 31.0e6_R8
-    !> The yield of alumina from aluminium, M(Al2O3)/(2 M(Al)): the carry row's yield of the Al cases
+    !> The yield of alumina from aluminium, M(Al2O3)/(2 M(Al)): the yield of the Al cases
     real(R8), parameter :: NU_AL = (2._R8*26.9815385_R8 + 3._R8*15.999_R8)/(2._R8*26.9815385_R8)
     real(R8) :: mp(nmp), Keff, tb
 

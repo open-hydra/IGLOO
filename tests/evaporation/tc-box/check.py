@@ -53,12 +53,12 @@ T_G    = 600.0      # gas temperature         [K]
 GAM    = 1.4
 R_G    = 287.0      # gas specific gas const  [J/kg/K]
 RHO_P  = 2950.0     # particle density (properties.dat Density column; [GPB-Phase1] rho ignored)
-LV     = 1.0e6      # latent heat             [J/kg]   ([IGLOO-Properties] Lv)
-MV     = 100.0      # vapor molar mass        [kg/kmol]([IGLOO-Properties] Mv)
-TBOIL  = 600.0      # boiling temperature     [K]      ([IGLOO-Properties] Tboil)
-LE     = 1.0        # Lewis number            ([IGLOO-Properties] Le)
-YINF   = 0.0        # ambient vapor mass frac ([IGLOO-Properties] Yinf)
-CPV    = 2000.0     # vapor specific heat     [J/kg/K] ([IGLOO-Properties] cpv)
+LV     = 1.0e6      # latent heat             [J/kg]   ([IGLOO-Phase] latent-heat)
+MV     = 100.0      # vapor molar mass        [kg/kmol]([IGLOO-Evaporation] vapour-molar-mass)
+TBOIL  = 600.0      # boiling temperature     [K]      ([IGLOO-Evaporation] boiling-temperature)
+LE     = 1.0        # Lewis number            ([IGLOO-Evaporation] lewis-number)
+YINF   = 0.0        # ambient vapor mass frac ([IGLOO-Evaporation] vapour-mass-fraction)
+CPV    = 2000.0     # vapor specific heat     [J/kg/K] ([IGLOO-Evaporation] vapour-specific-heat)
 KT     = 0.5        # inlet temperature scaling (bc.txt col 5) => Tp0 = KT*T_G
 D0     = 2.0e-5     # injection diameter [m] (bc.txt rp=1.0e-5 => d=2*rp)
 

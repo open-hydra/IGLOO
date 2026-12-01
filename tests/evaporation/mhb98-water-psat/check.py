@@ -59,9 +59,9 @@ GAM    = 1.4085719  # NOT a physical gamma: it encodes MHB98's c_p,g = Pr_C*lamb
 R_G    = 287.0      # gas specific gas const  [J/kg/K]  (= Ru/W_C, App.A air W_C=28.97)
 RHO_P  = 997.0      # water density   App.A (properties.dat Density; [GPB-Phase1] rho ignored)
 MV     = 18.015     # vapour molar mass       [kg/kmol] (properties.dat Mv column, checked in main)
-TBOIL  = 373.15     # boiling temperature     [K]      ([IGLOO-Properties] Tboil)
-LE     = 1.0        # Lewis number            ([IGLOO-Properties] Le)
-YINF   = 0.0        # ambient vapour mass frac ([IGLOO-Properties] Yinf, dry air)
+TBOIL  = 373.15     # boiling temperature     [K]      ([IGLOO-Evaporation] boiling-temperature)
+LE     = 1.0        # Lewis number            ([IGLOO-Evaporation] lewis-number)
+YINF   = 0.0        # ambient vapour mass frac ([IGLOO-Evaporation] vapour-mass-fraction, dry air)
 ALPHAE = 1.0        # accommodation coeff     ([GPB-Phase1] alpha-e)
 KT     = 0.9463087  # inlet temperature scaling (bc.txt col 5) => Tp0 = KT*T_G = 282 K
 D0     = 1.050095e-3  # injection diameter [m] (bc.txt rp=5.25048e-4 => d=2*rp).

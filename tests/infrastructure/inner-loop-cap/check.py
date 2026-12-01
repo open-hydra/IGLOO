@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-inner-loop-cap -- every parcel reaches the inner loop's cap ([IGLOO-ODE] max-inner-iter) on the first cell past a
+inner-loop-cap -- every parcel reaches the inner loop's cap ([IGLOO-Numerics] max-inner-iter) on the first cell past a
 mesh stretch, and ends at its last accepted step as on a solver failure.
 
 A model-1 box (tools/make_box_case.py --kv 1.0 --rp 1.0e-6 --stretch 1000): 60 cells along x over 0.15 m, the left 30
@@ -53,14 +53,15 @@ RHO_G = 1.2              # the box's gas density [kg/m^3]
 # source.tec prints E23.15: the closure's round-off
 TOL4 = 1.0e-10
 REF_PROPS = """
-[IGLOO-Properties]
-Lv    = 2.0e5
-Mv    = 100.0
-Tboil = 900.0
-cpv   = 2000.0
-Le    = 1.0
-Yinf  = 0.0
-psat  = 1.0e4
+[IGLOO-Phase]
+latent-heat = 2.0e5
+
+[IGLOO-Evaporation]
+vapour-molar-mass    = 100.0
+boiling-temperature  = 900.0
+vapour-specific-heat = 2000.0
+lewis-number         = 1.0
+vapour-mass-fraction = 0.0
 """
 
 
@@ -172,7 +173,7 @@ def ref_consumed():
     for f in ("phase.txt", "properties.dat"):
         os.symlink(os.path.realpath(os.path.join(HERE, "INPUT", f)), os.path.join(d, "INPUT", f))
     ini = open(os.path.join(HERE, "input.ini")).read()
-    ini = ini.replace("heat = Ranz-Marshall\n", "heat = Ranz-Marshall\nevaporation = d2-law\n" + REF_PROPS, 1)
+    ini = ini.replace("heat-transfer = Ranz-Marshall\n", "heat-transfer = Ranz-Marshall\nevaporation = d2-law\n" + REF_PROPS, 1)
     ini = ini.replace("dp   = 2.0e-6", "dp   = 3.0e-5", 1)
     open(os.path.join(d, "input.ini"), "w").write(ini)
     with open(os.path.join(d, "run_out.txt"), "w") as out, open(os.path.join(d, "run_err.txt"), "w") as err:

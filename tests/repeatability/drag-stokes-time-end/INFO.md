@@ -8,7 +8,7 @@ the next sweep's time-end records.
 
 `standard/drag-stokes`'s case (`INPUT` symlinked): a uniform 10 m/s, 600 K gas on the 0.15 m box, Stokes drag,
 25 parcels of 11.89 µm (ρ_p 2950, τ_p = ρ_p d²/(18 μ) = 1.2872 ms) injected at `kV` 0.1 of the gas speed, with
-`[IGLOO-General] time-end = 12e-3`. On x(t) = u_g t + (v_0 − u_g) τ_p (1 − e^(−t/τ_p)):
+`[IGLOO-Parameters] time-end = 12e-3`. On x(t) = u_g t + (v_0 − u_g) τ_p (1 − e^(−t/τ_p)):
 
 | sweep of the gas cycle | gas | the parcel | record |
 |---|---|---|---|

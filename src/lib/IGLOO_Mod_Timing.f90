@@ -1,5 +1,5 @@
 !> Per-phase wall-clock timers, per-thread and per-rank parcel-loop accounting, per-phase core cycles and the
-!  allocated sizes, reported as [IGLOO-timing] lines when [IGLOO-General] timing = on.
+!  allocated sizes, reported as [IGLOO-timing] lines when [IGLOO-IO] timers = on.
 !  A leaf module: no IGLOO types, so any routine may mark a phase boundary.
 module IGLOO_Mod_Timing
 #ifdef USE_MPI
@@ -12,7 +12,7 @@ module IGLOO_Mod_Timing
   implicit none
   private
 
-  !> [IGLOO-General] timing (default off): per-parcel accounting and the report.
+  !> [IGLOO-IO] timers (default off): per-parcel accounting and the report.
   logical, public :: timingOn = .false.
 
   integer, parameter, public :: TM_IDLE = 0

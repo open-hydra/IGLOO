@@ -8,7 +8,7 @@ program test_evap_breakup
     !       -3 n/d (d_s - d)/tau, tau = C_s (d/2)/u sqrt(rho_l/rho_g), d_s = sigma^2/(rho_g mu_g u^3)
     !       [RD87], and F(8) = -m F(9)/n: breakup moves mass between drops, not out of the stream
     !   U3  both: the stream-mass identity n F(8) + m F(9) = n mdot_ref
-    !   U4  U1's state with blowing = LK: the convective heat F(7) m - F(8) L_v/c_p scales by MHB98's
+    !   U4  U1's state with evaporation-blowing = LK: the convective heat F(7) m - F(8) L_v/c_p scales by MHB98's
     !       f2 = b/(e^b - 1), b = -(3/2) Pr tau_d mdot/m, tau_d = rho_l d^2/(18 mu_g) (eqs. 17-19) [MHB98];
     !       the mass rate does not move
     !

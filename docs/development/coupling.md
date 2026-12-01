@@ -93,7 +93,7 @@ A coupler that turns the processed mass into something else (the smoke of a burn
 the vapour of an evaporating one) needs the state it leaves at. `track_processed(igloo, m, why)` asks for it, from
 the next sweep on. IGLOO then weights the parcels' velocity and temperature by the mass processed over each cell
 residence, step by step. The new phase is the coupler's. IGLOO holds one of its constants for it: `d-gen` of the
-material's combustion row, the diameter the generated drops are born with, which `gen_diameter(igloo, m)` returns
+material's constants (`d-gen`), the diameter the generated drops are born with, which `gen_diameter(igloo, m)` returns
 (0 when the row gives none). IGLOO itself does not use it.
 
 ---

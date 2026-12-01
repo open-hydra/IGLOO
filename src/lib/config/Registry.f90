@@ -1,4 +1,4 @@
-!> Doc-only registry of input parameters: typed records, validation and markdown export.
+!> Registry of input parameters: typed records, validation and markdown export.
 module IGLOO_Input_Registry
 
   use iso_fortran_env, only: R8 => real64

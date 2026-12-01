@@ -1,6 +1,6 @@
 # INFO — tec_read (the gas file's one-pass reader)
 
-`test_tec_read` pins the reader IGLOO calls for `[IGLOO-General] gas-file`, `tec_read_ascii_fast`
+`test_tec_read` pins the reader IGLOO calls for `[IGLOO-IO] gas-file`, `tec_read_ascii_fast`
 (`src/lib/IGLOO_Mod_TecASCII.f90`), against ORION's reader, `tec_read_structured_multiblock`, linked in the
 same executable: the oracle is ORION's reader on the same bytes, the reader IGLOO falls back to. Every file is read
 by ORION once and by the reader once per buffer size — 64 B, 4 KiB, 1 MiB and the default 256 MiB — so that lines,

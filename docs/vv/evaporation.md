@@ -54,7 +54,7 @@ conduction inside the drop, and boiling. Two cases reproduce a paper's own figur
 The **model-discriminating** case of Miller, Harstad & Bellan (1998): at $T_G = 1000$ K their eight
 models spread over ~200 K, against 0.47 K in the water case below. What separates them is the
 evaporative heat-transfer reduction $f_2 = \beta/(e^\beta - 1)$ (their eq. 19), here 0.40–0.88:
-the convective heat is cut by up to 60 %. In IGLOO it is the opt-in `blowing = LK`.
+the convective heat is cut by up to 60 %. In IGLOO it is the opt-in `evaporation-blowing = LK`.
 
 It is a unit test because the paper's drop is suspended at fixed slip, which the box cannot
 reproduce.
@@ -276,5 +276,5 @@ Each gated against its own oracle; see the case's `INFO.md`.
 | `cemb-box`, `asm-box` | the CEM-B and Abramzon–Sirignano models end to end |
 | `d2law-varcp` | evaporation with the enthalpy state of a varying $c_p$ |
 | `datum-abs` | the property table's enthalpy datum reaches the gas energy source |
-| `no-psat` | the `psat` key is accepted and ignored: the run without it equals the run with it |
+| `atlas-line` | a material line with every constant, as ATLAS writes it, equals the same constants in `input.ini`; those of the models that are off change nothing |
 | `boiling-temperature-key` | `boiling-temperature` and its alias `Tboil` are one key |

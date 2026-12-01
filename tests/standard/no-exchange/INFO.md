@@ -1,7 +1,7 @@
 # INFO — standard/no-exchange (NoDrag + NoHeat switches, e2e)
 
 ## Reference
-- **None needed:** `drag = NoDrag` sets `Cd = 0` and `heat = NoHeat` sets `Nu = 0`, so the
+- **None needed:** `drag = NoDrag` sets `Cd = 0` and `heat-transfer = NoHeat` sets `Nu = 0`, so the
   expected state is the injection state itself — a definition, not a correlation.
 - **Fixture:** the shared uniform-gas box (`INPUT/solfile.tec` symlinks `../drag-stokes`'s,
   `phase.txt`/`properties.dat` symlink `../../common`); `INPUT/bc.txt` is
@@ -35,7 +35,7 @@ print, 1500/1500 cells exactly `0.0` in all five source fields.
   no output).
 - Each switch alone (throwaway variants, same oracle): `drag = Stokes` + `NoHeat` keeps `T`
   exactly but relaxes `u` to 9.999961 (`Fx`, `E` non-zero in 1500/1500 cells); `NoDrag` +
-  `heat = Ranz-Marshall` keeps `u` exactly (`Fx`, `Fy`, `Fz` exactly zero) but relaxes `T` to
+  `heat-transfer = Ranz-Marshall` keeps `u` exactly (`Fx`, `Fy`, `Fz` exactly zero) but relaxes `T` to
   600 (`E` non-zero in 550 cells). The oracle also fails on the `drag-stokes`, `temp-relax`
   and `conv-nu` outputs.
 

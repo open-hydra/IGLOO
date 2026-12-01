@@ -6,7 +6,7 @@ Re = 0 by `test_evaporation` (EV3); this case runs it end to end, with a convect
 
 **Fixture.** `lk-neq`'s box, properties and droplet (`solfile.tec`, `properties.dat`, `phase.txt` symlinked): 20 µm,
 ρ_p 2950, T₀ = 300 K in a 600 K gas, L_v 2·10⁵, M_v 100, T_b 900, Le 1, Y_∞ 0; an equilibrium interface
-(`interface = VLE`); its own `bc.txt` (`make_box_case.py INPUT --kv 0.5 --kt 0.5 --rp 1e-5`): the drops enter at half
+(`evaporation-interface = VLE`); its own `bc.txt` (`make_box_case.py INPUT --kv 0.5 --kt 0.5 --rp 1e-5`): the drops enter at half
 the gas speed, so the slip starts at 5 m/s (Re 6.7) and relaxes under Stokes drag. `out-time = on`.
 
 **Oracle** (`check.py` → `film_check.py`, shared with `asm-box`). The surface state is the equilibrium one (Clausius-

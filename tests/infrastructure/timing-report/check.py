@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""[IGLOO-timing] report gate (timing = on): the report's structure and its counts against oracles
+"""[IGLOO-timing] report gate (timers = on): the report's structure and its counts against oracles
 that do not come from the timers.
 
   1. one header, then exactly one line per phase, in order, each a finite time >= 0;
@@ -54,7 +54,7 @@ def main():
     if nchild:
         fail(f'fixture sheds {nchild} children: the strided-ownership oracle covers generation 0 only')
     if not tl:
-        print('[FAIL] no [IGLOO-timing] line in run_out.txt (timing = on is in input.ini)')
+        print('[FAIL] no [IGLOO-timing] line in run_out.txt (timers = on is in input.ini)')
         return 1
 
     # 1. header + phases

@@ -23,11 +23,11 @@ burn-box's uniform gas (600 K, 10 m/s, k_g 0.026 W/(m K), γ 1.4, R 287 J/(kg K)
     python3 tests/tools/make_box_case.py INPUT --kv 1 --kt 0.5 --rp-sweep 5.00e-06,5.40e-06,…,1.46e-05
 
 25 inlet cells, one radius each, 5.0 to 14.6 µm by 0.4 µm (the reader's cell order, n outer, m inner): 25 drops of
-10 to 29.2 µm enter at 300 K with the gas velocity. `phase.txt` `A 1 combustion=direct`; `models.txt`
+10 to 29.2 µm enter at 300 K with the gas velocity. `combustion = direct`; `phase.txt`
 
-    A combustion direct T-burn=302 q-comb=3.1e7 d-burnout=3.0e-6
+    A 1 q-comb=3.1e7 T-burn=302 d-burnout=3.0e-6
 
-and `[IGLOO-Properties] Lv = 1.08e7`. Each drop reaches 302 K within 7.9 µs (10 µm) to 67 µs (29.2 µm) of its
+and `[IGLOO-Phase] latent-heat = 1.08e7`. Each drop reaches 302 K within 7.9 µs (10 µm) to 67 µs (29.2 µm) of its
 injection, before its first cell crossing, and burns out between x = 9.6 mm and 89.0 mm. SDIRK4 at
 `relative-tol = absolute-tol = 1e-11`, `out-time = on`.
 

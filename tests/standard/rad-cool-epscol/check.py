@@ -7,7 +7,7 @@ the exit temperature and the stream mass flow, and source.tec for the energy dep
 
 Physics
 -------
-kV = 1 => the particle moves at u_g, x = u_g t; heat = NoHeat leaves the grey-body term alone, with the emissivity
+kV = 1 => the particle moves at u_g, x = u_g t; heat-transfer = NoHeat leaves the grey-body term alone, with the emissivity
 at the particle's temperature:
   m c_p dT/dt = eps(T) sigma pi d^2 (T_g^4 - T^4),  eps(T) = T/3000
   =>  dT/dt = -A T (T^4 - T_g^4),  A = 6 sigma/(3000 rho d c_p)

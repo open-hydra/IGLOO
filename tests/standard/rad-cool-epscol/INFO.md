@@ -5,7 +5,7 @@
 `INPUT/properties.dat` is `common/properties.dat` plus an `Emissivity` column `ε(T) = T/3000`, written with 17
 significant digits (linear, so the table's interpolation is exact to its printed digits); the INI carries no
 `emissivity` key. 25 particles enter at `T_0 = 2400 K` into the 600 K gas at the gas velocity (`x = u_g t`),
-`heat = NoHeat` leaves radiation as the only heat exchange, `mollify = off` keeps the energy source per cell. The
+`heat-transfer = NoHeat` leaves radiation as the only heat exchange, `mollify = off` keeps the energy source per cell. The
 column exceeds 1 above 3000 K: those rows are cut to 1 with one warning, and the run never reaches them.
 
 Closed form of the inputs only (`check.py`, `σ = 5.670374419e-8`), the emissivity at the particle's temperature:

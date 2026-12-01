@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate for the boiling-temperature key and its alias Tboil ([IGLOO-Properties]).
+"""Gate for the boiling-temperature key and its alias Tboil ([IGLOO-Evaporation]).
 
 The two names are one key: IGLOO and ICE both read `boiling-temperature` and accept `Tboil` as its
 alias. This case is tc-box with the canonical name; the gate runs tc-box's own input.ini (the alias)
@@ -7,7 +7,7 @@ as a sibling into ref-tboil/ and requires the two runs to agree exactly: every v
 and the exit records (outloc-A.dat) as a sorted multiset.
 
 RED on a reader that knows only Tboil: the canonical key is ignored, the evaporating material has no
-boiling temperature and setup stops ("Evaporation requires ..."), so this run fails before the check.
+boiling temperature and setup stops ("evaporation = TC requires boiling-temperature"), so this run fails before the check.
 """
 import os
 import shutil

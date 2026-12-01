@@ -1,6 +1,6 @@
 # out-dtime — the time limit print-dtime of the parcel rule
 
-**Purpose.** Without `print-dcell`, `[IGLOO-General] print-dtime = Δ` (seconds) writes a trajectory row at the
+**Purpose.** Without `print-dcell`, `[IGLOO-IO] print-dtime = Δ` (seconds) writes a trajectory row at the
 first segment end whose time since the parcel's last row reaches Δ (`Lib_Integration`: the reference moves to every
 row written), besides the injection row and the last row at the stop; `print-ds` takes precedence when both are set.
 With `print-dcell` set the rows follow the diagnostic cadence instead, where `print-dtime` writes a row at the first

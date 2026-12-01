@@ -2,7 +2,7 @@
 
 **Purpose.** A cell segment is integrated by a first ODE solver call and, when that call ends on a crossing whose
 step moved more than `eps` = 1e-8 m, by refinement calls that integrate the cut step again with a shorter `deltat`
-(each about ten times shorter). `[IGLOO-ODE] max-inner-iter` (default 10) caps the calls on one segment: a parcel
+(each about ten times shorter). `[IGLOO-Numerics] max-inner-iter` (default 10) caps the calls on one segment: a parcel
 that needs more is marked gone with an `Inner loop >` line and ends as on a solver failure — at its last accepted
 step, the segment deposited up to it, a consuming parcel's remnant handed to the gas. This case reaches that cap on
 every parcel, after finalized segments, with the Eulerian output on, without touching the code.
@@ -31,7 +31,7 @@ crossing: entry at x_entry = 30 Δx₁ = 1.4985015e-4 m. `out-file = ALL`, `out-
   Tolerance: the E13.6 `mdot` column bounds the exit side at 8e-7. Measured −2.950e-7.
 - C4 `ref-consumed/`: `check.py` runs a sibling with the `IGLOO_EXE` executable — this box with 30 µm drops at
   κ_t = 0.5 (`make_box_case.py --kv 1.0 --kt 0.5 --rp 1.5e-5 --stretch 1000`) and `evaporation = d2-law` (`d2law`'s
-  `[IGLOO-Properties]`), capped alike (25 `Inner loop >` lines, about 5 % of each drop's mass evaporated at the
+  constants), capped alike (25 `Inner loop >` lines, about 5 % of each drop's mass evaporated at the
   cap): Σ wdot over `source.tec` equals the injected flow Σ κ_ρ/(1 − κ_ρ) ρ_g u_g A over the 25 inlet cells, read
   from the sibling's inputs (field 1 of its 401 records, each cell's face area from its `solfile.tec`), within
   1e-10 (`source.tec` prints E23.15). Measured +2.1e-15.

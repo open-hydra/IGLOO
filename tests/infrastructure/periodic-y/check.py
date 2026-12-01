@@ -193,9 +193,9 @@ def row_bc(src, dst):
     return kept
 
 
-def sibling(name, extra_ini, row_only, drop=()):
-    """This case run again into <name>/ with extra_ini in [IGLOO-General] and the keys in drop removed; with
-    row_only only face 1's first row injects. Returns (dir, exit code)."""
+def sibling(name, extra_ini, row_only, drop=(), section="[IGLOO-Numerics]"):
+    """This case run again into <name>/ with extra_ini in section and the keys in drop removed; with row_only
+    only face 1's first row injects. Returns (dir, exit code)."""
     case = os.getcwd()
     d = os.path.join(case, name)
     shutil.rmtree(d, ignore_errors=True)
@@ -211,7 +211,7 @@ def sibling(name, extra_ini, row_only, drop=()):
     ini = open(os.path.join(case, "input.ini")).read()
     ini = "\n".join(ln for ln in ini.split("\n") if ln.split("=")[0].strip() not in drop)
     if extra_ini:
-        ini = ini.replace("[IGLOO-General]\n", "[IGLOO-General]\n" + extra_ini + "\n", 1)
+        ini = ini.replace(section + "\n", section + "\n" + extra_ini + "\n", 1)
     open(os.path.join(d, "input.ini"), "w").write(ini)
     with open(os.path.join(d, "run_out.txt"), "w") as out, open(os.path.join(d, "run_err.txt"), "w") as err:
         code = subprocess.run([IGLOO], cwd=d, stdout=out, stderr=err).returncode
@@ -362,7 +362,7 @@ def main():
 
     sp = smoothing_gate()
     zi = zone_images("this run", TRAJ, False)
-    ds, code = sibling("ref-ds", DS_SIBLING, False, ("print-dcell",))
+    ds, code = sibling("ref-ds", DS_SIBLING, False, ("print-dcell",), "[IGLOO-IO]")
     if code != 0:
         print(f"[FAIL] G3 the print-ds run exited {code}")
         zi = 1

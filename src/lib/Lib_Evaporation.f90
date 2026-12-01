@@ -6,7 +6,7 @@ module IGLOO_Lib_Evaporation
     public :: assign_evaporation
     public :: assign_liquid, assign_interface, assign_boiling
     public :: assign_blowing, blowingFactor
-    public :: assign_combustion, assign_solidification, assign_residue, assign_carry_law
+    public :: assign_combustion, assign_solidification, assign_carry
     public :: evaporation
     public :: chiETC
     public :: boilingTemperatureCC, alphaBoil, zgrBoiling
@@ -35,7 +35,7 @@ contains
         integer,          intent(out) :: evapSelect
 
         select case (evaporation_word)
-        case('NoEvaporation')
+        case('none','NoEvaporation')
             evapSelect = 0
         case('d2-law')
             evapSelect = 1
@@ -174,36 +174,24 @@ contains
         end select
     end subroutine assign_solidification
 
-    !> Burnout residue: on, the carried material becomes a parcel of its own at burnout; off, it goes to the gas.
-    subroutine assign_residue(word, resOn)
+    !> What a burning drop carries: nothing, or the carried material, of which it keeps the constant share (law 0) or
+    !  that of Gallier et al. 2021's deposition law (1).
+    subroutine assign_carry(word, carryOn, carryLaw)
         implicit none
         character(len=*), intent(in)  :: word
-        logical,          intent(out) :: resOn
-        select case (word)
-        case('on');  resOn = .true.
-        case('off'); resOn = .false.
-        case default
-            write(*,*) "Wrong residue input ---> "//trim(word)
-            write(*,*) "Choose one of: on, off"
-            error stop 'IGLOO: unknown residue token'
-        end select
-    end subroutine assign_residue
-
-    !> The share of the carried material the drop keeps: constant, the row's share; Gallier21, Gallier et al.
-    !  2021's deposition law.
-    subroutine assign_carry_law(word, carryLaw)
-        implicit none
-        character(len=*), intent(in)  :: word
+        logical,          intent(out) :: carryOn
         integer,          intent(out) :: carryLaw
+        carryOn  = word /= 'none'
+        carryLaw = 0
         select case (word)
-        case('constant');  carryLaw = 0
+        case('none', 'constant')
         case('Gallier21'); carryLaw = 1
         case default
             write(*,*) "Wrong carry law input ---> "//trim(word)
-            write(*,*) "Choose one of: constant, Gallier21"
+            write(*,*) "Choose one of: none, constant, Gallier21"
             error stop 'IGLOO: unknown carry law'
         end select
-    end subroutine assign_carry_law
+    end subroutine assign_carry
 
 
     !> Evaporation rate mdot (< 0) and, for the models that provide it, the gas-side heat Qdot_evap:

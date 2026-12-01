@@ -5,7 +5,7 @@
 on a material that does not evaporate or has neither `k-liq` nor a `Conductivity` column, or neither `mu-liq` nor a
 `Viscosity` column, `boiling = ZGR` on a material that
 does not evaporate), a misleading model combination
-(`interface = LK` with an evaporation model outside CEM, CEM-B, ASM, TC, where LK is inert), and
+(`evaporation-interface = LK` with an evaporation model outside CEM, CEM-B, ASM, TC, where LK is inert), and
 a `properties.dat` that does not match `phase.txt` (zone count, temperature range). Without a
 test, a regression that turns a refusal into a silent default — the failure mode the choke
 point exists to prevent — passes the suite.
@@ -24,15 +24,15 @@ output written).
 
 | case | fixture (all else = `drag-stokes`) | expected `error stop` payload |
 |---|---|---|
-| `refuse-p2t` | `INPUT/` symlinked; `[IGLOO-Models] liquid-conduction = P2T` on a material that does not evaporate | `liquid-conduction=P2T requires an evaporating material` |
-| `refuse-p2t-kliq` | `evaporation/d2law` (`INPUT/` symlinked: no `k-liq` on its material line) + `liquid-conduction = P2T` | `liquid-conduction=P2T requires k-liq > 0` |
-| `refuse-p2t-muliq` | as `refuse-p2t-kliq` with its own `INPUT/phase.txt` (`A 1 k-liq=0.6`), the other three files symlinked | `liquid-conduction=P2T requires mu-liq > 0` |
-| `refuse-p2t-mu-two` | `breakup/khrt-evap-frozen` (Reitz-KHRT, `[IGLOO-Properties] mu = 1.0e-3`) + `liquid-conduction = P2T`, its own `INPUT/phase.txt` (`A 1 k-liq=0.6 mu-liq=1.0e-3`), `khrt-e2e`'s other three files symlinked: a breaking material has one liquid viscosity, the breakup one | `liquid-conduction=P2T with breakup takes the breakup viscosity` |
-| `refuse-p2t-mu-zero` | as `refuse-p2t-mu-two` with `A 1 k-liq=0.6` and `mu = 0.0` | `requires mu > 0` (`IGLOO: Breakup requires mu > 0: …`) |
-| `refuse-kliq-column-both` | `evaporation/temp-relax-p2t` (`A 1 k-liq=0.026 mu-liq=1.0e-3`) with its own `properties.dat`: the drop's range (250..700 K) and a `Conductivity` column k_l = 0.026/450 T (`bc.txt`, `solfile.tec` symlinked to `temp-relax`'s) | `IGLOO: k-liq given both on the material line and as a properties.dat Conductivity column` |
-| `refuse-muliq-column-both` | as `refuse-kliq-column-both` with a `Viscosity` column of 1.0e-3 Pa s instead | `IGLOO: mu-liq given both on the material line and as a properties.dat Viscosity column` |
-| `refuse-zgr` | `INPUT/` symlinked; `[IGLOO-Models] boiling = ZGR` on a material that does not evaporate | `boiling=ZGR requires an evaporating material` |
-| `refuse-lk-d2law` | `INPUT/` symlinked; `evaporation = d2-law` + `interface = LK` (the `interface = LK` guard fires before the `[IGLOO-Properties]` requirements) | `interface=LK needs evaporation in` |
+| `refuse-p2t` | `INPUT/` symlinked; `[IGLOO-Physics] liquid-conduction = P2T` on a material that does not evaporate | `liquid-conduction=P2T requires an evaporating material` |
+| `refuse-p2t-kliq` | `d2law`'s case, `INPUT/` symlinked: `liquid-conduction = P2T` on an evaporating material without `k-liq` or a `Conductivity` column | `IGLOO: liquid-conduction = P2T requires k-liq` |
+| `refuse-p2t-muliq` | `d2law`'s case, own `phase.txt` (`A 1 k-liq=0.6`): `liquid-conduction = P2T` without `mu-liq` or a `Viscosity` column | `IGLOO: liquid-conduction = P2T requires mu-liq` |
+| `refuse-p2t-mu-zero` | `khrt-evap-frozen`'s case, own `phase.txt` (`A 1 k-liq=0.6`): a breaking P2T material without `mu-liq` or a `Viscosity` column | `IGLOO: breakup = Reitz-KHRT requires mu-liq` |
+| `refuse-kliq-column-both` | `temp-relax-p2t`'s case, own `properties.dat`: `k-liq` on the line beside a `Conductivity` column | `IGLOO: k-liq given both on the material line and as a properties.dat column` |
+| `refuse-muliq-column-both` | `temp-relax-p2t`'s case, own `properties.dat`: `mu-liq` on the line beside a `Viscosity` column | `IGLOO: mu-liq given both on the material line and as a properties.dat column` |
+| `refuse-zgr` | `INPUT/` symlinked; `[IGLOO-Physics] boiling = ZGR` on a material that does not evaporate | `boiling=ZGR requires an evaporating material` |
+| `refuse-lk-d2law` | `INPUT/` symlinked; `evaporation = d2-law` + `evaporation-interface = LK` (the `evaporation-interface = LK` guard fires before the constants are asked for) | `evaporation-interface=LK needs evaporation in` |
+| `refuse-lk-alpha-e` | `burn-box`'s case, own `phase.txt` (`A 1`): `evaporation-interface = LK` without `alpha-e` | `IGLOO: evaporation-interface = LK requires alpha-e` |
 | `refuse-properties-zones` | own `INPUT/`: drag-stokes's `bc.txt`/`solfile.tec`, two-mat's `phase.txt` (A, B), the ONE-zone `common/properties.dat`; `input.ini` also carries two-mat's `[GPB-Phase2]` | `zone count /= number of materials` |
 | `refuse-properties-range` | as above with zone B cut to 3000 rows | `zones do not share one temperature range` |
 | `refuse-properties-two-enthalpy` | own 10-row `INPUT/properties.dat` whose header names `"Enthalpy"` and `"Enthalpy_abs"` | `the enthalpy datum is ambiguous` |
@@ -53,28 +53,28 @@ output written).
 | `refuse-ord2-periodic-orient` | own `INPUT/` (`python3 make_ord2.py`): a one-block box whose faces 3/4 are a periodic pair (`tools/make_box_case.py --nx 8 --ny 2 --nz 2 --periodic-y`) at `gas-order = 2`, block 1's first 201 record (face 3) carrying `-1 0 0 1`: the face corners it names lie one cell from the partner's, modulo the periodic offset | `IGLOO: 201 orientation disagrees with the partner cells` — refused when the dual cells of the periodic face's vertices are joined (`allocation.f90`) |
 | `refuse-ord2-periodic-slab` | the same box on one layer (`--nz 1`), that record carrying `1 1 0 1` (d12 = 1) | `IGLOO: 201 orientation mixes the slab direction on a one-layer mesh` |
 | `refuse-drag-token` | `drag = no-such-drag-law` | `IGLOO: unknown drag model` |
-| `refuse-heat-token` | `heat = no-such-nusselt-law` | `IGLOO: unknown heat model` |
+| `refuse-heat-token` | `heat-transfer = no-such-nusselt-law` | `IGLOO: unknown heat model` |
 | `refuse-breakup-token` | `breakup = no-such-breakup-model` | `IGLOO: unknown breakup model` |
 | `refuse-evaporation-token` | `evaporation = no-such-evaporation-model` | `IGLOO: unknown evaporation model` |
 | `refuse-phase-token` | own `INPUT/phase.txt` (`A 1 no-such-key=1`), drag-token's `bc.txt`/`solfile.tec` symlinked | `IGLOO: unknown per-material key in the phase file` |
-| `refuse-phase-token-real` | own `INPUT/phase.txt` (`A 1 alpha-e=one`) | `IGLOO: non-numeric per-material value in the phase file` |
-| `refuse-breakup-token-material` | own `INPUT/phase.txt` (`A 1 breakup=Foo`), drag-stokes's `bc.txt`/`solfile.tec` symlinked, no `breakup` key in `[IGLOO-Models]` | `IGLOO: unknown breakup model` |
-| `refuse-tab-method` | tab-e2e's `INPUT/` files symlinked, its own `INPUT/models.txt` with the row `A breakup TAB method=3 n=3.5` | `IGLOO: TAB method must be 1 or 2` |
-| `refuse-breakup-section-key` | `breakup-token-material`'s fixture, `A 1`, and `method = 2` in `[IGLOO-Models]` | `IGLOO: a constant of a breakup model in [IGLOO-Models]` |
-| `refuse-breakup-line-token` | as above, no section key, the line `A 1 breakup=TAB TAB-Comega=10` | `IGLOO: a breakup constant on the material line of the phase file` |
+| `refuse-phase-token-real` | `drag-stokes`'s case, own `phase.txt`: `alpha-e=one` on the line | `IGLOO: a constant of a material is not one finite real number` |
+| `refuse-phase-model` | `drag-stokes`'s case, own `phase.txt`: a model on the line (`A 1 breakup=TAB`) | `IGLOO: a model on the material line of the phase file` |
+| `refuse-tab-method` | `tab-e2e`'s case, own `phase.txt`: `method=3` on the line of a TAB material | `IGLOO: TAB method must be 1 or 2` |
+| `refuse-breakup-section-key` | `drag-stokes`'s case, own `phase.txt`: `method = 2` in `[IGLOO-Physics]` | `IGLOO: unknown key in a section of input.ini` |
 | `refuse-gas-order` | `gas-order = 3` | `IGLOO: gas-order must be 1 or 2` |
 | `refuse-out-file` | `out-file = nonsense` | `IGLOO: unknown out-file token` (accepted: E, S, E+S, ALL -- `ALL` is what hydra's MI2 cases write; `two-mat` runs it) |
 | `refuse-ode-solver` | `ode-solver = H-radau5` | `IGLOO: unknown ode-solver` |
 | `refuse-max-inner-iter` | `max-inner-iter = 0` (a segment capped before its first solver call) | `IGLOO: max-inner-iter must be at least 1` |
-| `refuse-boiling-temperature-both` | tc-box (`INPUT/` symlinked) with `boiling-temperature` and `Tboil` both in `[IGLOO-Properties]` | `give boiling-temperature or its alias Tboil, not both` |
-| `refuse-boiling-pressure` | `evaporation/d2law` (`INPUT/` symlinked) with `boiling-pressure = 0.0` | `IGLOO: [IGLOO-Properties] boiling-pressure must be positive and finite` |
-| `refuse-boiling-pressure-noevap` | `standard/drag-stokes` (`INPUT/` symlinked, no evaporation) with `boiling-pressure = -1.0` | `IGLOO: [IGLOO-Properties] boiling-pressure must be positive and finite` |
-| `refuse-solid-hfus` | own `INPUT/phase.txt` `A 1 solidification=on cp-solid=600` (no `h-fus`), drag-stokes's `bc.txt`/`solfile.tec` | `solidification=on requires h-fus > 0` |
-| `refuse-solid-cpsolid` | `A 1 solidification=on h-fus=1.07e6` (no `cp-solid`) | `solidification=on requires cp-solid > 0` |
-| `refuse-solid-tnuc` | the valid solidification line plus `T-nuc=2400` (above the 2327 K default `T-melt`) | `solidification=on requires T-nuc < T-melt` |
-| `refuse-solid-evap` | the valid line plus `[IGLOO-Models] evaporation = CEM` | `solidification=on is exclusive with evaporation` |
-| `refuse-solid-comb` | the valid line plus `combustion=Beckstead K-burn=4.5e-7` | `solidification=on with combustion is not supported` |
-| `refuse-rho-solid` | the valid line plus `rho-solid=-1` | `IGLOO: rho-solid must be positive` |
+| `refuse-boiling-temperature-both` | tc-box (`INPUT/` symlinked) with `boiling-temperature` and `Tboil` both in `[IGLOO-Evaporation]` | `give boiling-temperature or its alias Tboil, not both` |
+| `refuse-boiling-pressure` | `d2law`'s case, `INPUT/` symlinked: `boiling-pressure = 0.0` | `IGLOO: boiling-pressure must be > 0` |
+| `refuse-boiling-pressure-noevap` | `drag-stokes`'s case, `INPUT/` symlinked: `boiling-pressure = -1.0` on a material that does not evaporate: the value of a constant is checked whatever the models | `IGLOO: boiling-pressure must be > 0` |
+| `refuse-solid-hfus` | `drag-stokes`'s case, own `phase.txt`: `solidification = on` without `h-fus` | `IGLOO: solidification = on requires h-fus` |
+| `refuse-solid-cpsolid` | `drag-stokes`'s case, own `phase.txt`: `solidification = on` without `cp-solid` | `IGLOO: solidification = on requires cp-solid` |
+| `refuse-solid-tmelt` | `drag-stokes`'s case, own `phase.txt`: `solidification = on` without `T-melt` | `IGLOO: solidification = on requires T-melt` |
+| `refuse-solid-tnuc` | `drag-stokes`'s case, own `phase.txt`: `T-nuc=2400` above `T-melt=2327` | `solidification=on requires T-nuc < T-melt` |
+| `refuse-solid-evap` | `drag-stokes`'s case, own `phase.txt`: `solidification = on` with `evaporation = CEM` | `solidification=on is exclusive with evaporation` |
+| `refuse-solid-comb` | `drag-stokes`'s case, own `phase.txt`: `solidification = on` with `combustion = Beckstead` | `solidification=on with combustion is not supported` |
+| `refuse-rho-solid` | `drag-stokes`'s case, own `phase.txt`: `rho-solid=-1` | `IGLOO: rho-solid must be >= 0` |
 | `refuse-wedge-offcentre` | a generated wedge whose k-planes sit at 0 and +1° (`tools/make_wedge_case.py --theta0-deg 0.5 --nx 4 --nr 4`) | `IGLOO: wedge sector must be centred on the azimuth origin (k-planes at -+delthe/2)` — refused at mesh import (`allocation.f90`), not at the properties choke point |
 | `refuse-psd-missing` | own `INPUT/bc.txt` (`tools/make_box_case.py --law 0.0 tables/psd.dat`, shared by the six table cases below), no table | `IGLOO: size-distribution file not found` — after trying `tables/psd.dat` and `INPUT/psd.dat` (both printed) |
 | `refuse-psd-line-long` | own `bc.txt`: every inlet payload line padded to 600 characters with blanks between columns 7 and 8 | `IGLOO: bc.txt inlet payload line too long` — a line that fills the 512-character buffer |
@@ -86,55 +86,47 @@ output written).
 | `refuse-psd-empty` | comment and blank lines only | `IGLOO: size-distribution file holds no data rows` |
 | `refuse-psd-radius-zero` | a first radius of 0 | `IGLOO: size-distribution file: a radius is not positive` |
 | `refuse-psd-mass-zero` | every mass fraction 0 | `IGLOO: size-distribution file: the mass fractions sum to zero` |
-| `refuse-comb-brk` | `burn-box` (`INPUT/` symlinked) with `[IGLOO-Models] breakup = TAB` | `combustion=Beckstead with breakup is not supported` |
-| `refuse-comb-kburn` | own `INPUT/phase.txt` `A 1 combustion=Beckstead` and `INPUT/models.txt` `A combustion Beckstead n-burn=1.8` (no `K-burn`, so 0), `burn-box`'s `bc.txt`/`solfile.tec`, `common/properties.dat`; `burn-box`'s settings | `combustion=Beckstead requires K-burn > 0` |
-| `refuse-comb-nburn` | as above with the row's `K-burn=4.5e-07 n-burn=3.0` | `combustion=Beckstead requires 0 < n-burn < 3` |
-| `refuse-comb-xeff` | as above with the row's `K-burn=4.5e-07 X-eff=1.5` | `combustion=Beckstead requires 0 < X-eff <= 1` |
-| `refuse-carry-no-carried` | own `INPUT/phase.txt` and `INPUT/models.txt`: `burn-box`'s line with `carry=constant`, its carry row `share=0.2` and no `carried`; `burn-box`'s `bc.txt`/`solfile.tec`, `common/properties.dat`; `burn-box`'s settings | `a carrying material requires carried = a 0-group material of the phase file` |
-| `refuse-carry-no-yield` | `combustion/burn-box-cap`'s deck with its own `INPUT/models.txt`: the carry row without `yield` | `a carrying material requires yield > 0` |
-| `refuse-carry-varcp` | `combustion/burn-box-cap`'s `phase.txt` and `models.txt` (symlinked) and its own ten-row two-zone table, the `OX` zone's `Cp` rising 0.01 J/(kg·K) per K (the enthalpy its integral, so the table itself is valid; `burn-box-cap/make_table.py varcp`) | `a carrying material requires a constant cp and density` |
-| `refuse-carry-relative` | as above with a relative ten-row table (an `Enthalpy` column, `make_table.py relative`) | `a carrying material requires the absolute enthalpy datum (an Enthalpy_abs column)` |
-| `refuse-carry-law-token` | own `INPUT/phase.txt` and `INPUT/models.txt`: `burn-box-cap`'s line with `carry=Gallier` (an unknown word); `burn-box`'s `bc.txt`/`solfile.tec`, `burn-box-cap`'s table | `IGLOO: unknown carry law` |
-| `refuse-carry-law-share` | as above with `carry=Gallier21` and `share=0.2` in its carry row (a constant the law does not read) | `IGLOO: a constant the model does not read in the models file` |
-| `refuse-carry-law-noburn` | as above, `A 1 carry=Gallier21` with the row `A carry Gallier21 carried=OX`: no burn law | `IGLOO: carry=Gallier21 requires combustion=Beckstead` |
-| `refuse-models-line` | own `INPUT/phase.txt` `A 1 combustion=Beckstead K-burn=4.5e-07` (a constant left on the material line), no `models.txt`; `burn-box`'s `bc.txt`/`solfile.tec`, `common/properties.dat`; `burn-box`'s settings | `IGLOO: a constant of a burning model on the material line of the phase file` |
-| `refuse-models-kind` | as above with `A 1 combustion=Beckstead` and `burn-box`'s combustion row; a second row `A Foo Reitz-KHRT B1=40` | `IGLOO: unknown kind in the models file` |
-| `refuse-models-model` | as above, the combustion row naming `direct` | `IGLOO: the models file names another model than the material` |
-| `refuse-models-material` | as above with a second row for `B`, no material of the phase file | `IGLOO: a row of the models file names no material of the phase file` |
-| `refuse-models-twice` | as above with a second combustion row for `A` | `IGLOO: two rows of one kind for a material in the models file` |
-| `refuse-models-noburn` | `A 1` (no burning model on the line, none in `[IGLOO-Models]`) with a combustion row under the model `-` | `IGLOO: constants of a burning model for a material that names none` |
-| `refuse-models-real` | `burn-box`'s row with `K-burn=fast` | `IGLOO: non-numeric constant in the models file` |
-| `refuse-models-short` | the row `A combustion` (no model) | `IGLOO: malformed row in the models file` |
-| `refuse-models-breakup-none` | `breakup-token-material`'s fixture, `A 1` (no breakup model on the line, none in `[IGLOO-Models]`), the row `A breakup TAB Comega=10` | `IGLOO: constants of a breakup model for a material that names none` |
-| `refuse-models-breakup-model` | as above, `A 1 breakup=TAB` and the row `A breakup ETAB Comega=10` | `IGLOO: the models file names another model than the material` |
-| `refuse-models-breakup-key` | as above, `A 1 breakup=Reitz-KHRT` and the row `A breakup Reitz-KHRT Comega=10` | `IGLOO: a constant the model does not read in the models file` |
-| `refuse-models-breakup-twice` | as above, `A 1 breakup=TAB` and two rows `A breakup TAB ...` | `IGLOO: two rows of one kind for a material in the models file` |
-| `refuse-models-nan` | `models-real`'s `phase.txt` (symlinked) and its own `models.txt`: `burn-box`'s row with `K-burn=NaN`; `burn-box`'s `bc.txt`/`solfile.tec`, `common/properties.dat`; `burn-box`'s settings | `IGLOO: a constant of the models file that is not one finite real number` |
-| `refuse-models-inf` | as above with `q-comb=Inf` | `IGLOO: a constant of the models file that is not one finite real number` |
-| `refuse-models-comma` | as above with `K-burn=4.5e-07,5` (a list-directed read takes 4.5e-07 and stops at the comma) | `IGLOO: a constant of the models file that is not one finite real number` |
-| `refuse-models-no-qcomb` | as above, the row without `q-comb` (`q-comb=0` written is allowed) | `IGLOO: combustion without q-comb in its row of the models file` |
-| `refuse-carry-word-no-row` | own `INPUT/phase.txt` `A 1 combustion=Beckstead carry=constant` and the combustion row alone, no `carry` row | `IGLOO: a carry word on the material line without its row in the models file` |
-| `refuse-section-q-comb` | `models-real`'s `phase.txt`, a valid row; `q-comb = 1.0e-5` in `[IGLOO-Models]` | `IGLOO: a constant of a burning model in [IGLOO-Models]` |
-| `refuse-section-d-stop` | as above with `d-stop = 1.0e-5` | `IGLOO: a constant of a burning model in [IGLOO-Models]` |
-| `refuse-section-d-burnout` | as above with `d-burnout = 1.0e-5` | `IGLOO: a constant of a burning model in [IGLOO-Models]` |
-| `refuse-direct-pressure` | own `INPUT/phase.txt` `A 1 combustion=direct`, the row `A combustion direct q-comb=1000000` (no `T-burn`); `[IGLOO-Properties] boiling-temperature = 900`, `boiling-pressure = 2.0e5`, `Lv = 1.0e6` | `IGLOO: combustion=direct without T-burn, and boiling-temperature not at one atmosphere` |
-| `refuse-carried0-range` | own `INPUT/phase.txt` and `INPUT/models.txt`: `combustion/burn-box-ox0`'s two lines and rows with `carried-0=1.0` (a particle without metal); `burn-box`'s `bc.txt`/`solfile.tec`, `burn-box-cap`'s table; `refusals/carry-no-carried`'s settings | `carried-0 must lie in [0, 1)` |
-| `refuse-carried0-nocarry` | own `INPUT/phase.txt` and `INPUT/models.txt`: `burn-box`'s line with `carry=constant` and the carry row `carried-0=0.1` (no `share`, no carried line); `burn-box`'s `bc.txt`/`solfile.tec`, `common/properties.dat`; `refusals/carry-no-carried`'s settings | `carried-0 > 0 requires combustion=Beckstead and share > 0` |
-| `refuse-brk-sigma` | `tab-e2e` (`INPUT/` symlinked) without `[IGLOO-Properties] sigma` | `Breakup requires sigma` |
-| `refuse-brk-mu` | `tab-e2e` without `mu` | `Breakup requires mu` |
-| `refuse-sigma-size` | `tab-e2e` with `Le = 1.0` added and `sigma = 0.072 0.072`, `mu = 1.0e-3 1.0e-3`: the vectors are read in the order psat, Mv, Lv, Tboil, cpv, Le, Yinf, sigma, mu and the first present (`Le`, one value) sets the length | `sigma: size mismatch with other property vectors` |
-| `refuse-sigma-nm` | `tab-e2e` with `sigma = 0.072 0.072`, `mu = 1.0e-3 1.0e-3` for its one material | `sigma: size /= number of materials` |
-| `refuse-sigma-both` | `pe-sigma-table` (`INPUT/` symlinked: its `Sigma` and `Viscosity` columns) with `[IGLOO-Properties] sigma = 0.072` | `IGLOO: sigma given both in [IGLOO-Properties] and as a properties.dat column` |
+| `refuse-comb-brk` | `burn-box`'s case, `INPUT/` symlinked: `combustion = Beckstead` with `breakup = TAB` | `combustion=Beckstead with breakup is not supported` |
+| `refuse-comb-kburn` | `burn-box`'s case, own `phase.txt`: `combustion = Beckstead` without `K-burn` | `IGLOO: combustion = Beckstead requires K-burn` |
+| `refuse-comb-nburn` | `burn-box`'s case, own `phase.txt`: `n-burn=3.0` | `IGLOO: n-burn must be in (0, 3)` |
+| `refuse-comb-xeff` | `burn-box`'s case, own `phase.txt`: `X-eff=1.5` | `IGLOO: X-eff must be in (0, 1]` |
+| `refuse-carried-unknown` | `burn-box`'s case, own `phase.txt`: `carried=Al2O3`, no material of the phase file | `IGLOO: the carried material is no material of the phase file` |
+| `refuse-carry-no-share` | `burn-box`'s case, own `phase.txt`: `carry = constant` without `share` | `IGLOO: carry = constant requires share` |
+| `refuse-direct-no-tburn` | `burn-box`'s case, own `phase.txt`: `combustion = direct` without `T-burn`, though `boiling-temperature` is given | `IGLOO: combustion = direct requires T-burn` |
+| `refuse-comb-qcomb` | `burn-box`'s case, own `phase.txt`: `combustion = Beckstead` with `q-comb=0` on the line, where 0 is "not given" | `IGLOO: combustion = Beckstead requires q-comb` |
+| `refuse-carry-no-carried` | `burn-box`'s case, own `phase.txt`: `carry = constant` without `carried` | `IGLOO: carry requires carried` |
+| `refuse-carry-no-yield` | `burn-box-cap`'s case, own `phase.txt`: `carry = constant` without `yield` | `IGLOO: carry requires yield` |
+| `refuse-carry-varcp` | `burn-box-cap`'s case, own `properties.dat`: a carried material whose `Cp` rises 0.01 J/(kg·K) per K | `a carrying material requires a constant cp and density` |
+| `refuse-carry-relative` | `burn-box-cap`'s case, own `properties.dat`: a carrying material with a relative enthalpy table | `a carrying material requires the absolute enthalpy datum (an Enthalpy_abs column)` |
+| `refuse-carry-law-token` | `burn-box-cap`'s case, own `phase.txt`: `carry = Gallier`, no law | `IGLOO: unknown carry law` |
+| `refuse-carry-law-noburn` | `burn-box-cap`'s case, own `phase.txt`: `carry = Gallier21 none` without a burning model | `IGLOO: carry requires combustion=Beckstead` |
+| `refuse-section-q-comb` | `burn-box`'s case, own `phase.txt`: `q-comb` in `[IGLOO-Physics]` | `IGLOO: unknown key in a section of input.ini` |
+| `refuse-section-key` | `burn-box`'s case, own `phase.txt`: `mollify`, a key of `[IGLOO-Numerics]`, in `[IGLOO-IO]` | `IGLOO: unknown key in a section of input.ini` |
+| `refuse-section-twice` | `burn-box`'s case, own `phase.txt`: `[IGLOO-Numerics]` given twice (FiNeR reads the first) | `IGLOO: a section of input.ini is given twice` |
+| `refuse-section-old` | `burn-box`'s case, own `phase.txt`: the keys in `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` | `IGLOO: a section of input.ini is not read` |
+| `refuse-properties-section` | `burn-box`'s case, own `phase.txt`: the section `[IGLOO-Properties]`, which earlier versions read (the log gives each key's new name) | `IGLOO: a section of input.ini is not read` |
+| `refuse-models-words` | `burn-box`'s case, own `phase.txt`: `solidification = on off` for three materials | `IGLOO: too few words in a key of [IGLOO-Physics]` |
+| `refuse-models-file` | `burn-box`'s case, own `phase.txt` and `models.txt`: an `INPUT/models.txt`, which earlier versions read | `IGLOO: the models file is not read` |
+| `refuse-constant-key` | `burn-box`'s case, own `phase.txt`: `[IGLOO-Breakup] Ctua = 40`: an optional constant misspelt would take its default | `IGLOO: unknown key in a section of constants` |
+| `refuse-constant-twice` | `burn-box`'s case, own `phase.txt`: `K-burn` twice on the line | `IGLOO: a constant given twice on a material line` |
+| `refuse-constant-inf` | `burn-box`'s case, own `phase.txt`: `[IGLOO-Combustion] q-comb = Inf` | `IGLOO: a constant of a material is not one finite real number` |
+| `refuse-constant-comma` | `burn-box`'s case, own `phase.txt`: `K-burn=4.5e-07,5` on the line (a list-directed read stops at the comma) | `IGLOO: a constant of a material is not one finite real number` |
+| `refuse-constant-nan` | `burn-box`'s case, own `phase.txt`: `K-burn=NaN` on the line, of a material that does not burn | `IGLOO: a constant of a material is not one finite real number` |
+| `refuse-carried0-range` | `burn-box-cap`'s case, own `phase.txt`: `carried-0=1.0` (a particle without metal) | `IGLOO: carried-0 must be in [0, 1)` |
+| `refuse-brk-sigma` | `tab-e2e`'s case, `INPUT/` symlinked: a breaking material without `sigma` or a `Sigma` column | `IGLOO: breakup = TAB requires sigma` |
+| `refuse-brk-mu` | `tab-e2e`'s case, `INPUT/` symlinked: a breaking material without `mu-liq` or a `Viscosity` column | `IGLOO: breakup = TAB requires mu-liq` |
+| `refuse-sigma-nm` | `tab-e2e`'s case, `INPUT/` symlinked: `sigma = 0.072 0.072` for one material | `IGLOO: a constant needs one value per material` |
+| `refuse-sigma-both` | `pe-sigma-table`'s case, own `phase.txt`: `sigma` on the line beside the `Sigma` column | `IGLOO: sigma given both on the material line and as a properties.dat column` |
 | `refuse-sigma-column` | `pe-sigma-table`'s case with its own `properties.dat`, the `Sigma` column at −0.01 N/m on the 320 K row (`bc.txt`, `solfile.tec` symlinked to `pilch-erdman-e2e`'s) | `Sigma column: a value that is not positive` |
-| `refuse-emissivity-column-both` | `standard/rad-cool` (`[IGLOO-Properties] emissivity = 0.8`) with its own `properties.dat`: the particle's range (500..2500 K) and an `Emissivity` column ε = T/3000 (`bc.txt`, `solfile.tec` symlinked to `rad-cool`'s targets) | `IGLOO: emissivity given both in [IGLOO-Properties] and as a properties.dat column` |
-| `refuse-emissivity-column` | `standard/rad-cool` without `[IGLOO-Properties] emissivity`, its own `properties.dat` as above with the `Emissivity` column 0 at 1000 K | `Emissivity column: zero on some rows and not on others` |
+| `refuse-emissivity-column-both` | `rad-cool`'s case, own `phase.txt` and `properties.dat`: `emissivity` on the line beside the `Emissivity` column | `IGLOO: emissivity given both on the material line and as a properties.dat column` |
+| `refuse-emissivity-column` | `standard/rad-cool` without `[IGLOO-Phase] emissivity`, its own `properties.dat` as above with the `Emissivity` column 0 at 1000 K | `Emissivity column: zero on some rows and not on others` |
 | `refuse-bc-legacy` | own `INPUT/bc.txt`: `drag-stokes`'s with every code in the legacy single-digit schema (401 → 4, 400 → 1; `python3 make_bc_refusals.py`, run from this directory) | `IGLOO: bc.txt line is not six integers with a 3-digit code` |
 | `refuse-bc-empty-payload` | own `INPUT/bc.txt`: `drag-stokes`'s with the first inlet payload line empty (`make_bc_refusals.py`) | `IGLOO: bc.txt inlet payload line is empty` |
 | `refuse-body-accel` | `body-force` (`INPUT/` symlinked) with `body-accel = 0.0 -200.0` | `body-accel: expected 3 values (gx gy gz)` |
-| `refuse-plane-x` | `INPUT/` symlinked; `plane-x = abc` | `IGLOO: [IGLOO-General] plane-x must be a list of x positions [m]` |
-| `refuse-plane-x-empty` | `INPUT/` symlinked; `plane-x =` with nothing after the `=` | `IGLOO: [IGLOO-General] plane-x is empty` |
-| `refuse-scatter-floor-sign` | `INPUT/` symlinked to `drag-stokes`'s; `scatter-floor = -1` | `IGLOO: [IGLOO-General] scatter-floor must be a number >= 0` |
-| `refuse-scatter-floor-count` | `INPUT/` symlinked to `drag-stokes`'s; `scatter-floor = 1 2` (FiNeR reads a list's first value with no error) | `IGLOO: [IGLOO-General] scatter-floor must be a number >= 0` |
+| `refuse-plane-x` | `INPUT/` symlinked; `plane-x = abc` | `IGLOO: [IGLOO-IO] plane-x must be a list of x positions [m]` |
+| `refuse-plane-x-empty` | `INPUT/` symlinked; `plane-x =` with nothing after the `=` | `IGLOO: [IGLOO-IO] plane-x is empty` |
+| `refuse-scatter-floor-sign` | `INPUT/` symlinked to `drag-stokes`'s; `scatter-floor = -1` | `IGLOO: [IGLOO-IO] scatter-floor must be a number >= 0` |
+| `refuse-scatter-floor-count` | `INPUT/` symlinked to `drag-stokes`'s; `scatter-floor = 1 2` (FiNeR reads a list's first value with no error) | `IGLOO: [IGLOO-IO] scatter-floor must be a number >= 0` |
 | `refuse-bc-no-g` | own `INPUT/bc.txt`: `drag-stokes`'s as written before ATLAS's mixture rule over the dispersed phases (401 lines of nine fields, field 1 `krho`, no G); drag-stokes's `solfile.tec`, `common/phase.txt` and `common/properties.dat` | `IGLOO: bc.txt 401 line without G (an ATLAS before the mixture rule): regenerate it` — refused in `read_cdp_bc_file` at the first 401 line, the file named first (a `krho` sum of 1 or more is ATLAS's to refuse) |
 | `refuse-krho-negative` | own `INPUT/bc.txt`: `drag-stokes`'s with every inlet field 1, krho/(1 − krho_tot), negated (`make_bc_refusals.py`) | `IGLOO: bc.txt 401 inlet: krho/(1 - krho_tot) and G must be finite and >= 0` — refused after the file is read, the cell, its smallest field 1 (−0.515) and its smallest G (0) printed first |
 | `refuse-bc-delta-negative` | own `INPUT/bc.txt`: `drag-stokes`'s with every inlet recoded 411 (a 401 whose field 2 is the injection length δ) and field 2 −1e-3 m (`make_bc_refusals.py`) | `IGLOO: bc.txt 411/413 inlet: field 2 (delta) must be a finite number > 0` — refused in `read_cdp_bc_file` at the first 411 line, its record, block, face, cell, copy and field printed first |
@@ -146,20 +138,13 @@ output written).
 | `stop-delta-march-nonfinite` (run-time stop, `igloo_injection_stop_case`: `check_refusal.py --at-injection`, the exit and payload of a refusal, "Placing particles" in the log, no "Stop condition") | own `INPUT/solfile.tec` and `INPUT/bc.txt`: the 2×2×2 box of `refuse-gas-no-density` (gas 10 m/s along x) with the gas viscosity `MIL` 0 in every cell and its four inlet records coded 411, δ = 1e-3 m (`python3 make_gas_refusals.py`); drag-stokes's `phase.txt` and `properties.dat` symlinked; Stokes drag, one thread | `IGLOO: the speed ratio over delta is not finite: inlet 411 of block 1 face 1 cell (1,1), family 1, parcel diameter  1.18900E-05 m, delta  1.00000E-03 m, gas speed  1.00000E+01 m/s` — stopped at the first parcel's injection (the scatter pre-pass), the gas density, viscosity, temperature, γ and the particle density printed first: Re = ρ_g w d/μ_g is not finite, nor Stokes's relaxation time |
 | `refuse-gas-no-density` | own `INPUT/solfile.tec`: a 2×2×2 box (`tools/make_box_case.py --nx 2 --ny 2 --nz 2`) whose density variable `"Roi( 1 )"` is renamed `"Q( 1 )"` (`python3 make_gas_refusals.py`, run from this directory); drag-stokes's `phase.txt`, `properties.dat` and `bc.txt` symlinked (the stop comes before the boundary file is read) | `IGLOO: the gas file has no density variable (Roi(s) or rho(s))` — refused at the gas import (`allocation.f90` `import_gas`), the block named first |
 | `refuse-vapour-cc` | mhb98-water-psat's case (`bc.txt`/`phase.txt`/`solfile.tec` symlinked to mhb98-water's), its ATLAS water table with the `Lv` column divided by 1000 (kJ/kg written as J/kg; every other byte unchanged), no `Lv`/`Mv`/`cpv` keys | `Lv column: not the slope of the Psat column` |
-| `refuse-vapour-ini-both` | the same case and table (`properties.dat` symlinked to mhb98-water-psat's), `[IGLOO-Properties] Lv = 2.462478e6` kept beside the `Lv` column | `IGLOO: Lv given both in [IGLOO-Properties] and as a properties.dat column` |
+| `refuse-vapour-ini-both` | `mhb98-water-psat`'s case, its table symlinked: `latent-heat` in `input.ini` beside the `Lv` column, which `Psat` goes with | `IGLOO: latent-heat given both in input.ini and as a properties.dat column` |
 
-All ninety-two exit 128 at setup with nothing injected or integrated. **`refuse-boiling-pressure-noevap` is RED** on a reader that checks the key only for an evaporating material: the run integrates to "Stop condition" with exit 0 and writes its output. **`refuse-boiling-pressure` is RED** on a reader that ignores the key: the run integrates to "Stop condition" with exit 0 and writes its output. **The two pure-2D cases are RED** on the solver without
+Every case stops at setup, with nothing injected or integrated. **`refuse-boiling-pressure-noevap` is RED** on a reader that checks the key only for an evaporating material: the run integrates to "Stop condition" with exit 0 and writes its output. **`refuse-boiling-pressure` is RED** on a reader that ignores the key: the run integrates to "Stop condition" with exit 0 and writes its output. **The two pure-2D cases are RED** on the solver without
 their checks: the one-plane mesh runs on a block of zero cells in k and stops at the record count
 (`IGLOO: bc.txt record count is neither one copy nor one copy per family`, 880 records against 800 faces), the
 5-integer file at the legacy-schema stop (`bcdef = 1`, the first header's sixth value borrowed from the next
-line) — neither is their payload. **The two vapour-column cases are RED**
-on a reader that does not know the `Lv`, `Mv`, `Cpv` columns: both stop at `Evaporation requires Mv` (exit 128,
-not their payload). **The two `Sigma` cases are RED** on a reader that does not know the `Sigma` and
-`Viscosity` columns: `refuse-sigma-both` stops at `Breakup requires mu` (its only key is `sigma`),
-`refuse-sigma-column` at `Breakup requires sigma` (exit 128, not their payload). **The four column cases
-(`refuse-kliq-column-both`, `refuse-muliq-column-both`, `refuse-emissivity-column-both`, `refuse-emissivity-column`) are
-RED** on a reader that does not know the `Conductivity` and `Emissivity` columns and reads `Viscosity` for a breaking
-material only: each runs to completion (exit 0, output written). **The ten size-distribution cases are
+line) — neither is their payload. **The ten size-distribution cases are
 RED** on a reader that splits the inlet line with a list-directed read: a path ends at its slash (`tables`,
 `INPUT`), so nine of them stop at `unsupported distribution law` with exit 1 and no payload, and the
 600-character line is cut to 512 characters and run as a Dirac (exit 0, output written). The six table
@@ -173,21 +158,12 @@ exit 0 and writes its output. **The two gas-order-2 interface cases are RED** on
 pass, which never reads the orientation integers: both run to "Stop condition" with exit 0 and write their output.
 **The two gas-order-2 periodic cases are RED** on the interface pass of 101 faces alone, which never reads a 201
 record's orientation integers: both run to "Stop condition" with exit 0 and write their output.
-**The three carried-material cases are RED** on a reader that does not know the `carried` token: `refuse-carry-no-carried`
-(whose row names no carried line) runs the burn law to "Stop condition" with exit 0 and writes its output, the other two
-stop at `unknown per-material key` (exit 128, not their payload); with its check taken out of `resolve_carried`
-each of the three runs to "Stop condition" with exit 0. **The two carried-fraction cases are RED** on a reader
-that does not know the `carried-0` token, which stops both at `unknown per-material key` (exit 128, not their
-payload); with its check taken out of `resolve_carried`, `refuse-carried0-nocarry` runs the burn law to "Stop
-condition" with exit 0 and writes its output, and so does `refuse-carried0-range`, its stretch printed as 0.
 **The three `properties.dat` cases are
 RED** on a reader that takes three columns by position, which runs each of them to "All particles out of
 domain" with exit 0 — the two-enthalpy header as an absolute datum with `hOff = 0`, the typed row with
 its enthalpy undefined (ORION keeps only the last row's read status), and the decreasing `Psat` column
-unread. **The six solidification cases are
-RED** on a solver without the solidification model, which stops each of them with `solidification=on parsed but
-not implemented yet`, not their payload. **The four INI-contract
-cases are RED** on a reader without their checks: `method=3` in its breakup row runs to
+unread. **The four INI-contract
+cases are RED** on a reader without their checks: `method=3` runs to
 non-finite states with exit 0 and three output files; `gas-order = 3` silently runs as 2 (a warning that
 cannot fire, the value being reassigned before the test); `out-file = nonsense` runs as both with a warning (and
 the registry default `E+S` parses as `E`); `ode-solver = H-radau5` is a plain `stop`. **The five token cases are RED** too on selectors that print their menu and execute a plain `stop` (every model selector in `Lib_Drag`, `Lib_Heat`, `Lib_Breakup` and
@@ -211,18 +187,18 @@ exit 1, not 128, and no payload in stderr (the stop code `1` alone).
 **`refuse-bc-delta-no-g` and `refuse-bc-delta-krho-negative` are RED** on a reader that names every such record a 401: both stop with the 401 payload (`IGLOO: bc.txt 401 line without G ...`, `IGLOO: bc.txt 401 inlet: krho/(1 - krho_tot) ...`), not theirs.
 **`stop-delta-march-nonfinite` is RED** on a solver without the stop (its test `kV < 0` never true): the parcels leave at −U and the run ends on "All particles out of domain", exit 0, no payload, a "Stop condition" line.
 
-**The eleven cases of the phase file's burn-law and breakup checks, the property sizes, the two boundary files
-and `body-accel` are RED** on the solver with each of their error stops turned into a plain write: eight run on
-to "Stop condition" with exit 0 and write their output, and `sigma-size`, `sigma-nm` and `bc-legacy` end on a
-later stop with another payload (`mu: size mismatch`, `mu: size /= number of materials`, the record count).
-**`refuse-breakup-token-material` is RED** on a reader that knows no `breakup` token on a material line: it stops
-at `IGLOO: unknown per-material key in the phase file`, not its payload. **`refuse-plane-x` is RED** on a solver that
-does not read `plane-x` (an unknown `[IGLOO-General]` key is ignored): it runs to "Stop condition" with exit 0, no
+**`refuse-plane-x` is RED** on a solver that
+does not read `plane-x` (nor checks the keys of `[IGLOO-IO]`): it runs to "Stop condition" with exit 0, no
 payload, and writes three `.dat` files. **`refuse-plane-x-empty` is RED** on a reader that skips a `plane-x` of no
 value: it runs to "Stop condition" with exit 0 and writes three `.dat` files and no planes file.
 
-**The nine refusals of the models file's values, its `q-comb`, the cap word's row, the three section keys and the burning temperature of `direct` are RED** on a reader without their checks: each runs to "Stop condition : All particles out of domain!" with exit 0 and writes its four output files. `K-burn=NaN` and `q-comb=Inf` are taken as numbers, `K-burn=4.5e-07,5` as 4.5e-07, the row without `q-comb` burns at `q-comb` 0, the capped material burns uncapped, the three `[IGLOO-Models]` keys are ignored, and `direct` burns at the boiling temperature given at 2e5 Pa.
+**The cases of the sections** hold one way each in which `input.ini` would lose a key: a key out of its section
+(`section-q-comb`, `breakup-section-key`, `section-key`), a section given twice, a section that is not read
+(`section-old`, `properties-section`). The log names the section each key goes to.
 
+**The cases of the constants** hold one rule each: a constant a model needs and neither `input.ini` nor the line
+gives, a value out of its range or not a finite number, a key that is no constant, and a model where a constant
+belongs. `test_material_constants` holds the values that are accepted.
 
 **Not here.** The mixed-Nk refusal (`allocation.f90`, `IGLOO: mixed 2D/3D blocks are not supported`)
 needs a two-zone `solfile.tec`; it is verified on a scratch fixture only and has no case.

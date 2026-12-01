@@ -7,7 +7,7 @@ moment (`euler1.tec`) and `out-time = on` stamps the trajectory rows with the pa
 
 ## What it verifies
 A parcel writes markers at a constant rate `r = ṅ_ref/dNscat`, `ṅ_ref` the number rate it entered with raised to
-the material's floor `F·n̄` (`F` the `[IGLOO-General] scatter-floor`, 0.1 by default, `n̄ = Ṅ/nStreams` the mean of
+the material's floor `F·n̄` (`F` the `[IGLOO-IO] scatter-floor`, 0.1 by default, `n̄ = Ṅ/nStreams` the mean of
 the 25 injected streams' rates; a rate below `(1 − 10⁻⁶)·F·n̄` takes the floor; a breakup child keeps its
 parent's), at the instants its accumulator, seeded at `frac(ID·φ)`, crosses a whole number:
 `t_k = t_birth + (k − frac(ID·φ))/r`, inside the solver's steps. The position lies on the cubic Hermite interpolant

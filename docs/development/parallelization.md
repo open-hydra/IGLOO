@@ -243,7 +243,7 @@ The writer takes its critical section once per parcel and file, not once per rec
 
 ## Per-phase timers
 
-`[IGLOO-General] timing = on` makes `writeout` print an `[IGLOO-timing]` report of the sweep it
+`[IGLOO-IO] timers = on` makes `writeout` print an `[IGLOO-timing]` report of the sweep it
 closes (under hydra-MI2, which calls `writeout` once, of every solve since setup). Off by default,
 and then nothing is printed.
 
@@ -270,7 +270,7 @@ phases are repeated in every report; sweep phases restart at zero after each.
 
 The report costs one `MPI_Gather` of a fixed per-rank record after the files are written, outside
 every loop; no other collective is added. The per-parcel accounting reads the clock twice per
-parcel and only when `timing = on`.
+parcel and only when `timers = on`.
 
 The cycles come from one `perf_event_open` counter per OpenMP thread (`src/lib/igloo_cycles.c`),
 opened by each thread of the team when timing is first known to be on and read by the master at
@@ -520,7 +520,7 @@ ghost-ringed arrays is 1); `nsc` gas species, `nm` materials, `nfam` families (Î
 
 During `finalize` at gas-order 2 the cell-shaped results are built beside the dual-shaped
 accumulators, `[(nm + 4) S + 6 nfam E] NÂ³` more, and the mollifier adds two (source) or one
-(Eulerian) cell-sized scratch arrays. `[IGLOO-General] timing = on` prints the allocated totals
+(Eulerian) cell-sized scratch arrays. `[IGLOO-IO] timers = on` prints the allocated totals
 of the first three groups as the `sizes` line, gas / geometry (the last two rows) /
 accumulators: the `timing-report` gate checks that line against this table.
 

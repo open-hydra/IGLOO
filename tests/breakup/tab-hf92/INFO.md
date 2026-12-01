@@ -22,7 +22,7 @@ number per cell, so a class is an inlet cell and the series is the papers' (d0 f
 
 | quantity | value | against [HF92] / [HF93] |
 |---|---|---|
-| drop | water, d0 = 1000 µm in every cell; ρ_L 997, c_p 4182; `[IGLOO-Properties] sigma = 0.0708`, `mu = 8.94e-4` | [HF93] Table 1, water row |
+| drop | water, d0 = 1000 µm in every cell; ρ_L 997, c_p 4182; `[IGLOO-Phase] sigma = 0.0708`, `mu = 8.94e-4` | [HF93] Table 1, water row |
 | gas | air, ρ_G 1.18, μ_G 1.85e-5, T 297 K, uniform U = 200 m/s | [HF93] Table 1 |
 | We | 25 classes, geometric 15.00 … 600.00, diameter-based | [HF93] We 15–600; bag 6 classes, multimode 5, shear 14 |
 | slip | u0 = (We σ/(ρ_G d0))^1/2 = 30.0 … 189.7 m/s: the drop is injected at 170 … 10 m/s into the 200 m/s gas (kv 0.850 … 0.051) | the step change of relative velocity of a shock |
@@ -30,7 +30,7 @@ number per cell, so a class is an inlet cell and the series is the papers' (d0 f
 | t*, t_b = 5 t* | 0.153 … 0.969 ms; 0.77 … 4.85 ms | [HF93] p. 726 |
 | box | 1.2 × 0.05 × 0.05 m, 480 × 5 × 5 cells; faces 3–6 reflecting (code 300), outlet face 2 | every parcel is in the box at t_b |
 | parcels | `[IGLOO-BC] ds = 0.2` (cm) in the 1-cm inlet cells: 714, 25 to 33 per class | |
-| models | `breakup = TAB` (its row `method=2 n=3.5` in `INPUT/models.txt`); `drag = Schiller-Naumann`, `heat = Ranz-Marshall` (kt = 1: no thermal slip); `gas-order = 1`; H-sdirk4 at 1e-9 | `[ORA87]`, `[SN33]`, `[RM52]` |
+| models | `breakup = TAB` (`method = 2`, `n = 3.5` in `[IGLOO-Breakup]`); `drag = Schiller-Naumann`, `heat-transfer = Ranz-Marshall` (kt = 1: no thermal slip); `gas-order = 1`; H-sdirk4 at 1e-9 | `[ORA87]`, `[SN33]`, `[RM52]` |
 | output | `print-dcell = 4` (a trajectory row per cm), `out-time = on` (the time column), `out-scatter = off`, `out-file = S`: `trajectories-A.dat` 11.7 MB | |
 
 `INPUT/` (shared: `etab-hf92/INPUT` links it), from this directory:

@@ -33,6 +33,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   again at every sweep.
 
 ### Changed
+- **Breaking.** The sections have ICE's names: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become
+  `[IGLOO-Parameters]`, `[IGLOO-IO]`, `[IGLOO-Numerics]` and `[IGLOO-Physics]`.
+- **Breaking.** So have the keys: `heat` becomes `heat-transfer`, `interface` `evaporation-interface`, `blowing`
+  `evaporation-blowing` and `timing` `timers`.
+- **Breaking.** In these sections an unknown key stops the run, as does an `[IGLOO-*]` section that is given twice or
+  not read; the log names each key's place.
+- **Breaking.** The constants of the materials come from `input.ini` (`[IGLOO-Phase]`, `[IGLOO-Evaporation]`,
+  `[IGLOO-Combustion]`, `[IGLOO-Solidification]`, `[IGLOO-Breakup]`) or their phase-file line; `input.ini` wins.
+- **Breaking.** The models are chosen in `[IGLOO-Physics]` alone, one word for all the materials or one each, with the
+  new keys `carry` and `solidification`. A model on a phase-file line stops the run.
+- **Breaking.** `models.txt` and `[IGLOO-Properties]` stop the run; the log gives the new name of each key of the latter.
+- **Breaking.** No hidden defaults: `alpha-e`, `T-melt`, `T-burn` and the Beckstead constants must be given where a
+  model needs them. `mu` is now `mu-liq`, one liquid viscosity for breakup and `P2T`.
+- A constant of `input.ini` for a liquid property, the vapour's cp or the emissivity replaces its `properties.dat`
+  column, with a warning. An unknown key in a section of constants stops the run.
 - Combustion: the `combustion` row of a burning material in the models file must write `q-comb`, the heat of
   reaction per kg burnt (`q-comb=0` is allowed); a row without it stops the run.
 - Combustion: `combustion=direct` without `T-burn` in its row takes `[IGLOO-Properties] boiling-temperature` as its

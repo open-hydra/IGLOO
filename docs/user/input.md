@@ -9,7 +9,7 @@ flowchart LR
     C["input.ini<br/>case file"]
     A["ATLAS<br/>preprocessor"]
     S["Gas solver"]
-    F["INPUT/<br/>phase.txt, models.txt<br/>properties.dat, bc.txt"]
+    F["INPUT/<br/>phase.txt, properties.dat<br/>bc.txt"]
     T["Gas file<br/>Tecplot solution"]
     I(("IGLOO"))
     C --> A --> F --> I
@@ -20,13 +20,12 @@ flowchart LR
 | File | Holds | Written by | Page |
 | :--- | :--- | :--- | :--- |
 | `input.ini` | the run settings, in the `[IGLOO-*]` sections | you | this page and the ones below |
-| `INPUT/phase.txt` | one line per material: its name, its injection groups and its model words | ATLAS | [Materials & Models](models.md) |
-| `INPUT/models.txt` | the constants of the burning and breakup models, one row per material and kind | ATLAS | [Materials & Models](models.md) |
+| `INPUT/phase.txt` | one line per material: its name, its injection groups and its constants | ATLAS | [Materials & Models](models.md) |
 | `INPUT/properties.dat` | the property tables of every material, in temperature | ATLAS | [Material Properties](properties.md) |
 | `INPUT/bc.txt` | the boundary code of every boundary face cell, and the inlet data | ATLAS | [Boundary & Injection](boundary-conditions.md) |
 | gas file | the gas field on the mesh | the gas solver | [Run Settings](general.md#the-gas-file) |
 
-With a phase name (`[IGLOO-General] phase = <name>`) the four `INPUT/` files take the prefix `<name>-`.
+With a phase name (`[IGLOO-Parameters] phase = <name>`) the three `INPUT/` files take the prefix `<name>-`.
 
 ---
 
@@ -39,35 +38,40 @@ With a phase name (`[IGLOO-General] phase = <name>`) the four `INPUT/` files tak
 key = value   ; comment
 ```
 
-A key you leave out takes its default. IGLOO reads only its own sections:
+A key you leave out takes its default, if it has one. IGLOO reads only its own sections:
 
 | Section | What it sets | Page |
 | :--- | :--- | :--- |
-| `[IGLOO-General]` | the gas file, the outputs, run limits, smoothing, gravity | [Run Settings](general.md) |
-| `[IGLOO-Models]` | the default models of every material: drag, heat, evaporation, breakup, burning | [Materials & Models](models.md) |
-| `[IGLOO-Properties]` | constant properties: evaporation, breakup, emissivity | [Material Properties](properties.md) |
+| `[IGLOO-Parameters]` | the phase, the end time, the random seed | [Run Settings](general.md) |
+| `[IGLOO-IO]` | the gas file and what IGLOO writes | [Run Settings](general.md#what-igloo-writes) |
+| `[IGLOO-Numerics]` | gas sampling, reflections, smoothing; the integrator and its tolerances | [Run Settings](general.md#run-limits), [Integrator](solver.md) |
+| `[IGLOO-Physics]` | the models of every material: drag, heat, evaporation, breakup, burning, freezing; gravity | [Materials & Models](models.md) |
+| `[IGLOO-Phase]` | constants: latent heat, conductivity, viscosity and surface tension of the liquid, emissivity | [Material Properties](properties.md#constants-of-the-properties) |
+| `[IGLOO-Evaporation]`, `[IGLOO-Combustion]`, `[IGLOO-Solidification]`, `[IGLOO-Breakup]` | the constants of those models | [Materials & Models](models.md#where-a-constant-comes-from) |
 | `[IGLOO-BC]` | how parcels are placed on the inlets | [Boundary & Injection](boundary-conditions.md#placing-the-parcels-igloo-bc) |
-| `[IGLOO-ODE]` | the integrator and its tolerances | [Integrator](solver.md) |
 | `[IGLOO-Erosion]` | wall erosion (the section's presence turns it on) | [Wall Erosion](erosion.md) |
 
-Every key, its type and default: the [Parameter Registry](registry.md).
+The names are those of ICE and MOSE where the codes share a section. Every key, its type and default: the
+[Parameter Registry](registry.md).
 
 The same file usually holds ATLAS's sections too. IGLOO never reads them; what it needs from them reaches it
 through the files ATLAS writes:
 
 | Section | What ATLAS makes of it |
 | :--- | :--- |
-| `[GPB-Phase*]` | the materials, their model words and constants, their property tables: `phase.txt`, `models.txt`, `properties.dat` |
+| `[GPB-Phase*]` | the materials with their constants, and their property tables: `phase.txt`, `properties.dat` |
 | `[BCB-Block*]` | which patch each block face carries |
 | `[<patch-name>]` | each patch's type and inlet data: `bc.txt` |
 
 Mesh-generation sections are not needed: IGLOO takes its mesh from the gas file.
 
-!!! warning "Keys are case-sensitive"
-    A misspelt key is ignored and its default used. Check the spelling in the [Parameter Registry](registry.md).
+!!! warning "A key out of place stops the run"
+    Keys are case-sensitive. A key that its section does not hold stops the run, and the log names the section it
+    goes to. So does an `[IGLOO-*]` section that IGLOO does not read, or one given twice. Only `[IGLOO-BC]` and
+    `[IGLOO-Erosion]` ignore a key they do not know: check its spelling in the [Parameter Registry](registry.md).
 
 !!! warning "Switches take words"
-    The on/off keys (`out-traj`, `out-scatter`, `out-time`, `timing`, `mollify`) read `off`, `false`, `no`, `0`
+    The on/off keys (`out-traj`, `out-scatter`, `out-time`, `timers`, `mollify`) read `off`, `false`, `no`, `0`
     or `F` (any case) as off, anything else as on. `corner-clear` takes exactly `on` or `off`. Write `on`/`off`,
     not `.true.`.
 
@@ -78,20 +82,20 @@ Mesh-generation sections are not needed: IGLOO takes its mesh from the gas file.
 The `drag-stokes` test case: one material relaxing to a uniform gas under Stokes drag.
 
 ```ini
-[IGLOO-General]
+[IGLOO-IO]
 gas-file    = INPUT/solfile.tec
-gas-order   = 1          ; the cell-centre gas values
 print-dcell = 1          ; a trajectory row at every cell crossing
 out-file    = S          ; source fields only
 
-[IGLOO-ODE]
+[IGLOO-Numerics]
+gas-order    = 1         ; the cell-centre gas values
 ode-solver   = H-sdirk4
 relative-tol = 1e-11
 absolute-tol = 1e-11
 
-[IGLOO-Models]
-drag = Stokes
-heat = Ranz-Marshall
+[IGLOO-Physics]
+drag          = Stokes
+heat-transfer = Ranz-Marshall
 
 [IGLOO-BC]
 ds = 10.0                ; parcel spacing on the inlet [cm]

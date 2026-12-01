@@ -1,6 +1,6 @@
 # INFO — evaporation/interface-neq (Langmuir-Knudsen non-equilibrium interface)
 
-Verifies the `interface = LK` selector (`Lib_Evaporation.f90::lkCorrection`): the
+Verifies the `evaporation-interface = LK` selector (`Lib_Evaporation.f90::lkCorrection`): the
 `[MHB98]` model-M2 surface-mole-fraction depression
 `Xs = Xs_eq − (2·L_K/d)·β`, `L_K = μ_g·√(2π·Tp·Ru/Mv)/(α_e·Sc·p)`,
 `β = −ṁ·Pr/(2π·μ_g·d)` (implicit in ṁ; production solves by bounded Picard,

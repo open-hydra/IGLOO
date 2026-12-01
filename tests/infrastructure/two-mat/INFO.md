@@ -57,9 +57,8 @@ tolerance.
 
 **What it does not pin.** Both materials share one injection line (the file has one copy, which
 feeds every family); a per-family injection (different d or krho per family) is `two-fam-bc`'s
-case — one copy of the inlet table per family, in ATLAS's order. The `[IGLOO-Properties]`
-vector-size checks (`size == nm`) are exercised only for the vectors present, i.e. none here
-(no evaporation/breakup). The famID-keyed RNG streams are *seeded* for both materials but never
+case — one copy of the inlet table per family, in ATLAS's order. No constant is given here (no evaporation/breakup), so the check of
+their number of values is not exercised. The famID-keyed RNG streams are *seeded* for both materials but never
 *consumed* here: no breakup and a Dirac diameter (bc.txt col 7 = 0) mean zero draws, so
 cross-material stream distinctness is not observable on this fixture —
 `test_rng_stream` is the unit-level pin.

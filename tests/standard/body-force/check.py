@@ -10,7 +10,7 @@ test, plus sanity guards.
 
 Physics
 -------
-[IGLOO-General] body-accel = (0, g_y, 0) adds g_y to dv/dt (Lib_RHS rhsStandard:
+[IGLOO-Physics] body-accel = (0, g_y, 0) adds g_y to dv/dt (Lib_RHS rhsStandard:
 F(4:6) += bodyAccel). The inlet is tuned so the transverse motion decouples:
   - kV=1 => v0 = u_g => STREAMWISE slip = 0 => u == u_g for all t (no x body force),
     so time maps to axial position: t = x/u_g.

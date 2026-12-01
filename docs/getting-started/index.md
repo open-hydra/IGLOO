@@ -78,7 +78,7 @@ flowchart LR
     igloo -. "in memory, both ways" .- mi2
 ```
 
-1. **ATLAS** writes `INPUT/bc.txt`, `INPUT/phase.txt`, `INPUT/models.txt` and `INPUT/properties.dat`.
+1. **ATLAS** writes `INPUT/bc.txt`, `INPUT/phase.txt` and `INPUT/properties.dat`.
 2. **MOSE** (or another gas solver) computes the steady gas field and writes it as a Tecplot file.
 3. **IGLOO** reads that field as a frozen background, injects the parcels and integrates them through the domain:
    one-way coupling.

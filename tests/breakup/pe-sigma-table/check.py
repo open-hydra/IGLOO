@@ -3,7 +3,7 @@
 
 pilch-erdman-e2e's 25-drop Weber sweep (its gas file and boundary file) with sigma and mu taken from the
 Sigma and Viscosity columns of INPUT/properties.dat, sigma = 0.036 + 1e-3 (T - 300) N/m and
-mu = 0.05 exp(-(T - 300)/10) Pa s on 270..370 K, and no [IGLOO-Properties]. heat = NoHeat keeps every
+mu = 0.05 exp(-(T - 300)/10) Pa s on 270..370 K, and neither constant in input.ini. heat-transfer = NoHeat keeps every
 drop at the injection temperature T0 = 300 K (the gas temperature), so the solver's sigma and mu are the
 columns at 300 K: 0.036 N/m and 0.05 Pa s (half and fifty times the pilch-erdman-e2e constants).
 

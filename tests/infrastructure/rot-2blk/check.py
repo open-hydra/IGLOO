@@ -10,7 +10,7 @@ gas temperature rises along z (T = 600 + 2000 z K) and the parcels start at kT =
 deposits its own energy: a smoothing halo that took the partner's cell by the own in-plane indices would mirror
 the energy across z at the interface.
 
-check.py runs the same box as one block (INPUT-1blk/, this input.ini without [IGLOO-General] phase) into
+check.py runs the same box as one block (INPUT-1blk/, this input.ini without [IGLOO-Parameters] phase) into
 ref-1blk/ and holds this run to it. The rotated block lists each cell's vertices in another order, so the
 in/out test at a face the step was cut to is decided by different roundings: a crossing can end ~1e-10 m on the
 other side. That is the floor of the comparison (an unrotated two-block box matches the one-block run to 2e-15).

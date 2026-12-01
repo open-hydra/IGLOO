@@ -9,7 +9,7 @@ module IGLOO_Lib_Drag
 
 contains
 
-  !> Maps the [IGLOO-Models] drag-model keyword to dragSelect.
+  !> Maps the [IGLOO-Physics] drag-model keyword to dragSelect.
   subroutine assign_drag(drag_word,dragSelect)
     implicit none
     character(len=*), intent(in)  :: drag_word

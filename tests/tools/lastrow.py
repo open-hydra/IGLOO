@@ -29,7 +29,7 @@ def run(case, exe, name="ref-last"):
     os.symlink(os.path.join("..", "INPUT"), os.path.join(ref, "INPUT"))
     ini = re.sub(r"^(print-dcell|print-ds|print-dtime|out-time)\s*=.*\n", "",
                  open(os.path.join(case, "input.ini")).read(), flags=re.M)
-    ini = ini.replace("[IGLOO-General]\n", "[IGLOO-General]\nout-time    = on\n", 1)
+    ini = ini.replace("[IGLOO-IO]\n", "[IGLOO-IO]\nout-time    = on\n", 1)
     open(os.path.join(ref, "input.ini"), "w").write(ini)
     with open(os.path.join(ref, "run_out.txt"), "w") as out, open(os.path.join(ref, "run_err.txt"), "w") as err:
         return subprocess.call([exe], cwd=ref, stdout=out, stderr=err)

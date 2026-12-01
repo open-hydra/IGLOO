@@ -18,17 +18,17 @@ plausible trajectory set. A standalone build and a build inside hydra parse the 
 
 ## Fixture
 `INPUT/` symlinks `standard/drag-stokes/INPUT` whole. `input.ini` is drag-stokes' own
-file with **one line added**, inside `[IGLOO-General]`, right after `gas-file`:
+file with **one line added** in `[IGLOO-IO]`, after `gas-file`, and the same line first in `[IGLOO-Numerics]`:
 
     ; the injected size is d = 2 rp = 11.89 um, kv = 0.1 (an equals sign inside a comment line)
 
-The three keys that follow it — `gas-order`, `print-dcell`, `out-file` — are the oracle:
+Keys that follow them — `print-dcell` and `out-file`, `gas-order` — are the oracle:
 each is read by a FiNeR that strips inline comments and dropped by one that does not.
 
 ⚠ drag-stokes' **preamble** is kept verbatim, seven `=`-bearing `;` lines included. Those
 precede the first `[`, so they sit outside every section and are inert under **both**
 parsers. The trap is in-section only — do not "lint" the preamble, and do not remove the
-added line's `=`: it is the entire fixture.
+added lines' `=`: they are the entire fixture.
 
 ## What it verifies
 

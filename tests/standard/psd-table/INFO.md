@@ -45,7 +45,7 @@ exit record carries no diameter), its mass flow from its exit record, joined by 
 | AD | A² < 5.969 (α = 10⁻³) |
 | W | `psd-table` only: exactly one notice that column 6 lies outside the table |
 
-The seed is fixed (`[IGLOO-General] seed = 42`), pinning is serial and replicated, so the diameters do not
+The seed is fixed (`[IGLOO-Parameters] seed = 42`), pinning is serial and replicated, so the diameters do not
 depend on the thread or rank count (the printout is the same at 1 and 5 threads); the intrinsic random
 stream does depend on the compiler, which is why both statistics use α = 10⁻³.
 

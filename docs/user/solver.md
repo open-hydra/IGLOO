@@ -1,7 +1,7 @@
 # Integrator
 
-`[IGLOO-ODE]` chooses the integrator that advances each parcel and sets its tolerances. How the integration works:
-[Time Integration](../theory/time-integration.md).
+These keys of `[IGLOO-Numerics]` choose the integrator that advances each parcel and set its tolerances. How the
+integration works: [Time Integration](../theory/time-integration.md).
 
 | Key | Default | Meaning |
 | :--- | :---: | :--- |

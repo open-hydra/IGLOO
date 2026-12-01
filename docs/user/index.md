@@ -32,7 +32,7 @@ How to set up, configure and run a case with IGLOO. New to IGLOO? Start from [Ge
 
     ---
 
-    The phase file, the models file, and the choices of drag, heat, evaporation, breakup, burning and freezing.
+    The phase file, the constants, and the choices of drag, heat, evaporation, breakup, burning and freezing.
 
     [:octicons-arrow-right-24: Materials & models](models.md)
 
