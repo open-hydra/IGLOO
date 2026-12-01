@@ -20,15 +20,22 @@
 !
 !  read_cut_file reads and checks the file once (setup_static) into this module's data, kept for the tracking, the
 !  deposits and the coupler's queries; nothing changes it afterwards: per block the class of each cell, the cell
-!  holding its data, the volume those data refer to and the position the cell stands for; per cut cell its pieces;
-!  per cut or retired cell the cells of H a search for a point in it starts from. Of FACES only the faces on the
-!  blocks' boundaries are kept (a covered inlet is refused). A mesh with neither 105/106 records nor the file leaves
-!  cutMesh false and allocates nothing.
+!  holding its data, the volume those data refer to, the cell's own volume and the position the cell stands for; per
+!  cut cell its pieces; per cut or retired cell the cells of H a search for a point in it starts from. Of FACES only
+!  the faces on the blocks' boundaries are kept (a covered inlet is refused). A mesh with neither 105/106 records nor
+!  the file leaves cutMesh false and allocates nothing.
+!
+!  On such a mesh a parcel's deposits go to the holder of its geometry cell (deposit_cell), a per-volume deposit is
+!  divided by the volume the holder's data refer to (deposit_volume), and the mollifier smooths each field on the
+!  cells' own volumes with every face of a retired cell closed, a group carried by both members during the passes
+!  (cut_mollify_sources, cut_mollify_euler); cut_composite sums the sources over the cells holding data.
 module IGLOO_cut
   use, intrinsic :: iso_fortran_env, only : R8 => real64, I1 => int8
+  use IGLOO_Lib_Mollify, only: faceMask, blockField, cellLink, linkDonors, mollifyBlocks
   implicit none
   private
   public :: read_cut_file
+  public :: deposit_cell, deposit_volume, cut_smooth, cut_mollify_sources, cut_mollify_euler, cut_composite
 
   !> The cut data of one block (allocated for every block of a cut-overlap mesh).
   type, public :: cutBlock
@@ -41,6 +48,10 @@ module IGLOO_cut
                                              !  (on both members); 0 for a retired cell
     real(R8), allocatable :: xref(:,:,:,:)   !> (3,i,j,k) the position it stands for: CELLS' for a listed cell, else
                                              !  the node mean
+    real(R8), allocatable :: vsm(:,:,:)      !> the cell's own volume, the one the smoothing works on: CELLS' for a
+                                             !  listed cell (a partner's whole volume, a cut cell's open one), else
+                                             !  the cell's (a retired cell's too: every face of it is closed)
+    type(faceMask)        :: shut            !> the faces the smoothing keeps closed: every face of a retired cell
   end type cutBlock
 
   !> One overlap: the owner H, the block G it cuts, the mean ratio of their cell sizes at the cut and the number of
@@ -60,8 +71,9 @@ module IGLOO_cut
   integer,  allocatable, public :: pcFirst(:), pcCount(:), pcH(:,:)
   real(R8), allocatable, public :: pcS(:,:), pcX(:,:)
   integer,  allocatable, public :: seedFirst(:), seedCount(:), seedCell(:,:)
-  !> Per group: its holder [b, i, j, k], its volume and its id in the file.
-  integer,  allocatable, public :: grpHold(:,:), grpFileId(:)
+  !> Per group: its holder [b, i, j, k], its other member, its volume (the sum of its members' own) and its id in the
+  !  file.
+  integer,  allocatable, public :: grpHold(:,:), grpOther(:,:), grpFileId(:)
   real(R8), allocatable, public :: grpVol(:)
   !> Counts of the mesh: facelets 105 and 106, cut cells, groups, retired cells.
   integer, public :: n105 = 0, n106 = 0, nCutCells = 0, nGroups = 0, nRetired = 0
@@ -172,6 +184,7 @@ contains
       allocate(cutBlk(b)%hold(4, dims(1), dims(2), dims(3)), source=0)
       allocate(cutBlk(b)%vown(dims(1), dims(2), dims(3)), source=geoblock(b)%cellVol)
       allocate(cutBlk(b)%xref(3, dims(1), dims(2), dims(3)), source=geoblock(b)%center)
+      allocate(cutBlk(b)%vsm(dims(1), dims(2), dims(3)), source=geoblock(b)%cellVol)
     enddo
     nc = section('CELLS')
     allocate(fid(nc), cl4(4, nc), cls(nc), cvol(nc), cx(3, nc))
@@ -319,7 +332,8 @@ contains
     ! ---- groups: the file's ids (numbered over the mesh) in increasing order become groups 1..nGroups
     order = pack([(c, c = 1, nc)], fid > 0)
     call sort_by_key(fid, order)
-    allocate(grpHold(4, size(order)/2 + 1), grpVol(size(order)/2 + 1), grpFileId(size(order)/2 + 1))
+    allocate(grpHold(4, size(order)/2 + 1), grpOther(4, size(order)/2 + 1), grpVol(size(order)/2 + 1), &
+             grpFileId(size(order)/2 + 1))
     q = 1
     do while (q <= size(order))
       g = fid(order(q))
@@ -360,6 +374,10 @@ contains
     do c = 1, nc
       cutBlk(cl4(1, c))%xref(:, cl4(2, c), cl4(3, c), cl4(4, c)) = cx(:, c)
       if (cls(c) == 1) cutBlk(cl4(1, c))%vown(cl4(2, c), cl4(3, c), cl4(4, c)) = cvol(c)
+      if (cls(c) /= 2) cutBlk(cl4(1, c))%vsm(cl4(2, c), cl4(3, c), cl4(4, c)) = cvol(c)
+    enddo
+    do b = 1, nb
+      call build_mask(b)
     enddo
     do b = 1, nb
       do k = 1, geoblock(b)%Nz; do j = 1, geoblock(b)%Ny; do i = 1, geoblock(b)%Nx
@@ -420,6 +438,7 @@ contains
     enddo
     seedCell = seedCell(:, 1:nSeed)
     grpHold = grpHold(:, 1:nGroups)
+    grpOther = grpOther(:, 1:nGroups)
     grpVol = grpVol(1:nGroups)
     grpFileId = grpFileId(1:nGroups)
 
@@ -540,8 +559,9 @@ contains
         endif
       enddo
       nGroups = nGroups + 1
-      grpHold(:, nGroups) = cl4(:, h)
-      grpVol(nGroups)     = cvol(a) + cvol(z)
+      grpHold(:, nGroups)  = cl4(:, h)
+      grpOther(:, nGroups) = cl4(:, merge(z, a, h == a))
+      grpVol(nGroups)      = cvol(a) + cvol(z)
       grpFileId(nGroups)  = gid
       cutBlk(cl4(1, a))%grp(cl4(2, a), cl4(3, a), cl4(4, a)) = nGroups
       cutBlk(cl4(1, z))%grp(cl4(2, z), cl4(3, z), cl4(4, z)) = nGroups
@@ -611,6 +631,230 @@ contains
   end subroutine read_cut_file
 
 
+  !> The cell [i, j, k] of block b that holds a deposit made in geometry cell (i, j, k): the cell itself, or on a
+  !  cut-overlap mesh the holder of its group (a cell of the same block). No parcel is located in a retired cell; one
+  !  stands for itself.
+  pure function deposit_cell(b, i, j, k) result(c)
+    implicit none
+    integer, intent(in) :: b, i, j, k
+    integer :: c(3)
+    c = [i, j, k]
+    if (.not. cutMesh) return
+    if (cutBlk(b)%cls(i, j, k) /= 2) c = cutBlk(b)%hold(2:4, i, j, k)
+  end function deposit_cell
+
+
+  !> The volume a per-volume deposit held by cell (i, j, k) of block b is divided by: v, the cell's volume, or on a
+  !  cut-overlap mesh the volume the cell's data refer to (its open volume, its group's).
+  pure real(R8) function deposit_volume(b, i, j, k, v) result(vol)
+    implicit none
+    integer,  intent(in) :: b, i, j, k
+    real(R8), intent(in) :: v
+    vol = v
+    if (.not. cutMesh) return
+    if (cutBlk(b)%vown(i, j, k) > 0._R8) vol = cutBlk(b)%vown(i, j, k)
+  end function deposit_volume
+
+
+  !> The faces of block b the smoothing keeps closed, every face of a retired cell (the block's own faces included),
+  !  unless they are known already.
+  subroutine build_mask(b)
+    implicit none
+    integer, intent(in) :: b
+    integer :: nx, ny, nz
+    logical, allocatable :: r(:,:,:)
+    if (allocated(cutBlk(b)%shut%x)) return
+    nx = size(cutBlk(b)%cls, 1); ny = size(cutBlk(b)%cls, 2); nz = size(cutBlk(b)%cls, 3)
+    allocate(r(0:nx+1, 0:ny+1, 0:nz+1), source=.false.)
+    r(1:nx, 1:ny, 1:nz) = cutBlk(b)%cls == 2
+    allocate(cutBlk(b)%shut%x(0:nx, ny, nz), cutBlk(b)%shut%y(nx, 0:ny, nz), cutBlk(b)%shut%z(nx, ny, 0:nz))
+    cutBlk(b)%shut%x = r(0:nx, 1:ny, 1:nz) .or. r(1:nx+1, 1:ny, 1:nz)
+    cutBlk(b)%shut%y = r(1:nx, 0:ny, 1:nz) .or. r(1:nx, 1:ny+1, 1:nz)
+    cutBlk(b)%shut%z = r(1:nx, 1:ny, 0:nz) .or. r(1:nx, 1:ny, 1:nz+1)
+  end subroutine build_mask
+
+
+  !> One field of every block of a cut-overlap mesh through the mollifier's npass passes (mollifyBlocks, its links
+  !  and 102 donors), on the cells' own volumes, no flux across a face with a retired cell on either side (a linked
+  !  face included). extensive: q holds the cells' totals (a source), else their values per volume (an Eulerian
+  !  density, per the group's volume on a group's members). During the passes both members of a group carry the
+  !  group's value per volume (its members' totals over the group's volume, or the sum of its members' values); after
+  !  them the group's total goes back to its holder, the other member 0 (extensive), or both members take the group's
+  !  mean per volume. A retired cell keeps its value (none is deposited there). Without passes only the groups are
+  !  gathered. exchanged: mollifyBlocks's.
+  subroutine cut_smooth(q, links, npass, ndim, extensive, donors, exchanged)
+    implicit none
+    type(blockField), intent(inout)         :: q(:)
+    type(cellLink),   intent(in)            :: links(:)
+    integer,          intent(in)            :: npass, ndim
+    logical,          intent(in)            :: extensive
+    type(linkDonors), intent(in),  optional :: donors
+    real(R8),         intent(out), optional :: exchanged(:)
+    type(blockField), allocatable :: vol(:)
+    type(faceMask),   allocatable :: shut(:)
+    integer  :: b, g, l, h(4), o(4)
+    real(R8) :: vh, vo, qg
+
+    if (present(exchanged)) exchanged = 0._R8
+    if (npass <= 0) then
+      do g = 1, nGroups
+        h = grpHold(:, g); o = grpOther(:, g)
+        qg = q(h(1))%q(h(2), h(3), h(4)) + q(o(1))%q(o(2), o(3), o(4))
+        q(h(1))%q(h(2), h(3), h(4)) = qg
+        q(o(1))%q(o(2), o(3), o(4)) = merge(0._R8, qg, extensive)
+      enddo
+      return
+    endif
+
+    allocate(vol(size(q)), shut(size(q)))
+    do b = 1, size(q)
+      call build_mask(b)
+      vol(b)%q = cutBlk(b)%vsm
+      shut(b) = cutBlk(b)%shut
+    enddo
+    do l = 1, size(links)
+      if (links(l)%dir <= 0) cycle
+      if (cutBlk(links(l)%pb)%cls(links(l)%pi, links(l)%pj, links(l)%pk) /= 2) cycle
+      associate (c => links(l))
+        select case (c%f)
+        case (1); shut(c%b)%x(c%i - 1, c%j, c%k) = .true.
+        case (2); shut(c%b)%x(c%i,     c%j, c%k) = .true.
+        case (3); shut(c%b)%y(c%i, c%j - 1, c%k) = .true.
+        case (4); shut(c%b)%y(c%i, c%j,     c%k) = .true.
+        case (5); shut(c%b)%z(c%i, c%j, c%k - 1) = .true.
+        case (6); shut(c%b)%z(c%i, c%j, c%k)     = .true.
+        end select
+      end associate
+    enddo
+    do g = 1, nGroups
+      h = grpHold(:, g); o = grpOther(:, g)
+      vh = cutBlk(h(1))%vsm(h(2), h(3), h(4)); vo = cutBlk(o(1))%vsm(o(2), o(3), o(4))
+      qg = q(h(1))%q(h(2), h(3), h(4)) + q(o(1))%q(o(2), o(3), o(4))
+      if (extensive) qg = qg/(vh + vo)
+      q(h(1))%q(h(2), h(3), h(4)) = qg
+      q(o(1))%q(o(2), o(3), o(4)) = qg
+    enddo
+    if (extensive) then
+      do b = 1, size(q)
+        where (cutBlk(b)%grp == 0) q(b)%q = q(b)%q/vol(b)%q
+      enddo
+    endif
+
+    call mollifyBlocks(q, vol, links, npass, ndim, donors, exchanged, closed=shut)
+
+    if (extensive) then
+      do b = 1, size(q)
+        q(b)%q = q(b)%q*vol(b)%q
+      enddo
+    endif
+    do g = 1, nGroups
+      h = grpHold(:, g); o = grpOther(:, g)
+      vh = cutBlk(h(1))%vsm(h(2), h(3), h(4)); vo = cutBlk(o(1))%vsm(o(2), o(3), o(4))
+      if (extensive) then
+        q(h(1))%q(h(2), h(3), h(4)) = q(h(1))%q(h(2), h(3), h(4)) + q(o(1))%q(o(2), o(3), o(4))
+        q(o(1))%q(o(2), o(3), o(4)) = 0._R8
+      else
+        qg = (q(h(1))%q(h(2), h(3), h(4))*vh + q(o(1))%q(o(2), o(3), o(4))*vo)/(vh + vo)
+        q(h(1))%q(h(2), h(3), h(4)) = qg
+        q(o(1))%q(o(2), o(3), o(4)) = qg
+      endif
+    enddo
+  end subroutine cut_smooth
+
+
+  !> The source totals (mass of each row, momentum, energy) of every block through cut_smooth, field by field;
+  !  exchanged(iv, b) as mollifySourceBlocks's.
+  subroutine cut_mollify_sources(src, links, donors, exchanged)
+    use IGLOO_data_block, only: obj_sourceblock
+    use IGLOO_variables,  only: mesh2D, mollifyPasses, nsm
+    implicit none
+    type(obj_sourceblock), intent(inout) :: src(:)
+    type(cellLink),        intent(in)    :: links(:)
+    type(linkDonors),      intent(in)    :: donors
+    real(R8),              intent(out)   :: exchanged(:,:)
+    type(blockField), allocatable :: fld(:)
+    integer :: b, iv
+
+    allocate(fld(size(src)))
+    do iv = 1, nsm() + 4
+      do b = 1, size(src)
+        if (iv <= nsm()) then
+          fld(b)%q = src(b)%sourceMass(iv,:,:,:)
+        elseif (iv <= nsm() + 3) then
+          fld(b)%q = src(b)%sourceMom(iv-nsm(),:,:,:)
+        else
+          fld(b)%q = src(b)%sourceEn
+        endif
+      enddo
+      call cut_smooth(fld, links, mollifyPasses, merge(2, 3, mesh2D), .true., donors, exchanged(iv,:))
+      do b = 1, size(src)
+        if (iv <= nsm()) then
+          src(b)%sourceMass(iv,:,:,:) = fld(b)%q
+        elseif (iv <= nsm() + 3) then
+          src(b)%sourceMom(iv-nsm(),:,:,:) = fld(b)%q
+        else
+          src(b)%sourceEn = fld(b)%q
+        endif
+      enddo
+    enddo
+  end subroutine cut_mollify_sources
+
+
+  !> One family's Eulerian densities (rho, rho*u, rho*e, n) of every block through cut_smooth, field by field.
+  subroutine cut_mollify_euler(eul, links, donors)
+    use IGLOO_data_block, only: obj_eulerblock
+    use IGLOO_variables,  only: mesh2D, mollifyPasses
+    implicit none
+    type(obj_eulerblock), intent(inout) :: eul(:)
+    type(cellLink),       intent(in)    :: links(:)
+    type(linkDonors),     intent(in)    :: donors
+    type(blockField), allocatable :: fld(:)
+    integer :: b, iv
+
+    allocate(fld(size(eul)))
+    do iv = 1, 6
+      do b = 1, size(eul)
+        select case (iv)
+        case (1);    fld(b)%q = eul(b)%density
+        case (2:4);  fld(b)%q = eul(b)%velocity(iv-1,:,:,:)
+        case (5);    fld(b)%q = eul(b)%temperature
+        case (6);    fld(b)%q = eul(b)%np
+        end select
+      enddo
+      call cut_smooth(fld, links, mollifyPasses, merge(2, 3, mesh2D), .false., donors)
+      do b = 1, size(eul)
+        select case (iv)
+        case (1);    eul(b)%density = fld(b)%q
+        case (2:4);  eul(b)%velocity(iv-1,:,:,:) = fld(b)%q
+        case (5);    eul(b)%temperature = fld(b)%q
+        case (6);    eul(b)%np = fld(b)%q
+        end select
+      enddo
+    enddo
+  end subroutine cut_mollify_euler
+
+
+  !> The composite of the sources: [mass (the materials' rows), momentum (3), energy] summed over every cell holding
+  !  data (the cells of the owner block, the untouched and cut cells, the groups' holders), block by block.
+  function cut_composite(src) result(c)
+    use IGLOO_data_block, only: obj_sourceblock
+    use IGLOO_variables,  only: nm
+    implicit none
+    type(obj_sourceblock), intent(in) :: src(:)
+    real(R8) :: c(5)
+    integer :: b, i, j, k
+    c = 0._R8
+    do b = 1, size(src)
+      do k = 1, size(cutBlk(b)%cls, 3); do j = 1, size(cutBlk(b)%cls, 2); do i = 1, size(cutBlk(b)%cls, 1)
+        if (any(cutBlk(b)%hold(:, i, j, k) /= [b, i, j, k])) cycle
+        c(1)   = c(1)   + sum(src(b)%sourceMass(1:nm, i, j, k))
+        c(2:4) = c(2:4) + src(b)%sourceMom(:, i, j, k)
+        c(5)   = c(5)   + src(b)%sourceEn(i, j, k)
+      enddo; enddo; enddo
+    enddo
+  end function cut_composite
+
+
   !> Forget a cut read before.
   subroutine reset()
     implicit none
@@ -619,7 +863,7 @@ contains
     if (allocated(cutPairs))  deallocate(cutPairs)
     if (allocated(pcFirst))   deallocate(pcFirst, pcCount, pcH, pcS, pcX)
     if (allocated(seedFirst)) deallocate(seedFirst, seedCount, seedCell)
-    if (allocated(grpHold))   deallocate(grpHold, grpVol, grpFileId)
+    if (allocated(grpHold))   deallocate(grpHold, grpOther, grpVol, grpFileId)
     n105 = 0; n106 = 0; nCutCells = 0; nGroups = 0; nRetired = 0
   end subroutine reset
 

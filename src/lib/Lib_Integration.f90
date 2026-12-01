@@ -53,6 +53,7 @@ contains
                                         phUndercooled, breakupStateAtSwitch
     use IGLOO_Mod_MPI,     only: mpi_size_, region_fail, region_failed
     use IGLOO_overlap,     only: overlapCuts, chordInside
+    use IGLOO_cut,         only: cutMesh, deposit_cell, deposit_volume
     use IGLOO_records,     only: recList, rec_emit, rec_emit_traj, rec_push, rec_break, &
                                  STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, &
                                  L_ROW, L_ROW_T, L_ROW_F, L_ROW_TF, L_ROW_S, L_ROW_TS, &
@@ -107,6 +108,7 @@ contains
     logical  :: absOn             ! this residence absorbs its share of an offer
     logical  :: remOn             ! this residence loses its share of a removal
     integer  :: ic, jc, kc        ! the deposit cell (the geo cell, or the gas dual cell at gas order 2)
+    integer  :: ih, jh, kh, hc(3) ! the geo cell holding the geo cell's data (itself, or a cut-overlap group's holder)
     integer  :: s
     real(R8) :: wAcc          ! scatter-cloud accumulator: npRef*h per step, a marker per dNscat (host-associated)
     real(R8) :: wAccOld       ! wAcc at the last latched state, restored when a cut step is integrated again
@@ -359,9 +361,15 @@ contains
 
       if (sourceSwitch) then
         call part%computeSource(massOut,Pout,Eout,hTab)
-        !> The deposit cell
+        !> The deposit cell; on a cut-overlap mesh the holder of the geometry cell's data at both gas orders
         ic = i; jc = j; kc = k
         if (ord2) then; ic = part%igas(1); jc = part%igas(2); kc = part%igas(3); endif
+        ih = i; jh = j; kh = k
+        if (cutMesh) then
+          hc = deposit_cell(b, i, j, k)
+          ih = hc(1); jh = hc(2); kh = hc(3)
+          ic = ih; jc = jh; kc = kh
+        endif
         !> An absorbing material: the parcel takes in its share of the offer in its cell, at the segment's end. The
         !  flux leaving the cell stays the one before (the gas never sees the absorbed mass); dAbs books the jump.
         !> A material a coupler removes from: then the parcel loses its share of the removal, as whole droplets.
@@ -460,28 +468,32 @@ contains
           endif
         endif
         !> An absorbing material, one removed from: what the parcel absorbed and lost, and the mass it held here (the
-        !  next sweep's share), in its geometry cell
+        !  next sweep's share), in the geometry cell holding its cell's data
         if (absOn) then
           do s = 1, 5
             !$OMP ATOMIC UPDATE
-            srcblock(b)%absorbed(s,part%mID,i,j,k) = srcblock(b)%absorbed(s,part%mID,i,j,k) + dAbs(s)
+            srcblock(b)%absorbed(s,part%mID,ih,jh,kh) = srcblock(b)%absorbed(s,part%mID,ih,jh,kh) + dAbs(s)
           enddo
         endif
         if (remOn) then
           do s = 1, 5
             !$OMP ATOMIC UPDATE
-            srcblock(b)%removed(s,part%mID,i,j,k) = srcblock(b)%removed(s,part%mID,i,j,k) + dRem(s)
+            srcblock(b)%removed(s,part%mID,ih,jh,kh) = srcblock(b)%removed(s,part%mID,ih,jh,kh) + dRem(s)
           enddo
         endif
         if (absOn .or. remOn) then
           !$OMP ATOMIC UPDATE
-          srcblock(b)%held(part%mID,i,j,k) = srcblock(b)%held(part%mID,i,j,k) + dHeld
+          srcblock(b)%held(part%mID,ih,jh,kh) = srcblock(b)%held(part%mID,ih,jh,kh) + dHeld
         endif
       endif
 
-      !> Eulerian moments, deposited on the gas dual cell (ord2) or the geo cell.
+      !> Eulerian moments, deposited on the gas dual cell (ord2) or the geo cell; on a cut-overlap mesh on the geo cell
+      !  holding the geo cell's data.
       if (eulerSwitch) then
-        if (ord2) then
+        if (cutMesh) then
+          hc = deposit_cell(b, i, j, k)
+          call computeEulField(part, eulblock(b), hc(1), hc(2), hc(3), dEul)
+        elseif (ord2) then
           call computeEulField(part, eulblock(b), part%igas(1), part%igas(2), part%igas(3), dEul)
         else
           call computeEulField(part, eulblock(b), i, j, k, dEul)
@@ -1598,9 +1610,10 @@ contains
 
       dOut = 0._R8
       if (particle%deltaL<toll) return
-      !> Normalize by the deposition cell volume.
-      if (ord2) then; vol = gasblock(b)%cellVol(ii, jj, kk)
-      else;           vol = geoblock(b)%cellVol(ii, jj, kk); endif
+      !> Normalize by the deposition cell volume; on a cut-overlap mesh by the volume its data refer to.
+      if (cutMesh) then; vol = deposit_volume(b, ii, jj, kk, geoblock(b)%cellVol(ii, jj, kk))
+      elseif (ord2) then; vol = gasblock(b)%cellVol(ii, jj, kk)
+      else;               vol = geoblock(b)%cellVol(ii, jj, kk); endif
 
       factor = 1._R8/vol
       select case(part%model)
@@ -1657,15 +1670,16 @@ contains
       cuts%acc(row, r) = cuts%acc(row, r) + v
     end subroutine addCut
 
-    !> Absorption: the parcel's share of the offer to its material in its geometry cell (b, i, j, k), at the end of
-    !  the segment. The share is the parcel's part of the mass the material held in the cell last sweep: each
-    !  droplet takes dm = (offered mass / held mass) m Tstay. Its velocity and total energy mix with the offer's
-    !  (u_in, e_in per kg): mass, momentum and energy are conserved exactly. dAbs: what the parcel's flux gained.
+    !> Absorption: the parcel's share of the offer to its material in its geometry cell (b, i, j, k) (the cell holding
+    !  its data, ih, jh, kh), at the end of the segment. The share is the parcel's part of the mass the material held
+    !  in the cell last sweep: each droplet takes dm = (offered mass / held mass) m Tstay. Its velocity and total
+    !  energy mix with the offer's (u_in, e_in per kg): mass, momentum and energy are conserved exactly. dAbs: what
+    !  the parcel's flux gained.
     subroutine absorbShare()
       real(R8) :: offer(5), held, uIn(3), eIn, mOld, mNew, uNew(3), eNew, h, m1, p1(3), e1
       if (.not. allocated(srcblock(b)%offered) .or. .not. allocated(srcblock(b)%heldLast)) return
-      offer = srcblock(b)%offered(:, part%mID, i, j, k)
-      held  = srcblock(b)%heldLast(part%mID, i, j, k)
+      offer = srcblock(b)%offered(:, part%mID, ih, jh, kh)
+      held  = srcblock(b)%heldLast(part%mID, ih, jh, kh)
       if (.not. (offer(1) > 0._R8 .and. held > 0._R8 .and. part%Tstay > 0._R8)) return
       uIn = offer(2:4)/offer(1)
       if (axisym) uIn = meridianToAzimuth(uIn, part%stateVar(1:3))
@@ -1696,16 +1710,16 @@ contains
       dAbs = [m1 - massOut, p1 - Pout, e1 - Eout]
     end subroutine absorbShare
 
-    !> Removal: the parcel's share of the mass the coupler takes off its material in its geometry cell (b, i, j, k),
-    !  at the end of the segment, as for absorption: f = (asked mass / held mass) Tstay of its droplets leave, each
-    !  with its own state, so the droplets left are unchanged and the parcel's number and mass flux drop by f. A
-    !  parcel whose share is all of it leaves the run. The flux leaving the cell stays the one before (the gas never
-    !  sees the removed mass); dRem: what the parcel's flux lost.
+    !> Removal: the parcel's share of the mass the coupler takes off its material in its geometry cell (b, i, j, k)
+    !  (the cell holding its data, ih, jh, kh), at the end of the segment, as for absorption: f = (asked mass / held
+    !  mass) Tstay of its droplets leave, each with its own state, so the droplets left are unchanged and the
+    !  parcel's number and mass flux drop by f. A parcel whose share is all of it leaves the run. The flux leaving the
+    !  cell stays the one before (the gas never sees the removed mass); dRem: what the parcel's flux lost.
     subroutine removeShare()
       real(R8) :: ask, held, f, m0, p0(3), e0
       if (.not. allocated(srcblock(b)%asked) .or. .not. allocated(srcblock(b)%heldLast)) return
-      ask  = srcblock(b)%asked(part%mID, i, j, k)
-      held = srcblock(b)%heldLast(part%mID, i, j, k)
+      ask  = srcblock(b)%asked(part%mID, ih, jh, kh)
+      held = srcblock(b)%heldLast(part%mID, ih, jh, kh)
       if (.not. (ask > 0._R8 .and. held > 0._R8 .and. part%Tstay > 0._R8)) return
       f = min(1._R8, ask/held*part%Tstay)
       call part%computeSource(m0, p0, e0, hTab)

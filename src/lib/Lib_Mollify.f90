@@ -29,6 +29,13 @@ module IGLOO_Lib_Mollify
     real(R8), allocatable :: q(:,:,:)
   end type blockField
 
+  !> The faces of one block that no flux crosses: x(i,j,k) the face between cells (i,j,k) and (i+1,j,k), i = 0..Nx
+  !  (0 and Nx are the block's faces), y and z alike. A cut-overlap mesh closes every face of a retired cell; it
+  !  holds no 102 face (refused at set-up), so a closed face never carries a 102 receiver's flux.
+  type, public :: faceMask
+    logical, allocatable :: x(:,:,:), y(:,:,:), z(:,:,:)
+  end type faceMask
+
   !> A block face's cells (m,n) mapped to their aligned link (0 = none).
   type :: faceLinkMap
     integer, allocatable :: l(:,:)
@@ -47,21 +54,24 @@ contains
 
   !> Conservative dimension-split binomial smoother for a cell-centered density q (extensive
   !  quantities are passed as q/V): npass sweeps over x, y and, for ndim = 3, z, in gather form
-  !  on ping-pong buffers with zero-flux block boundaries; `work` is an optional scratch buffer.
-  subroutine binomial_smooth(q, V, npass, ndim, work)
+  !  on ping-pong buffers with zero-flux block boundaries; `work` is an optional scratch buffer;
+  !  no flux crosses the faces `closed` names.
+  subroutine binomial_smooth(q, V, npass, ndim, work, closed)
     implicit none
-    real(R8), intent(inout),         target   :: q(:,:,:)
-    real(R8), intent(in)                      :: V(:,:,:)
-    integer,  intent(in)                      :: npass, ndim
-    real(R8), intent(inout), optional, target :: work(:,:,:)
+    real(R8),       intent(inout),         target   :: q(:,:,:)
+    real(R8),       intent(in)                      :: V(:,:,:)
+    integer,        intent(in)                      :: npass, ndim
+    real(R8),       intent(inout), optional, target :: work(:,:,:)
+    type(faceMask), intent(in),    optional         :: closed
     real(R8), allocatable, target :: buf(:,:,:)
     real(R8), pointer             :: src(:,:,:), dst(:,:,:), swp(:,:,:)
     real(R8) :: phiL, phiR, s0, s1, denom
     integer  :: Nx, Ny, Nz, i, j, k, p
-    logical  :: useOMP
+    logical  :: useOMP, shut
 
     if (npass <= 0) return
     Nx = size(q,1); Ny = size(q,2); Nz = size(q,3)
+    shut = present(closed)
 
     if (any(V <= tiny(1._R8))) &
       error stop 'IGLOO_Lib_Mollify::binomial_smooth: non-positive cell volume'
@@ -89,6 +99,10 @@ contains
             phiR = 0._R8; phiL = 0._R8
             if (i < Nx) phiR = theta*min(V(i,j,k),  V(i+1,j,k))*(src(i+1,j,k) - src(i,j,k))
             if (i > 1 ) phiL = theta*min(V(i-1,j,k),V(i,j,k)  )*(src(i,j,k)   - src(i-1,j,k))
+            if (shut) then
+              if (closed%x(i,j,k))   phiR = 0._R8
+              if (closed%x(i-1,j,k)) phiL = 0._R8
+            endif
             dst(i,j,k) = src(i,j,k) + phiR/V(i,j,k) - phiL/V(i,j,k)
           enddo
         enddo
@@ -103,6 +117,10 @@ contains
             phiR = 0._R8; phiL = 0._R8
             if (j < Ny) phiR = theta*min(V(i,j,k),  V(i,j+1,k))*(src(i,j+1,k) - src(i,j,k))
             if (j > 1 ) phiL = theta*min(V(i,j-1,k),V(i,j,k)  )*(src(i,j,k)   - src(i,j-1,k))
+            if (shut) then
+              if (closed%y(i,j,k))   phiR = 0._R8
+              if (closed%y(i,j-1,k)) phiL = 0._R8
+            endif
             dst(i,j,k) = src(i,j,k) + phiR/V(i,j,k) - phiL/V(i,j,k)
           enddo
         enddo
@@ -118,6 +136,10 @@ contains
               phiR = 0._R8; phiL = 0._R8
               if (k < Nz) phiR = theta*min(V(i,j,k),  V(i,j,k+1))*(src(i,j,k+1) - src(i,j,k))
               if (k > 1 ) phiL = theta*min(V(i,j,k-1),V(i,j,k)  )*(src(i,j,k)   - src(i,j,k-1))
+              if (shut) then
+                if (closed%z(i,j,k))   phiR = 0._R8
+                if (closed%z(i,j,k-1)) phiL = 0._R8
+              endif
               dst(i,j,k) = src(i,j,k) + phiR/V(i,j,k) - phiL/V(i,j,k)
             enddo
           enddo
@@ -151,8 +173,9 @@ contains
   !  donors' weighted value and volume, and only the receiver takes the flux (the donors are cells of
   !  their own block). The conservation guard sums every block: its total changes by exactly what the
   !  102 receivers took (exchanged(b): what block b's receivers took, in q*V units). Without an
-  !  aligned link each block goes through binomial_smooth on its own.
-  subroutine mollifyBlocks(q, V, links, npass, ndim, donors, exchanged)
+  !  aligned link each block goes through binomial_smooth on its own. closed(b): the faces of block b
+  !  no flux crosses (its linked faces included).
+  subroutine mollifyBlocks(q, V, links, npass, ndim, donors, exchanged, closed)
     implicit none
     type(blockField), intent(inout) :: q(:)
     type(blockField), intent(in)    :: V(:)
@@ -160,6 +183,7 @@ contains
     integer,          intent(in)    :: npass, ndim
     type(linkDonors), intent(in),  optional :: donors
     real(R8),         intent(out), optional :: exchanged(:)
+    type(faceMask),   intent(in),  optional :: closed(:)
     type(blockField),  allocatable :: w(:)
     type(faceLinkMap), allocatable :: fmap(:,:)
     real(R8), allocatable :: hq(:), hv(:), fl(:), fb(:)
@@ -174,9 +198,16 @@ contains
     if (present(exchanged)) then
       if (size(exchanged) /= nbk) error stop 'IGLOO_Lib_Mollify::mollifyBlocks: exchanged is not one value per block'
     endif
+    if (present(closed)) then
+      if (size(closed) /= nbk) error stop 'IGLOO_Lib_Mollify::mollifyBlocks: closed is not one mask per block'
+    endif
     if (.not. any(links(:)%dir > 0)) then
       do b = 1, nbk
-        call binomial_smooth(q(b)%q, V(b)%q, npass, ndim)
+        if (present(closed)) then
+          call binomial_smooth(q(b)%q, V(b)%q, npass, ndim, closed=closed(b))
+        else
+          call binomial_smooth(q(b)%q, V(b)%q, npass, ndim)
+        endif
       enddo
       return
     endif
@@ -253,7 +284,13 @@ contains
           end associate
         enddo
         do b = 1, nbk
-          if (inQ) then
+          if (present(closed)) then
+            if (inQ) then
+              call sweepLinked(q(b)%q, w(b)%q, V(b)%q, d, fmap(:,b), hq, hv, chim, fl, closed(b))
+            else
+              call sweepLinked(w(b)%q, q(b)%q, V(b)%q, d, fmap(:,b), hq, hv, chim, fl, closed(b))
+            endif
+          elseif (inQ) then
             call sweepLinked(q(b)%q, w(b)%q, V(b)%q, d, fmap(:,b), hq, hv, chim, fl)
           else
             call sweepLinked(w(b)%q, q(b)%q, V(b)%q, d, fmap(:,b), hq, hv, chim, fl)
@@ -295,8 +332,8 @@ contains
 
   !> One sweep of binomial_smooth in direction d on one block, with the flux at a linked face cell
   !  taken against the halo value hq and volume hv of its link; fl(l) gets the flux into the cell of
-  !  each 102 link (chim).
-  subroutine sweepLinked(src, dst, V, d, fmap, hq, hv, chim, fl)
+  !  each 102 link (chim); no flux crosses the faces `closed` names.
+  subroutine sweepLinked(src, dst, V, d, fmap, hq, hv, chim, fl, closed)
     implicit none
     real(R8),          intent(in)    :: src(:,:,:), V(:,:,:)
     real(R8),          intent(out)   :: dst(:,:,:)
@@ -305,12 +342,14 @@ contains
     real(R8),          intent(in)    :: hq(:), hv(:)
     logical,           intent(in)    :: chim(:)
     real(R8),          intent(inout) :: fl(:)
+    type(faceMask),    intent(in), optional :: closed
     real(R8) :: phiL, phiR
     integer  :: Nx, Ny, Nz, i, j, k, l
-    logical  :: useOMP
+    logical  :: useOMP, shut
 
     Nx = size(src,1); Ny = size(src,2); Nz = size(src,3)
     useOMP = (Nx*Ny*Nz > MOLLIFY_OMP_MIN)
+    shut = present(closed)
 
     select case (d)
     case (1)
@@ -336,6 +375,10 @@ contains
                 phiL = theta*min(hv(l), V(i,j,k))*(src(i,j,k) - hq(l))
                 if (chim(l)) fl(l) = -phiL
               endif
+            endif
+            if (shut) then
+              if (closed%x(i,j,k))   phiR = 0._R8
+              if (closed%x(i-1,j,k)) phiL = 0._R8
             endif
             dst(i,j,k) = src(i,j,k) + phiR/V(i,j,k) - phiL/V(i,j,k)
           enddo
@@ -366,6 +409,10 @@ contains
                 if (chim(l)) fl(l) = -phiL
               endif
             endif
+            if (shut) then
+              if (closed%y(i,j,k))   phiR = 0._R8
+              if (closed%y(i,j-1,k)) phiL = 0._R8
+            endif
             dst(i,j,k) = src(i,j,k) + phiR/V(i,j,k) - phiL/V(i,j,k)
           enddo
         enddo
@@ -394,6 +441,10 @@ contains
                 phiL = theta*min(hv(l), V(i,j,k))*(src(i,j,k) - hq(l))
                 if (chim(l)) fl(l) = -phiL
               endif
+            endif
+            if (shut) then
+              if (closed%z(i,j,k))   phiR = 0._R8
+              if (closed%z(i,j,k-1)) phiL = 0._R8
             endif
             dst(i,j,k) = src(i,j,k) + phiR/V(i,j,k) - phiL/V(i,j,k)
           enddo
