@@ -22,7 +22,7 @@ flowchart TD
 
 ## The integrator
 
-Two adaptive integrators are available ([Integrator](../user/solver.md)):
+Two adaptive integrators are available ([Integrator & Tolerances](../user/advanced/integrator.md)):
 
 - **SDIRK4** (the default): an L-stable, stiffly accurate, fourth-order diagonally implicit Runge–Kutta method. Small
   drops make the equations stiff: the drag relaxation time $\tau_p = \rho_p d^2/(18\mu_g)$ can be far shorter than the

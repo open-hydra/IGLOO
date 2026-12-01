@@ -1,46 +1,29 @@
-# Material Properties
+# Phase & Property Files
 
-A material's properties come from two places:
+The exact layouts of `INPUT/phase.txt` and `INPUT/properties.dat`. Start from
+[Phase & Material Data](../phase.md).
 
-- **`INPUT/properties.dat`**, one table per material in temperature, written by ATLAS. Heat capacity, density and
-  enthalpy always come from it, and any other property may.
-- **constants**, one per material, for the properties the table does not give: in `input.ini`, or on the material's
-  line of the phase file ([Where a constant comes from](models.md#where-a-constant-comes-from)).
+## The phase file { #phase-file-format }
 
----
+| Line | Holds |
+|---|---|
+| first | the type of the phase, `condensed-dispersed` |
+| each further line | a material: `<name> <groups>`, then its constants as `key=value`, in any order |
 
-## Constants of the properties
+The constants are the keys of `[IGLOO-Phase]`, `[IGLOO-Evaporation]`, `[IGLOO-Combustion]`, `[IGLOO-Solidification]` and
+`[IGLOO-Breakup]` in the [Parameter Registry](registry.md), without the alias `Tboil`. 0 means "not
+given", as a missing key does; for the words it is `none` (`carried`) and `off` (`residue`).
 
-These are in `[IGLOO-Phase]`; the vapour's and the boiling point's are in `[IGLOO-Evaporation]`
-([Evaporation](models.md#evaporation)). A material that takes a property from its column has `-`.
+The run stops on:
 
-| Constant | Unit | Needed by | Or the column |
-| :--- | :---: | :--- | :--- |
-| `latent-heat` | J/kg | evaporation; `combustion = direct` | `Lv` |
-| `k-liq` | W/(m K) | `liquid-conduction = P2T` | `Conductivity` |
-| `mu-liq` | Pa s | breakup; `liquid-conduction = P2T` | `Viscosity` |
-| `sigma` | N/m | breakup: surface tension | `Sigma` |
-| `emissivity` | – | none: without it, no radiation; above 1 it is cut to 1 with a warning | `Emissivity` |
+- a word that is not `key=value`, an unknown key, or a constant given twice;
+- a value that is not one finite number in its range;
+- a model (`combustion=Beckstead`): the models are in `[IGLOO-Physics]`;
+- a constant [beside its column](../configure/constants.md#a-constant-beside-its-column) of the property table.
 
-### A constant beside its column
+## The property table
 
-| Quantity | Constant in `input.ini` | Constant on the line |
-| :--- | :--- | :--- |
-| `k-liq`, `mu-liq`, `sigma`, `emissivity`, `vapour-specific-heat` | it replaces the column, with a warning | the run stops |
-| `latent-heat`, `vapour-molar-mass` | the run stops: `Psat` goes with their columns | the run stops |
-
-**Saturation pressure.** Without a `Psat` column the saturation pressure follows Clausius–Clapeyron through
-(`boiling-temperature`, `boiling-pressure`), using the latent heat and the vapour's molar mass. A boiling point given
-at another pressure than one atmosphere is moved once at setup to the boiling point at one atmosphere on the same
-line, and the log prints both ([Evaporation](../theory/evaporation.md#saturation-pressure)). Setup stops the run when
-the line has no boiling point at one atmosphere.
-
-**Emissivity.** ICE models the same exchange with the constant of the same name. The phase files of a hydra case that
-runs both solvers give it to both; a value in `input.ini` goes in each solver's section.
-
----
-
-## `properties.dat`
+`INPUT/properties.dat`:
 
 One zone per material, in the order of the phase file. Every zone covers the same temperatures, one row per
 integer kelvin from $T_\mathrm{min}$ to $T_\mathrm{max}$. The first line with `VARIABLES` names the columns:
@@ -80,7 +63,7 @@ that the latent heat is the slope of the saturation curve; zeros for a material 
 the material's single latent-heat value is `Lv` at 298.15 K.
 
 With a varying `Cp` the parcel's state is its enthalpy, read back to a temperature through the same table, so the
-table may start at any temperature ([Governing equations](../theory/governing-equations.md#the-property-tables)). A
+table may start at any temperature ([Governing equations](../../theory/governing-equations.md#the-property-tables)). A
 solidifying material keeps the temperature as its state and uses the table's chord as its liquid heat capacity.
 
 The setup log prints, per material, which columns it uses (`p_sat tabulated from properties.dat ...`,
@@ -98,7 +81,7 @@ For a constant $c_p$ IGLOO keeps the offset $h_\mathrm{off} = h(T_\mathrm{min}) 
 table) and credits the gas with mass at $c_p T + h_\mathrm{off}$. The datum matters only when mass goes to a gas solver
 whose energy is absolute (hydra): a relative table then leaves the coupler to fix the level. A carrying material
 needs an absolute table, since its parcel holds two materials, each on its own datum
-([Energy](../theory/combustion.md#energy-the-absolute-datum-and-the-streams)). The log prints each material's datum.
+([Energy](../../theory/combustion.md#energy-the-absolute-datum-and-the-streams)). The log prints each material's datum.
 
 ### Checks at setup
 
@@ -133,4 +116,4 @@ needs an absolute table, since its parcel holds two materials, each on its own d
     - a column zero on some rows only, or a value that is not positive;
     - a breaking or `P2T` material with neither the column nor the constant.
 
-    **A column with its constant**: [above](#a-constant-beside-its-column).
+    **A column with its constant**: [Material Constants](../configure/constants.md#a-constant-beside-its-column).

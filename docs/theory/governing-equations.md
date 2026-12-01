@@ -114,7 +114,7 @@ KH-RT) sets a new diameter and scales the number rate so that the stream mass $\
 ## The property tables
 
 The heat capacity, density and enthalpy of a material are tables in temperature, linear between the integer kelvins
-$T_i$ ([Material Properties](../user/properties.md)). When the heat capacity varies, the state is the enthalpy and the
+$T_i$ ([Phase & Material Data](../user/phase.md#constants-and-tabulated-properties)). When the heat capacity varies, the state is the enthalpy and the
 temperature is read back from it through the same table, continued beyond its ends by its first and last segments:
 
 $$
@@ -164,7 +164,7 @@ once per sweep:
 - with the other block's gas, interpolated at the node by the same weights, at a face connected to another block.
 
 A linear field is then continuous across a block interface whatever the cells on either side
-([Boundary conditions](../user/boundary-conditions.md#connected-faces-the-gas-ghost-ring)). At a conformal
+([Connected Faces & Ghost Nodes](../user/reference/connected-faces.md#the-gas-ghost-ring)). At a conformal
 connection the ghost nodes of the face sit at the partner cells' centres, so the dual cells of the face are those of
 the two blocks taken as one; their deposits are combined across the face
 ([Eulerian feedback](eulerian-feedback.md#block-interfaces)).

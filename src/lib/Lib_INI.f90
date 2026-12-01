@@ -495,7 +495,7 @@ contains
         text = '['//reg%params(k)%section//']'
         return
       enddo
-      text = 'no key of IGLOO: correct or remove it (docs/user/registry.md lists them)'
+      text = 'no key of IGLOO: correct or remove it (docs/user/reference/registry.md lists them)'
     end function place
 
   end subroutine check_sections

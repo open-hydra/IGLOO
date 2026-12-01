@@ -480,12 +480,12 @@ igloo_twosweep_case(repeat-burn-box-residue repeatability/burn-box-residue
 # only: sweep 1's euler1 2.6e-2, source 9.4e-5 of the scale from sweep 0's.
 igloo_twosweep_case(repeat-chimera-shift repeatability/chimera-shift
                     "e2e;repeatability;chimera" "")
-# docs/user/registry.md is DocGen OUTPUT that is also TRACKED, so it can silently
+# docs/user/reference/registry.md is DocGen OUTPUT that is also TRACKED, so it can silently
 # disagree with the registry it documents. Regenerate
 # into the build tree and diff. Kind 8 (contract meta-test): no physics, no figure.
 add_test(NAME registry-docs COMMAND ${CMAKE_COMMAND}
     -DDOCGEN=$<TARGET_FILE:DocGen>
-    -DTRACKED=${CMAKE_SOURCE_DIR}/docs/user/registry.md
+    -DTRACKED=${CMAKE_SOURCE_DIR}/docs/user/reference/registry.md
     -DGENERATED=${CMAKE_CURRENT_BINARY_DIR}/registry_generated.md
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_registry.cmake)
 set_tests_properties(registry-docs PROPERTIES

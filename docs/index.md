@@ -117,7 +117,7 @@ simulation. IGLOO is its Lagrangian particle solver.</p>
 
 [Quick Start](getting-started/quick-start.md)
 [User Guide](user/index.md)
-[Input Parameters](user/registry.md)
+[Input Parameters](user/reference/registry.md)
 [Theory](theory/index.md)
 [Verification](vv/index.md)
 [Developer Guide](development/index.md)

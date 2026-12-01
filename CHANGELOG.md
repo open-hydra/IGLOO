@@ -70,6 +70,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   read stops it too. `[IGLOO-Models] breakup` and the line's `breakup=<model>` are unchanged.
 - Reflection: a parcel that grazes a symmetry face (below 2 % incidence) is set back 1 % of its diameter
   (`graze-standoff`), no longer a fixed 1e-6 m; with `corner-clear` it stands off every symmetry face of its cell.
+- Docs: the user guide follows ICE's: Prepare a Case, Configure, Run, Advanced Setup, Reference. The registry page is
+  now `docs/user/reference/registry.md`.
 - Docs: the user guide is split by topic (Run Settings, Materials & Models, Material Properties, Integrator, Wall
   Erosion), the theory pages hold the physics only, a Code Map serves developers, and Getting Started lists the
   whole Hydra suite.

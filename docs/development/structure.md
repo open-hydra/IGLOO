@@ -65,7 +65,7 @@ field from memory via `copyORION` and skips reading a Tecplot file; `gas-file` i
 
 A single-sweep embedder calls `setup` → `solve` → `writeout`; a parent with an evolving gas
 field calls `setup_static` once and then `reset_state` → `solve` → `writeout` per sweep (see
-[Using IGLOO](../user/using.md#embedding-in-hydra)). IGLOO does not participate
+[Embedding IGLOO](coupling.md#embedding-igloo)). IGLOO does not participate
 in the gas time loop; each sweep integrates every particle over the frozen field.
 
 ---
@@ -151,7 +151,7 @@ included. DocGen is therefore a **standalone-only** tool.
 
 `src/app/docgen.f90` is a standalone executable: it calls
 `src/lib/config/Register_IGLOO.f90::Register_IGLOO_Params()` and then
-`reg%generate_markdown(...)` to write `docs/user/registry.md`.
+`reg%generate_markdown(...)` to write `docs/user/reference/registry.md`.
 
 The registry in `src/lib/config/Register_IGLOO.f90` **must be kept in sync**
 with the runtime reader `src/lib/Lib_INI.f90`. When adding or changing an

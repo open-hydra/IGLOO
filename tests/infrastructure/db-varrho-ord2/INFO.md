@@ -3,7 +3,7 @@
 ## Reference
 Infrastructure, no external reference: the oracle is the gas file, the property table and the injection state
 the run prints. The scatter cloud's quantum is `dNscat = Ṅ τ_ref/(fsample-traj · nStreams)`, `τ_ref = L_ref/V_ref`
-(`docs/user/using.md`), sized by a serial pre-pass over throwaway copies of the parcels.
+(`docs/user/reference/output-files.md`), sized by a serial pre-pass over throwaway copies of the parcels.
 
 ## Setup
 `db-varrho`'s case (`INPUT/` linked to its files: the box with the gas temperature 600 + 1000 x at the cell centres,

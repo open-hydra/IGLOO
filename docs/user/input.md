@@ -1,60 +1,33 @@
-# Input Files
+# Input File Basics
 
-A case gives IGLOO three things: the gas the parcels fly through, the condensed phase (its materials, models,
-properties and inlets), and the run settings. ATLAS writes the condensed phase from the case file; another solver
-writes the gas.
+IGLOO reads its settings from `input.ini`, in the case directory.
 
-```mermaid
-flowchart LR
-    C["input.ini<br/>case file"]
-    A["ATLAS<br/>preprocessor"]
-    S["Gas solver"]
-    F["INPUT/<br/>phase.txt, properties.dat<br/>bc.txt"]
-    T["Gas file<br/>Tecplot solution"]
-    I(("IGLOO"))
-    C --> A --> F --> I
-    S --> T --> I
-    C --> I
-```
+## Rules of the file
 
-| File | Holds | Written by | Page |
-| :--- | :--- | :--- | :--- |
-| `input.ini` | the run settings, in the `[IGLOO-*]` sections | you | this page and the ones below |
-| `INPUT/phase.txt` | one line per material: its name, its injection groups and its constants | ATLAS | [Materials & Models](models.md) |
-| `INPUT/properties.dat` | the property tables of every material, in temperature | ATLAS | [Material Properties](properties.md) |
-| `INPUT/bc.txt` | the boundary code of every boundary face cell, and the inlet data | ATLAS | [Boundary & Injection](boundary-conditions.md) |
-| gas file | the gas field on the mesh | the gas solver | [Run Settings](general.md#the-gas-file) |
-
-With a phase name (`[IGLOO-Parameters] phase = <name>`) the three `INPUT/` files take the prefix `<name>-`.
-
----
-
-## The case file
-
-`input.ini` is an INI file: named sections, one `key = value` per line, `;` starting a comment.
+An INI file: sections in square brackets, with `key = value` lines inside them, and `;` starting a comment.
 
 ```ini
 [SECTION-NAME]
 key = value   ; comment
 ```
 
-A key you leave out takes its default, if it has one. IGLOO reads only its own sections:
+- A key you leave out takes its default, if it has one.
+- The names are those of ICE and MOSE where the codes share a section.
+- Separate the values of a list with **one** space: in `[IGLOO-BC]`, two or more are counted as extra values.
 
-| Section | What it sets | Page |
-| :--- | :--- | :--- |
-| `[IGLOO-Parameters]` | the phase, the end time, the random seed | [Run Settings](general.md) |
-| `[IGLOO-IO]` | the gas file and what IGLOO writes | [Run Settings](general.md#what-igloo-writes) |
-| `[IGLOO-Numerics]` | gas sampling, reflections, smoothing; the integrator and its tolerances | [Run Settings](general.md#run-limits), [Integrator](solver.md) |
-| `[IGLOO-Physics]` | the models of every material: drag, heat, evaporation, breakup, burning, freezing; gravity | [Materials & Models](models.md) |
-| `[IGLOO-Phase]` | constants: latent heat, conductivity, viscosity and surface tension of the liquid, emissivity | [Material Properties](properties.md#constants-of-the-properties) |
-| `[IGLOO-Evaporation]`, `[IGLOO-Combustion]`, `[IGLOO-Solidification]`, `[IGLOO-Breakup]` | the constants of those models | [Materials & Models](models.md#where-a-constant-comes-from) |
-| `[IGLOO-BC]` | how parcels are placed on the inlets | [Boundary & Injection](boundary-conditions.md#placing-the-parcels-igloo-bc) |
-| `[IGLOO-Erosion]` | wall erosion (the section's presence turns it on) | [Wall Erosion](erosion.md) |
+!!! warning "A key out of place stops the run"
+    Keys are case-sensitive. A key that its section does not hold stops the run, and the log names the section it
+    goes to. So does an `[IGLOO-*]` section that IGLOO does not read, or one given twice. Only `[IGLOO-BC]` and
+    `[IGLOO-Erosion]` ignore a key they do not know: check its spelling in the [Parameter Registry](reference/registry.md).
 
-The names are those of ICE and MOSE where the codes share a section. Every key, its type and default: the
-[Parameter Registry](registry.md).
+!!! warning "Switches take words"
+    The on/off keys (`out-traj`, `out-scatter`, `out-time`, `timers`, `mollify`) read `off`, `false`, `no`, `0`
+    or `F` (any case) as off, anything else as on. `corner-clear` takes exactly `on` or `off`. Write `on`/`off`,
+    not `.true.`.
 
-The same file usually holds ATLAS's sections too. IGLOO never reads them; what it needs from them reaches it
+## Sections of other tools
+
+IGLOO reads only its own sections. The same file usually holds ATLAS's too. What IGLOO needs from them reaches it
 through the files ATLAS writes:
 
 | Section | What ATLAS makes of it |
@@ -64,18 +37,6 @@ through the files ATLAS writes:
 | `[<patch-name>]` | each patch's type and inlet data: `bc.txt` |
 
 Mesh-generation sections are not needed: IGLOO takes its mesh from the gas file.
-
-!!! warning "A key out of place stops the run"
-    Keys are case-sensitive. A key that its section does not hold stops the run, and the log names the section it
-    goes to. So does an `[IGLOO-*]` section that IGLOO does not read, or one given twice. Only `[IGLOO-BC]` and
-    `[IGLOO-Erosion]` ignore a key they do not know: check its spelling in the [Parameter Registry](registry.md).
-
-!!! warning "Switches take words"
-    The on/off keys (`out-traj`, `out-scatter`, `out-time`, `timers`, `mollify`) read `off`, `false`, `no`, `0`
-    or `F` (any case) as off, anything else as on. `corner-clear` takes exactly `on` or `off`. Write `on`/`off`,
-    not `.true.`.
-
----
 
 ## A complete example
 
@@ -127,15 +88,12 @@ type = wall
 q    = 0.0
 ```
 
----
+Three keys are required to run IGLOO alone: `gas-file`, `drag` and `heat-transfer`. The constants that a model needs
+must be given too ([Material Constants](configure/constants.md)).
 
-## Common traps
+## Where to look next
 
-!!! warning "The density comes from `properties.dat`"
-    IGLOO never reads `[GPB-Phase*] rho` or `cp`: it reads the tables ATLAS made of them. Change the
-    case file, then run ATLAS again.
-
-!!! warning "Tables and materials match by order"
-    Zone *i* of `properties.dat` belongs to the material on line *i* of `phase.txt`; the zone's title is not read.
-    ATLAS writes both in the same order. A hand-edited `phase.txt` with an old `properties.dat` silently swaps
-    the properties of two materials. IGLOO stops only when the zone count and the material count differ.
+- [Configure](configure/index.md): how to switch each model and option on, and what each section holds.
+- [Parameter Registry](reference/registry.md): every key, its default and its allowed values.
+- [Case Directory](case-directory.md): the other files of a case.
+- [Runtime Changes](configure/runtime-changes.md): settings read again at every sweep.

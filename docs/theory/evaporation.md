@@ -13,7 +13,7 @@ Five gas-side models give the rate. Four further choices act on every model:
 - **liquid conduction**: a uniform temperature inside the drop, or a parabolic profile;
 - **boiling**: what happens above the boiling point.
 
-The input: [Materials & Models](../user/models.md#evaporation) and [Material Properties](../user/properties.md).
+The input: [Evaporation & Boiling](../user/configure/evaporation.md) and [Phase & Material Data](../user/phase.md#constants-and-tabulated-properties).
 
 ---
 
@@ -43,7 +43,7 @@ $$
 so that $p_\mathrm{sat}(T_b) = p_B$. A line with no boiling point at one atmosphere ($1/T_\mathrm{boil} \le 0$) is
 refused.
 
-A material may instead tabulate $p_\mathrm{sat}(T)$ ([Material Properties](../user/properties.md#propertiesdat)),
+A material may instead tabulate $p_\mathrm{sat}(T)$ ([Phase & Property Files](../user/reference/phase-format.md#the-property-table)),
 linear between its nodes and held at its end values outside the table; $L_v$ then enters only the energy balance, as
 the latent sink. When the table also gives $L_v$, $M_v$ and $c_{p,v}$ of the same liquid/vapour pair, $L_v$ and
 $c_{p,v}$ are taken at the drop's temperature wherever they enter: the latent sink, the d²-law transfer number $B_T$,

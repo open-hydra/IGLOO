@@ -1,6 +1,6 @@
 # Breakup
 
-Five breakup models are available, chosen per material ([Materials & Models](../user/models.md#breakup)). They work in
+Five breakup models are available, chosen per material ([Breakup](../user/configure/breakup.md)). They work in
 two ways:
 
 - **At a continuous rate**: Pilch–Erdman, Reitz–Diwakar and the KH stripping of Reitz KH-RT add an equation for the
@@ -21,7 +21,7 @@ also resets the drop's mass. On a solidifying material breakup acts on the liqui
 ([Solidification](solidification.md#breakup-on-the-liquid)).
 
 The models need the liquid's surface tension $\sigma$ and viscosity $\mu_p$, constants or tables in temperature read
-at the drop's temperature ([Material Properties](../user/properties.md)). Each model's constants have published
+at the drop's temperature ([Phase & Material Data](../user/phase.md#constants-and-tabulated-properties)). Each model's constants have published
 defaults, which the input may change.
 
 ---

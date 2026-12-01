@@ -85,7 +85,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 | `ini-comment-eq` | an `=` inside a `;` comment is inert |
 | `foreign-keys`, `foreign-keys-db`, `rad-foreign-key` | a key of IGLOO's name in another solver's section is not IGLOO's |
 | `zero-group-line` | a material line with 0 groups is inert and named in the log |
-| `registry-docs` | the [Input Parameters](../user/registry.md) page equals DocGen's output |
+| `registry-docs` | the [Input Parameters](../user/reference/registry.md) page equals DocGen's output |
 | `self_test` | the verification support library itself |
 
 ---

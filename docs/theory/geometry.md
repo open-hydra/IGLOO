@@ -95,7 +95,7 @@ non-negative distance; when no distance is non-negative, the face whose plane is
 
 ## Boundaries
 
-What each boundary code does to a parcel: [Boundary & Injection](../user/boundary-conditions.md). Three act during
+What each boundary code does to a parcel: [Boundary Conditions](../user/boundary-conditions.md). Three act during
 tracking:
 
 **Axisymmetric wedge.** The containment test also carries the azimuth band, so a step ends when the parcel reaches a

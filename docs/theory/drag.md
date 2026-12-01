@@ -10,7 +10,7 @@ where $d$ is the particle diameter, $\mathrm{Re} = \rho_g\,|\mathbf{v}_g - \math
 Reynolds number, and $C_d(\mathrm{Re}, \mathrm{Ma}, \gamma, T_r)$ is one of the 13 correlations below; a fourteenth
 choice, NoDrag, turns the momentum exchange off. The compressible correlations also take the slip Mach number
 $\mathrm{Ma} = |\mathbf{v}_g - \mathbf{v}_p| / \sqrt{\gamma R_g T_g}$, the gas $\gamma$, and the temperature ratio
-$T_r = T_p / T_g$. The law is chosen once for every material ([Materials & Models](../user/models.md#drag-and-heat)).
+$T_r = T_p / T_g$. The law is chosen once for every material ([Drag, Heat & Radiation](../user/configure/drag-heat.md)).
 
 Every correlation adds $\varepsilon = 10^{-20}$ to each denominator that could vanish at $\mathrm{Re} = 0$ or
 $\mathrm{Ma} = 0$; the formulas below show it only where it changes the result.

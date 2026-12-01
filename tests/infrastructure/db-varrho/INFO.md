@@ -2,7 +2,7 @@
 
 ## Reference
 Infrastructure, no external reference: the oracle is the gas file and the property table. The scatter cloud's
-quantum is `dNscat = Ṅ τ_ref/(fsample-traj · nStreams)`, `τ_ref = L_ref/V_ref` (`docs/user/using.md`), sized
+quantum is `dNscat = Ṅ τ_ref/(fsample-traj · nStreams)`, `τ_ref = L_ref/V_ref` (`docs/user/reference/output-files.md`), sized
 by a serial pre-pass over throwaway copies of the parcels before they are integrated.
 
 ## Setup

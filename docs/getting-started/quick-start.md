@@ -153,6 +153,6 @@ A passing run prints:
 
 ## Next Steps
 
-- **[User Guide](../user/using.md)** — full workflow, case directory contract, hydra embedding.
-- **[Input Files](../user/input.md)** — the files of a case and the `input.ini` sections.
+- **[User Guide](../user/index.md)** — prepare a case, configure it, run it.
+- **[Configure](../user/configure/index.md)** — how to switch each model and option on.
 - **[V&V Suite](../vv/index.md)** — additional physics cases (heat relaxation, body force, evaporation).

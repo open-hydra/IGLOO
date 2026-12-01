@@ -14,7 +14,7 @@ A Beckstead drop may also keep part of what it forms. It then **carries a second
 case in view. At burnout the carried material may become a parcel of its own
 ([The burnout residue](#the-burnout-residue)).
 
-The input: [Materials & Models](../user/models.md#burning).
+The input: [Combustion](../user/configure/combustion.md).
 
 ---
 
@@ -312,7 +312,7 @@ $$
 h_p = \frac{m_\mathrm{Al}\,(c_\mathrm{Al}T + h^\mathrm{off}_\mathrm{Al}) + m_\mathrm{ox}\,(c_\mathrm{ox}T + h^\mathrm{off}_\mathrm{ox})}{m},
 $$
 
-so a carrying material needs the **absolute** datum ([The enthalpy datum](../user/properties.md#the-enthalpy-datum)).
+so a carrying material needs the **absolute** datum ([The enthalpy datum](../user/reference/phase-format.md#the-enthalpy-datum)).
 Per kilogram of metal burnt the books then hand the gas $h_\mathrm{Al}(T) - \xi\nu\,h_\mathrm{ox}(T)$: the metal that
 burns in the gas leaves at $h_\mathrm{Al}$, the oxygen the cap draws comes from the gas at $h_{\mathrm{O_2}}$, and the
 heat of forming the cap's oxide, $\xi\,q_r$ with $q_r = h_\mathrm{Al} + (\nu - 1)h_{\mathrm{O_2}} - \nu\,h_\mathrm{ox}$, is

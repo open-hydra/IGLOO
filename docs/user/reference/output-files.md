@@ -1,0 +1,224 @@
+# Output Files
+
+What each file of `OUTPUT/` holds. [Output](../configure/output.md) says how to choose the files and their rows.
+
+| File | Holds | Written |
+|---|---|---|
+| `trajectories-<mat>.dat` | [the trajectories](#trajectories) | unless `out-traj = off` |
+| `scatter-<mat>.dat` | [a cloud of markers](#scatter-cloud) that shows where the drops are | unless `out-scatter = off` |
+| `outloc-<mat>.dat` | [where and how each parcel ended](#exit-locations) | always |
+| `snapshot-<mat>.dat` | [each parcel still inside](#snapshot-at-an-end-time) at `time-end` | with `time-end` |
+| `planes-<mat>.dat` | [the crossings of planes](#plane-crossings) | with `plane-x` |
+| `source.tec`, `euler<fam>.tec` | [the fields on the mesh](#field-output) | as `out-file` says |
+| `wall.tec` | [the erosion of the walls](#field-output) | with `[IGLOO-Erosion]` |
+
+How the names are built: [Names of the files](../case-directory.md#names-of-the-files).
+
+## The order of the particle files
+
+A parcel's rows reach the particle files (trajectories, scatter cloud, exit locations, snapshot, plane crossings) when
+its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID. For
+one executable and one input, the files are therefore the same bytes at every thread count and, merged, at every MPI
+rank count.
+
+- **Memory.** A block that is ready before those of the parcels ahead of it waits for them: in memory within a budget
+  over all the files, and beyond it in a scratch file deleted when the file closes. The budget is 64 MiB;
+  `IGLOO_IOBUF_BYTES` in the environment sets it (an integer ≥ 0, in bytes).
+- **A crash** leaves no rows for the parcels being integrated, nor for those whose blocks were waiting.
+
+## Trajectories
+
+`OUTPUT/trajectories-<mat>.dat` has one Tecplot ordered zone per parcel and periodic image. Its columns:
+
+```
+"X" "Y" "Z" "U" "V" "W" "T" "d_p" "m_p" "ID"
+```
+
+| Extra column | When |
+|---|---|
+| `"time"`: the parcel time [s], the eleventh column | `out-time = on` |
+| `"f"`: the [frozen fraction](#frozen-fraction) | a material that solidifies |
+| `"T<sub>s"`: the surface temperature [K] of the parabolic profile at the row's state, with six decimals (the boiling temperature in the boiling branch of `boiling = ZGR`) | `liquid-conduction = P2T` |
+
+Under `P2T` the column `T` is the droplet's mean temperature. No other file carries the surface temperature.
+
+### The rows
+
+- **The first row** is the injection, and **the last** the stop (a boundary exit, a burnout, a solver failure, a guard,
+  `time-end`), with the state of the exit record. A parcel that is never integrated, because no cell holds its
+  injection point, writes no row and no zone.
+- **Between them** `print-ds`, `print-dtime` or `print-dcell` adds rows
+  ([Trajectory rows](../configure/output.md#trajectory-rows)). With neither `print-ds` nor `print-dtime` nor
+  `print-dcell`, there are only the first and the last.
+- **A periodic (201) wrap and a wedge's sector fold** each write two rows at the same time, the state before the
+  transport and after it. With `print-dcell` the fold writes none, and a wrap counts as a cell crossing.
+- **A breakup child** starts with its birth state, written before its first step: its parent's position, velocity and
+  temperature at the shed, and its own diameter and mass.
+- **A combustion residue** starts with its birth state too, in the file of the carried material: its parent's
+  position, velocity and temperature at the burnout, and its own diameter and mass.
+
+Rows fall on segment ends. A segment ends where the parcel leaves its cell (with `gas-order = 2` also its dual cell),
+reflects or folds, or at an event of the solver (a breakup, a phase change).
+
+### The zones
+
+Each zone holds one parcel's rows in time order:
+
+```
+ZONE T="Mat <mat> Group <g> ID <id> parent <pid>", I=<rows>, ZONETYPE=ORDERED, DATAPACKING=POINT
+```
+
+- `parent` is the ID of the parcel a breakup child was shed from, or a combustion residue was born of (in the burning
+  material). It is 0 for an injected parcel.
+- **A periodic (201) wrap** ends the zone, so that no line of a plot crosses the domain. The parcel continues in a new
+  one, titled `… parent <pid> image <k>` with k the number of wraps so far. The zone ends on the exit row and the next
+  begins with the re-entry row (with `print-dcell`, with the first row written after the wrap). An image without rows
+  is left out. A wedge's sector fold does not split the zone.
+- The zones follow by group, then parcel ID, then image, whatever the thread and rank counts.
+
+## Scatter cloud
+
+`OUTPUT/scatter-<mat>.dat` is a cloud of markers along the parcels' paths. Its columns are `X Y Z U V W T d_p m_p ID`,
+then `f` for a solidifying material, then `weight`: the real droplets the marker stands for.
+
+In the steady state the run describes, the weights of the markers inside a region sum, approximately, to the droplets
+the region holds, as $n_p V$ does cell by cell with the Eulerian number density `n_p` of `euler<fam>.tec`.
+
+**How many markers.** A parcel writes $\dot n_\mathrm{ref}/\Delta N$ markers per second of its residence:
+
+- $\dot n_\mathrm{ref}$ is the number rate it entered with. A breakup child keeps its parent's. A combustion residue
+  takes its own at birth, against its material's $\Delta N$.
+- $\Delta N$ (`dNscat` in the log) is sized so that the cloud holds about `fsample-traj` markers per injection stream:
+  $\Delta N = \dot N\, \tau_\mathrm{ref} / (\texttt{fsample-traj} \cdot n_\mathrm{streams})$, with $\dot N$ the
+  material's number flow at injection, $n_\mathrm{streams}$ its stream count, and $\tau_\mathrm{ref}$ the diagonal of
+  the mesh's bounding box over the streams' mean injection speed. The run prints it: `scatter cloud [<mat>]: dNscat=`.
+  A stream at an assigned position without `temp0` or a velocity counts at the gas state of the cell that holds its
+  injection point, as it is injected.
+
+**Where they fall.** The k-th marker falls at $t_b + (k - \mathrm{frac}(\mathrm{ID}\,\varphi))\,\Delta N/\dot n_\mathrm{ref}$,
+with $t_b$ the parcel's birth time and $\varphi = 0.618…$ the fractional part of the golden ratio. This is inside a step
+of the solver: the position is that of the step's cubic Hermite interpolant, and the other columns are linear in the
+step.
+
+**The weight** is $\Delta N\, \dot n_p/\dot n_\mathrm{ref}$, with $\dot n_p$ the parcel's number rate at the marker: it
+is $\Delta N$ while the rate is the entry one.
+
+**The floor.** The rates of one material's streams can span orders of magnitude (a polydisperse inlet:
+$\dot n \propto 1/d^3$). $\dot n_\mathrm{ref}$ is therefore raised to a floor, `scatter-floor` ($F$, default 0.1) times
+the material's mean stream rate $\dot N/n_\mathrm{streams}$; a rate within $10^{-6}$ of the floor keeps its own. Every
+parcel then writes at least $F$ × `fsample-traj` markers per transit time $\tau_\mathrm{ref}$, and the weights keep the
+cloud unbiased.
+
+!!! note "Short-lived children"
+    A breakup child writes at its lineage's rate, so a short-lived one can hold no marker. At the default floor 31 of the
+    726 parcels of `scatter-placement` hold none, all of them children (278 without the floor, 12 of them injected
+    streams), and the summed weight is 0.32 % below its Eulerian moment. The expected weight of such a child is right,
+    its phase $\mathrm{frac}(\mathrm{ID}\,\varphi)$ being one of an equidistributed sequence, but it is resolved coarsely.
+
+## Exit locations
+
+`OUTPUT/outloc-<mat>.dat` holds one record per particle, written where its integration stopped:
+
+| Column | Holds |
+|---|---|
+| `X Y Z` | the position |
+| `T` | the temperature |
+| `|u_p|`, `alpha` | the speed and the impact angle |
+| `mdot` | the mass flow ([below](#the-mass-flow-of-the-exit-record)) |
+| `Af` | the area of the face |
+| `ID` | the particle's ID |
+| `time` | the time, with `out-time = on` |
+| `bc` | the boundary code of the face the particle left through, as in the boundary file (`400`, `301`, `102`, `100`, …) |
+| `d_p` | the diameter |
+| `f` | the frozen fraction, for a solidifying material |
+
+- **`bc` is 0** when the integration stopped inside the domain: `time-end`, evaporated or burnt out, stuck in a cell or
+  without progress, the outer iteration cap, an ODE-solver failure, a non-finite state, or a failure on another MPI
+  rank. The record is then the particle's state at the stop.
+- **A particle that is never integrated**, because no cell holds its injection point, records its injection point,
+  speed 0 and t = 0. Its temperature and mass flow are the stream's for an assigned position, and 0 for a stream
+  injected from a boundary face.
+- **With `probe-ids`** only the listed particles are integrated and recorded.
+
+### The mass flow of the exit record
+
+| ODE model | `mdot` |
+|---|---|
+| 1, 3, 6 and 7, whose stream mass changes only at a breakup event | the flow the parcel carries at exit |
+| 4 (evaporation with ODE breakup) | the flow at exit, $\dot n_p m$, after evaporation and stripping (a drop consumed in the domain leaves with its remnant) |
+| 2, 5 and 8, whose drops lose mass to evaporation or combustion | the injected flow (a breakup child's birth flow) |
+
+## Snapshot at an end time
+
+With [`time-end`](../configure/run-control.md#when-a-parcel-stops), a particle still inside at that time:
+
+- gets a last trajectory row at `time-end` exactly;
+- writes its state to `OUTPUT/snapshot-<mat>.dat`, one row per particle with the trajectory columns and the time
+  (`X Y Z U V W T d_p m_p ID time`, then `f` for a solidifying material);
+- has an exit record with code 0 and the same position, speed and time.
+
+A particle that leaves earlier writes its exit record as usual. The sources and the Eulerian fields then cover the
+interval from injection to `time-end`.
+
+## Plane crossings
+
+`plane-x = x1 x2 …` [m] in `[IGLOO-IO]` lists planes normal to x (the axis of a wedge mesh). `OUTPUT/planes-<mat>.dat` then holds one record per crossing of a listed plane by a parcel, one zone per injection group:
+
+```
+"plane" "X" "Y" "Z" "U" "V" "W" "T" "d_p" "m_p" "mdot" "npdot" "f" "ID" "parent" "time" "dir"
+```
+
+| Column | Content |
+| :--- | :--- |
+| `plane` | the plane's index in the `plane-x` list (1, 2, …) |
+| `X` | the plane's position, as listed |
+| `Y Z`, `U V W`, `T` | the parcel's position, velocity and temperature at the crossing |
+| `d_p m_p` | the droplet diameter and mass |
+| `mdot` | the stream's mass flow [kg/s] |
+| `npdot` | the stream's number rate [1/s] |
+| `f` | the frozen fraction; 0 for a material that does not solidify (one layout for every material) |
+| `ID` | the parcel's ID |
+| `parent` | the ID of the parcel that shed it (a breakup child); 0 for an injected parcel |
+| `time` | the parcel time [s] at the crossing |
+| `dir` | +1 for a crossing toward +x, −1 for one back |
+
+Every step the integration keeps is checked against every plane: a step from $x_a$ to $x_b$ crosses the plane at $X$ forward when $x_a < X \le x_b$ and backward when $x_a \ge X > x_b$, and the record holds the state interpolated linearly between the step's ends at $X$. A plane on a cell face or on the outlet face is crossed by the step that ends on the face. A periodic transport or a fold at a wedge's side moves a parcel between steps: it crosses no plane.
+
+`mdot` and `npdot` follow the ODE model. For models 3 and 7 the number rate is an ODE state and `mdot` is the stream's flow over the step; for models 2, 4, 5 and 8 `mdot = npdot·m_p` (metal and cap for model 8), with the number rate the stream's (2, 5, 8) or the state (4); for models 1 and 6 both are the stream's. The forward records' `mdot` minus the backward ones' is the mass flow through the plane: a breakup child carries the flow its parent shed, and its `parent` names that parcel.
+
+A zone's records follow by parcel ID, each parcel's in the order of its crossings, whatever the thread and rank counts; under MPI the ranks' files are merged into one `planes-<mat>.dat`, as for the other particle files.
+
+`scripts/psd_plane.py` prints the size statistics of one plane:
+
+```bash
+python3 scripts/psd_plane.py OUTPUT/planes-A.dat --plane 2 [--rmin R0] [--rmax R1] [--net]
+```
+
+Each record weighs $w_n$ = `npdot` (number flow), $w_v$ = `npdot`$\cdot\pi d^3/6$ (volume flow) and $w_m$ = `mdot` (mass flow). Only forward crossings count; `--net` adds the backward ones with their weights negated. $r = \sqrt{Y^2 + Z^2}$ selects a disc (`--rmax`) or an annulus (`--rmin` and `--rmax`), the bounds included. The tool prints the record counts, the three flows, the mean diameters $D_{10} = \sum w_n d/\sum w_n$, $D_{32} = \sum w_n d^3/\sum w_n d^2$ and $D_{43} = \sum w_n d^4/\sum w_n d^3$, and the 10, 50 and 90 % diameters of the number, volume and mass weightings (`dn10` … `dm90`; `dv50` is the volume median diameter): the records sorted by $d$ (equal diameters in file order), record $k$ at the Hazen position $p_k = (C_k - w_k/2)/W$ of its cumulative weight $C_k$ in the total $W$, $d$ linear between consecutive positions and held at the first and last record's value beyond them.
+
+## Frozen fraction
+
+A material that solidifies (`solidification = on`) adds a column, `"f"`, to every row of its trajectory, exit, scatter and snapshot files (in the scatter cloud it comes before `weight`): the parcel's frozen mass fraction at the row's state, 0 all liquid, 1 all solid, written with six decimals. A material that does not solidify writes no `f`. The files carry no phase column: the phase follows from `f`, the row's temperature `T` and the material's `T-melt` $T_m$:
+
+| Phase | Where |
+| :---: | :--- |
+| 3, solid | `f = 1` |
+| 2, freezing or melting plateau | `0 < f < 1` |
+| 1, undercooled liquid | `f = 0` and `T < T_m` |
+| 0, liquid | `f = 0` and `T ≥ T_m` |
+
+At six decimals the rule misreads only a plateau state within 5e-7 of `f = 0` or `f = 1`, which is the boundary state itself (all liquid or all solid at $T_m$). The test tools carry the rule as `solid_phase(f, T, Tmelt)` in `tests/tools/datcols.py`.
+
+## Field output
+
+At the end of a sweep IGLOO writes its fields on the mesh:
+
+| File | Content |
+|------|---------|
+| `source.tec` | Gas-coupling source terms: mass, momentum, energy deposition per cell |
+| `euler<fam>.tec` | Equivalent Eulerian fields per particle family: density, velocity, temperature, number density (`rho_p u_p v_p w_p T_p n_p`) |
+| `wall.tec` | With `[IGLOO-Erosion]`: one zone `B<b>F<f>` per block face holding a wall cell, on the face's nodes; per cell the erosion ratio `er-<mat>` [kg/kg] and incident mass flux `g-<mat>` [kg/(m² s)] of every material, then the recession rate `rdot` [m/s] ([Wall erosion](../configure/erosion.md#the-wall-file)); not mollified |
+
+`source.tec` and `euler<fam>.tec` are mollified by a local binomial smoother (controlled by `mollify` and `mollify-passes` in `[IGLOO-Numerics]`) to reduce deposition noise.
+
+They are ASCII Tecplot files in BLOCK packing: the coordinates at the nodes, then the variables at the cells, one value per line in `E25.17E3`, the bytes ORION's writer writes. A stream writer formats the values many at a time on every OpenMP thread and writes them in large blocks; `IGLOO_TEC_FAST=0` in the environment writes them with ORION's writer; so does a run whose stream writer fails, which prints `[IGLOO] <file> written by ORION's writer`.

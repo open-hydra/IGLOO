@@ -1,7 +1,7 @@
 # Injection & Packing
 
 Parcels are placed once, at setup, for every injection group. Two ways are available
-([Placing the parcels](../user/boundary-conditions.md#placing-the-parcels-igloo-bc)):
+([Placing the parcels](../user/configure/injection.md)):
 
 - **On the inlet faces** (the default): parcels are seeded on the boundary faces whose code injects (inlets 401–420,
   and the solid-propellant grains 501–502).
@@ -59,7 +59,7 @@ parcel whose point no cell holds is not integrated, and the log counts such parc
 ## Stochastic diameter sampling
 
 Once every position is placed, each parcel draws its diameter from three properties of its inlet cell: a radius $r_p$,
-a width $\sigma_p$ and a law ([Injection patches](../user/boundary-conditions.md#injection-patches)).
+a width $\sigma_p$ and a law ([Injection patches](../user/boundaries/inlets.md)).
 
 | Law | Parameters | Cumulative distribution of the injected diameter $d$ |
 | :--- | :--- | :--- |

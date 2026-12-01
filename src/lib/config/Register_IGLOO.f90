@@ -51,7 +51,7 @@ contains
       'Trajectory row distance [m]: a row at a segment end when the parcel is this far from its last row; ignored '// &
       'when print-dcell is set; <=0 = off','',.false.)
     call reg%add('IGLOO-IO','out-time',d_s(23),'off', &
-      'Append the parcel time [s] as the last column of every trajectory and exit row','on, off',.false.)
+      'Add the parcel time [s], after the column ID, to every trajectory and exit row','on, off',.false.)
     call reg%add('IGLOO-IO','out-traj',d_s(3),'on', &
       'Write per-material trajectories-*.dat','on, off',.false.)
     call reg%add('IGLOO-IO','out-scatter',d_s(4),'on', &

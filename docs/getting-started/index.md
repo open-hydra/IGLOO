@@ -36,8 +36,8 @@ evaporation, breakup, combustion, solidification and the feedback to the gas are
 1. **Installation** — prerequisites, standalone and hydra-submodule builds, incremental rebuild.
 2. **Quick Start** — run one oracle-checked case (`drag-stokes`) end to end and check its result.
 
-Then the [User Guide](../user/index.md) explains how to set up a case, and [Input Files](../user/input.md) where each
-model is switched on.
+Then the [User Guide](../user/index.md) explains how to set up a case, and [Configure](../user/configure/index.md) where
+each model is switched on.
 
 ---
 
@@ -88,7 +88,7 @@ exchange is described in [Coupling](../development/coupling.md).
 
 !!! info "Using IGLOO without ATLAS"
     ATLAS is the standard way to write the boundary and material files. Without it, every file can be written by
-    hand; the formats are in the [User Guide](../user/using.md).
+    hand; the formats are in the [Reference](../user/index.md#reference) of the User Guide.
 
 ---
 

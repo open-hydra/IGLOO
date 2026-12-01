@@ -538,7 +538,7 @@ about half of it geometry.
 
 - **Setup is replicated, except the Tecplot read**: rank 0 reads the gas file in one pass, its
   values converted on rank 0's OpenMP threads (`IGLOO_Mod_TecASCII`;
-  [the gas file](../user/general.md#the-gas-file)), and broadcasts the field (`mpi_bcast_orion`: names, solution time, block dimensions, mesh and variables);
+  [the gas file](../user/gas-field.md#the-gas-file)), and broadcasts the field (`mpi_bcast_orion`: names, solution time, block dimensions, mesh and variables);
   every rank then builds the blocks, the geometry and the pinning itself, and the other ranks
   busy-wait while rank 0 reads. The box of [Measured performance](#measured-performance)
   (3 M cells, ASCII) reads its gas in 16.60 s on one core, 2.11 s at 1 × 80, 2.84 s at 4 × 20 and
@@ -548,7 +548,7 @@ about half of it geometry.
 - **The grid output is written by rank 0 alone**, after the cross-rank sum: a stream writer
   formats the mesh and the fields from the solver's arrays, many values per internal WRITE on
   rank 0's OpenMP threads, and writes large blocks
-  ([Field output](../user/using.md#field-output)); with several ranks the phase then merges the
+  ([Field output](../user/reference/output-files.md#field-output)); with several ranks the phase then merges the
   ranks' particle files (the box: its exit records) into one file. The box's source and Eulerian
   fields take 31.53 s on one core and 5.75 s at 1 × 80 (one rank, no merge); at 4 × 20, the merge
   included, 3.82 s with `OUTPUT/` on `/dev/shm` and 6.84–7.12 s on `/data_fast`, a file system
