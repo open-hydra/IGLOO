@@ -84,6 +84,7 @@ contains
   !> [IGLOO-Parameters]: phase name, end time, seed, probe IDs.
   subroutine read_parameters()
     use IGLOO_variables
+    use IGLOO_Mod_MPI,   only: stop_text
     implicit none
     character(len=100) :: phaseName
     integer            :: n
@@ -114,7 +115,7 @@ contains
           ntot = 0
           do t = 1, n
             call parse_id_token(toks(t), lo, hi, ios)
-            if (ios /= 0) error stop '[ERROR] [IGLOO-Parameters] probe-ids: bad token "'//trim(toks(t))//'"'
+            if (ios /= 0) call stop_text('[ERROR] [IGLOO-Parameters] probe-ids: bad token "'//trim(toks(t))//'"')
             ntot = ntot + (hi - lo + 1)
           enddo
           allocate(probeIDs(ntot))

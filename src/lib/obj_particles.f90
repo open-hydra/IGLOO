@@ -346,7 +346,7 @@ contains
   !  without a march (the limit U -> 0+). A ratio that is not finite at a finite gas speed > 0 is a defect: stop.
   subroutine initializePart(self,block,gasblock,rhoTab,noRatio)
     use IGLOO_data_block, only: obj_flowblock
-    use IGLOO_Mod_MPI,    only: mpi_size_, region_fail
+    use IGLOO_Mod_MPI,    only: mpi_size_, region_fail, stop_text
     implicit none
     class(obj_particle), intent(inout) :: self
     type(obj_block),     intent(in)    :: block(nb)
@@ -458,7 +458,7 @@ contains
           self%gone = .true.
           return
         endif
-        error stop trim(msg)
+        call stop_text(trim(msg))
       endif
     end subroutine ratioOverDelta
 

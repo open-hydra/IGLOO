@@ -88,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   same to the byte.
 
 ### Fixed
+- With ifx, a stop message built at run time came out as garbage: it is now written whole.
 - Phase file: a group count that is not an integer stops the setup with ifx too (ifx read "18.015" as 18).
 - A parcel that the drag stops short of a cell face ends its segment inside the cell; the solver no longer fails on it.
 - A parcel that never leaves the domain stops the run with the reason once its records pass 1 GiB (it crashed).

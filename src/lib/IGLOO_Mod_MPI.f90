@@ -16,7 +16,7 @@ module IGLOO_Mod_MPI
   logical, public :: mpi_is_root = .true.
 
   public :: mpi_init_env, mpi_finalize_env, mpi_barrier_env
-  public :: mpi_abort_all, check_mpi_error
+  public :: mpi_abort_all, check_mpi_error, stop_text
   public :: owns_particle
   public :: rank_suffix
   public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion
@@ -333,6 +333,14 @@ contains
     enddo
 
   end subroutine reduce_accumulators
+
+
+  !> error stop with a message built at run time: ifx 2023 writes garbage for a stop code that is an expression
+  !> (a concatenation, a trim), not for a variable.
+  subroutine stop_text(text)
+    character(len=*), intent(in) :: text
+    error stop text
+  end subroutine stop_text
 
 
   !> Records a fatal error inside a parcel loop (any thread; the first message is kept). The caller

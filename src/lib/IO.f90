@@ -32,7 +32,7 @@ contains
     use IGLOO_IO_INI,          only: fini, select_material_models, finalize_material_models, &
                                      read_breakup_constants, refuse_models_file
     use IGLOO_Material_Constants
-    use IGLOO_Mod_MPI,         only: mpi_is_root
+    use IGLOO_Mod_MPI,         only: mpi_is_root, stop_text
     use Lib_ORION_data
     use Lib_Tecplot
     use IGLOO_Lib_Evaporation, only: Patm, Ru, invTboil_at, COMB_BECKSTEAD, COMB_DIRECT
@@ -477,13 +477,13 @@ contains
         write(*,'(A)') ' [ERROR] '//material_label(i)//': '//constant_key(c)//' is given both on the material line '// &
           'and as the '//label//' column of properties.dat: keep one, or give it in ['//constant_section(c)// &
           '] of input.ini'
-        error stop 'IGLOO: '//constant_key(c)//' given both on the material line and as a properties.dat column'
+        call stop_text('IGLOO: '//constant_key(c)//' given both on the material line and as a properties.dat column')
       case (FROM_INI)
         if (c == C_LV .or. c == C_MV) then
           write(*,'(A)') ' [ERROR] '//material_label(i)//': ['//constant_section(c)//'] '//constant_key(c)// &
             ' is set and properties.dat gives the '//label//' column, which its other vapour columns go with: remove '// &
             'the key, or give - for this material'
-          error stop 'IGLOO: '//constant_key(c)//' given both in input.ini and as a properties.dat column'
+          call stop_text('IGLOO: '//constant_key(c)//' given both in input.ini and as a properties.dat column')
         endif
         if (mpi_is_root) write(*,'(A,ES12.5,A)') '[WARNING] IGLOO: '//material_label(i)//': '//constant_key(c)// &
           ' is given by input.ini, ['//constant_section(c)//']', constant_value(c, i), ', and by the '//label// &
@@ -618,7 +618,7 @@ contains
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_RayFaceIntersection3D, only: computeArea
     use IGLOO_Lib_Statistics,        only: DiracDistr, TableDistrBase
-    use IGLOO_Mod_MPI,               only: mpi_is_root
+    use IGLOO_Mod_MPI,               only: mpi_is_root, stop_text
     implicit none
     character(len=*)     , intent(in)    :: name
     type(obj_material)   , intent(in)    :: material(nm)
@@ -849,13 +849,13 @@ contains
                 write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: a '//codeTxt//' inlet line without its 10th '// &
                   'field G, the fixed mass flux of the cell: written by an ATLAS before the mixture rule over the '// &
                   'dispersed phases (its field 1 is krho); regenerate it with ATLAS BCB'
-                error stop 'IGLOO: bc.txt '//codeTxt//' line without G (an ATLAS before the mixture rule): regenerate it'
+                call stop_text('IGLOO: bc.txt '//codeTxt//' line without G (an ATLAS before the mixture rule): regenerate it')
               endif
               read(tok(10),*,iostat=ios) propBuffer(10)
               if (ios /= 0) then
                 write(*,'(A)') ' [ERROR] INPUT/'//trim(name)//'bc.txt: the 10th field G of a '//codeTxt//' inlet '// &
                   'line is not a number'
-                error stop 'IGLOO: bc.txt '//codeTxt//' field G unreadable'
+                call stop_text('IGLOO: bc.txt '//codeTxt//' field G unreadable')
               endif
             endif
             ! Col 2 of a 411/413 line: the injection length delta [m], a finite number > 0 (an unreadable token reads 0,
@@ -907,7 +907,7 @@ contains
             write(*,'(A,I0,A,I0,A,I0,A,I0,A,ES13.6,A,ES13.6)') ' [IGLOO::read_cdp_bc_file] '//codeTxt//' inlet, block ', &
               b, ' face ', f, ' cell (', m, ',', n, '): smallest krho/(1 - krho_tot) ', &
               minval(cell%properties(1:totFam, 1)), ', smallest G ', minval(cell%properties(1:totFam, 10))
-            error stop 'IGLOO: bc.txt '//codeTxt//' inlet: krho/(1 - krho_tot) and G must be finite and >= 0'
+            call stop_text('IGLOO: bc.txt '//codeTxt//' inlet: krho/(1 - krho_tot) and G must be finite and >= 0')
           endif
         endif
         end associate
