@@ -12,6 +12,8 @@ module IGLOO_data_block
   type, public :: obj_bc_cell
     real(R8),dimension(:,:),allocatable :: properties !> first index per group (family)
     real(R8)     :: mdotGas   = 0._R8 !> gas mass flow rate [kg/s]; external (coupled) or LSQ-extrapolated
+    real(R8)     :: uGasFace(3) = 0._R8 !> gas velocity of the face [m/s], the reference of a 401/411 injection: external
+                                        !  (coupled: the face state of the gas solver's inflow flux) or LSQ-extrapolated
     real(R8)     :: area      = 0._R8 !> face area [m²]
     integer      :: nInj      = 0     !> injection particles pinned in this cell
     integer      :: bcdef     = 0     !> boundary code; 0 until read_cdp_bc_file tags the cell
@@ -2289,7 +2291,8 @@ contains
 
 
   !> Gas mass flow rate through a boundary cell from a first-order least-squares extrapolation
-  !  of density and velocity to the face (cell%area set first); no-op when cell%mdotGas /= 0.
+  !  of density and velocity to the face (cell%area set first), and that face velocity (cell%uGasFace);
+  !  no-op when cell%mdotGas /= 0.
   subroutine initMdotGas(self, cell, cellCenters, i_b, j_b, k_b)
     implicit none
     class(obj_flowblock), intent(in)    :: self
@@ -2347,6 +2350,7 @@ contains
       rho_face = sum(self%density(:, i_b, j_b, k_b))
       u_face   = self%velocity(:, i_b, j_b, k_b)
       cell%mdotGas = rho_face * abs(dot_product(u_face, cell%normal)) * cell%area
+      cell%uGasFace = u_face
       return
     endif
 
@@ -2397,6 +2401,7 @@ contains
     endif
 
     cell%mdotGas = rho_face * abs(dot_product(u_face, cell%normal)) * cell%area
+    cell%uGasFace = u_face
   end subroutine initMdotGas
 
 

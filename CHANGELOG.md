@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- Injection: a 401 or 411 parcel starts from the gas velocity of the inlet FACE, `obj_bc_cell%uGasFace`, in place of
+  that of its injection cell: kV times it (401), the speed ratio over δ times it with U its magnitude (411), along it
+  for the `normal` direction token, its magnitude along explicit angles. A coupler sets it every sweep (hydra-MI2:
+  the face state of MOSE's inflow flux); standalone it is the face value of the least-squares extrapolation that
+  gives `mdotGas`. The 402, 403 and 413 inlets keep the gas velocity of the injection cell; the particle mass flow is
+  unchanged. The run log's line of 411/413 parcels given the speed ratio 1 now names the reference gas speed
+  (411: of the face, 413: of the injection cell).
+
 ### Added
 - Injection: the boundary codes 411 and 413, a 401 and a 403 whose payload field 2 is an injection length δ [m] in
   place of kV. Each parcel starts at the speed ratio a particle of its own diameter, released at rest, reaches over δ

@@ -66,9 +66,9 @@ The last column is what the code does to the **gas** ghost ring under `gas-order
 | `100` | Unresolved connection | ATLAS's code for a connection or chimera facelet that found no partner or donor; header only. The particle leaves the domain there. | Linear fill. |
 | `300` | Symmetry / reflection | Velocity is reflected through the face normal (elastic wall). Grazing impacts ($v_n / \|v\| < 0.02$) slide along the face to prevent micro-bounce skating, set back `graze-standoff` parcel diameters inside the cell; in the corner of two symmetry faces the parcel is set clear of both (`corner-clear`). | **Mirror ghost** — the ghost node is the mirror image of the node one step inside (behind the edge of two planes: the point that puts the centre of the four nodes around the edge on it) and takes the mirrored state, so the sampled `v_n` is 0 over the whole plane and only the velocity along the edge is left on the edge of two planes. Scalars and tangential velocity are even across the plane: where the next node inside lies on the normal (skew below 0.1) the plane takes the value of the fit $a + b\,d^2$ through the two nodes ($d$ the distance from the plane), elsewhere the first node's value. A fitted scalar that is not positive falls back to the first node's value. The nodes on the axis of an axisymmetric mesh keep the axis rule (code 200 below). |
 | `200` | Axisymmetric wedge | Position and velocity are rotated by $\pm\Delta\theta$ about the x-axis to fold the particle back into the wedge sector. `face6` (+k) rotates by $-\Delta\theta$; `face5` (-k) by $+\Delta\theta$. $\Delta\theta$ is the wedge angle, computed from the mesh k-layer geometry. | Linear fill; a ghost node on the axis is then overridden: the scalars and the axis-parallel velocity take the value on the axis of the fit $a + b\,r^2$ through the first two cells of the index line (the first cell's value where there is no second cell, where the radius does not grow along the line, or where a fitted scalar is not positive), the velocity normal to the axis is zero. |
-| `401` | Inlet (krho) | Injection boundary; mass loading `krho` ≥ 0 per family, the fraction of the flow of the mixture. ATLAS writes column 1 as $k_\rho/(1-k_{\rho,\mathrm{tot}})$ and column 10 as $G$, $k_{\rho,\mathrm{tot}}$ the sum of `krho` over every family of every dispersed phase of the cell and $G$ the sum of the mass fluxes `gp` of its 402/403 records (the gas not included): the particle mass flow is $\dot{m}_p = \frac{k_\rho}{1-k_{\rho,\mathrm{tot}}} (\dot{m}_\mathrm{gas} + G A_\mathrm{cell})$. A 401 line without column 10 (an ATLAS before this rule), or a column 1 or $G$ that is negative or not finite, stops the setup (see [Several families](#several-families)); a family whose column 1 is 0 in a cell pins no parcel there. | Linear fill. |
+| `401` | Inlet (krho) | Injection boundary; mass loading `krho` ≥ 0 per family, the fraction of the flow of the mixture. ATLAS writes column 1 as $k_\rho/(1-k_{\rho,\mathrm{tot}})$ and column 10 as $G$, $k_{\rho,\mathrm{tot}}$ the sum of `krho` over every family of every dispersed phase of the cell and $G$ the sum of the mass fluxes `gp` of its 402/403 records (the gas not included): the particle mass flow is $\dot{m}_p = \frac{k_\rho}{1-k_{\rho,\mathrm{tot}}} (\dot{m}_\mathrm{gas} + G A_\mathrm{cell})$. A 401 line without column 10 (an ATLAS before this rule), or a column 1 or $G$ that is negative or not finite, stops the setup (see [Several families](#several-families)); a family whose column 1 is 0 in a cell pins no parcel there. The parcels start at $k_V$ times the gas velocity of the face, $\mathbf{u}_\mathrm{face}$ (see [The gas velocity of the face](#the-gas-velocity-of-the-face)). | Linear fill. |
 | `402` | Inlet (mass flux) | Injection boundary; particle mass flow specified as a flux $g_p$ [kg/(s·m²)]: $\dot{m}_p = g_p \cdot A_\mathrm{cell}$. | Linear fill. |
-| `403` | Inlet (mass flux variant) | Same as 402, the speed a factor $k_V$ on the gas speed (column 2) and the temperature absolute (column 5). | Linear fill. |
+| `403` | Inlet (mass flux variant) | Same as 402, the speed a factor $k_V$ on the gas speed of the injection cell (column 2) and the temperature absolute (column 5). | Linear fill. |
 | `411` | Inlet (krho, injection length) | A 401 whose column 2 is the injection length $\delta$ [m] in place of $k_V$: the parcels start at the speed of [The injection length](#the-injection-length-delta); every other column, the mass flow and the checks as 401. | Linear fill. |
 | `413` | Inlet (mass flux, injection length) | A 403 whose column 2 is the injection length $\delta$ [m] in place of $k_V$; every other column and the mass flow as 403. | Linear fill. |
 | All others | Wall / outflow | The parcel leaves the domain. Its exit position, speed, impact angle, cell face area and the face's code (`bc`) are recorded in `outloc-<mat>.dat`. | `301` — the code ATLAS writes for a dispersed phase at a `type = wall` patch, and therefore the one a gas-solid wall reaches IGLOO as — keeps the linear fill with the interior partner's normal velocity reflected into the ghost (`v_g·n = −v_i·n`): the sampled `v_n` is 0 at the face centres; a non-positive extrapolated scalar falls back to zero-gradient. Every other code, `400` (the box generators' outlet/side tag) included, keeps the linear fill. |
@@ -120,7 +120,7 @@ Per-cell injection properties stored in `bc.txt` columns (after the `bcdef` colu
 | Column | Quantity |
 |--------|---------|
 | 1 | $k_\rho/(1-k_{\rho,\mathrm{tot}})$ (401, as ATLAS writes it) or mass flux `gp` [kg/(s·m²)] (402/403) |
-| 2 | Particle velocity fraction $k_V = \|v_p\| / \|u_g\|$ (401/403); the absolute speed [m/s] (402); the injection length $\delta$ [m] (411/413) |
+| 2 | Particle velocity fraction $k_V = \|v_p\| / \|u_g\|$, $u_g$ the gas velocity of the face (401) or of the injection cell (403); the absolute speed [m/s] (402); the injection length $\delta$ [m] (411/413) |
 | 3 | Flow angle α (in-plane inclination from mesh normal) |
 | 4 | Flow angle β (out-of-plane) |
 | 5 | Initial temperature $T_p$ [K] |
@@ -130,12 +130,28 @@ Per-cell injection properties stored in `bc.txt` columns (after the `bcdef` colu
 | 9 | Per-cell injection spacing override `ds` [m] (0 → use global `[IGLOO-BC] ds`) |
 | 10 | 401 and 411 only: $G$, the sum of the mass fluxes `gp` [kg/(s·m²)] of the 402/403 records of the cell over every dispersed phase (required) |
 
+### The gas velocity of the face {#the-gas-velocity-of-the-face}
+
+A 401 or 411 inlet takes as its reference gas velocity, the one $k_V$ (401) or the speed ratio over $\delta$ (411)
+multiplies, the gas velocity of the inlet **face**, $\mathbf{u}_\mathrm{face}$, not that of the injection cell: next
+to a wall that blows the gas in (a burning grain) the cell's velocity is set by the flow along the wall, not by the
+gas leaving the face. With the `normal` direction token the parcel starts along $\mathbf{u}_\mathrm{face}$,
+$\mathbf{v}_p = k_V\,\mathbf{u}_\mathrm{face}$ (a face at rest, speed 0 or below $10^{-20}$ m/s, gives the
+inward face normal at that speed); with explicit angles it starts along the angles at the speed $k_V\,|\mathbf{u}_\mathrm{face}|$.
+A coupler sets $\mathbf{u}_\mathrm{face}$ at every sweep: hydra-MI2 hands IGLOO the velocity of the face state of
+MOSE's inflow flux (the inlets 401–404 of the gas, a grain of mode 2 among them; 0 while MOSE holds the face closed),
+next to the gas mass flow $\dot m_\mathrm{gas}$. Run alone, IGLOO takes the face value of the first-order
+least-squares extrapolation of the gas velocity that also gives $\dot m_\mathrm{gas}$ at setup. The 402, 403 and 413
+inlets keep the gas velocity of the injection cell; the particle mass flow of every inlet is unchanged. Verified by
+the `inlet-face-velocity` case (see [Injection](../vv/injection.md#inlet-lattices)).
+
 ### The injection length $\delta$ {#the-injection-length-delta}
 
 A 411 (413) cell is a 401 (403) whose column 2 is a length $\delta > 0$ [m]: each parcel starts, in place of
 $k_V$, at the speed ratio $K = v/U$ that a particle of its own (sampled) diameter, released at rest, reaches over the
-distance $\delta$ in the gas of its injection cell under the drag law of `[IGLOO-Models] drag`; $U$ is the gas speed
-of that cell, the one $k_V$ multiplies on a 401/403, and the direction is the 401/403 one. The drag gives
+distance $\delta$ in the gas of its injection cell under the drag law of `[IGLOO-Models] drag`; $U$ is the speed of
+the reference gas velocity, the one $k_V$ multiplies on a 401/403 (411: of the face, $|\mathbf{u}_\mathrm{face}|$;
+413: of the injection cell), and the direction is the 401/403 one. The drag gives
 $dv/dt = (U - v)/\tau(w)$, $\tau(w) = 4\rho_p d^2/(3 C_d \mathrm{Re}\, \mu_g)$ at the slip $w = U - v$, with
 $\mathrm{Re} = \rho_g w d/\mu_g$, the slip Mach number $w/a_g$, the temperature ratio $T_p/T_g$ ($T_p$ the parcel's
 injection temperature) and $\rho_p$ the density of its injection mass at $T_p$ (the material's table, or its mixture
@@ -144,8 +160,8 @@ $\tau = \rho_p d^2/(18\mu_g)$ and $-\ln(1 - K) - K = \delta/(U\tau)$. IGLOO inte
 $dx/dW = U (1 - e^{-W})\, \tau(U e^{-W})$ in $W = -\ln(1 - v/U)$ by composite Simpson on panels of 0.05, bisects
 (60 steps) the panel where $x$ reaches $\delta$, and gives $K = 1 - e^{-W}$; $K = 1$ when $W$ reaches 40 first
 (a 1 µm particle over a centimetre, for example). The setup log counts the cells once:
-`[IGLOO] injection length delta (codes 411/413) on N inlet cells: ...`. A parcel whose cell gas speed is 0 or
-not finite takes $K = 1$ without a march (the limit $U \to 0^+$, where the relaxation length $U\tau$ vanishes: the
+`[IGLOO] injection length delta (codes 411/413) on N inlet cells: ...`. A parcel whose reference gas speed is 0
+or not finite takes $K = 1$ without a march (the limit $U \to 0^+$, where the relaxation length $U\tau$ vanishes: the
 parcel leaves at the gas speed, 0, or carries the non-finite gas state on as a 401 with $k_V = 1$ would); the run log
 counts those parcels once per sweep: `[IGLOO] N parcel(s) of a 411/413 inlet given the speed ratio 1, no march over
 delta: ...`. A ratio that is not finite at a finite gas speed above 0 (no finite relaxation time: a zero gas

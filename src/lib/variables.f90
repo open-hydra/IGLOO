@@ -38,7 +38,7 @@ module IGLOO_variables
   integer  :: nInjNoCell = 0  !> per-sweep: parcels whose injection point no cell holds (not integrated)
   integer  :: nDualMiss = 0   !> per-sweep: gas dual-cell searches no candidate accepted (the nearest one taken)
   integer  :: nInjMoved = 0   !> per-sweep: pinned parcels whose injection point lies outside its injection cell
-  integer  :: nInjNoRatio = 0 !> per-sweep: parcels of a 411/413 inlet at ratio 1 (gas speed 0 or not finite)
+  integer  :: nInjNoRatio = 0 !> per-sweep: parcels of a 411/413 inlet at ratio 1 (reference gas speed 0 or not finite)
   integer  :: nKHRTwarn = 0   !> per-sweep: KH-RT evaluations outside the model's hypotheses
   integer  :: fsample, nb, nm, nfam, iprint, trajSample
   !> The rows of the mass source, per cell [per second]. The nm net rows are always there; each block after them

@@ -6,8 +6,8 @@ A 2x2x2 box, the gas at rest, four inlet cells coded 411 (delta = 1.0e-3 m), one
 
 Gates
   U1  the run log carries, once, the sweep's line
-      " [IGLOO] 4 parcel(s) of a 411/413 inlet given the speed ratio 1, no march over delta: the injection cell's gas
-      speed is 0 or not finite"
+      " [IGLOO] 4 parcel(s) of a 411/413 inlet given the speed ratio 1, no march over delta: the reference gas speed
+      (411: of the face, 413: of the injection cell) is 0 or not finite"
   U2  the setup line "[IGLOO] injection length delta (codes 411/413) on 4 inlet cells" once
   U3  four trajectories, each first row at u = v = w = 0 (the gas speed times the ratio), x = 0
 """
@@ -15,8 +15,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-COUNT = (" [IGLOO] 4 parcel(s) of a 411/413 inlet given the speed ratio 1, no march over delta: the injection cell's"
-         " gas speed is 0 or not finite")
+COUNT = (" [IGLOO] 4 parcel(s) of a 411/413 inlet given the speed ratio 1, no march over delta: the reference gas"
+         " speed (411: of the face, 413: of the injection cell) is 0 or not finite")
 SETUP = "[IGLOO] injection length delta (codes 411/413) on 4 inlet cells"
 
 
