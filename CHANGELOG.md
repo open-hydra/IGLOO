@@ -88,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   same to the byte.
 
 ### Fixed
+- Phase file: a group count that is not an integer stops the setup with ifx too (ifx read "18.015" as 18).
 - A parcel that the drag stops short of a cell face ends its segment inside the cell; the solver no longer fails on it.
 - A parcel that never leaves the domain stops the run with the reason once its records pass 1 GiB (it crashed).
 - Geometry: a cell's volume is the integral of det J of the trilinear map of its nodes, the volume its bilinear faces

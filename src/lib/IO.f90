@@ -89,7 +89,9 @@ contains
       endif
       material(i)%matName = tok
       call next_token(wholestring, p, tok)
-      read(tok,*,iostat=ios) material(i)%ngroups
+      !> digits only: a list-directed read of "18.015" gives 18 under ifx
+      ios = 1
+      if (len_trim(tok) > 0 .and. verify(trim(tok), '0123456789') == 0) read(tok,*,iostat=ios) material(i)%ngroups
       if (ios /= 0) then
         write(*,'(A,I0,A)') ' [ERROR] INPUT/'//trim(prefix)//'phase.txt line ', i+1, &
                             ': group count "'//trim(tok)//'" is not an integer'
