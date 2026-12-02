@@ -385,7 +385,7 @@ contains
         use IGLOO_particles, only: obj_particle
         use Lib_RHS, only: setupRHS, packAuxVars, nauxvar, nauxstate
         real(R8), allocatable, intent(out) :: aux(:), auxst(:)
-        real(R8), intent(out) :: gas(9), gasNodes(9,8), Z(9), mm
+        real(R8), intent(out) :: gas(10), gasNodes(10,8), Z(9), mm
         type(obj_particle) :: p
         integer(I4) :: nAux, nAuxSt, nEvV
         logical :: propFlags(7)
@@ -417,14 +417,14 @@ contains
 
         mm = cRhol*(PI/6._R8)*cD**3
         p%cp = cCl;  p%rho = cRhol;  p%d = cD;  p%m = mm;  p%sigma = cSig;  p%mup = cMup
-        p%Mv = Mv;  p%Lv = Lv;  p%cpv = cpv;  p%Le = 1._R8;  p%Yinf = cYinf
+        p%Mv = Mv;  p%Lv = Lv;  p%cpv = cpv;  p%Le = 1._R8
         p%LvMvOverRu = Lv*Mv/Ru;  p%invTboil = cInvTb;  p%alphaE = 1._R8
         p%kLiq = cKl;  p%muLiq = cMul;  p%emissivity = cEps
         allocate(aux(nauxvar), auxst(max(1,nauxstate)))
         auxst = 0._R8
         call packAuxVars(p, nauxvar, aux)
         !> production gas contract: [rho, u, v, w, T, mu, gamma, R, k]; the drop at rest, the gas at the slip velocity
-        gas = [rho_g, cSlip, 0._R8, 0._R8, cTg, mu_g, gam, Rg, kg]
+        gas = [rho_g, cSlip, 0._R8, 0._R8, cTg, mu_g, gam, Rg, kg, cYinf]   ! slot 10: the gas's vapour
         gasNodes = spread(gas, 2, 8)
         Z = 0._R8
         Z(7) = cTbar;  if (cH) Z(7) = hTab(nint(cTbar))
@@ -436,7 +436,7 @@ contains
         use Lib_RHS, only: rhsEvaporation, rhsEvapBreakup, nauxvar, nauxstate
         real(R8), intent(out) :: Fo(9), tso
         real(R8), allocatable :: aux(:), auxst(:), klA(:), epsA(:), muA(:)   !> unallocated: the optional table absent
-        real(R8) :: gas(9), gasNodes(9,8), gasVert(3,8), Z(9), mm
+        real(R8) :: gas(10), gasNodes(10,8), gasVert(3,8), Z(9), mm
         call prep(aux, auxst, gas, gasNodes, Z, mm)
         gasVert = 0._R8
         Fo = 0._R8
@@ -446,16 +446,16 @@ contains
         if (cModel == 2) then
             if (cMuTab) then
                 call rhsEvaporation(8, 0._R8, Z(1:8), Fo(1:8), aux, nauxvar, auxst, max(1,nauxstate), &
-                                    hTab, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 9, 8, mupTabM=muA, &
+                                    hTab, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 10, 8, mupTabM=muA, &
                                     TsOut=tso, kLiqTabM=klA, epsTabM=epsA)
             else
                 call rhsEvaporation(8, 0._R8, Z(1:8), Fo(1:8), aux, nauxvar, auxst, max(1,nauxstate), &
-                                    hTab, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 9, 8, TsOut=tso, &
+                                    hTab, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 10, 8, TsOut=tso, &
                                     kLiqTabM=klA, epsTabM=epsA)
             endif
         else
             call rhsEvapBreakup(9, 0._R8, Z, Fo, aux, nauxvar, auxst, max(1,nauxstate), &
-                                hTab, dtab, muA, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 9, 8, TsOut=tso, &
+                                hTab, dtab, muA, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 10, 8, TsOut=tso, &
                                 kLiqTabM=klA, epsTabM=epsA)
         endif
     end subroutine rhs_at
@@ -466,11 +466,11 @@ contains
         real(R8), intent(out) :: tso
         integer,  intent(out) :: st
         real(R8), allocatable :: aux(:), auxst(:)
-        real(R8) :: gas(9), gasNodes(9,8), Z(9), mm, dd, rr, vd(3)
+        real(R8) :: gas(10), gasNodes(10,8), Z(9), mm, dd, rr, vd(3)
         call prep(aux, auxst, gas, gasNodes, Z, mm)
         call geom(mm, dd, rr)
         vd = [cSlip, 0._R8, 0._R8]
-        call p2tSurface(cTbar, cRhol, dd, mm, gas, 9, vd, cSlip, rr, aux, nauxvar, cCl, cMul, &
+        call p2tSurface(cTbar, cRhol, dd, mm, gas, 10, vd, cSlip, rr, aux, nauxvar, cCl, cMul, &
                         dtab, dtab, dtab, tso, st)
     end subroutine p2t_direct
 

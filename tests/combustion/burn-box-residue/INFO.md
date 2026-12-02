@@ -20,7 +20,7 @@ group's offset (the parcels of the earlier groups naming the same product) plus 
 `out-file = S`, `out-time = on`, `mollify = off`. Its own `INPUT/phase.txt`:
 
     condensed-dispersed
-    A 1 q-comb=1000000 K-burn=2.0e-6 n-burn=1.8 X-eff=0.5 beta-part=0.3 T-ign=550 share=0.2 yield=1.8894414971926081 carried=OX residue=on
+    A 1 q-comb=1000000 K-burn=1.0e-6 n-burn=1.8 beta-part=0.3 T-ign=550 share=0.2 yield=1.8894414971926081 carried=OX residue=on
     OX 0 T-melt=2327 h-fus=1.08949e6 cp-solid=1360
 
 with `combustion = Beckstead none`, `carry = constant none`, `solidification = off on` in `[IGLOO-Physics]`.

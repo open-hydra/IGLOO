@@ -78,7 +78,7 @@ program test_ghost_bc
     implicit none
 
     real(real64), parameter :: H = 0.25_real64
-    integer,      parameter :: NSP = 9              ! rho u v w T mu gamma R k
+    integer,      parameter :: NSP = 10             ! rho u v w T mu gamma R k, the gas fraction of material 1
     integer :: nfail
     !> field of the two-block cases: T = fa + fb*x + fc*y + fd*z + fq*x^2, u = 1 + (T - fa)/100
     real(real64) :: fa = 300.0_real64, fb = 0.0_real64, fc = 0.0_real64, fd = 0.0_real64, fq = 0.0_real64
@@ -644,7 +644,7 @@ contains
         real(real64),        intent(in)  :: p(3)
         real(real64),        intent(out) :: gs(NSP)
         real(real64) :: gn(NSP,4), vert(3,4)
-        call sol%gasProperties(gn, [i, 1, 1])
+        call sol%gasProperties(gn, [i, 1, 1], 1)
         call sol%getVertices([i, 1, 1], vert, .true.)
         call sampleGas2D(vert, gn, p, NSP, gs)
     end subroutine plane2D
@@ -656,7 +656,7 @@ contains
         real(real64),        intent(in)  :: p(3)
         real(real64),        intent(out) :: gs(NSP)
         real(real64) :: gn(NSP,8), vert(3,8), xi(3)
-        call sol%gasProperties(gn, si)
+        call sol%gasProperties(gn, si, 1)
         call sol%getVertices(si, vert, .false.)
         xi = 0.5_real64
         call interp2ndOrder(vert, gn, p, NSP, xi, gs)

@@ -4,7 +4,7 @@
 model 2's: J = ∫m dt and W = ∫m g·v dt at the last two slots, or W alone with the Eulerian output on.
 
 **Fixture.** `INPUT/` is `combustion/burn-box`'s (symlink): the shared box, 25 aluminium drops of 30 µm, κ_v = 1,
-T₀ = T_g = 600 K, ρ_p = 2950, c_p = 1250, `combustion=Beckstead` with K-burn 4.5e-7, n 1.8, X-eff 0.5, T-ign 550 K,
+T₀ = T_g = 600 K, ρ_p = 2950, c_p = 1250, `combustion=Beckstead` with K-burn 2.25e-7, n 1.8, T-ign 550 K,
 q-comb 10⁶ J/kg. `input.ini` is burn-box's with `body-accel = 0 −200 0`, `out-file = ALL`, `out-time = on` and
 `time-end = 6.875e-3` (every parcel stops mid-cell 28, before any reaches a wall). `check.py` also runs the case with
 `out-file = S` in `ref-S/`. burn-box's own trajectory oracle does not apply: the slip changes the drop's heat.

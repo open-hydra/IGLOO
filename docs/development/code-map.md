@@ -106,7 +106,7 @@ the array `ep(nep)`:
 | `Lv` | `ep(iLv)` |
 | `cpv` | `ep(icpv)` |
 | `Le` | `ep(iLe)` |
-| `Yinf` | `ep(iYinf)` |
+| the vapour mass fraction of the gas, set at each evaluation from the gas sample | `ep(iYinf)` |
 | `boiling-temperature` | `ep(iinvTboil)` = $1/T_\mathrm{boil}$ |
 | Clausius–Clapeyron slope | `ep(iLvMvOverRu)` = $L_v M_v / R_u$ |
 
@@ -116,7 +116,8 @@ Langmuir–Knudsen fixed point; a parcel whose bracket fails is counted into
 
 ### Combustion
 
-`Lib_Combustion.f90` holds the Beckstead closure (the oxidizer exponent is the parameter `aXeff`), `directRate` and
+`Lib_Combustion.f90` holds the Beckstead closure (the oxidiser mole fraction $X$ is the gas sample's, slot `igf` of
+`IGLOO_Mod_Gas_Fraction`, its exponent the parameter `aXeff`), `directRate` and
 the onset factor `directOnset` of the direct law, the lobe table (`buildLobeTable`, `lobeF`: 513 nodes in $\alpha$,
 bisection on $f_\mathrm{ox}$, linear in $(1 - f_\mathrm{ox})^{1/3}$) and the stretches: `carryStretch`,
 `carryStretchX0` (initial oxide), `carryLawPath` (Gallier's law, per parcel). The yield is the auxiliary slot `imYld`.

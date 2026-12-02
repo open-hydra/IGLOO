@@ -90,7 +90,8 @@ output written).
 | `refuse-comb-brk` | `burn-box`'s case, `INPUT/` symlinked: `combustion = Beckstead` with `breakup = TAB` | `combustion=Beckstead with breakup is not supported` |
 | `refuse-comb-kburn` | `burn-box`'s case, own `phase.txt`: `combustion = Beckstead` without `K-burn` | `IGLOO: combustion = Beckstead requires K-burn` |
 | `refuse-comb-nburn` | `burn-box`'s case, own `phase.txt`: `n-burn=3.0` | `IGLOO: n-burn must be in (0, 3)` |
-| `refuse-comb-xeff` | `burn-box`'s case, own `phase.txt`: `X-eff=1.5` | `IGLOO: X-eff must be in (0, 1]` |
+| `refuse-comb-xeff` | `burn-box`'s case, own `phase.txt`: `X-eff=0.5`, a removed constant | `IGLOO: a removed constant` |
+| `refuse-yinf-removed` | `lk-d2law`'s case, `[IGLOO-Evaporation] vapour-mass-fraction = 0` | `IGLOO: a removed constant` |
 | `refuse-carried-unknown` | `burn-box`'s case, own `phase.txt`: `carried=Al2O3`, no material of the phase file | `IGLOO: the carried material is no material of the phase file` |
 | `refuse-carry-no-share` | `burn-box`'s case, own `phase.txt`: `carry = constant` without `share` | `IGLOO: carry = constant requires share` |
 | `refuse-direct-no-tburn` | `burn-box`'s case, own `phase.txt`: `combustion = direct` without `T-burn`, though `boiling-temperature` is given | `IGLOO: combustion = direct requires T-burn` |

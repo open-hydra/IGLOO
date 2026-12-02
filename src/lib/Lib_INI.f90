@@ -416,6 +416,7 @@ contains
   subroutine check_sections()
     use IGLOO_Register,       only: Register_IGLOO_Params
     use IGLOO_Input_Registry, only: reg
+    use IGLOO_Material_Constants, only: removed_constant
     implicit none
     character(len=16), parameter :: checked(4) = [character(len=16) :: 'IGLOO-Parameters', 'IGLOO-IO', &
                                                   'IGLOO-Numerics', 'IGLOO-Physics']
@@ -476,15 +477,19 @@ contains
     function place(key) result(text)
       character(len=*), intent(in)  :: key
       character(len=:), allocatable :: text
-      character(len=9), parameter :: old(10)  = [character(len=9) :: 'Mv', 'Lv', 'cpv', 'Le', 'Yinf', 'mu', 'heat', &
+      character(len=9), parameter :: old(9)  = [character(len=9) :: 'Mv', 'Lv', 'cpv', 'Le', 'mu', 'heat', &
         'interface', 'blowing', 'timing']
-      character(len=40), parameter :: new(10) = [character(len=40) :: '[IGLOO-Evaporation] vapour-molar-mass', &
+      character(len=40), parameter :: new(9) = [character(len=40) :: '[IGLOO-Evaporation] vapour-molar-mass', &
         '[IGLOO-Phase] latent-heat', '[IGLOO-Evaporation] vapour-specific-heat', &
-        '[IGLOO-Evaporation] lewis-number', '[IGLOO-Evaporation] vapour-mass-fraction', '[IGLOO-Phase] mu-liq', &
+        '[IGLOO-Evaporation] lewis-number', '[IGLOO-Phase] mu-liq', &
         '[IGLOO-Physics] heat-transfer', '[IGLOO-Physics] evaporation-interface', &
         '[IGLOO-Physics] evaporation-blowing', '[IGLOO-IO] timers']
       integer :: k
 
+      if (len(removed_constant(key)) > 0) then
+        text = key//' '//removed_constant(key)
+        return
+      endif
       do k = 1, size(old)
         if (old(k) /= key) cycle
         text = trim(new(k))

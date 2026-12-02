@@ -15,6 +15,8 @@ module IGLOO_Lib_Evaporation
     !> Evaporation parameter array: contiguous layout (order mirrored by Lib_RHS ind_Mv..)
     integer(I4), parameter, public :: nep = 10
     integer(I4), parameter, public :: iMv=1, iLv=2, icpv=3, iLe=4
+    !> iYinf: the vapour mass fraction of the gas around the parcel, not a constant: the RHS sets it at each
+    !  evaluation from the gas sample (0 for IGLOO alone).
     integer(I4), parameter, public :: iYinf=5, iLvMvOverRu=6, iinvTboil=7
     !> alphaE consumed by the Langmuir-Knudsen interface; the liquid conductivity and viscosity by P2T.
     integer(I4), parameter, public :: ialphaE=8, ikLiq=9, imuLiq=10
@@ -211,7 +213,7 @@ contains
         real(R8), intent(in), optional :: psatExt   !> psat(Tp) from the properties table
         real(R8), intent(out), optional :: BMout    !> the Spalding number of the surface state (before LK), 0 if none
         logical,  intent(out), optional :: lkFail   !> the LK fixed point was not bracketed: the bracket's best estimate
-        real(R8) :: cpg, p, Mg, Pr, Sc, Re05, psat, Xs, Ys, BM
+        real(R8) :: cpg, p, Mg, Pr, Sc, Re05, psat, Xs, Ys, BM, Xinf
         logical  :: lkf
 
         mdot = 0._R8
@@ -224,7 +226,15 @@ contains
         cpg  = gamma * Rg / (gamma - 1._R8)
         if (cpg <= 0._R8) error stop 'evaporation: cpg<=0 (gas args scrambled?)'
         p    = rhog * Rg * Tg
+        !> Mg is the molar mass of the gas without its vapour, which the mass fractions of the
+        !  surface and of the far field are measured against: the mixture's Ru/Rg holds the
+        !  vapour already there. A gas of vapour alone (Xinf at 1) takes no more.
         Mg   = Ru / Rg
+        Xinf = ep(iYinf) * Mg / ep(iMv)
+        if (Xinf > 0._R8) then
+            if (Xinf >= 1._R8 - xsCap .or. ep(iYinf) >= 1._R8) return
+            Mg = (Mg - Xinf*ep(iMv)) / (1._R8 - Xinf)
+        endif
 
         !> Saturation pressure: tabulated, else Clausius-Clapeyron
         if (present(psatExt)) then

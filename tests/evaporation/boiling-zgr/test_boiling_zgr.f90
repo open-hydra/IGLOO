@@ -289,7 +289,7 @@ contains
         endif
         mo = rho_l*(PI/6._R8)*d0**3
         p%cp = c_l;  p%rho = rho_l;  p%d = d0;  p%m = mo;  p%sigma = 0.072_R8;  p%mup = 1.e-3_R8
-        p%Mv = Mv;  p%Lv = Lv;  p%cpv = cpv;  p%Le = 1._R8;  p%Yinf = 0._R8
+        p%Mv = Mv;  p%Lv = Lv;  p%cpv = cpv;  p%Le = 1._R8
         p%LvMvOverRu = Lv*Mv/Ru;  p%invTboil = cInvTb;  p%alphaE = 1._R8;  p%kLiq = 0._R8
         allocate(aux(nauxvar), auxst(max(1,nauxstate)))
         auxst = 0._R8

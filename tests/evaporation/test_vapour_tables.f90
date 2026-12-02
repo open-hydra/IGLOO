@@ -139,7 +139,7 @@ contains
         call setupRHS(2, 0, evapSel, 0, 0, 0, 0, propFlags, [real(R8)::], 0, 0._R8, nAux, nAuxSt, nEvV)
 
         p%cp = cp_l;  p%rho = rho_l;  p%d = dp;  p%m = rho_l*(PI/6._R8)*dp**3
-        p%Mv = Mv;  p%Lv = LvScal;  p%cpv = cpvScal;  p%Le = 1._R8;  p%Yinf = 0._R8
+        p%Mv = Mv;  p%Lv = LvScal;  p%cpv = cpvScal;  p%Le = 1._R8
         p%LvMvOverRu = Lv0*Mv/Ru;  p%invTboil = 1._R8/Tboil;  p%alphaE = 1._R8
         allocate(aux(nauxvar), auxst(max(1,nauxstate)))
         auxst = 0._R8
@@ -182,7 +182,7 @@ contains
 
         p%cp = cp_l;  p%rho = rho_l;  p%d = dp;  p%m = rho_l*(PI/6._R8)*dp**3
         p%sigma = sigma;  p%mup = mu_l
-        p%Mv = Mv;  p%Lv = LvScal;  p%cpv = cpv0;  p%Le = 1._R8;  p%Yinf = 0._R8
+        p%Mv = Mv;  p%Lv = LvScal;  p%cpv = cpv0;  p%Le = 1._R8
         p%LvMvOverRu = Lv0*Mv/Ru;  p%invTboil = 1._R8/Tboil;  p%alphaE = 1._R8
         allocate(aux(nauxvar), auxst(max(1,nauxstate)))
         auxst = 0._R8

@@ -1,2 +1,2 @@
 condensed-dispersed phase
-A 1 T-melt=2327 h-fus=1.07e6 cp-solid=600 q-comb=1000000 K-burn=4.5e-07 n-burn=1.8 X-eff=0.5 beta-part=0.3 T-ign=550
+A 1 T-melt=2327 h-fus=1.07e6 cp-solid=600 q-comb=1000000 K-burn=2.25e-07 n-burn=1.8 beta-part=0.3 T-ign=550

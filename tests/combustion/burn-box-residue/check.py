@@ -63,7 +63,7 @@ bb = cap.bb
 IGLOO = os.environ.get("IGLOO_EXE", os.path.abspath(os.path.join(HERE, "..", "..", "..", "bin", "IGLOO")))
 
 # ---- inputs: phase.txt (both lines) and the table's zones ----
-KEFF = 2.0e-6 * bb.XEFF
+KEFF = 1.0e-6                # phase.txt K-burn: a pure oxidiser, X = 1 (IGLOO alone)
 XI, NU, C_STRETCH = cap.XI, cap.NU, cap.C_STRETCH
 RHO_RES, CL, CS, HF, TM = 3950.0, 1887.6, 1360.0, 1.08949e6, 2327.0
 TN = 0.8 * TM

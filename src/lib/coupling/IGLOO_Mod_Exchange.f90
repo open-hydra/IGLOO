@@ -18,6 +18,11 @@
 !    add_birth_rate       new parcels of a born-only material (a line with no injection groups), born in a cell
 !    clear_import_rates   drop every offer, removal and birth
 !
+!  The gas (set once, kept for the run):
+!    set_gas_fraction     how a material reads what it finds in the gas from the species of the gas blocks: the
+!                         mass fraction of its vapour (evaporation), the effective oxidiser mole fraction (Beckstead);
+!                         without it, a dry gas and a pure oxidiser
+!
 !  material_id gives a material's index from its name, gen_diameter the diameter (its constant d-gen) the
 !  coupler gives the drops of the mass a burning material generates in another phase. A refusal comes back in plain words in `why` (empty when
 !  accepted); nothing is changed then.
@@ -29,6 +34,7 @@ module IGLOO_Mod_Exchange
   public :: exchange_t
   public :: material_id, gen_diameter, exchange_rate, gas_rate, track_processed
   public :: absorption_packet, add_absorption_rate, add_removal_rate, add_birth_rate, clear_import_rates
+  public :: set_gas_fraction
 
   !> One material's exchange in one cell [per second].
   type :: exchange_t
@@ -264,6 +270,54 @@ contains
     call mat%births%push(rec)
     end associate
   end subroutine add_birth_rate
+
+
+  !> How material m reads what it finds in the gas around its parcels, from the species densities rho_s of the gas
+  !> blocks (one weight per species, in their order):
+  !>
+  !>   x = sum_s a_s rho_s / sum_s b_s rho_s
+  !>
+  !>   an evaporating material   the mass fraction of its vapour v: a_s = 1 for s = v, else 0; b_s = 1
+  !>   combustion = Beckstead    the effective oxidiser mole fraction sum_s w_s X_s, w_s the weight of oxidiser s (the
+  !>                             coupling file's oxidiser lines) and M_s the molar masses: a_s = w_s/M_s, b_s = 1/M_s;
+  !>                             the parcels burn at K-burn x
+  !> The order-2 sampling interpolates x between the nodes as it does the temperature. why is empty when taken, else
+  !> it says why not, and nothing is set.
+  subroutine set_gas_fraction(igloo, m, a, b, why)
+    use IGLOO_Mod_Gas_Fraction, only: set_fraction_weights
+    use IGLOO_Lib_Evaporation,  only: COMB_BECKSTEAD
+    type(obj_IGLOO),               intent(in)  :: igloo
+    integer,                       intent(in)  :: m
+    real(R8),                      intent(in)  :: a(:), b(:)
+    character(len=:), allocatable, intent(out) :: why
+    integer :: k
+
+    why = ''
+    if (m < 1 .or. m > size(igloo%material)) then
+      why = 'no material of that index'
+      return
+    endif
+    if (igloo%material(m)%evapSelect == 0 .and. igloo%material(m)%combSelect /= COMB_BECKSTEAD) then
+      why = 'material '//trim(igloo%material(m)%matName)//' neither evaporates nor burns on Beckstead: it reads '// &
+            'nothing of the gas'
+      return
+    endif
+    do k = 1, size(igloo%gasblock)
+      if (size(igloo%gasblock(k)%density, 1) /= size(a)) then
+        why = 'the gas blocks hold a different number of species than the weights'
+        return
+      endif
+    enddo
+    if (size(b) /= size(a)) then
+      why = 'a and b must have one weight per species each'
+      return
+    endif
+    if (any(.not. (a >= 0._R8)) .or. any(.not. (b >= 0._R8)) .or. .not. any(b > 0._R8)) then
+      why = 'the weights must be finite and not negative, with at least one b above 0'
+      return
+    endif
+    call set_fraction_weights(size(igloo%material), m, a, b)
+  end subroutine set_gas_fraction
 
 
   !> Drop every offer to absorb, every removal and every birth.

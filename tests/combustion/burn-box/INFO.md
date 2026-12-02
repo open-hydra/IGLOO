@@ -33,5 +33,5 @@ The **experimental Fig. 1** (`t_b` vs `D`) is drawn by `beckstead-air`, beside t
 
 ## Pass criterion
 Truncation-budget tol on `d^n`; 0.1 K on `Tp`; 1% mass telescoping; ≥ 20 verified burners.
-Provenance: `make_box_case.py --kv 1.0 --kt 1.0 --rp 15e-6`; `input.ini` X-eff=0.5.
+Provenance: `make_box_case.py --kv 1.0 --kt 1.0 --rp 15e-6`; `input.ini` K-burn 2.25e-7 (X = 1: IGLOO alone).
 Full test matrix (CB1–CB4 + E2E) in the family overview [../INFO.md](../INFO.md).

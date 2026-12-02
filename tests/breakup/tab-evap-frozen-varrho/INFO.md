@@ -1,6 +1,6 @@
 # tab-evap-frozen-varrho — TAB events under model 2 with a varying density conserve the stream mass
 
-`tab-evap-frozen`'s case (TAB events under ODE model 2, `Yinf = 1`: evaporation on at a zero rate) with
+`tab-evap-frozen`'s case (TAB events under ODE model 2, a vapour of saturation pressure 0: evaporation on at a zero rate) with
 `tab-varrho`'s inputs (`INPUT` is its): `ρ = 1000 − 0.8 (T − 270)` kg/m³ and the drops injected at 270 K, heating
 toward the 300 K gas.
 

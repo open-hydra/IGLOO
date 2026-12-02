@@ -59,7 +59,7 @@ bb = cap.bb
 # ---- inputs: phase.txt (both lines), the table's zones, bc.txt, the box ----
 X0 = 0.1                                          # carried-0 of the burning material's line
 STRETCH = {0.0: 1.397686, 0.1: 1.388383}          # (d_Al0/d_p0)^n int_0^1 ds/F(f_ox(s; x0)): exact F, 20000 cells
-KEFF = 2.0e-6 * bb.XEFF
+KEFF = 1.0e-6                # phase.txt K-burn: a pure oxidiser, X = 1 (IGLOO alone)
 XI, NU = cap.XI, cap.NU
 RHO_AL, C_AL, D0, NB = bb.RHO_P, bb.CP_P, bb.D0, bb.NB
 RHO_RES, C_RES = 3950.0, 1887.6

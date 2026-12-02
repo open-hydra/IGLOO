@@ -22,10 +22,15 @@ Setup stops the run on `evaporation-interface = LK` with the d²-law (which does
 | :--- | :---: | :--- |
 | `boiling-temperature` (or `Tboil`) | K | evaporation |
 | `boiling-pressure` | Pa | none: the pressure of `boiling-temperature`, 101325 when not given |
-| `lewis-number`, `vapour-mass-fraction` (far field) | – | evaporation |
+| `lewis-number` | – | evaporation |
 | `vapour-molar-mass` | kg/kmol | evaporation, or the column `Mv` |
 | `vapour-specific-heat` | J/(kg K) | evaporation, or the column `Cpv` |
 | `alpha-e`, the accommodation coefficient | – | `evaporation-interface = LK` |
+
+The vapour in the gas around a parcel is the gas's own: a coupler that gives IGLOO the species of the gas (hydra)
+gives each evaporating material its vapour, and its parcels stop evaporating where the gas is saturated. IGLOO alone
+takes a dry gas. The constant `vapour-mass-fraction` was removed and stops the run; `evaporation = none` switches
+evaporation off.
 
 Evaporation also needs `latent-heat`, and `P2T` needs `k-liq` and `mu-liq`
 ([Material Constants](constants.md#constants-of-the-properties)). Theory: [Evaporation](../../theory/evaporation.md).

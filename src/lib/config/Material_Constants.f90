@@ -12,18 +12,18 @@ module IGLOO_Material_Constants
   private
   public :: Register_Constants, resolve_constants, apply_constants, require, print_constants
   public :: constant_source, constant_value, constant_key, constant_section, material_label, next_word, count_words
+  public :: removed_constant
 
   !> Where the value of a constant comes from
   integer, parameter, public :: FROM_NONE = 0, FROM_INI = 1, FROM_PHASE = 2
 
   !> The constants; those of the breakup models (their defaults: Lib_INI) follow C_RHOSOL, the two words come last
   integer, parameter, public :: C_EMISS = 1, C_LV = 2, C_KLIQ = 3, C_MULIQ = 4, C_SIGMA = 5,                       &
-                                C_MV = 6, C_CPV = 7, C_TBOIL = 8, C_PBOIL = 9, C_LE = 10, C_YINF = 11,             &
-                                C_ALPHAE = 12,                                                                     &
-                                C_QCOMB = 13, C_TBURN = 14, C_KBURN = 15, C_NBURN = 16, C_XEFF = 17, C_BETA = 18,  &
-                                C_TIGN = 19, C_DSTOP = 20, C_DBURN = 21, C_DGEN = 22,                              &
-                                C_SHARE = 23, C_YIELD = 24, C_CARRY0 = 25, C_DRES = 26,                            &
-                                C_TMELT = 27, C_HFUS = 28, C_CPSOL = 29, C_TNUC = 30, C_RHOSOL = 31
+                                C_MV = 6, C_CPV = 7, C_TBOIL = 8, C_PBOIL = 9, C_LE = 10, C_ALPHAE = 11,           &
+                                C_QCOMB = 12, C_TBURN = 13, C_KBURN = 14, C_NBURN = 15, C_BETA = 16,               &
+                                C_TIGN = 17, C_DSTOP = 18, C_DBURN = 19, C_DGEN = 20,                              &
+                                C_SHARE = 21, C_YIELD = 22, C_CARRY0 = 23, C_DRES = 24,                            &
+                                C_TMELT = 25, C_HFUS = 26, C_CPSOL = 27, C_TNUC = 28, C_RHOSOL = 29
   integer, parameter :: NBRK = 20                                          ! the constants of the breakup models
   integer, parameter, public :: C_CARRIED = C_RHOSOL + NBRK + 1, C_RESIDUE = C_CARRIED + 1
   integer, parameter :: NREAL = C_RHOSOL + NBRK, NCONST = C_RESIDUE
@@ -77,18 +77,14 @@ contains
                 'there within a factor 2; not given: 101325')
     call define(C_LE, 'Evaporation', 'lewis-number', '> 0', 'Lewis number of the vapour in the gas; required by '// &
                 'evaporation')
-    call define(C_YINF, 'Evaporation', 'vapour-mass-fraction', '>= 0', 'Vapour mass fraction in the far-field gas; '// &
-                'required by evaporation')
     call define(C_ALPHAE, 'Evaporation', 'alpha-e', '> 0', 'Evaporation (accommodation) coefficient; required by '// &
                 'evaporation-interface = LK')
 
     call define(C_QCOMB, 'Combustion', 'q-comb', '>= 0', 'Heat of reaction per kg burnt [J/kg]; required by both models')
     call define(C_TBURN, 'Combustion', 'T-burn', '> 0', 'Burning temperature [K]; required by combustion = direct')
-    call define(C_KBURN, 'Combustion', 'K-burn', '> 0', 'Burn-rate coefficient of the d^n law at X-eff = 1 '// &
+    call define(C_KBURN, 'Combustion', 'K-burn', '> 0', 'Burn-rate coefficient of the d^n law in pure oxidiser, X = 1 '// &
                 '[m^n-burn/s]; required by combustion = Beckstead')
     call define(C_NBURN, 'Combustion', 'n-burn', 'in (0, 3)', 'Diameter exponent of the d^n law; required by '// &
-                'combustion = Beckstead')
-    call define(C_XEFF, 'Combustion', 'X-eff', 'in (0, 1]', 'Effective oxidiser mole fraction; required by '// &
                 'combustion = Beckstead')
     call define(C_BETA, 'Combustion', 'beta-part', 'in [0, 1]', 'Share of q-comb kept by the drop; required by '// &
                 'combustion = Beckstead')
@@ -264,6 +260,8 @@ contains
         do k = 1, NCONST
           if (constant_key(k) == key .and. constant_section(k) == section) exit
         enddo
+        if (len(removed_constant(key)) > 0) call refuse('['//section//'] '//key//' '//removed_constant(key), &
+                                                        'IGLOO: a removed constant')
         if (k > NCONST) call refuse('['//section//'] '//key//' is no constant of this section; its constants are '// &
                                     key_list(trim(table(c)%group)), 'IGLOO: unknown key in a section of constants')
       enddo
@@ -345,6 +343,8 @@ contains
         call refuse(material_label(m)//': '//trim(tok)//': the phase file holds constants only; give the model in '// &
                     'input.ini, [IGLOO-Physics] '//model//', one word for all the materials or one per material', &
                     'IGLOO: a model on the material line of the phase file')
+      case ('vapour-mass-fraction', 'X-eff')
+        call refuse(material_label(m)//': '//key//' '//removed_constant(key), 'IGLOO: a removed constant')
       end select
       do c = 1, NCONST
         if (constant_key(c) == key) exit
@@ -434,7 +434,6 @@ contains
       call take(C_TBOIL,  mat%Tboil)
       call take(C_PBOIL,  mat%pBoil)
       call take(C_LE,     mat%Le)
-      call take(C_YINF,   mat%Yinf)
       call take(C_ALPHAE, mat%alphaE)
     endif
     if (mat%combSelect > 0) then
@@ -442,7 +441,6 @@ contains
       call take(C_TBURN, mat%Tburn)
       call take(C_KBURN, mat%Kburn)
       call take(C_NBURN, mat%nBurn)
-      call take(C_XEFF,  mat%Xeff)
       call take(C_BETA,  mat%betaPart)
       call take(C_TIGN,  mat%Tign)
       call take(C_DSTOP, mat%dStop)
@@ -567,6 +565,25 @@ contains
     constant_value = 0._R8
     if (allocated(values)) constant_value = values(c, m)
   end function constant_value
+
+
+  !> Why a constant that was removed is no longer given, for the keys vapour-mass-fraction and X-eff; '' for any other.
+  function removed_constant(key) result(why)
+    character(len=*), intent(in)  :: key
+    character(len=:), allocatable :: why
+    select case (key)
+    case ('vapour-mass-fraction', 'Yinf')
+      why = 'was removed: the vapour in the gas around the parcels is the gas''s own, taken from its species when a '// &
+            'coupler (hydra) gives them; IGLOO alone takes a dry gas. To switch evaporation off, set '// &
+            '[IGLOO-Physics] evaporation = none'
+    case ('X-eff')
+      why = 'was removed: Beckstead takes the oxidiser of the gas around the parcels, from its species when a '// &
+            'coupler (hydra) gives them; IGLOO alone takes X = 1. K-burn is the rate in pure oxidiser: a K-burn '// &
+            'tuned with X-eff < 1 must be multiplied by it'
+    case default
+      why = ''
+    end select
+  end function removed_constant
 
 
   function constant_key(c) result(txt)

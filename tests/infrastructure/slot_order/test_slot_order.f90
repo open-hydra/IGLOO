@@ -36,10 +36,10 @@ program test_slot_order
     !> distinct values, one per property
     p%cp = 1.0_R8;  p%rho = 2.0_R8;  p%m = 3.0_R8;  p%d = 4.0_R8;  p%mdot = 5.0_R8
     p%sigma = 6.0_R8;  p%mup = 7.0_R8
-    p%Mv = 101._R8;  p%Lv = 102._R8;  p%cpv = 103._R8;  p%Le = 104._R8;  p%Yinf = 105._R8
+    p%Mv = 101._R8;  p%Lv = 102._R8;  p%cpv = 103._R8;  p%Le = 104._R8
     p%LvMvOverRu = 106._R8;  p%invTboil = 107._R8;  p%alphaE = 108._R8;  p%kLiq = 109._R8
     p%muLiq = 110._R8
-    p%Kburn = 201._R8;  p%nBurn = 202._R8;  p%Xeff = 203._R8;  p%betaPart = 204._R8
+    p%Kburn = 201._R8;  p%nBurn = 202._R8;  p%betaPart = 204._R8
     p%carryShare = 205._R8;  p%Tign = 206._R8;  p%hFus = 207._R8;  p%cpSol = 208._R8;  p%qComb = 209._R8
     p%rhoCar = 210._R8;  p%cpCar = 211._R8;  p%cStretch = 212._R8;  p%carryLaw = 213;  p%dStop = 214._R8
     p%carryYield = 215._R8
@@ -89,7 +89,7 @@ contains
         if (.not. (ind_Mv > 0 .and. ind_Mv + nep - 1 <= nauxvar)) return
         ep = aux(ind_Mv:ind_Mv+nep-1)
         call check(ep(iMv) == p%Mv .and. ep(iLv) == p%Lv .and. ep(icpv) == p%cpv .and. ep(iLe) == p%Le &
-                   .and. ep(iYinf) == p%Yinf, tag//': ep Mv, Lv, cpv, Le, Yinf', nbad)
+                   .and. ep(iYinf) == 0._R8, tag//': ep Mv, Lv, cpv, Le; Yinf 0 (the gas''s, set at each evaluation)', nbad)
         call check(ep(iLvMvOverRu) == p%LvMvOverRu .and. ep(iinvTboil) == p%invTboil .and. &
                    ep(ialphaE) == p%alphaE .and. ep(ikLiq) == p%kLiq .and. ep(imuLiq) == p%muLiq, &
                    tag//': ep LvMv/Ru, 1/Tboil, alpha-e, k-liq, mu-liq', nbad)
@@ -106,9 +106,9 @@ contains
         call check(ind_mb > 0 .and. ind_mb + nmp - 1 <= nauxvar, tag//': the metal slice lies inside aux', nbad)
         if (.not. (ind_mb > 0 .and. ind_mb + nmp - 1 <= nauxvar)) return
         mp = aux(ind_mb:ind_mb+nmp-1)
-        call check(mp(imKb) == p%Kburn .and. mp(imN) == p%nBurn .and. mp(imXe) == p%Xeff .and. &
+        call check(mp(imKb) == p%Kburn .and. mp(imN) == p%nBurn .and. mp(imXe) == 0._R8 .and. &
                    mp(imBeta) == p%betaPart .and. mp(imShare) == p%carryShare .and. mp(imQc) == p%qComb, &
-                   tag//': mp K-burn, n-burn, X-eff, beta-part, xi-cap, q-comb', nbad)
+                   tag//': mp K-burn, n-burn, X 0 (the gas''s, set at each evaluation), beta-part, xi-cap, q-comb', nbad)
         call check(mp(imTig) == p%Tign .and. mp(imHf) == p%hFus .and. mp(imCps) == p%cpSol, &
                    tag//': mp T-ign, h-fus, cp-solid', nbad)
         call check(imRhoC == 10 .and. imCpC == 11 .and. imStr == 12 .and. mp(imRhoC) == p%rhoCar .and. &

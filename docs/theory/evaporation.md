@@ -62,6 +62,11 @@ Y_s = \frac{X_s\,M_v}{X_s\,M_v + (1-X_s)\,M_g}, \qquad
 B_M = \frac{Y_s - Y_\infty}{1 - Y_s}.
 $$
 
+$Y_\infty$ is the vapour mass fraction of the gas around the parcel, read from the gas sample when a coupler gives the
+species (0 for IGLOO alone), and $M_g$ the molar mass of the gas without its vapour,
+$M_g = (M_\mathrm{mix} - X_\infty M_v)/(1 - X_\infty)$ with $X_\infty = Y_\infty M_\mathrm{mix}/M_v$: a gas
+saturated at the drop's temperature takes no more vapour.
+
 If $Y_s \le Y_\infty$ or $B_M \le 0$ the drop does not evaporate: $\dot m = 0$. The interface model may lower $X_s$
 before the rate is evaluated ([Interface models](#interface-models)).
 

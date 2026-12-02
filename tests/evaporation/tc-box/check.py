@@ -57,7 +57,7 @@ LV     = 1.0e6      # latent heat             [J/kg]   ([IGLOO-Phase] latent-hea
 MV     = 100.0      # vapor molar mass        [kg/kmol]([IGLOO-Evaporation] vapour-molar-mass)
 TBOIL  = 600.0      # boiling temperature     [K]      ([IGLOO-Evaporation] boiling-temperature)
 LE     = 1.0        # Lewis number            ([IGLOO-Evaporation] lewis-number)
-YINF   = 0.0        # ambient vapor mass frac ([IGLOO-Evaporation] vapour-mass-fraction)
+YINF   = 0.0        # ambient vapor mass frac (dry air: IGLOO alone)
 CPV    = 2000.0     # vapor specific heat     [J/kg/K] ([IGLOO-Evaporation] vapour-specific-heat)
 KT     = 0.5        # inlet temperature scaling (bc.txt col 5) => Tp0 = KT*T_G
 D0     = 2.0e-5     # injection diameter [m] (bc.txt rp=1.0e-5 => d=2*rp)

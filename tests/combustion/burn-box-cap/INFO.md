@@ -22,7 +22,7 @@ The gas receives `(1 − ξν)` of the metal burned.
 trajectory row per cell entry). Its own `INPUT/phase.txt`:
 
     condensed-dispersed
-    A 1 q-comb=1000000 K-burn=4.5e-07 n-burn=1.8 X-eff=0.5 beta-part=0.3 T-ign=550 share=0.2 yield=1.8894414971926081 carried=OX
+    A 1 q-comb=1000000 K-burn=2.25e-07 n-burn=1.8 beta-part=0.3 T-ign=550 share=0.2 yield=1.8894414971926081 carried=OX
     OX 0
 
 with `combustion = Beckstead none`, `carry = constant none` in `[IGLOO-Physics]`.

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- `set_gas_fraction`: a coupler gives each material how to read its vapour, or its oxidiser, from the gas's species.
 - Injection: the boundary codes 411 and 413, a 401 and a 403 whose payload field 2 is an injection length δ [m] in
   place of kV. Each parcel starts at the speed ratio a particle of its own diameter, released at rest, reaches over δ
   in the gas of its injection cell under the run's drag law (`Lib_Drag::injectionSpeedRatio`); every other field,
@@ -33,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   again at every sweep.
 
 ### Changed
+- **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; IGLOO alone takes a dry gas, X = 1.
+- Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
 - **Breaking.** The sections have ICE's names: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become
   `[IGLOO-Parameters]`, `[IGLOO-IO]`, `[IGLOO-Numerics]` and `[IGLOO-Physics]`.
 - **Breaking.** So have the keys: `heat` becomes `heat-transfer`, `interface` `evaporation-interface`, `blowing`

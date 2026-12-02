@@ -39,8 +39,16 @@ deposits on itself, and gives up at burnout, stays inside the parcels; `exchange
 | any phase → IGLOO | mass offered to the parcels of a material in a cell; they absorb it | `add_absorption_rate`, `absorption_packet` |
 | any phase → IGLOO | new parcels of a material born in a cell | `add_birth_rate` |
 | IGLOO → any phase | mass taken off the parcels of a material in a cell, as whole droplets | `add_removal_rate`, then `exchange_rate` |
+| gas → IGLOO | how a material reads the gas around its parcels from the species of the gas blocks: its vapour, or the oxidiser of its burning | `set_gas_fraction`, once |
 
 All rates are per second and per cell, the cell's total (no volume factor): kg/s, N, W.
+
+`set_gas_fraction(igloo, m, a, b, why)` gives material `m` one pair of weights per gas species. The parcels then read
+$x = \sum_s a_s \rho_s / \sum_s b_s \rho_s$ from the species densities of the gas blocks; the order-2 sampling
+interpolates it between the nodes as it does the temperature. An evaporating material reads the mass fraction of its
+vapour ($a = 1$ on the vapour, $b = 1$): its drops stop evaporating where the gas is saturated. A `Beckstead` material
+reads $X = \sum_s w_s X_s$ ($a_s = w_s/M_s$, $b_s = 1/M_s$) and burns at `K-burn` $X$. Without the call a material
+sees a dry gas and $X = 1$.
 
 ---
 

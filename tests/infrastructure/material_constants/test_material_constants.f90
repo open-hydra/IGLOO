@@ -4,7 +4,7 @@ program test_material_constants
     ! select_material_models, finalize_material_models), driven on input.ini texts, material lines and obj_material
     ! built here: no input file.
     !
-    !   MC1  each of the 51 real constants alone, on the line and in its section of input.ini: its source and its
+    !   MC1  each of the 49 real constants alone, on the line and in its section of input.ini: its source and its
     !        value, every other constant not given. The table of sections is this test's own
     !   MC2  where a value comes from, two materials: input.ini wins, - leaves it to the line, 0 is a value in
     !        input.ini and "not given" on the line; the alias Tboil
@@ -33,34 +33,34 @@ program test_material_constants
                                  carry_word, solidification_word, breakup_word
     implicit none
 
-    integer, parameter :: NR = 51, NF = 26
+    integer, parameter :: NR = 49, NF = 24
     character(len=*), parameter :: nl = new_line('a')
     character(len=20), parameter :: KEY(NR) = [character(len=20) :: &
         'emissivity', 'latent-heat', 'k-liq', 'mu-liq', 'sigma', &
         'vapour-molar-mass', 'vapour-specific-heat', 'boiling-temperature', 'boiling-pressure', 'lewis-number', &
-        'vapour-mass-fraction', 'alpha-e', &
-        'q-comb', 'T-burn', 'K-burn', 'n-burn', 'X-eff', 'beta-part', 'T-ign', 'd-stop', 'd-burnout', 'd-gen', &
+        'alpha-e', &
+        'q-comb', 'T-burn', 'K-burn', 'n-burn', 'beta-part', 'T-ign', 'd-stop', 'd-burnout', 'd-gen', &
         'share', 'yield', 'carried-0', 'd-residue', &
         'T-melt', 'h-fus', 'cp-solid', 'T-nuc', 'rho-solid', &
         'Cd', 'B', 'WeBag', 'Cb', 'Cstrip', 'Cs', &
         'B0', 'B1', 'Ctau', 'CRT', 'mShedLim', 'WeLimit', &   ! Reitz-KHRT
         'Comega', 'Cmu', 'WeCrit', 'method', 'n', 'k1', 'k2', 'WeTrans']
     !> the last constant of each section
-    integer,           parameter :: LAST(5) = [5, 12, 26, 31, 51]
+    integer,           parameter :: LAST(5) = [5, 11, 24, 29, 49]
     character(len=20), parameter :: SEC(5)  = [character(len=20) :: 'IGLOO-Phase', 'IGLOO-Evaporation', &
         'IGLOO-Combustion', 'IGLOO-Solidification', 'IGLOO-Breakup']
     character(len=12), parameter :: VAL(NR) = [character(len=12) :: &
         '0.75', '2260000', '0.125', '0.0009765625', '0.0625', &
-        '18.5', '1900', '373.25', '202650', '1.25', '0.03125', '0.5', &
-        '31000000', '1363', '4.5e-07', '1.5', '0.5', '0.25', '2100', '6e-05', '1e-07', '3e-06', &
+        '18.5', '1900', '373.25', '202650', '1.25', '0.5', &
+        '31000000', '1363', '4.5e-07', '1.5', '0.25', '2100', '6e-05', '1e-07', '3e-06', &
         '0.375', '1.75', '0.125', '5e-06', &
         '2300', '1070000', '1300', '1900', '3660', &
         '1.25', '0.125', '7.5', '3.25', '0.625', '8', '0.5', '40', '1.5', '0.25', '0.0625', '12', '10', '4.5', &
         '7', '1', '2.75', '0.3', '0.15', '100']
     real(R8), parameter :: LIT(NR) = [ &
         0.75_R8, 2260000._R8, 0.125_R8, 0.0009765625_R8, 0.0625_R8, &
-        18.5_R8, 1900._R8, 373.25_R8, 202650._R8, 1.25_R8, 0.03125_R8, 0.5_R8, &
-        31000000._R8, 1363._R8, 4.5e-07_R8, 1.5_R8, 0.5_R8, 0.25_R8, 2100._R8, 6e-05_R8, 1e-07_R8, 3e-06_R8, &
+        18.5_R8, 1900._R8, 373.25_R8, 202650._R8, 1.25_R8, 0.5_R8, &
+        31000000._R8, 1363._R8, 4.5e-07_R8, 1.5_R8, 0.25_R8, 2100._R8, 6e-05_R8, 1e-07_R8, 3e-06_R8, &
         0.375_R8, 1.75_R8, 0.125_R8, 5e-06_R8, &
         2300._R8, 1070000._R8, 1300._R8, 1900._R8, 3660._R8, &
         1.25_R8, 0.125_R8, 7.5_R8, 3.25_R8, 0.625_R8, 8._R8, 0.5_R8, 40._R8, 1.5_R8, 0.25_R8, 0.0625_R8, 12._R8, &
@@ -68,14 +68,14 @@ program test_material_constants
 
     !> the fields apply_constants fills: the constant of each (its index in KEY), and its model
     !  (1 evaporation, 2 combustion, 3 carry, 4 solidification)
-    integer, parameter :: FC(NF) = [8, 9, 10, 11, 12,  13, 14, 15, 16, 17, 18, 19, 20, 21, 22,  23, 24, 25, 26, &
-                                    27, 28, 29, 30, 31,  0, 0]
-    integer, parameter :: FM(NF) = [1, 1, 1, 1, 1,  2, 2, 2, 2, 2, 2, 2, 2, 2, 2,  3, 3, 3, 3,  4, 4, 4, 4, 4,  3, 3]
+    integer, parameter :: FC(NF) = [8, 9, 10, 11,  12, 13, 14, 15, 16, 17, 18, 19, 20,  21, 22, 23, 24, &
+                                    25, 26, 27, 28, 29,  0, 0]
+    integer, parameter :: FM(NF) = [1, 1, 1, 1,  2, 2, 2, 2, 2, 2, 2, 2, 2,  3, 3, 3, 3,  4, 4, 4, 4, 4,  3, 3]
 
     !> breakup constants: key (its index in KEY), model, slot (0: bpMethod), stored value (the two WeCrit doubled)
     integer, parameter :: NT = 23
-    integer, parameter :: TKEY(NT)  = [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, &
-                                       49, 50, 46, 51, 44, 45]
+    integer, parameter :: TKEY(NT)  = [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, &
+                                       47, 48, 44, 49, 42, 43]
     integer, parameter :: TMOD(NT)  = [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5]
     integer, parameter :: TSLOT(NT) = [1, 2, 1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 1, 2, 3, 0, 4, 1, 2, 3, 4, 5, 6]
     character(len=14), parameter :: MWORD(5) = [character(len=14) :: 'Pilch-Erdman', 'Reitz-Diawakar', &
@@ -375,8 +375,8 @@ contains
     function fields(m) result(r)
         type(obj_material), intent(in) :: m
         real(R8) :: r(NF)
-        r = [m%Tboil, m%pBoil, m%Le, m%Yinf, m%alphaE, &
-             m%qComb, m%Tburn, m%Kburn, m%nBurn, m%Xeff, m%betaPart, m%Tign, m%dStop, m%dBurn, m%dGen, &
+        r = [m%Tboil, m%pBoil, m%Le, m%alphaE, &
+             m%qComb, m%Tburn, m%Kburn, m%nBurn, m%betaPart, m%Tign, m%dStop, m%dBurn, m%dGen, &
              m%carryShare, m%carryYield, m%carry0, m%dRes, &
              m%Tmelt, m%hFus, m%cpSol, m%Tnuc, m%rhoSol, &
              merge(1._R8, 0._R8, trim(m%carriedName) == 'A'), merge(1._R8, 0._R8, m%resOn)]

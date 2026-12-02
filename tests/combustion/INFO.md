@@ -6,8 +6,8 @@ by `combustion = Beckstead` in `[IGLOO-Physics]`. State layout is identical to m
 (T at Z(7), Al mass at Z(8)); the heat term RELEASES `beta-part*q-comb*|mdot|`
 to the particle (sign opposite to the evaporation latent sink).
 
-Physics: `d^n(t) = d0^n − Keff·t` with `Keff = K-burn·X-eff` (oxidizer
-effectiveness per `[Beck05]`: X_eff = C_O2 + 0.6·C_H2O + 0.22·C_CO2), giving
+Physics: `d^n(t) = d0^n − Keff·t` with `Keff = K-burn·X` (X the oxidizer of the gas sample,
+per `[Beck05]`: X = C_O2 + 0.6·C_H2O + 0.22·C_CO2 for aluminium; X = 1 for IGLOO alone), giving
 `mdot = −(rho_p·pi·Keff/(2n))·d^(3−n)`, n≈1.8. The particle is bitwise-inert
 (`mdot = 0` exactly) below `T-ign`.
 

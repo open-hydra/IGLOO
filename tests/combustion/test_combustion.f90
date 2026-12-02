@@ -44,7 +44,7 @@ program test_combustion
     ! Al-like particle, hot products
     real(R8), parameter :: RHOP = 2700._R8, TP = 3000._R8
     real(R8), parameter :: D0 = 100.0e-6_R8
-    real(R8), parameter :: KBURN = 4.28e-6_R8   ! [m^n/s] at X-eff=1
+    real(R8), parameter :: KBURN = 4.28e-6_R8   ! [m^n/s] in pure oxidiser, X = 1
     real(R8), parameter :: NB = 1.8_R8, XEFF = 0.21_R8
     real(R8), parameter :: TIGN = 2350._R8, BETA = 0.3_R8, QCOMB = 31.0e6_R8
     !> The yield of alumina from aluminium, M(Al2O3)/(2 M(Al)): the yield of the Al cases
@@ -246,20 +246,20 @@ contains
         real(R8), parameter :: Fc(4)  = [1.294539_R8, 1.185062_R8, 1.084161_R8, 0.785019_R8]   ! F(f_ox) c [Gal21]
         type(obj_particle) :: p
         real(R8), allocatable :: aux(:), auxst(:)
-        real(R8) :: Z(9), F(9), gas(9), gasNodes(9,8), gasVert(3,8), mAl, mOx, dAl, mdot, qrel
+        real(R8) :: Z(9), F(9), gas(10), gasNodes(10,8), gasVert(3,8), mAl, mOx, dAl, mdot, qrel
         real(R8) :: err5, err6, nuT, tol
         logical  :: pf(7), pass
         integer  :: i, nAux, nS, nE
         call set_switches()
         p%cp = 1250._R8;  p%rho = RHOP
-        p%Kburn = KBURN;  p%nBurn = NB;  p%Xeff = XEFF;  p%betaPart = BETA;  p%Tign = TIGN;  p%qComb = QCOMB
+        p%Kburn = KBURN;  p%nBurn = NB;  p%betaPart = BETA;  p%Tign = TIGN;  p%qComb = QCOMB
         p%carryShare = XI;  p%carryYield = NU_AL;  p%rhoCar = 3950._R8;  p%cpCar = 1887.6_R8
         p%cStretch = carryStretch(XI, NU_AL, NB)
         pf = .false.
         call setupRHS(8, 0, 0, 0, 0, 0, 1, pf, [real(R8)::], 0, 0._R8, nAux, nS, nE)
         allocate(aux(nauxvar), auxst(max(1, nauxstate)))
         call packAuxVars(p, nauxvar, aux)
-        gas = [1.2_R8, 10._R8, 0._R8, 0._R8, 2000._R8, 1.8e-5_R8, 1.4_R8, 287._R8, 0.026_R8]
+        gas = [1.2_R8, 10._R8, 0._R8, 0._R8, 2000._R8, 1.8e-5_R8, 1.4_R8, 287._R8, 0.026_R8, XEFF]   ! slot 10: the gas's X
         gasNodes = spread(gas, 2, 8);  gasVert = 0._R8
         nuT = NU_AL
         err5 = 0._R8;  err6 = 0._R8
@@ -268,7 +268,7 @@ contains
             mOx = fox(i)/(1._R8 - fox(i))*mAl
             Z = [0._R8, 0._R8, 0._R8, 10._R8, 0._R8, 0._R8, TP, mAl, mOx]
             auxst = 0._R8
-            call rhsBurnCarry(9, 0._R8, Z, F, aux, nauxvar, auxst, max(1, nauxstate), gasNodes, gasVert, gas, 9, 8)
+            call rhsBurnCarry(9, 0._R8, Z, F, aux, nauxvar, auxst, max(1, nauxstate), gasNodes, gasVert, gas, 10, 8)
             err5 = max(err5, abs(F(9) + XI*nuT*F(8))/abs(XI*nuT*F(8)))
             dAl = (6._R8*mAl/(PI*RHOP))**(1._R8/3._R8)
             call becksteadRate(TP, dAl, RHOP, mp, mdot, qrel)
@@ -293,24 +293,24 @@ contains
         logical, intent(inout) :: ok
         type(obj_particle) :: p
         real(R8), allocatable :: aux(:), auxst(:)
-        real(R8) :: Z(9), F(9), gas(9), gasNodes(9,8), gasVert(3,8), mAl, err, tol
+        real(R8) :: Z(9), F(9), gas(10), gasNodes(10,8), gasVert(3,8), mAl, err, tol
         logical  :: pf(7), pass
         integer  :: nAux, nS, nE
         call set_switches()
         p%cp = 1250._R8;  p%rho = RHOP
-        p%Kburn = KBURN;  p%nBurn = NB;  p%Xeff = XEFF;  p%betaPart = BETA;  p%Tign = TIGN;  p%qComb = QCOMB
+        p%Kburn = KBURN;  p%nBurn = NB;  p%betaPart = BETA;  p%Tign = TIGN;  p%qComb = QCOMB
         p%carryShare = 0.2_R8;  p%carryYield = 1._R8;  p%rhoCar = 3950._R8;  p%cpCar = 1887.6_R8
         p%cStretch = carryStretch(0.2_R8, 1._R8, NB)
         pf = .false.
         call setupRHS(8, 0, 0, 0, 0, 0, 1, pf, [real(R8)::], 0, 0._R8, nAux, nS, nE)
         allocate(aux(nauxvar), auxst(max(1, nauxstate)))
         call packAuxVars(p, nauxvar, aux)
-        gas = [1.2_R8, 10._R8, 0._R8, 0._R8, 2000._R8, 1.8e-5_R8, 1.4_R8, 287._R8, 0.026_R8]
+        gas = [1.2_R8, 10._R8, 0._R8, 0._R8, 2000._R8, 1.8e-5_R8, 1.4_R8, 287._R8, 0.026_R8, XEFF]   ! slot 10: the gas's X
         gasNodes = spread(gas, 2, 8);  gasVert = 0._R8
         mAl = RHOP*PI/6._R8*D0**3
         Z = [0._R8, 0._R8, 0._R8, 10._R8, 0._R8, 0._R8, TP, mAl, 0.1_R8*mAl]
         auxst = 0._R8
-        call rhsBurnCarry(9, 0._R8, Z, F, aux, nauxvar, auxst, max(1, nauxstate), gasNodes, gasVert, gas, 9, 8)
+        call rhsBurnCarry(9, 0._R8, Z, F, aux, nauxvar, auxst, max(1, nauxstate), gasNodes, gasVert, gas, 10, 8)
         err = abs(F(9) + 0.2_R8*F(8))/abs(0.2_R8*F(8))
         tol = 1.0e-15_R8
         pass = assert_lt('CB7 the yield is the row''s: at yield 1, |F(9) + xi F(8)|/|xi F(8)|', err, tol)
@@ -479,19 +479,19 @@ contains
         real(R8), parameter :: fox(5) = [0._R8, 0.1_R8, 0.3_R8, 0.6_R8, 0.95_R8]
         type(obj_particle) :: p
         real(R8), allocatable :: aux(:), auxst(:)
-        real(R8) :: Z(9), F(9), gas(9), gasNodes(9,8), gasVert(3,8), mAl, mOx, dAl, xi, err, tol
+        real(R8) :: Z(9), F(9), gas(10), gasNodes(10,8), gasVert(3,8), mAl, mOx, dAl, xi, err, tol
         logical  :: pf(7), pass
         integer  :: i, nAux, nS, nE
         call set_switches()
         p%cp = 1250._R8;  p%rho = RHOP
-        p%Kburn = KBURN;  p%nBurn = NB;  p%Xeff = XEFF;  p%betaPart = BETA;  p%Tign = TIGN;  p%qComb = QCOMB
+        p%Kburn = KBURN;  p%nBurn = NB;  p%betaPart = BETA;  p%Tign = TIGN;  p%qComb = QCOMB
         p%carryShare = 0._R8;  p%carryLaw = 1;  p%carryYield = NU_AL;  p%rhoCar = 3950._R8;  p%cpCar = 1887.6_R8
         p%cStretch = 1._R8
         pf = .false.
         call setupRHS(8, 0, 0, 0, 0, 0, 1, pf, [real(R8)::], 0, 0._R8, nAux, nS, nE)
         allocate(aux(nauxvar), auxst(max(1, nauxstate)))
         call packAuxVars(p, nauxvar, aux)
-        gas = [1.2_R8, 10._R8, 0._R8, 0._R8, 2000._R8, 1.8e-5_R8, 1.4_R8, 287._R8, 0.026_R8]
+        gas = [1.2_R8, 10._R8, 0._R8, 0._R8, 2000._R8, 1.8e-5_R8, 1.4_R8, 287._R8, 0.026_R8, XEFF]   ! slot 10: the gas's X
         gasNodes = spread(gas, 2, 8);  gasVert = 0._R8
         err = 0._R8
         do i = 1, size(fox)
@@ -499,7 +499,7 @@ contains
             mOx = fox(i)/(1._R8 - fox(i))*mAl
             Z = [0._R8, 0._R8, 0._R8, 10._R8, 0._R8, 0._R8, TP, mAl, mOx]
             auxst = 0._R8
-            call rhsBurnCarry(9, 0._R8, Z, F, aux, nauxvar, auxst, max(1, nauxstate), gasNodes, gasVert, gas, 9, 8)
+            call rhsBurnCarry(9, 0._R8, Z, F, aux, nauxvar, auxst, max(1, nauxstate), gasNodes, gasVert, gas, 10, 8)
             dAl = (6._R8*mAl/(PI*RHOP))**(1._R8/3._R8)
             xi  = law_g(dAl*1.e6_R8)*law_h(mOx/(mAl + mOx))
             err = max(err, abs(F(9) + xi*NU_AL*F(8))/abs(xi*NU_AL*F(8)))

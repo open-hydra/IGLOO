@@ -64,13 +64,12 @@ module IGLOO_data_phases
     real(R8) :: Tboil      = 0._R8
     real(R8) :: cpv        = 0._R8
     real(R8) :: Le         = 1._R8
-    real(R8) :: Yinf       = 0._R8
     real(R8) :: LvMvOverRu = 0._R8
     real(R8) :: invTboil   = 0._R8
     logical  :: LvVariable = .false., cpvVariable = .false.  !> Lv(T), cpv(T) from the properties.dat columns
     !> Optional per-material properties; each is read only by the model that needs it.
     real(R8) :: alphaE = 1._R8, kLiq = 0._R8, muLiq = 0._R8
-    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, Xeff = 0._R8, betaPart = 0._R8
+    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, betaPart = 0._R8
     real(R8) :: carryShare = 0._R8, carryYield = 0._R8, carry0 = 0._R8   !> share, yield, carried-0
     integer  :: carryLaw = 0         !> the share kept: 0 the constant share, 1 Gallier et al. 2021's law
     real(R8) :: Tign = 0._R8, Tmelt = 2327._R8, hFus = 0._R8, Tnuc = 0._R8, cpSol = 0._R8
@@ -134,13 +133,12 @@ module IGLOO_data_phases
     real(R8) :: pBoil      = 101325._R8  !> pressure at which Tboil is given [Pa]
     real(R8) :: cpv        = 0._R8
     real(R8) :: Le         = 1._R8
-    real(R8) :: Yinf       = 0._R8
     real(R8) :: LvMvOverRu = 0._R8
     real(R8) :: invTboil   = 0._R8
     logical  :: LvVariable = .false., cpvVariable = .false.  !> Lv(T), cpv(T) from the properties.dat columns
     !> Optional per-material properties; each is read only by the model that needs it.
     real(R8) :: alphaE = 1._R8, kLiq = 0._R8, muLiq = 0._R8
-    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, Xeff = 0._R8, betaPart = 0._R8
+    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, betaPart = 0._R8
     real(R8) :: carryShare = 0._R8, carryYield = 0._R8, carry0 = 0._R8   !> share, yield, carried-0
     integer  :: carryLaw = 0         !> the share kept: 0 the constant share, 1 Gallier et al. 2021's law
     real(R8) :: Tign = 0._R8, Tmelt = 2327._R8, hFus = 0._R8, Tnuc = 0._R8, cpSol = 0._R8
@@ -318,7 +316,6 @@ contains
         gr%Tboil        = self%Tboil
         gr%cpv          = self%cpv
         gr%Le           = self%Le
-        gr%Yinf         = self%Yinf
         gr%LvMvOverRu   = self%LvMvOverRu
         gr%invTboil     = self%invTboil
         gr%alphaE = self%alphaE; gr%kLiq = self%kLiq; gr%muLiq = self%muLiq
@@ -328,7 +325,7 @@ contains
       gr%boilSelect = self%boilSelect; gr%combSelect  = self%combSelect
       gr%solidSelect= self%solidSelect
       if (self%combSelect > 0 .or. self%solidSelect > 0) then
-        gr%Kburn = self%Kburn; gr%nBurn = self%nBurn; gr%Xeff  = self%Xeff
+        gr%Kburn = self%Kburn; gr%nBurn = self%nBurn
         gr%betaPart = self%betaPart; gr%carryShare = self%carryShare; gr%carry0 = self%carry0; gr%Tign = self%Tign
         gr%carryLaw = self%carryLaw; gr%carryYield = self%carryYield
         gr%Tmelt = self%Tmelt; gr%hFus = self%hFus; gr%Tnuc = self%Tnuc; gr%cpSol = self%cpSol
@@ -491,7 +488,6 @@ contains
         part%Tboil        = self%Tboil
         part%cpv          = self%cpv
         part%Le           = self%Le
-        part%Yinf         = self%Yinf
         part%LvMvOverRu   = self%LvMvOverRu
         part%invTboil     = self%invTboil
         part%alphaE = self%alphaE; part%kLiq = self%kLiq; part%muLiq = self%muLiq
@@ -501,7 +497,7 @@ contains
       part%boilSelect = self%boilSelect; part%combSelect = self%combSelect
       part%solidSelect= self%solidSelect
       if (self%combSelect > 0 .or. self%solidSelect > 0) then
-        part%Kburn = self%Kburn; part%nBurn = self%nBurn; part%Xeff = self%Xeff
+        part%Kburn = self%Kburn; part%nBurn = self%nBurn
         part%betaPart = self%betaPart; part%carryShare = self%carryShare; part%carry0 = self%carry0; part%Tign = self%Tign
         part%carryLaw = self%carryLaw; part%carryYield = self%carryYield
         part%Tmelt = self%Tmelt; part%hFus = self%hFus; part%Tnuc = self%Tnuc; part%cpSol = self%cpSol

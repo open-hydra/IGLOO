@@ -43,7 +43,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 | Property table | wrong zone count or temperature range; an ambiguous enthalpy datum; a malformed row; a decreasing `Psat` |
 | Breakup | no surface tension or viscosity; $\sigma$ on the line beside its column; a non-positive `Sigma` |
 | Solidification | no `T-melt`, `h-fus` or `cp-solid`; `T-nuc` above `T-melt`; evaporation or combustion on the material; a negative `rho-solid` |
-| Combustion | Beckstead with breakup; no `K-burn` or `q-comb`; `n-burn` or `X-eff` out of range; `direct` without `T-burn` |
+| Combustion | Beckstead with breakup; no `K-burn` or `q-comb`; `n-burn` out of range; `X-eff` or `vapour-mass-fraction` (removed); `direct` without `T-burn` |
 | A carried material | no `share`, `yield` or `carried`; a `carried` that is no material; `carried-0` out of range; an unknown law; `carry` without Beckstead; a varying `Cp`, or a relative enthalpy table |
 | Constants | a value that is not one finite number (`NaN`, `Inf`, `4.5e-07,5`), in `input.ini` or on the line; one given twice; another number of values than materials; an unknown key on the line or in a section of constants; a model on the line; a `models.txt` |
 | Sections of `input.ini` | a key out of its section (a constant in `[IGLOO-Physics]`, `mollify` in `[IGLOO-IO]`); a section given twice; a section that is not read (`[IGLOO-General]`, `[IGLOO-Properties]`, …) |

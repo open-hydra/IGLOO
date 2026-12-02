@@ -173,7 +173,7 @@ contains
     atGasBoundary = .true.   !> conservative default: geo consulted until proven interior
     nsp = 1              !> nsp = nspecies(part%Iinj(1)) !> for multi-species gas
     iu  = nsp + 1
-    ng  = iu + 7 ! +1 if eddy viscosity (mut) included
+    ng  = iu + 8 ! u (3), T, mu, gamma, R, k and the material's gas fraction (igf); +1 if eddy viscosity (mut) included
 
     !> ARRAYS ALLOCATION
     addChildLocal = .false.
@@ -226,7 +226,7 @@ contains
       if (ord2) then; call part%findDualCell(gasblock(b)); part%igasOld = part%igas; part%xi0 = 0.5_R8
                       call setAtGasBoundary()
       else;                part%igas = part%i(2:4); endif
-      call gasblock(b)%gasProperties(gas,part%igas)   ! NOT hoistable: consumed just below
+      call gasblock(b)%gasProperties(gas,part%igas,part%mID)   ! NOT hoistable: consumed just below
       if (all(part%iInj==[0,0,0,0])) then
         part%stateVar(4:6) = part%vInj   ! DB hand-off (pin_particles can't write stateVar pre-allocation)
         call part%dbInjectionFallback(gas, iu)
@@ -517,7 +517,7 @@ contains
             part%xi0(3) = (part%stateVar(3) - gasVert(3,1)) / (gasVert(3,2) - gasVert(3,1) + toll)
             part%xi0 = max(0._R8, min(1._R8, part%xi0))
           endif
-          call gasblock(b)%gasProperties(gas,part%igas)
+          call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
         !> Refresh boundary flag
         wasBoundary = atGasBoundary
@@ -553,7 +553,7 @@ contains
         endif
         if (newGas) then
           part%igas = part%i(2:4)
-          call gasblock(b)%gasProperties(gas,part%igas)
+          call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
         if (all(part%i==part%iold)) then; if (.not.foldOnly) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
@@ -1412,7 +1412,7 @@ contains
         call gasblock(b)%getVertices(part%igas,gasVert,mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, gasHexTol)
         call setAtGasBoundary()
       endif
-      call gasblock(b)%gasProperties(gas,part%igas)
+      call gasblock(b)%gasProperties(gas,part%igas,part%mID)
     end subroutine refreshCellEntry
 
     !> A pinned parcel whose point lies in its injection cell by the test that pinned it (the 12-plane
@@ -1482,7 +1482,7 @@ contains
           call part%advanceGasCell(gasblock(b))
         endif
         call gasblock(b)%getVertices(part%igas,gasVert,mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, gasHexTol)
-        call gasblock(b)%gasProperties(gas,part%igas)
+        call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         call setAtGasBoundary()
       endif
     end subroutine handleGeoEvent

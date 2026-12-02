@@ -14,9 +14,8 @@ Theory: [Metal Combustion](../../theory/combustion.md). The constants are in `[I
 | :--- | :--- | :--- |
 | `q-comb` | heat of reaction per kg burnt [J/kg]; 0 only in `input.ini` | both models |
 | `T-burn` | burning temperature [K] | `direct` |
-| `K-burn` | burn-rate coefficient at `X-eff` = 1 [m^n/s] | `Beckstead` |
+| `K-burn` | burn-rate coefficient in pure oxidiser [m^n/s] | `Beckstead` |
 | `n-burn` | diameter exponent $n$, between 0 and 3 | `Beckstead` |
-| `X-eff` | effective oxidizer mole fraction, (0, 1] | `Beckstead` |
 | `T-ign` | ignition temperature [K] | `Beckstead` |
 | `beta-part` | the share of the heat of reaction that heats the drop, [0, 1] | `Beckstead` |
 | `d-stop` | diameter [m] at which burning stops and the drop stays | none: the drop burns out |
@@ -25,6 +24,11 @@ Theory: [Metal Combustion](../../theory/combustion.md). The constants are in `[I
 
 `direct` takes its latent heat from the `Lv` column of `properties.dat` at the burning temperature, else from
 `latent-heat`. The log prints the value it uses.
+
+`Beckstead` burns at `K-burn` $X$, with $X = \sum_s w_s X_s$ the effective oxidiser mole fraction of the gas around the
+parcel. A coupler that gives IGLOO the species of the gas (hydra) gives each material the weights $w_s$ of its
+reaction's oxidisers; where the gas holds no oxidiser the parcels do not burn. IGLOO alone takes $X = 1$. The constant
+`X-eff` was removed and stops the run: a `K-burn` tuned together with it must be multiplied by it.
 
 Setup stops the run on:
 

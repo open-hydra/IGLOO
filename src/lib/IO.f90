@@ -131,7 +131,6 @@ contains
         model = 'evaporation = '//trim(material(i)%evapWord)
         call require(i, C_TBOIL, model)
         call require(i, C_LE,    model)
-        call require(i, C_YINF,  model)
         if (material(i)%intfSelect == 1) call require(i, C_ALPHAE, 'evaporation-interface = LK')
       endif
       !> Solidification: its constants, T-nuc below T-melt
@@ -155,7 +154,6 @@ contains
         call require(i, C_QCOMB, model)
         call require(i, C_KBURN, model)
         call require(i, C_NBURN, model)
-        call require(i, C_XEFF,  model)
         call require(i, C_BETA,  model)
         call require(i, C_TIGN,  model)
       end select

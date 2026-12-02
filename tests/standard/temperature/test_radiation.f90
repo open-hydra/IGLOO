@@ -356,7 +356,7 @@ contains
 
         !> model 2: water-like droplet, d2-law, 350 K in 800 K gas; blowing none, then LK
         p2%cp = 4180._R8;  p2%rho = 1000._R8;  p2%d = 50.0e-6_R8;  p2%m = p2%rho*PI/6._R8*p2%d**3
-        p2%Mv = 18._R8;  p2%Lv = 2.26e6_R8;  p2%cpv = 1900._R8;  p2%Le = 1._R8;  p2%Yinf = 0._R8
+        p2%Mv = 18._R8;  p2%Lv = 2.26e6_R8;  p2%cpv = 1900._R8;  p2%Le = 1._R8
         p2%LvMvOverRu = p2%Lv*p2%Mv/Ru;  p2%invTboil = 1._R8/373.15_R8;  p2%alphaE = 1._R8
         Tg = 800._R8;  Tp = 350._R8
         m = p2%m;  d = (sixOverPi*m/p2%rho)**oneThird
@@ -390,7 +390,7 @@ contains
         !> model 4: model 2's droplet with Reitz-Diwakar at zero slip
         p4%cp = 4180._R8;  p4%rho = 1000._R8;  p4%d = 50.0e-6_R8;  p4%m = p4%rho*PI/6._R8*p4%d**3
         p4%sigma = 0.072_R8;  p4%mup = 1.0e-3_R8
-        p4%Mv = 18._R8;  p4%Lv = 2.26e6_R8;  p4%cpv = 1900._R8;  p4%Le = 1._R8;  p4%Yinf = 0._R8
+        p4%Mv = 18._R8;  p4%Lv = 2.26e6_R8;  p4%cpv = 1900._R8;  p4%Le = 1._R8
         p4%LvMvOverRu = p4%Lv*p4%Mv/Ru;  p4%invTboil = 1._R8/373.15_R8;  p4%alphaE = 1._R8
         Tg = 800._R8;  Tp = 350._R8
         m = p4%m;  d = (sixOverPi*m/p4%rho)**oneThird
@@ -402,7 +402,7 @@ contains
 
         !> model 5: burning aluminium-like particle (3000 K above T-ign) in 2000 K gas
         p5%cp = 1250._R8;  p5%rho = 2700._R8;  p5%d = 100.0e-6_R8;  p5%m = p5%rho*PI/6._R8*p5%d**3
-        p5%Kburn = 4.28e-6_R8;  p5%nBurn = 1.8_R8;  p5%Xeff = 0.21_R8;  p5%betaPart = 0.3_R8
+        p5%Kburn = 4.28e-6_R8*0.21_R8;  p5%nBurn = 1.8_R8;  p5%betaPart = 0.3_R8
         p5%Tign = 2350._R8;  p5%qComb = 31.0e6_R8
         Tg = 2000._R8;  Tp = 3000._R8
         m = p5%m;  d = (sixOverPi*m/p5%rho)**oneThird
@@ -416,7 +416,7 @@ contains
         !> model 8: model 5's burning metal at rho 2950, c 1250 with a cap as heavy (rho 3950, c 1887.6, xi-cap 0.2)
         call buildLobeTable()
         p8%cp = 1250._R8;  p8%rho = 2950._R8
-        p8%Kburn = 4.28e-6_R8;  p8%nBurn = 1.8_R8;  p8%Xeff = 0.21_R8;  p8%betaPart = 0.3_R8
+        p8%Kburn = 4.28e-6_R8*0.21_R8;  p8%nBurn = 1.8_R8;  p8%betaPart = 0.3_R8
         p8%Tign = 2350._R8;  p8%qComb = 31.0e6_R8
         p8%carryShare = 0.2_R8;  p8%carryYield = NU_AL;  p8%rhoCar = 3950._R8;  p8%cpCar = 1887.6_R8
         p8%cStretch = carryStretch(0.2_R8, NU_AL, 1.8_R8)
@@ -494,7 +494,7 @@ contains
 
         !> model 2 (ITC) at 350 K in an 800 K gas
         p2%cp = 4180._R8;  p2%rho = 1000._R8;  p2%d = 50.0e-6_R8;  p2%m = p2%rho*PI/6._R8*p2%d**3
-        p2%Mv = 18._R8;  p2%Lv = 2.26e6_R8;  p2%cpv = 1900._R8;  p2%Le = 1._R8;  p2%Yinf = 0._R8
+        p2%Mv = 18._R8;  p2%Lv = 2.26e6_R8;  p2%cpv = 1900._R8;  p2%Le = 1._R8
         p2%LvMvOverRu = p2%Lv*p2%Mv/Ru;  p2%invTboil = 1._R8/373.15_R8;  p2%alphaE = 1._R8
         Tg = 800._R8;  Tp = 350._R8
         m = p2%m;  d = (sixOverPi*m/p2%rho)**oneThird
@@ -524,7 +524,7 @@ contains
 
         !> model 5 at 3000 K in a 2000 K gas
         p5%cp = 1250._R8;  p5%rho = 2700._R8;  p5%d = 100.0e-6_R8;  p5%m = p5%rho*PI/6._R8*p5%d**3
-        p5%Kburn = 4.28e-6_R8;  p5%nBurn = 1.8_R8;  p5%Xeff = 0.21_R8;  p5%betaPart = 0.3_R8
+        p5%Kburn = 4.28e-6_R8*0.21_R8;  p5%nBurn = 1.8_R8;  p5%betaPart = 0.3_R8
         p5%Tign = 2350._R8;  p5%qComb = 31.0e6_R8
         Tg = 2000._R8;  Tp = 3000._R8
         m = p5%m;  d = (sixOverPi*m/p5%rho)**oneThird
@@ -557,7 +557,7 @@ contains
         !> model 8 at 3000 K in a 2000 K gas, the cap as heavy as the metal
         call buildLobeTable()
         p8%cp = 1250._R8;  p8%rho = 2950._R8
-        p8%Kburn = 4.28e-6_R8;  p8%nBurn = 1.8_R8;  p8%Xeff = 0.21_R8;  p8%betaPart = 0.3_R8
+        p8%Kburn = 4.28e-6_R8*0.21_R8;  p8%nBurn = 1.8_R8;  p8%betaPart = 0.3_R8
         p8%Tign = 2350._R8;  p8%qComb = 31.0e6_R8
         p8%carryShare = 0.2_R8;  p8%carryYield = NU_AL;  p8%rhoCar = 3950._R8;  p8%cpCar = 1887.6_R8
         p8%cStretch = carryStretch(0.2_R8, NU_AL, 1.8_R8)
@@ -714,7 +714,7 @@ contains
         p1%cp = 1250._R8;  p1%rho = 2950._R8;  p1%d = 30.0e-6_R8;  p1%m = p1%rho*PI/6._R8*p1%d**3
         call rt_leg('model1', 1, 0, 0, 0, p1, 7, [0._R8, 0._R8, 0._R8, UG, 0._R8, 0._R8, 2400._R8], 600._R8, htab, ok)
         p2%cp = 4180._R8;  p2%rho = 1000._R8;  p2%d = 50.0e-6_R8;  p2%m = p2%rho*PI/6._R8*p2%d**3
-        p2%Mv = 18._R8;  p2%Lv = 2.26e6_R8;  p2%cpv = 1900._R8;  p2%Le = 1._R8;  p2%Yinf = 0._R8
+        p2%Mv = 18._R8;  p2%Lv = 2.26e6_R8;  p2%cpv = 1900._R8;  p2%Le = 1._R8
         p2%LvMvOverRu = p2%Lv*p2%Mv/Ru;  p2%invTboil = 1._R8/373.15_R8;  p2%alphaE = 1._R8
         call rt_leg('model2', 2, 0, 1, 0, p2, 8, [0._R8, 0._R8, 0._R8, UG, 0._R8, 0._R8, 350._R8, p2%m], 800._R8, htab, ok)
         p3%cp = 1250._R8;  p3%rho = 2950._R8;  p3%d = 30.0e-6_R8;  p3%m = p3%rho*PI/6._R8*p3%d**3
@@ -725,7 +725,7 @@ contains
         call rt_leg('model4', 4, 2, 1, 0, p4, 9, [0._R8, 0._R8, 0._R8, UG, 0._R8, 0._R8, 350._R8, p4%m, 1.0e6_R8], &
                     800._R8, htab, ok)
         p5%cp = 1250._R8;  p5%rho = 2700._R8;  p5%d = 100.0e-6_R8;  p5%m = p5%rho*PI/6._R8*p5%d**3
-        p5%Kburn = 4.28e-6_R8;  p5%nBurn = 1.8_R8;  p5%Xeff = 0.21_R8;  p5%betaPart = 0.3_R8
+        p5%Kburn = 4.28e-6_R8*0.21_R8;  p5%nBurn = 1.8_R8;  p5%betaPart = 0.3_R8
         p5%Tign = 2350._R8;  p5%qComb = 31.0e6_R8
         call rt_leg('model5', 5, 0, 0, 1, p5, 8, [0._R8, 0._R8, 0._R8, UG, 0._R8, 0._R8, 3000._R8, p5%m], 2000._R8, htab, ok)
         p6%cp = 1250._R8;  p6%rho = 2950._R8;  p6%d = 10.0e-6_R8;  p6%m = p6%rho*PI/6._R8*p6%d**3
@@ -736,7 +736,7 @@ contains
                     1.5_R8*p7%mdot/p7%m], 600._R8, htab, ok)
         call buildLobeTable()
         p8%cp = 1250._R8;  p8%rho = 2950._R8
-        p8%Kburn = 4.28e-6_R8;  p8%nBurn = 1.8_R8;  p8%Xeff = 0.21_R8;  p8%betaPart = 0.3_R8
+        p8%Kburn = 4.28e-6_R8*0.21_R8;  p8%nBurn = 1.8_R8;  p8%betaPart = 0.3_R8
         p8%Tign = 2350._R8;  p8%qComb = 31.0e6_R8
         p8%carryShare = 0.2_R8;  p8%carryYield = NU_AL;  p8%rhoCar = 3950._R8;  p8%cpCar = 1887.6_R8
         p8%cStretch = carryStretch(0.2_R8, NU_AL, 1.8_R8)

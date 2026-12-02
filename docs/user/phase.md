@@ -9,7 +9,7 @@ properties against temperature. The exact layouts are in [Phase & Property Files
 
 ```text
 condensed-dispersed
-A   1 q-comb=1000000 K-burn=2.0e-6 n-burn=1.8 X-eff=0.5 beta-part=0.3 T-ign=550 share=0.2 yield=1.889441 carried=OX residue=on
+A   1 q-comb=1000000 K-burn=1.0e-6 n-burn=1.8 beta-part=0.3 T-ign=550 share=0.2 yield=1.889441 carried=OX residue=on
 OX  0 T-melt=2327 h-fus=1.08949e6 cp-solid=1360
 ```
 

@@ -26,7 +26,7 @@ files carry no `f` column): `burn-box`'s `bc.txt` and `solfile.tec` and `burn-bo
 (symlinked); `out-file = S`, `out-time = on`, `mollify = off`. Its own `INPUT/phase.txt`:
 
     condensed-dispersed
-    A 1 q-comb=1000000 K-burn=2.0e-6 n-burn=1.8 X-eff=0.5 beta-part=0.3 T-ign=550 share=0.2 yield=1.8894414971926081 carried=OX carried-0=0.1 residue=on
+    A 1 q-comb=1000000 K-burn=1.0e-6 n-burn=1.8 beta-part=0.3 T-ign=550 share=0.2 yield=1.8894414971926081 carried=OX carried-0=0.1 residue=on
     OX 0
 
 with `combustion = Beckstead none`, `carry = constant none` in `[IGLOO-Physics]`.

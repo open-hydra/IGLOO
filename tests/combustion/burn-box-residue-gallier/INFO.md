@@ -17,7 +17,7 @@ time on it).
 `burn-box-residue`'s case with the law and a faster burn. Its own `INPUT/phase.txt`:
 
     condensed-dispersed
-    A 1 q-comb=1000000 K-burn=1.5e-4 n-burn=1.8 X-eff=0.5 beta-part=0.3 T-ign=550 yield=1.8894414971926081 carried=OX residue=on
+    A 1 q-comb=1000000 K-burn=7.5e-5 n-burn=1.8 beta-part=0.3 T-ign=550 yield=1.8894414971926081 carried=OX residue=on
     OX 0 T-melt=2327 h-fus=1.08949e6 cp-solid=1360
 
 with `combustion = Beckstead none`, `carry = Gallier21 none`, `solidification = off on` in `[IGLOO-Physics]`.
