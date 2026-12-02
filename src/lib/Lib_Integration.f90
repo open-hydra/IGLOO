@@ -126,6 +126,8 @@ contains
     logical  :: doLoop, IamOut, newGas, eventType, eventFlag, exitLoop, startedOut, burnedOut
     logical  :: sectorOut  !> wedge: the segment ended on a k-plane
     logical  :: foldOnly   !> sector fold with no cell crossing
+    logical  :: capEnd     !> the segment ended at a retry's end, short of its own: not residency
+    real(R8) :: t2Seg      !> the segment's own end
     integer  :: nSect
     logical  :: consumed   !> droplet ended INSIDE the domain with mass still on it
     logical  :: noRatio    !> injection: a 411/413 parcel at ratio 1, its cell's gas speed 0 or not finite
@@ -161,6 +163,8 @@ contains
     !> Hard cap on child parcels one parent may shed in one call.
     integer,  parameter :: maxShed=1000
     real(R8), parameter :: safety=0.99, dtMin=1.e-14_R8, tauFactor=100._R8
+    !> A segment ends at most segSteps steps of deltat (the solver's largest step) ahead
+    real(R8), parameter :: segSteps=20._R8
     real(R8), parameter :: escapeDist=1.e-6_R8   ! min displacement per sliver-escape hop (startedOut)
     !> Burnout threshold on the droplet mass: the lower of a fraction of its reference mass m0 and an absolute bound [kg].
 
@@ -327,7 +331,9 @@ contains
       if (.not. ieee_is_finite(deltat)) deltat = tauFactor * taup
 
       tStart = part%time
-      t2     = min(tStart + 20.0_R8 * deltat, tEnd)
+      t2     = min(tStart + segSteps * deltat, tEnd)
+      t2Seg  = t2
+      capEnd = .false.
       doLoop = .true.
       consumed = .false.
       shedM = 0._R8; shedV = 0._R8
@@ -543,7 +549,7 @@ contains
         endif
         !> Residency count on the gas cell; a pure sector fold is neither a crossing nor residency.
         if (newGas .or. IamOut) then; nCross = nCross + 1; part%Ncell = 0
-        elseif (.not.foldOnly) then;  part%Ncell = part%Ncell + 1; endif
+        elseif (.not.(foldOnly .or. capEnd)) then;  part%Ncell = part%Ncell + 1; endif
       else
         !> ord1: geo-driven.
         if (IamOut) then
@@ -555,7 +561,7 @@ contains
           part%igas = part%i(2:4)
           call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
-        if (all(part%i==part%iold)) then; if (.not.foldOnly) part%Ncell = part%Ncell+1
+        if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
         elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; endif
       endif
@@ -885,6 +891,11 @@ contains
       real(R8) :: s, h, lev, pos(3), vel(3), z7, tp, rho, m, d, np, f, mAlS, mOxS
       integer  :: k
       if (.not. (wAcc > wAccOld .and. wAcc < huge(wAcc))) return
+      !> a full list takes no more rows (the run stops after the loop): no markers to place
+      if (lScat%full) then
+        wAcc = 0._R8
+        return
+      endif
       h = tb - ta
       k = 0
       lev = dNscat
@@ -1042,6 +1053,7 @@ contains
       endif
       !> Segment consumed with no interrupt: finalize, never re-invoke on the null interval.
       if (.not.(IamOut .or. newGas .or. eventFlag .or. sectorOut)) exitLoop = .true.
+      capEnd = exitLoop .and. t2 < t2Seg
       !> Sliver-escape hop: finalize at the moved position without refinement.
       if (startedOut) exitLoop = .true.
       if (exitLoop) then
@@ -1185,6 +1197,9 @@ contains
           endif
           error stop '[ERROR] deltat update produced bad value'
         endif
+        !> The retry's end follows the segment's rule from its restart: a parcel the drag stops short of the face
+        !  ends its segment inside the cell, never on as many steps of the refined deltat as the solver allows.
+        t2 = min(t2, part%time + segSteps*deltat)
       endif
 
     end subroutine ODEsystem

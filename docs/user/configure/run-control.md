@@ -20,6 +20,9 @@ The exit record says where each parcel ended ([Exit locations](../reference/outp
 | `time-end` | off | every parcel still in the domain stops at this time [s], with a last trajectory row; its state goes to `snapshot-<mat>.dat` |
 | `max-reflections` | `10000` | a parcel is dropped after this many reflections at boundary faces; below 1 keeps the value in force |
 
+In a closed domain a parcel that neither evaporates nor burns may never stop. Set `time-end` there: without it, the
+run stops once such a parcel has made more than 1 GiB of records in one file, and the message names the parcel.
+
 ## Random draws
 
 | Key | Default | Meaning |

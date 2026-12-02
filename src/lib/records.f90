@@ -29,6 +29,10 @@ module IGLOO_records
     '(I3,7F12.6,2E13.6E2,2ES16.8E2,F10.6,2I10,ES16.8E2,I3)', '(7F12.6,2E13.6E2,I8,E13.6E2)', &
     '(7F12.6,2E13.6E2,I8,F10.6,E13.6E2)']
   character, parameter :: LF = achar(10)
+  !> The largest block of one parcel and stream [characters], 1 GiB: a default integer indexes it with room to spare
+  integer(I8), parameter :: MAXBLK = 1073741824_I8
+  character(len=11), parameter :: STRNAME(5) = [character(len=11) :: 'trajectory', 'exit', 'plane', 'snapshot', &
+                                                'scatter']
 
   !> The compiled layouts: written once by rec_setup, outside the parcel loops
   type(fmtSpec) :: spec(NLAY)
@@ -42,6 +46,8 @@ module IGLOO_records
     integer :: lay = 0
     integer, allocatable :: brk(:,:)
     integer :: nbrk = 0
+    !> the rows reached MAXBLK: the rows after are dropped and the parcel's block fails the run
+    logical :: full = .false.
   end type recList
 
   !> A window slot: no block yet, nothing (left) to write, a block held in memory, a block in the spill file
@@ -114,6 +120,11 @@ contains
     real(R8), intent(in) :: row(:)
     integer, intent(in) :: lay
     real(R8), allocatable :: tmp(:,:)
+    if (list%full) return
+    if (int(list%n + 1, I8)*(spec(lay)%maxlen + 1) > MAXBLK) then
+      list%full = .true.
+      return
+    endif
     if (.not. allocated(list%v)) allocate(list%v(size(row), 16))
     if (list%n == size(list%v, 2)) then
       allocate(tmp(size(list%v, 1), 2*size(list%v, 2)))
@@ -156,13 +167,17 @@ contains
     integer, intent(in) :: slot, id, parent
     character(len=:), allocatable :: buf
     integer :: k, n, b, r0, r1, img
-    if (list%n == 0) then
+    integer(I8) :: nbuf
+    nbuf = int(list%n, I8)*(spec(max(list%lay, 1))%maxlen + 1) + int(list%nbrk + 1, I8)*(len(ps(STR_TRAJ)%zone) + 128)
+    if (list%n == 0 .or. list%full .or. nbuf > MAXBLK) then
+      if (list%full .or. nbuf > MAXBLK) call tooLarge(STR_TRAJ, id)
       call ps_hand(STR_TRAJ, slot, id, '')
+      list%n = 0
       list%nbrk = 0
+      list%full = .false.
       return
     endif
-    allocate(character(len=list%n*(spec(list%lay)%maxlen + 1) + &
-                           (list%nbrk + 1)*(len(ps(STR_TRAJ)%zone) + 128)) :: buf)
+    allocate(character(len=int(nbuf)) :: buf)
     n = 0
     r0 = 1
     img = 0
@@ -211,8 +226,11 @@ contains
     integer, intent(in) :: stream, slot, id
     character(len=:), allocatable :: buf
     integer :: k, n
-    if (list%n == 0) then
+    if (list%n == 0 .or. list%full) then
+      if (list%full) call tooLarge(stream, id)
       call ps_hand(stream, slot, id, '')
+      list%n = 0
+      list%full = .false.
       return
     endif
     allocate(character(len=list%n*(spec(list%lay)%maxlen + 1)) :: buf)
@@ -225,6 +243,16 @@ contains
     call ps_hand(stream, slot, id, buf(1:n))
     list%n = 0
   end subroutine rec_emit
+
+
+  !> A parcel whose records of one stream passed MAXBLK: the loop fails, and the run stops after it with the reason.
+  subroutine tooLarge(stream, id)
+    integer, intent(in) :: stream, id
+    character(len=320) :: msg
+    write(msg, '(A,I0,A,A,A)') 'IGLOO: parcel ', id, ' made more than 1 GiB of ', trim(STRNAME(stream)), &
+      ' records in one sweep: it does not leave the domain. Set [IGLOO-Parameters] time-end to end such parcels'
+    call region_fail(trim(msg))
+  end subroutine tooLarge
 
 
   !> Hand the block of slot (parcel id) to stream's writer, under that stream's critical section.

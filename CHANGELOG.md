@@ -88,6 +88,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   same to the byte.
 
 ### Fixed
+- A parcel that the drag stops short of a cell face ends its segment inside the cell; the solver no longer fails on it.
+- A parcel that never leaves the domain stops the run with the reason once its records pass 1 GiB (it crashed).
 - Geometry: a cell's volume is the integral of det J of the trilinear map of its nodes, the volume its bilinear faces
   bound, as MOSE and ICE compute it; it was a sum of five tetrahedra, exact only on plane faces, whose volumes did not
   tile a mesh with twisted faces (a 6×6×6 block with its inner nodes moved by up to 5 % of a cell summed to
