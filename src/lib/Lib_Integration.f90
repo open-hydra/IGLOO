@@ -128,7 +128,7 @@ contains
     logical  :: foldOnly   !> sector fold with no cell crossing
     integer  :: nSect
     logical  :: consumed   !> droplet ended INSIDE the domain with mass still on it
-    logical  :: noRatio    !> injection: a 411/413 parcel at ratio 1, its cell's gas speed 0 or not finite
+    logical  :: noRatio    !> injection: a 411/413 parcel at ratio 1, its reference gas speed 0 or not finite
     real(R8) :: shedM, shedV(3)   !> KH shed of this segment: the child's birth mass flow and velocity
     real(R8) :: mdotSeg           !> model 3: the stream flow over this segment, before a shed at its end
     real(R8) :: hShed, vShed

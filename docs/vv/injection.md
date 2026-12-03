@@ -60,6 +60,7 @@ contracts on known inputs; the size distributions are tested statistically.
 | `inlet-401-g`, `inlet-402-403`, `inlet-zero-load` | the 401 inlet's field G; the inlets 402 and 403; a cell that injects nothing pins no parcel | pass |
 | `inlet-delta` | the inlets 411 and 413 (a 401 and a 403 whose field 2 is an injection length δ): each parcel starts at the speed ratio a particle released at rest reaches over δ by drag, the Stokes closed form $-\ln(1-K) - K = \delta/(U\tau)$ | first rows to the print (worst 3.3e-7 m/s); 15 of 25 parcels off when field 2 is read as kV |
 | `inlet-delta-u0` | a 411 inlet in a gas at rest: the speed ratio 1 without a march over δ (U → 0⁺), counted once per sweep | the count line once (4 parcels), the setup line once, every first row at u = v = w = 0; RED without the count: no line |
+| `inlet-face-velocity` | a 401/411 parcel starts from the gas velocity of the face (kV times it; along it for `normal`; its magnitude along explicit angles; the speed ratio over δ of its magnitude), a 403 parcel from its cell's, in a gas whose face value (8, 3, 0) m/s differs from the cell's (8.125, 3, 0) m/s | first rows to the print; the 401 mass flow of the face; RED with the cell's velocity as the 401/411 reference: 20 of 25 parcels off |
 | `bc-center-2grp` | `pin_particles_bc_center` with two groups and `fsample = 2`, the suite's only run of it | per-group population and identity, group 2 a clone of group 1 |
 
 The bucket grid of the 3D placement is unit-tested by `test_pin_grid`; the per-parcel random stream
