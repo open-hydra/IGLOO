@@ -323,8 +323,7 @@ contains
       if (part%model == 8) carIn = part%npdot*part%stateVar(9)
       entryPos = part%stateVar(1:3)   ! cell-entry position (for the closed-form body-force work)
       i = part%i(2); j = part%i(3); k = part%i(4);
-      if (ord2) then; deltat = part%computeDeltat(gasVert)
-                      if (atGasBoundary) deltat = min(deltat, part%computeDeltat(vert))
+      if (ord2) then; deltat = ord2Deltat()
       else;           deltat = part%computeDeltat(vert); endif
       !> Drag relaxation time taup; a non-finite deltat falls back to tauFactor*taup.
       if (part%d > 0._R8 .and. any(gas(6,:) > toll)) taup   = part%rho * part%d**2 / (18._R8 * maxval(gas(6,:)))
@@ -1180,8 +1179,7 @@ contains
           dtNew = deltat/nStep
         endif
         dtSafe = min(deltat,eps/nStep/(norm2(part%oldState(4:6))+toll))/nStep
-        if (ord2) then;      deltat = part%computeDeltat(gasVert)
-          if (atGasBoundary) deltat = min(deltat, part%computeDeltat(vert))
+        if (ord2) then;      deltat = ord2Deltat()
         else;                deltat = part%computeDeltat(vert); endif
         deltat = max(min(deltat,dtNew),dtMin,dtSafe)
         !> Trap a non-finite/zero deltat after the update
@@ -1479,6 +1477,22 @@ contains
       enddo
       newGas = .false.; part%gasExitFace = 0
     end subroutine outerFacesOnly
+
+    !> The step estimate at the second gas order: the residence in the gas dual cell, and in the geometry cell when the
+    !  dual cell is an outermost one. In 2D a parcel outside such a cell -- past its outer edges, where outerFacesOnly
+    !  keeps it -- has no dual edge to time (a ray leaving the cell meets none, and the estimate falls to eps over the
+    !  speed: steps of 20 eps, "stuck in cell" after nMaxCell of them): the geometry cell's alone.
+    real(R8) function ord2Deltat()
+      use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+      if (atGasBoundary .and. mesh2D) then
+        if (.not. isPointInsideCell(part%oldState(1:3), gasVert, mesh2D)) then
+          ord2Deltat = part%computeDeltat(vert)
+          return
+        endif
+      endif
+      ord2Deltat = part%computeDeltat(gasVert)
+      if (atGasBoundary) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
+    end function ord2Deltat
 
     !> True when the gas dual cell sits on a block boundary
     subroutine setAtGasBoundary()
