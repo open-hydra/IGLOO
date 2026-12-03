@@ -4,8 +4,8 @@ title: "IGLOO: Integration of a General Lagrangian One-way ODE set"
 abstract: >-
   IGLOO is an open-source Lagrangian particle solver written in modern Fortran. It integrates each particle's ODE state — position, velocity, temperature, diameter — through a steady background gas field. Drag and heat transfer are always integrated; evaporation, secondary breakup.
 type: software
-version: 1.0.0
-date-released: 2026-11-16
+version: 1.3.0
+date-released: 2026-12-03
 authors:
   - family-names: Passarani
     given-names: Giacomo
