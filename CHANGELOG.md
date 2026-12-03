@@ -6,7 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
 ### Changed
+
 - Injection: a 401 or 411 parcel starts from the gas velocity of the inlet FACE, `obj_bc_cell%uGasFace`, in place of
   that of its injection cell: kV times it (401), the speed ratio over δ times it with U its magnitude (411), along it
   for the `normal` direction token, its magnitude along explicit angles. A coupler sets it every sweep (hydra-MI2:
@@ -15,7 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   unchanged. The run log's line of 411/413 parcels given the speed ratio 1 now names the reference gas speed
   (411: of the face, 413: of the injection cell).
 
+## [1.2.0] - 2026-11-30
+
 ### Added
+
 - Injection: the boundary codes 411 and 413, a 401 and a 403 whose payload field 2 is an injection length δ [m] in
   place of kV. Each parcel starts at the speed ratio a particle of its own diameter, released at rest, reaches over δ
   in the gas of its injection cell under the run's drag law (`Lib_Drag::injectionSpeedRatio`); every other field,
@@ -24,6 +30,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is 0 or not finite gives the ratio 1 without a march (the run log counts those parcels per sweep); a ratio that is
   not finite at a finite gas speed above 0 stops the run, naming the inlet cell, the family and the parcel diameter.
   See docs/user/boundary-conditions.md.
+
+## [1.1.2] - 2026-11-26
+
+### Changed
+
+- Models: the pieces every right-hand side shares (parcel temperature, material properties, gas sampling at gas
+  order 2, relative flow, drag and heat with radiation, motion rates, Euler moments, body-force accumulators, the
+  penalty of a non-finite slot) are subroutines of `Lib_RHS.f90` called by each right-hand side; the results are the
+  same to the byte.
+
+### Fixed
+
+- Models: every right-hand side returns the finite penalty 1e30 in every slot for a trial state at or below absolute
+  zero, before any law is evaluated, and `rhsStandard` returns it for a non-finite slot as every model does: the
+  solver rejects the step. Henderson's drag holds sqrt(Tp/Tg), a NaN at Tp < 0; under laws without a root of Tp
+  the state was integrated as a valid one.
+
+## [1.1.1] - 2026-11-26
+
+### Changed
+
+- Build: OSLO 1.1.1 or a later 1.x is required (was 1.1): its H-sdirk4 perturbs the Jacobian by the rounding unit of
+  double precision and rejects a step whose right-hand side has no value.
+
+### Fixed
+
+- Geometry: a cell's volume is the integral of det J of the trilinear map of its nodes, the volume its bilinear faces
+  bound, as MOSE and ICE compute it; it was a sum of five tetrahedra, exact only on plane faces, whose volumes did not
+  tile a mesh with twisted faces (a 6×6×6 block with its inner nodes moved by up to 5 % of a cell summed to
+  1 + 3.7e-5 of its box, a cell 3.9e-2 off). A cell's eight octants (gas order 2) add up to its volume, and the
+  chimera overlap's 24 tetrahedra enclose the same volume. Plane-faced meshes change by round-off.
+- Sampling: the inverse of the gas map takes one Newton step from a converged point. A sample kept its seed's offset,
+  up to the Newton stop, so the right-hand side jumped with the position by about the solver's tolerance for a small
+  parcel near a wall, and the solver ran out of steps.
+
+## [1.1.0] - 2026-11-25
+
+### Added
+
 - Coupling: `IGLOO_Mod_Exchange` (`src/lib/coupling/`), the one module a parent code needs to exchange with IGLOO:
   `exchange_rate` and `gas_rate` (what the parcels give the gas, deposit and absorb), `track_processed` (the state the
   processed mass leaves at), `add_absorption_rate` and `absorption_packet` (mass offered to the parcels, from the gas
@@ -42,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   again at every sweep.
 
 ### Changed
+
 - Combustion: the `combustion` row of a burning material in the models file must write `q-comb`, the heat of
   reaction per kg burnt (`q-comb=0` is allowed); a row without it stops the run.
 - Combustion: `combustion=direct` without `T-burn` in its row takes `[IGLOO-Properties] boiling-temperature` as its
@@ -68,20 +114,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Erosion), the theory pages hold the physics only, a Code Map serves developers, and Getting Started lists the
   whole Hydra suite.
 
-- Build: OSLO 1.1.1 or a later 1.x is required (was 1.1): its H-sdirk4 perturbs the Jacobian by the rounding unit of
-  double precision and rejects a step whose right-hand side has no value.
+### Removed
 
-- Models: the pieces every right-hand side shares (parcel temperature, material properties, gas sampling at gas
-  order 2, relative flow, drag and heat with radiation, motion rates, Euler moments, body-force accumulators, the
-  penalty of a non-finite slot) are subroutines of `Lib_RHS.f90` called by each right-hand side; the results are the
-  same to the byte.
+- The Monolith timing harness (`tests/bench/monolith/`) and the `IGLOO_IO_PROBE` configure option: the harness, its
+  I/O probe and its measured-performance table are now the igloo-bench repository, which builds the probe through
+  a CMake project hook.
 
 ### Fixed
-- Geometry: a cell's volume is the integral of det J of the trilinear map of its nodes, the volume its bilinear faces
-  bound, as MOSE and ICE compute it; it was a sum of five tetrahedra, exact only on plane faces, whose volumes did not
-  tile a mesh with twisted faces (a 6×6×6 block with its inner nodes moved by up to 5 % of a cell summed to
-  1 + 3.7e-5 of its box, a cell 3.9e-2 off). A cell's eight octants (gas order 2) add up to its volume, and the
-  chimera overlap's 24 tetrahedra enclose the same volume. Plane-faced meshes change by round-off.
+
 - Combustion: the burnout removal of a burning parcel (ODE models 5 and 8) requires the parcel to burn, at or above
   `T-ign` under `Beckstead` and `T-burn` under `direct`; a parcel at the removal mass that does not burn stays an
   inert parcel instead of being handed to the gas. The evaporating models 2 and 4 are unchanged.
@@ -93,19 +133,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   outwards it was never injected (2.4 % of the injecting area of a star grain).
 - Breakup at gas order 2 with `H-sdirk4`: the first step of a parcel read the gas before it was set, so a drop could
   get a non-finite Weber number and never break up.
-
-- Sampling: the inverse of the gas map takes one Newton step from a converged point. A sample kept its seed's offset,
-  up to the Newton stop, so the right-hand side jumped with the position by about the solver's tolerance for a small
-  parcel near a wall, and the solver ran out of steps.
-- Models: every right-hand side returns the finite penalty 1e30 in every slot for a trial state at or below absolute
-  zero, before any law is evaluated, and `rhsStandard` returns it for a non-finite slot as every model does: the
-  solver rejects the step. Henderson's drag holds sqrt(Tp/Tg), a NaN at Tp < 0; under laws without a root of Tp
-  the state was integrated as a valid one.
-
-### Removed
-- The Monolith timing harness (`tests/bench/monolith/`) and the `IGLOO_IO_PROBE` configure option: the harness, its
-  I/O probe and its measured-performance table are now the igloo-bench repository, which builds the probe through
-  a CMake project hook.
 
 ## [1.0.0] - 2026-11-16
 

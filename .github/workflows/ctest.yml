@@ -1,17 +1,12 @@
 name: CTest
 
 on:
+  # Every pull request to main starts the workflow, with no paths filter on the trigger: main requires the check
+  # "test", and a workflow that a filter keeps from starting reports no check, so the pull request waits for it
+  # for ever (#101, the changelog and the citation only). The job "changes" decides instead, and a job it skips
+  # counts as passed.
   pull_request:
     branches: [main]
-    # A pull request that changes only these files (the contributors list and its script, the changelog, the
-    # citation, the licence) does not build or run anything. One that also touches any other file runs as usual.
-    paths-ignore:
-      - CHANGELOG.md
-      - authors.md
-      - .mailmap
-      - CITATION.cff
-      - LICENSE
-      - scripts/**
   workflow_dispatch:
 
 env:
@@ -19,7 +14,39 @@ env:
   MPLBACKEND: Agg
 
 jobs:
+  changes:
+    # code = false for a pull request that changes only these files (the contributors list and its script, the
+    # changelog, the citation, the licence): the two jobs below are then skipped, nothing is built or run. One that
+    # also touches any other file, and a manual start, run as usual.
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: List the changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          FILES_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          code=true
+          if [ "$EVENT" = "pull_request" ]; then
+            files=$(gh api "$FILES_URL" --paginate --jq '.[].filename')
+            echo "$files"
+            # the changed files outside the list; none (and at least one changed file): nothing to build or run
+            other=$(echo "$files" | grep -cvE '^(CHANGELOG\.md|authors\.md|\.mailmap|CITATION\.cff|LICENSE|scripts/.*)$' || true)
+            if [ -n "$files" ] && [ "$other" = 0 ]; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    # not "== 'true'": were the job "changes" to fail, its output is empty and the tests must still run
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     # Ubuntu 24.04, not ubuntu-latest: its gfortran 13 and Python packages, whatever ubuntu-latest moves to.
     runs-on: ubuntu-24.04
 
@@ -74,6 +101,9 @@ jobs:
           --no-tests=error
 
   test-mpi:
+    needs: changes
+    # not "== 'true'": were the job "changes" to fail, its output is empty and the tests must still run
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     # gfortran with Ubuntu's MPI library (Open MPI): the build with USE_MPI=ON and the mpi label, which the job above
     # does not register; every mpi case asserts the rank count the solver reports. Its checkers import the standard
     # library only.
