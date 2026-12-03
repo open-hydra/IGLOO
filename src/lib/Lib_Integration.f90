@@ -1302,7 +1302,7 @@ contains
       if     ( ord2 ) then; newGas = .not.isPointInsideCell(y(1:3),gasVert,mesh2D,gasHexNorms,gasHexCentroids,gasHexDegen,part%gasExitFace, &
                                                          sectorOut,gasHexTol)
       elseif (IamOut) then; newGas = .true.; endif
-      if (ord2 .and. newGas .and. .not.mesh2D) call outerFacesOnly(y(1:3))
+      if (ord2 .and. newGas) call outerFacesOnly(y(1:3))
 
       !> Locator-lost start: suppress containment interrupts until the particle has moved escapeDist.
       if (NR == 1) startedOut = (IamOut .or. newGas) .and. part%lost
@@ -1445,14 +1445,21 @@ contains
 
     !> A point outside the gas dual cell (newGas) through outer faces only -- faces with no dual cell beyond, the cell
     !  being an outermost one -- is no gas-cell change: there is no cell to go to. The geometry test, on in these
-    !  cells, ends the block; until then the gas is the cell's interpolation continued past the face. Outside
-    !  through a face that has a cell beyond: that face is the exit face. The two-triangle rule of isInsideHex12Fast.
+    !  cells, ends the block; until then the gas is the cell's interpolation continued past the face (in 2D its value
+    !  at the cell's nearest point: interp2ndOrder2D clamps). Outside through a face that has a cell beyond: that face
+    !  is the exit face. The two-triangle rule of isInsideHex12Fast; in 2D the edge rule of isPointInsideQuadrilateral.
     subroutine outerFacesOnly(p)
+      use IGLOO_RayFaceIntersection3D, only: quadExitWithCell
       real(R8), intent(in) :: p(3)
       integer  :: f, q, hi(3)
       real(R8) :: d1, d2
 
       hi = [gasblock(b)%Nx, gasblock(b)%Ny, gasblock(b)%Nz] + 1
+      if (mesh2D) then
+        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi)
+        if (part%gasExitFace == 0) newGas = .false.
+        return
+      endif
       do f = 1, 6
         if (gasHexDegen(1,f)) then
           d1 = 1._R8

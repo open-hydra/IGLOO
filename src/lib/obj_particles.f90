@@ -597,7 +597,7 @@ contains
     elseif (any(self%igas < 1) .or. self%igas(1) > gasblock%Nx + 1 .or. self%igas(2) > gasblock%Ny + 1 .or. &
             self%igas(3) > merge(1, gasblock%Nz + 1, mesh2D)) then
       call self%findDualCell(gasblock)
-    elseif (.not. mesh2D) then
+    else
       !> no dual cell holds p: it is past the outer faces of the outermost cells (outerWalk)
       if (outerWalk(gasblock, p, self%igasOld, found)) self%igas = found
     endif
@@ -608,9 +608,10 @@ contains
   !> For a point p that no gas dual cell of the block holds: from cell seed, across the faces p lies outside of
   !  that have a cell beyond, to the cell p is outside of through outer faces only -- faces with no dual cell
   !  beyond, of an outermost cell. The outer dual faces can cut the block's own cells (a block interface oblique
-  !  to a symmetry plane whose ghost nodes are mirror images): the parcel there is still the block's, and its gas
-  !  is the outermost cell's interpolation continued past the face. False when five moves do not end.
-  !  The two-triangle rule of isInsideHex12Fast.
+  !  to a symmetry plane whose ghost nodes are mirror images; in 2D, the chord between the ghost nodes of a wall that
+  !  turns toward the fluid): the parcel there is still the block's, and its gas is the outermost cell's sample past
+  !  the face. False when five moves do not end.
+  !  The two-triangle rule of isInsideHex12Fast; in 2D the edge rule of isPointInsideQuadrilateral (quadExitWithCell).
   logical function outerWalk(gasblock, p, seed, found)
     implicit none
     type(obj_flowblock), intent(in)  :: gasblock
@@ -626,26 +627,31 @@ contains
     c = seed
     if (any(c < 1) .or. any(c > hi)) return
     do move = 1, 5
-      tol = 0._R8
-      call gasblock%getVertices(c, verts, .false., norms, cents, degen, tol)
-      fin = 0
-      do f = 1, 6
-        if (degen(1,f)) then
-          d1 = 1._R8
-          if (degen(2,f)) then; d2 = -1._R8
-          else; d2 = dot_product(norms(:,2,f), p - cents(:,2,f)); endif
-        else
-          d1 = dot_product(norms(:,1,f), p - cents(:,1,f))
-          if (degen(2,f)) then; d2 = 1._R8
-          else; d2 = dot_product(norms(:,2,f), p - cents(:,2,f)); endif
-        endif
-        if (.not. (d1 > tol .and. d2 > tol)) cycle
-        q = (f + 1)/2
-        if (mod(f,2) == 1 .and. c(q) <= 1) cycle
-        if (mod(f,2) == 0 .and. c(q) >= hi(q)) cycle
-        fin = f
-        exit
-      enddo
+      if (mesh2D) then
+        call gasblock%getVertices(c, verts(:,1:4), .true.)
+        fin = quadExitWithCell(p, verts(:,1:4), c, hi)
+      else
+        tol = 0._R8
+        call gasblock%getVertices(c, verts, .false., norms, cents, degen, tol)
+        fin = 0
+        do f = 1, 6
+          if (degen(1,f)) then
+            d1 = 1._R8
+            if (degen(2,f)) then; d2 = -1._R8
+            else; d2 = dot_product(norms(:,2,f), p - cents(:,2,f)); endif
+          else
+            d1 = dot_product(norms(:,1,f), p - cents(:,1,f))
+            if (degen(2,f)) then; d2 = 1._R8
+            else; d2 = dot_product(norms(:,2,f), p - cents(:,2,f)); endif
+          endif
+          if (.not. (d1 > tol .and. d2 > tol)) cycle
+          q = (f + 1)/2
+          if (mod(f,2) == 1 .and. c(q) <= 1) cycle
+          if (mod(f,2) == 0 .and. c(q) >= hi(q)) cycle
+          fin = f
+          exit
+        enddo
+      endif
       if (fin == 0) then
         found = c; outerWalk = .true.
         return
