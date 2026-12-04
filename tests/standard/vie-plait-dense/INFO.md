@@ -14,8 +14,9 @@ carry κ_v = 1 along the cell's gas velocity, κ_T = 1 and r_p = 0.5 mm (d = 1 m
 `input.ini` is `vie-plait`'s without the assigned-position keys, with `ds = 10` (cm, above the 4 cm × 1 cm
 cells: one parcel at each cell's centre).
 
-Each parcel starts at its cell's gas velocity: U = u_g, so x = u_g t is the clock, and V = −εY_a (Y = y − 1) —
-not the V = 0 start of `vie-plait`'s parcels. The damped oscillator Y'' + Y'/τ + (ε/τ)Y = 0 then swings each
+Each parcel starts at its cell's gas velocity (a 401 parcel starts at the gas velocity of the inlet face, the
+least-squares face value; this field does not vary along x, so the two agree to round-off): U = u_g, so x = u_g t
+is the clock, and V = −εY_a (Y = y − 1) — not the V = 0 start of `vie-plait`'s parcels. The damped oscillator Y'' + Y'/τ + (ε/τ)Y = 0 then swings each
 strand to −1.48 Y_a: the 80 strands with |Y_a| ≥ 0.70 (rows 1–8 and 43–50 of the face) reach the side face
 y = 0 or 2 (code 400) before the outlet, the other 170 leave at x = 6.
 

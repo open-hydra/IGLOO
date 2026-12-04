@@ -135,7 +135,7 @@ reconstruction inside the integration (`gas-order = 2`).
   the corrected $+\sin$ form.
 - **Result** — worst residual $5\cdot10^{-7}$ over six strands.
 - **Dense variant** (`vie-plait-dense`) — 250 strands, one per inlet cell, each starting at its
-  cell's gas velocity: all 41 963 rows on the closed form (worst 0.71 of the tolerance), the 80
+  cell's gas velocity (the inlet face's, equal to round-off in this field): all 41 963 rows on the closed form (worst 0.71 of the tolerance), the 80
   strands that reach the side faces leave there, and the totals of the 3D source field equal the
   momentum and kinetic energy the strands hand to the gas.
 

@@ -1064,8 +1064,8 @@ contains
     noCell = [nInjNoRatio]
     call mpi_allreduce_sum_i4_array(noCell, 1)
     if (mpi_is_root .and. noCell(1) > 0) write(*,'(A,I0,A)') ' [IGLOO] ', noCell(1), &
-      ' parcel(s) of a 411/413 inlet given the speed ratio 1, no march over delta: the injection cell''s gas speed'// &
-      ' is 0 or not finite'
+      ' parcel(s) of a 411/413 inlet given the speed ratio 1, no march over delta: the reference gas speed (411: of'// &
+      ' the face, 413: of the injection cell) is 0 or not finite'
     if (any(self%material(:)%brkupSelect == 3)) then
       khrtWarn = [nKHRTwarn]
       call mpi_allreduce_sum_i4_array(khrtWarn, 1)

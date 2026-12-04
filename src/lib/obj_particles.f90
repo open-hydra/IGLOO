@@ -340,10 +340,15 @@ contains
   !> Injection velocity, temperature and mdot of a boundary-injected particle from its BC cell: the injection cell
   !  iInj on face fInj, whichever cell the search gave the injection point to (self%i is that cell when the point
   !  lies outside the injection cell by the containment test, and need not be on the face).
+  !  The reference gas velocity, the one kV multiplies and whose direction the "normal" sentinel takes: on a 401/411
+  !  inlet the gas velocity of the face, cell%uGasFace (coupled: the face state of the gas solver's inflow flux;
+  !  standalone: the face value of the least-squares extrapolation that gives mdotGas); on a 402/403/413 inlet the
+  !  gas velocity of the injection cell.
   !  A 411 (413) cell is a 401 (403) whose column 2 is the injection length delta: the parcel takes, in place of kV,
   !  the speed ratio a particle of its diameter released at rest reaches over delta by the drag law in the injection
-  !  cell's gas (injectionSpeedRatio). noRatio: the cell's gas speed is not > 0 or not finite, the ratio is then 1
-  !  without a march (the limit U -> 0+). A ratio that is not finite at a finite gas speed > 0 is a defect: stop.
+  !  cell's gas (injectionSpeedRatio), U the reference gas speed. noRatio: that speed is not > 0 or not finite, the
+  !  ratio is then 1 without a march (the limit U -> 0+). A ratio that is not finite at a finite gas speed > 0 is a
+  !  defect: stop.
   subroutine initializePart(self,block,gasblock,rhoTab,noRatio)
     use IGLOO_data_block, only: obj_flowblock
     use IGLOO_Mod_MPI,    only: mpi_size_, region_fail, stop_text
@@ -353,7 +358,7 @@ contains
     type(obj_flowblock), intent(in)    :: gasblock(nb)
     real(R8),            intent(in)    :: rhoTab(:)        !> the material's density table (a varying density)
     logical, optional,   intent(out)   :: noRatio
-    real(R8) :: normVgas, dir(3)
+    real(R8) :: uRef(3), normVgas, dir(3)
     real(R8) :: krho, kV, alphap, betap, kT
     integer  :: b, i, j, k, f, m, n
     logical  :: dirIsNormal
@@ -373,13 +378,18 @@ contains
     betap  = prop(4)
     kT     = prop(5)
 
-    normVgas = norm2(gasblock(b)%velocity(:,i,j,k))
+    !> The reference gas velocity: of the face on a 401/411 inlet, of the injection cell otherwise.
+    select case (cell%bcdef)
+    case (401, 411); uRef = cell%uGasFace
+    case default;    uRef = gasblock(b)%velocity(:,i,j,k)
+    end select
+    normVgas = norm2(uRef)
 
-    !> Direction: local gas flow for the "normal" sentinel, else explicit angles, else inward normal.
+    !> Direction: the reference gas velocity for the "normal" sentinel, else explicit angles, else inward normal.
     dirIsNormal = (alphap > threshold) .or. (betap > threshold)
     if (dirIsNormal) then
       if (normVgas > toll) then
-        dir = gasblock(b)%velocity(:,i,j,k)/normVgas
+        dir = uRef/normVgas
       else
         dir = -cell%normal                            ! stagnant inlet fallback
       endif

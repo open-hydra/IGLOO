@@ -20,7 +20,7 @@ Per-cell injection properties stored in `bc.txt` columns (after the `bcdef` colu
 | Column | Quantity |
 |--------|---------|
 | 1 | $k_\rho/(1-k_{\rho,\mathrm{tot}})$ (401, as ATLAS writes it) or mass flux `gp` [kg/(s·m²)] (402/403) |
-| 2 | Particle velocity fraction $k_V = \|v_p\| / \|u_g\|$ (401/403); the absolute speed [m/s] (402); the injection length $\delta$ [m] (411/413) |
+| 2 | Particle velocity fraction $k_V = \|v_p\| / \|u_g\|$, $u_g$ the gas velocity of the face (401) or of the injection cell (403); the absolute speed [m/s] (402); the injection length $\delta$ [m] (411/413) |
 | 3 | Flow angle α (in-plane inclination from mesh normal) |
 | 4 | Flow angle β (out-of-plane) |
 | 5 | Initial temperature $T_p$ [K] |
