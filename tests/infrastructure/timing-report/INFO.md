@@ -1,12 +1,12 @@
-# INFO — infrastructure/timing-report (`[IGLOO-General] timing = on`, e2e)
+# INFO — infrastructure/timing-report (`[IGLOO-IO] timers = on`, e2e)
 
 ## Reference
 Not a physics case. The physics is `standard/vie-plait`'s and is gated there. This case gates the
-`[IGLOO-timing]` report that `timing = on` prints after each output write.
+`[IGLOO-timing]` report that `timers = on` prints after each output write.
 
 ## Fixture
 `INPUT/` symlinks `standard/vie-plait/INPUT` whole (gas-order 2, 120 x 50 x 5 cells, one gas
-species, six DB streams, one material). `input.ini` is vie-plait's own file with `timing = on`.
+species, six DB streams, one material). `input.ini` is vie-plait's own file with `timers = on`.
 `tests/mpi/timing-report` symlinks this directory's `INPUT/`, `input.ini` and `check.py` and runs
 the same oracle at four ranks.
 

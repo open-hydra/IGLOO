@@ -2,7 +2,7 @@ program test_graze_standoff
     !
     ! The set-back of a grazing impact scales with the parcel and never exceeds the cell it places the parcel into.
     !
-    ! The set-back is a contact length: `[IGLOO-General] graze-standoff` (setbackFrac, default 0.01) parcel
+    ! The set-back is a contact length: `[IGLOO-Numerics] graze-standoff` (setbackFrac, default 0.01) parcel
     ! diameters, at least `setbackMin` = 1e-9 m. Its contract is ">> roundoff, << cell size"; the second half is
     ! load-bearing on the axisymmetric AXIS face, which takes the reflection path: the axis is precisely where a
     ! mesh is radially thin. On a block whose first radial cell is thinner than the set-back a bare length pushes

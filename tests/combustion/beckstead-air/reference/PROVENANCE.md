@@ -44,8 +44,8 @@ Columns `D_um, t_ms, source, kind`; the `#` lines carry the method. Read by `ver
    at D = 10–18 µm and 1.93 at the upper end); forced to n = 1.8 its coefficient would be 0.51 at 13.5 µm
    and 0.88 at 860 µm, so no constant unit factor on X_eff maps Eq. 7 (a = 0.00735, n = 1.8) onto it.
    With X_eff as a mole fraction, Eq. 7 puts the raw times inside the Fig. 1 cloud (air: 1.2–2.8× above
-   the drawn fit); with X_eff in percent it lies 100× below. The case reads X_eff as a mole fraction,
-   IGLOO's convention (`X-eff` in (0, 1]). Fig. 9 is not drawn.
+   the drawn fit); with X_eff in percent it lies 100× below. The case reads X_eff as a mole fraction.
+   Fig. 9 is not drawn.
 3. **T0** is Eq. 7's "initial temperature", not defined further; the case sets the gas and the particle
    to the same 300 K, so both readings coincide.
 

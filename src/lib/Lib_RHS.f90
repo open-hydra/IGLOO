@@ -324,7 +324,7 @@ contains
       aux(ind_Lv) = particle%Lv
       aux(ind_Cv) = particle%cpv
       aux(ind_Le) = particle%Le
-      aux(ind_Yi) = particle%Yinf
+      aux(ind_Yi) = 0._R8   !> the gas's own, set at each evaluation (gasFraction)
       aux(ind_e1) = particle%LvMvOverRu
       aux(ind_e2) = particle%invTboil
       aux(ind_e3) = particle%alphaE
@@ -333,7 +333,7 @@ contains
     endif
     !> metal (contiguous nmetal slice)
     if (ind_mb > 0) aux(ind_mb:ind_mb+nmetal-1) =                        &
-      [particle%Kburn, particle%nBurn, particle%Xeff, particle%betaPart, &
+      [particle%Kburn, particle%nBurn, 0._R8, particle%betaPart, &
        particle%carryShare, merge(particle%Tboil, particle%Tign, particle%combSelect == 2), particle%hFus, particle%cpSol, &
        particle%qComb, particle%rhoCar, particle%cpCar, particle%cStretch, real(particle%carryLaw, R8), &
        particle%Lv, particle%dStop, merge(1._R8, 0._R8, particle%combSelect == 2), particle%carryYield]
@@ -590,6 +590,17 @@ contains
   end subroutine penalizeNonFinite
 
 
+  !> The fraction the parcel's material finds in a gas sample (IGLOO_Mod_Gas_Fraction), or `alone` without a coupler's
+  !  weights (or a sample without the slot).
+  pure real(R8) function gasFraction(gas, nsp, alone) result(x)
+    use IGLOO_Mod_Gas_Fraction, only: igf, fraction_or
+    integer,  intent(in) :: nsp
+    real(R8), intent(in) :: gas(nsp), alone
+    x = alone
+    if (nsp >= igf) x = fraction_or(gas(igf), alone)
+  end function gasFraction
+
+
   !> A trial state the solver rejects: no mass left or a non-finite slot, at a gas sample whose cpg is not positive.
   pure logical function trialGasUnphysical(gas, nsp, Z, neq) result(bad)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -746,7 +757,7 @@ contains
                              gasNodes, gasVert,gas,nsp,nNodes, mupTabM, TsOut, kLiqTabM, epsTabM, lkFail)
     use Lib_Equations,   only: interphase
     use IGLOO_variables, only: eulerSwitch, srcBodyForce, blowSelect
-    use IGLOO_Lib_Evaporation, only: evaporation, nep, blowingFactor, iLv, icpv
+    use IGLOO_Lib_Evaporation, only: evaporation, nep, blowingFactor, iLv, icpv, iYinf
     use IGLOO_Lib_Properties,  only: lookupTab, tableValue, Tmin, Tmax
     use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     implicit none
@@ -835,6 +846,7 @@ contains
     call interphase(gas, nsp, Vdif, slip, ts, d, Re, cpFactor, Fdrag, Qdot, NuOut=Nu)
     !> vapour data: the packed scalars, Lv and cpv at the surface temperature when tabulated
     ep = aux(ind_Mv:ind_Mv+nep-1)
+    ep(iYinf) = gasFraction(gas, nsp, 0._R8)   !> the vapour of the gas around the parcel; dry alone
     if (mod_propFlags(6)) ep(iLv)  = tableValue(LvTabM, Tmin, Tmax, ts)
     if (mod_propFlags(7)) ep(icpv) = tableValue(cpvTabM, Tmin, Tmax, ts)
     !> gas packs (5)=T,(6)=mu,(7)=gamma,(8)=R,(9)=k; signature is (rhog,Tg,gamma,Rg,mug,kg)
@@ -951,7 +963,7 @@ contains
     use Lib_Equations,   only: interphase
     use IGLOO_variables, only: eulerSwitch, srcBodyForce, blowSelect
     use IGLOO_Lib_Breakup,     only: breakupOde
-    use IGLOO_Lib_Evaporation, only: evaporation, nep, blowingFactor, iLv, icpv
+    use IGLOO_Lib_Evaporation, only: evaporation, nep, blowingFactor, iLv, icpv, iYinf
     use IGLOO_Lib_Properties,  only: lookupTab, tableValue, Tmin, Tmax
     implicit none
     integer,  intent(in)    :: neq, naux, nauxst, nsp,nNodes
@@ -1044,6 +1056,7 @@ contains
     ! Evaporation
     !> vapour data: the packed scalars, Lv and cpv at the surface temperature when tabulated
     ep = aux(ind_Mv:ind_Mv+nep-1)
+    ep(iYinf) = gasFraction(gas, nsp, 0._R8)   !> the vapour of the gas around the parcel; dry alone
     if (mod_propFlags(6)) ep(iLv)  = tableValue(LvTabM, Tmin, Tmax, ts)
     if (mod_propFlags(7)) ep(icpv) = tableValue(cpvTabM, Tmin, Tmax, ts)
     !> gas packs (5)=T,(6)=mu,(7)=gamma,(8)=R,(9)=k; signature is (rhog,Tg,gamma,Rg,mug,kg)
@@ -1105,7 +1118,7 @@ contains
                         psatTabM, LvTabM, cpvTabM, ts, stat, klIn, epsTabM, mulTabM, lkFail)
     use Lib_Equations,         only: interphase
     use IGLOO_variables,       only: pi, blowSelect
-    use IGLOO_Lib_Evaporation, only: evaporation, nep, blowingFactor, iLv, icpv, chiETC
+    use IGLOO_Lib_Evaporation, only: evaporation, nep, blowingFactor, iLv, icpv, chiETC, iYinf
     use IGLOO_Lib_Properties,  only: tableValue, Tmin, Tmax
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
     implicit none
@@ -1232,6 +1245,7 @@ contains
       logical  :: ovr, lkF
       call interphase(gas, nsp, Vdif, slip, T, d, Re, 1._R8, Fd, Qg)
       epT = aux(ind_Mv:ind_Mv+nep-1)
+      epT(iYinf) = gasFraction(gas, nsp, 0._R8)
       if (mod_propFlags(6)) epT(iLv)  = tableValue(LvTabM, Tmin, Tmax, T)
       if (mod_propFlags(7)) epT(icpv) = tableValue(cpvTabM, Tmin, Tmax, T)
       if (mod_propFlags(5)) then
@@ -1305,7 +1319,7 @@ contains
                               hTabM, rhoTabM,                   &
                               gasNodes, gasVert,gas,nsp,nNodes, epsTabM)
     use IGLOO_variables, only: eulerSwitch, srcBodyForce
-    use IGLOO_Lib_Combustion,  only: becksteadRate, directRate, nmp, imTig, imQc, imLv, imDr, imDir, directOnset
+    use IGLOO_Lib_Combustion,  only: becksteadRate, directRate, nmp, imTig, imQc, imLv, imDr, imDir, directOnset, imXe
     implicit none
     integer,  intent(in)    :: neq, naux, nauxst, nsp, nNodes
     real(R8), intent(in)    :: time
@@ -1319,7 +1333,7 @@ contains
     real(R8), intent(in),    optional :: epsTabM(:)   !> the emissivity table (an Emissivity column)
     ! locals
     real(R8) :: slip, mdot, qrel, Vdif(3), Re, cpFactor, tp, d, rho, m
-    real(R8) :: Fdrag(3), Qdot, Nu, cpg
+    real(R8) :: Fdrag(3), Qdot, Nu, cpg, mp(nmp)
 
     F = 0._R8
     call parcelTemperature(Z(7), hTabM, aux, naux, tp, cpFactor)
@@ -1347,7 +1361,10 @@ contains
       endif
     else
       !> Burn rate + heat release from the metal aux block (inert below T-ign)
-      call becksteadRate(tp, d, rho, aux(ind_mb:ind_mb+nmp-1), mdot, qrel)
+      !> the oxidiser of the gas around the parcel; a pure oxidiser alone
+      mp = aux(ind_mb:ind_mb+nmp-1)
+      mp(imXe) = gasFraction(gas, nsp, 1._R8)
+      call becksteadRate(tp, d, rho, mp, mdot, qrel)
     endif
     call motionRates(Z(4:6), Fdrag / m, F)
     F(7)   = (Qdot + qrel*cpFactor) / m   !> heat RELEASE: sign opposite to the model-2 latent sink
@@ -1370,7 +1387,8 @@ contains
   subroutine rhsBurnCarry(neq, time, Z, F, aux,naux, auxst,nauxst, &
                       gasNodes, gasVert,gas,nsp,nNodes, epsTabM)
     use IGLOO_variables, only: eulerSwitch, oneThird, sixOverPi, srcBodyForce
-    use IGLOO_Lib_Combustion,  only: becksteadRate, nmp, imShare, imRhoC, imCpC, imStr, imLaw, imYld, lobeF, xiGallier
+    use IGLOO_Lib_Combustion,  only: becksteadRate, nmp, imShare, imRhoC, imCpC, imStr, imLaw, imYld, lobeF, xiGallier, &
+                                     imXe
     implicit none
     integer,  intent(in)    :: neq, naux, nauxst, nsp, nNodes
     real(R8), intent(in)    :: time
@@ -1383,7 +1401,7 @@ contains
     real(R8), intent(in),    optional :: epsTabM(:)   !> the emissivity table (an Emissivity column)
     ! locals
     real(R8) :: slip, mdot, qrel, Vdif(3), Re, tp, d, dAl, rho, mAl, mOx, m, scale
-    real(R8) :: Fdrag(3), Qdot
+    real(R8) :: Fdrag(3), Qdot, mp(nmp)
 
     F = 0._R8
     tp  = Z(7)
@@ -1405,7 +1423,9 @@ contains
 
     call dragAndHeat(gas, nsp, Vdif, slip, tp, d, Re, 1._R8, aux, naux, Fdrag, Qdot, epsTabM=epsTabM)
     !> Burn rate and heat release of the metal (inert below T-ign), scaled by F(f_ox)*c
-    call becksteadRate(tp, dAl, rho, aux(ind_mb:ind_mb+nmp-1), mdot, qrel)
+    mp = aux(ind_mb:ind_mb+nmp-1)
+    mp(imXe) = gasFraction(gas, nsp, 1._R8)   !> the oxidiser of the gas around the parcel; a pure oxidiser alone
+    call becksteadRate(tp, dAl, rho, mp, mdot, qrel)
     scale = lobeF(mOx/m)*aux(ind_mb+imStr-1)
     mdot  = mdot*scale
     qrel  = qrel*scale

@@ -755,14 +755,16 @@ contains
   end subroutine getVertices
 
 
-  !> Gas state (rho, u, v, w, T, mu, gamma, R, k) of cell si: the cell value, or its node
-  !  values under ord2.
-  pure subroutine gasProperties(self,gas,si)
+  !> Gas state (rho, u, v, w, T, mu, gamma, R, k, and the fraction material m finds in it) of cell si: the cell value,
+  !  or its node values under ord2.
+  pure subroutine gasProperties(self,gas,si,m)
     use IGLOO_variables, only: ord2
+    use IGLOO_Mod_Gas_Fraction, only: gas_fraction, igf
     implicit none
     class(obj_flowblock), intent(in)  :: self
     integer,              intent(in)  :: si(3)
     real(R8),             intent(out) :: gas(:,:)
+    integer,              intent(in)  :: m      !> the parcel's material
     integer :: i, j, k
 
     i = si(1); j = si(2); k = si(3)
@@ -779,6 +781,7 @@ contains
       gas(7,1) = self%gam(i,j,k)
       gas(8,1) = self%R  (i,j,k)
       gas(9,1) = self%kl (i,j,k)
+      gas(igf,1) = gas_fraction(m, self%density(:,i,j,k))
     endif
 
   contains
@@ -824,6 +827,11 @@ contains
         gasNodes(9,2) = self%kl( i ,j-1, 1 )
         gasNodes(9,3) = self%kl( i , j , 1 )
         gasNodes(9,4) = self%kl(i-1, j , 1 )
+
+        gasNodes(igf,1) = gas_fraction(m, self%density(:,i-1,j-1, 1 ))
+        gasNodes(igf,2) = gas_fraction(m, self%density(:, i ,j-1, 1 ))
+        gasNodes(igf,3) = gas_fraction(m, self%density(:, i , j , 1 ))
+        gasNodes(igf,4) = gas_fraction(m, self%density(:,i-1, j , 1 ))
       else
         gasNodes(1,1) = sum(self%density(:,i-1,j-1,k-1))
         gasNodes(1,2) = sum(self%density(:,i-1,j-1, k ))
@@ -887,6 +895,15 @@ contains
         gasNodes(9,6) = self%kl( i ,j-1, k )
         gasNodes(9,7) = self%kl( i , j , k )
         gasNodes(9,8) = self%kl( i , j ,k-1)
+
+        gasNodes(igf,1) = gas_fraction(m, self%density(:,i-1,j-1,k-1))
+        gasNodes(igf,2) = gas_fraction(m, self%density(:,i-1,j-1, k ))
+        gasNodes(igf,3) = gas_fraction(m, self%density(:,i-1, j , k ))
+        gasNodes(igf,4) = gas_fraction(m, self%density(:,i-1, j ,k-1))
+        gasNodes(igf,5) = gas_fraction(m, self%density(:, i ,j-1,k-1))
+        gasNodes(igf,6) = gas_fraction(m, self%density(:, i ,j-1, k ))
+        gasNodes(igf,7) = gas_fraction(m, self%density(:, i , j , k ))
+        gasNodes(igf,8) = gas_fraction(m, self%density(:, i , j ,k-1))
       endif
 
     end subroutine computeGasNodes

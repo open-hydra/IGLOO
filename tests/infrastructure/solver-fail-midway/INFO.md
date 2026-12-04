@@ -12,7 +12,7 @@ output on, without touching the code.
 runs at 10 m/s in the cells up to x = 0.075 m and at 5 m/s beyond; 25 parcels of 2 µm (ρ_p = 2950 kg/m³, Stokes
 drag, model 1) are injected at the gas velocity. Before the jump there is no slip and every solver call takes at
 most 12 steps. At the jump the parcel relaxes to the slower gas with τ_p = 3.6e-5 s against 2.5e-4 to 5e-4 s to
-cross the cell; with `[IGLOO-ODE] max-steps-ode = 60` SDIRK4 gives up on that segment's first call, after
+cross the cell; with `[IGLOO-Numerics] max-steps-ode = 60` SDIRK4 gives up on that segment's first call, after
 accepted steps. Every parcel fails there, at x = 0.075243 m, t = 7.52866611e-3 s, 2.8667e-5 s past its entry into
 the cell. `out-file = ALL`, `out-time = on`, `mollify = off`, gas order 1.
 
@@ -43,10 +43,10 @@ its entry into the failing cell (t = 7.4999e-3 against the exit's 7.5287e-3 s, 3
 out of the rule (a mutant): the injection row alone.
 
 **The other exits, by mutation.** The inner-loop cap is reached by [`inner-loop-cap`](../inner-loop-cap/INFO.md)
-(`[IGLOO-ODE] max-inner-iter`); no fixture of the suite reaches the non-finite exit (no run log holds a
+(`[IGLOO-Numerics] max-inner-iter`); no fixture of the suite reaches the non-finite exit (no run log holds a
 `non-finite state` line). Each is forced by
 a one-line edit of `src/lib/Lib_Integration.f90` (never committed) on a copy of `standard/drag-stokes` (its
-`INPUT/`) with `out-file = ALL`, `out-time = on` and `mollify = off` added to `[IGLOO-General]`, at one thread,
+`INPUT/`) with `out-file = ALL`, `out-time = on` (`[IGLOO-IO]`) and `mollify = off` (`[IGLOO-Numerics]`), at one thread,
 and judged by F2's balance. Every exit that deposits sets the moments and the residence first, so the reset of
 `part%deltaL`, `part%Tstay` and `part%intE` at the start of every segment (in `integrate`'s outer loop, after
 `initializeCell`) is not read on these paths (M1: the same bytes with and without it); `inner-loop-cap` proves it

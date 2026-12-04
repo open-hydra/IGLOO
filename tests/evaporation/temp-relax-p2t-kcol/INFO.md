@@ -8,7 +8,7 @@
 
 ## What it verifies
 `evaporation/temp-relax-p2t`'s case (`standard/temp-relax`'s box, inlet and drop: `Re = 0`, `T_p0` 300 K in a 600 K
-gas, ρ 2950, c 1250, d 11.89 µm; the evaporating right-hand side with `Yinf = 1`, no mass transfer) with the liquid
+gas, ρ 2950, c 1250, d 11.89 µm; the evaporating right-hand side with a vapour of saturation pressure 0, no mass transfer) with the liquid
 conductivity taken from its own `INPUT/properties.dat`: `common/properties.dat` plus a `Conductivity` column
 `k_l(T) = B T`, `B = 0.026/450` W m⁻¹ K⁻² (5.8e-5 at 1 K, 0.0173 at 300 K, 0.0347 at 600 K), written with 17
 significant digits so that the table's linear interpolation is exact to below 1e-13 K in `T_s`. The material line

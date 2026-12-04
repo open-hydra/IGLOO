@@ -8,9 +8,9 @@ mass alone and are not concerned.
 
 ## Case
 `burn-box`'s stream (its `bc.txt`, `phase.txt` and `solfile.tec` symlinked, `common/properties.dat`, its settings):
-30 µm aluminium parcels, `combustion=Beckstead`, in the 600 K uniform gas of the shared box. Its own `models.txt`:
+30 µm aluminium parcels, `combustion=Beckstead`, in the 600 K uniform gas of the shared box. Its own `[IGLOO-Combustion]`:
 
-    A combustion Beckstead K-burn=4.5e-07 n-burn=1.8 X-eff=0.5 T-ign=2000 beta-part=0.3 q-comb=1000000 d-burnout=6.0e-05
+    K-burn = 2.25e-07, n-burn = 1.8, T-ign = 2000, beta-part = 0.3, q-comb = 1000000, d-burnout = 6.0e-05
 
 `d-burnout` 60 µm is twice the injected diameter, so every parcel is at its removal mass from injection; `T-ign`
 2000 K is far above any temperature a parcel reaches in the 600 K gas, so none ignites.

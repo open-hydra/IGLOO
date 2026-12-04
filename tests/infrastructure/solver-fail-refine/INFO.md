@@ -10,7 +10,7 @@ position and velocity at that step, the residence up to its time, the path and t
 ## Fixture
 `INPUT/` symlinks `solver-fail-midway/INPUT` (`tools/make_box_case.py --kv 1.0 --u2 5 --rp 1.0e-6`: 60×5×5 cells over
 0.15 m, gas at 10 m/s up to x = 0.075 m and 5 m/s beyond, 25 parcels of d = 2 µm, ρ_p = 2950 kg/m³, Stokes drag,
-model 1, injected at the gas velocity). `input.ini` is `solver-fail-midway`'s with `[IGLOO-ODE] max-steps-ode = 10`:
+model 1, injected at the gas velocity). `input.ini` is `solver-fail-midway`'s with `[IGLOO-Numerics] max-steps-ode = 10`:
 each parcel's steps grow until one crosses the face of the first cell (x = 0.0025 m); the crossing interrupts the
 call, and the call that integrates the cut step again exceeds the 10 steps (SDIRK4 `EXIT OF SDIRK4`, err −1) before
 it reaches the face. `out-file = ALL`, `out-time = on`, `mollify = off`, gas order 1.
@@ -20,7 +20,7 @@ it reaches the face. `out-file = ALL`, `out-time = on`, `mollify = off`, gas ord
 x = 0.002557 m; at 10 and 11 the one from t = 2.478175e-4 s at x = 0.002502 m); from 12 the first failure falls at the gas
 velocity jump, on the first call of a later segment (`solver-fail-midway`).
 
-**The sibling `ref-g/`**, run by `check.py` with the same executable: this `input.ini` with `[IGLOO-General]
+**The sibling `ref-g/`**, run by `check.py` with the same executable: this `input.ini` with `[IGLOO-Physics]
 body-accel = 0.1 0.0 0.0`, `max-steps-ode = 7` and `relative-tol = absolute-tol = 1e-6`. The body force along x starts
 a slip transient (τ_p = 3.64e-5 s, terminal slip g τ_p = 3.6e-6 m/s) below the tolerance scale (1.1e-5 m/s), and the
 window is again 4 to 11 with the same cut steps. At the default tolerances (1e-10) the window is 8 and 9; at

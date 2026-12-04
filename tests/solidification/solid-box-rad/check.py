@@ -8,7 +8,7 @@ stream mass flow, and source.tec for the energy deposit being checked.
 
 Physics
 -------
-kV = 1 => the droplet moves at u_g (zero slip: Stokes gives no force), x = u_g t; heat = NoHeat, so the
+kV = 1 => the droplet moves at u_g (zero slip: Stokes gives no force), x = u_g t; heat-transfer = NoHeat, so the
 grey-body term Qr(T) = eps sigma pi d^2 (T_g^4 - T^4) is the only heat exchange.
   liquid   dT/dt = -a_l (T^4 - T_g^4), a_l = 6 eps sigma/(rho d c_l):  x(T) = u_g (F(T_0) - F(T))/a_l,
            F(T) = [ln((T - T_g)/(T + T_g)) - 2 atan(T/T_g)]/(4 T_g^3); nucleation at x_n = x(T_n)
@@ -48,7 +48,7 @@ T_0 = 4.0 * T_G                                 # bc.txt kT = 4
 H_FUS, C_S, T_N = 1.07e6, 600.0, 2300.0         # phase-file tokens h-fus, cp-solid, T-nuc
 T_M = 2327.0                                    # T-melt default
 SIGMA = 5.670374419e-8                          # Stefan-Boltzmann constant, CODATA
-EPS = 0.8                                       # input.ini [IGLOO-Properties] emissivity
+EPS = 0.8                                       # input.ini [IGLOO-Phase] emissivity
 LX, DX = 0.15, 0.15 / 60
 
 M_P = RHO_P * math.pi / 6.0 * D_P**3

@@ -22,7 +22,7 @@ module IGLOO_Lib_Combustion
     !  The burning branch and the burn-out removal both test it.
     real(R8), parameter, public :: directOnset = 1._R8 - 1.e-10_R8
 
-    !> X_eff exponent of the Beckstead (2005) correlation.
+    !> Exponent of the oxidiser mole fraction in the Beckstead (2005) correlation.
     real(R8), parameter, public :: aXeff = 1.0_R8
 
     !> The lobe temperature of the exposed-surface factor [K] (Gallier et al. 2021, 1 atm).
@@ -47,7 +47,8 @@ module IGLOO_Lib_Combustion
 contains
 
     !> Beckstead d^n burn law: d^n(t) = d0^n - Keff*t => mdot = -(rho*pi*Keff/(2n))*d^(3-n),
-    !  Keff = K-burn*X-eff; inert (mdot = 0) below T-ign. Ref: Beckstead, CESW 41(5):533 (2005).
+    !  Keff = K-burn*X, X = mp(imXe) the effective oxidiser mole fraction of the gas around the parcel (the RHS sets
+    !  it from the gas sample); inert (mdot = 0) below T-ign or without oxidiser. Ref: Beckstead, CESW 41(5):533 (2005).
     pure subroutine becksteadRate(Tp, dp, rhop, mp, mdot, qrel)
         implicit none
         real(R8), intent(in)  :: Tp, dp, rhop
@@ -59,6 +60,7 @@ contains
         if (Tp < mp(imTig)) return   ! ignition gate
         if (dp <= 0._R8) return      ! burnout/degenerate guard
         if (dp <= mp(imDr)) return   ! the residue (d-stop): the burning stops, the drop stays
+        if (.not. mp(imXe) > 0._R8) return   ! no oxidiser
         mdot = -(rhop * pi * mp(imKb) * mp(imXe)**aXeff / (2._R8 * mp(imN))) &
                * dp**(3._R8 - mp(imN))
         qrel = -mp(imBeta) * mp(imQc) * mdot   ! heat release to the particle [W]

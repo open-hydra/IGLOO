@@ -61,11 +61,11 @@ goes through `IGLOO_Mod_Exchange` (`src/lib/coupling/`): [Coupling with other so
 `obj_IGLOO%setup` accepts an *optional* `external_gas` argument of
 `type(orion_data)` (from the ORION library). When present, IGLOO copies the gas
 field from memory via `copyORION` and skips reading a Tecplot file; `gas-file` in
-`[IGLOO-General]` is ignored.
+`[IGLOO-IO]` is ignored.
 
 A single-sweep embedder calls `setup` → `solve` → `writeout`; a parent with an evolving gas
 field calls `setup_static` once and then `reset_state` → `solve` → `writeout` per sweep (see
-[Using IGLOO](../user/using.md#embedding-in-hydra)). IGLOO does not participate
+[Embedding IGLOO](coupling.md#embedding-igloo)). IGLOO does not participate
 in the gas time loop; each sweep integrates every particle over the frozen field.
 
 ---
@@ -149,10 +149,11 @@ included. DocGen is therefore a **standalone-only** tool.
 
 ## DocGen
 
-`src/app/docgen.f90` is a doc-only executable: it calls
+`src/app/docgen.f90` is a standalone executable: it calls
 `src/lib/config/Register_IGLOO.f90::Register_IGLOO_Params()` and then
-`reg%generate_markdown(...)` to write `docs/user/registry.md`.
+`reg%generate_markdown(...)` to write `docs/user/reference/registry.md`.
 
 The registry in `src/lib/config/Register_IGLOO.f90` **must be kept in sync**
 with the runtime reader `src/lib/Lib_INI.f90`. When adding or changing an
-`input.ini` key, update both files; see [Contributing](contributing.md).
+`input.ini` key, update both files (at setup the registry is also the list of the keys that
+the first four sections accept); see [Contributing](contributing.md).

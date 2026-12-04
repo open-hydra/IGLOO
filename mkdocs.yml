@@ -104,15 +104,47 @@ nav:
 
   - User Guide:
     - user/index.md
-    - Using IGLOO: user/using.md
-    - Input Files: user/input.md
-    - Run Settings: user/general.md
-    - Materials & Models: user/models.md
-    - Material Properties: user/properties.md
-    - Boundary & Injection: user/boundary-conditions.md
-    - Integrator: user/solver.md
-    - Wall Erosion: user/erosion.md
-    - Parameter Registry: user/registry.md
+    - Prepare a Case:
+      - Case Directory: user/case-directory.md
+      - Phase & Material Data: user/phase.md
+      - Gas Field & Coupling: user/gas-field.md
+      - Boundary Conditions:
+        - Overview: user/boundary-conditions.md
+        - Connections & Chimera: user/boundaries/connections.md
+        - Symmetry, Walls & Axisymmetry: user/boundaries/symmetry-walls.md
+        - Inlets: user/boundaries/inlets.md
+    - Configure:
+      - user/configure/index.md
+      - Input File Basics: user/input.md
+      - Run Control: user/configure/run-control.md
+      - Parcel Injection: user/configure/injection.md
+      - Physical Models:
+        - Overview: user/configure/models.md
+        - Drag, Heat & Radiation: user/configure/drag-heat.md
+        - Evaporation & Boiling: user/configure/evaporation.md
+        - Solidification: user/configure/solidification.md
+        - Combustion: user/configure/combustion.md
+        - Breakup: user/configure/breakup.md
+        - Wall Erosion: user/configure/erosion.md
+      - Material Constants: user/configure/constants.md
+      - Numerics: user/configure/numerics.md
+      - Output: user/configure/output.md
+      - Runtime Changes: user/configure/runtime-changes.md
+    - Run:
+      - Run a Case: user/run-a-case.md
+      - Parallel Execution: user/parallel.md
+      - Log & Timing: user/log.md
+    - Advanced Setup:
+      - user/advanced/index.md
+      - Integrator & Tolerances: user/advanced/integrator.md
+      - Grazing Reflections: user/advanced/reflections.md
+    - Reference:
+      - Parameter Registry: user/reference/registry.md
+      - Boundary-Condition Records: user/reference/boundary-conditions.md
+      - Size-Distribution Files: user/reference/size-distribution.md
+      - Connected Faces & Ghost Nodes: user/reference/connected-faces.md
+      - Phase & Property Files: user/reference/phase-format.md
+      - Output Files: user/reference/output-files.md
 
   - Theoretical Guide:
     - theory/index.md

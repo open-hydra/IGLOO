@@ -1169,7 +1169,7 @@ contains
 
 
   !> Write the grid fields (root only): the source and eulerian fields and, with [IGLOO-Erosion], the wall file;
-  !  merge this sweep's per-rank particle files and print the timing report (timing = on).
+  !  merge this sweep's per-rank particle files and print the timing report (timers = on).
   subroutine writeout(self)
     use IGLOO_IO
     use IGLOO_Mod_MPI,     only: mpi_is_root, mpi_barrier_env

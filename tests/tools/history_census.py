@@ -31,7 +31,7 @@ also matches the present passive ("is used to"): reword such a hit or justify it
 The allowlist keeps by rule the tokens the drop patterns also match. What each rule admits:
   numeral            any number; it also admits a hash made of digits only or of digits around one 'e'
   citation locator   App./Appendix/Eq./Fig./Table/§ followed by an id
-  input key B0, B1   the Reitz KH constants (row keys of the models file, BRKTOK in Lib_Breakup.f90), written as a key
+  input key B0, B1   the Reitz KH constants (keys of [IGLOO-Breakup], BRKTOK in Lib_Breakup.f90), written as a key
                      (in backticks or followed by '=') or on a line that names the KH model
   species O2         O2 inside a list of two or more formulas joined by ',', '/' or '+'
   check-id families  the A/B/O-letter ids of one checker, on the pages and matrix rows of the cases that
@@ -41,7 +41,7 @@ A source is matched against these rules as itself and as its directory's INFO.md
 admits are admitted in that case's checker too; the printout counts the spans only this mapping admits. Rules of
 the sources only:
   body-source checks B0-B5   in tests/tools/body_source_check.py, which defines them
-  KH constants B0, B1        the [IGLOO-Models] constants in formulas and lists of the KH tests (reitz-khrt,
+  KH constants B0, B1        the [IGLOO-Physics] constants in formulas and lists of the KH tests (reitz-khrt,
                              khrt-*, breakup-per-material)
   DOI                        a DOI in any source: its hash-like or ledger-like pieces are no commit and no id
   RT-path quadrants Q1-Q4    the check labels of tests/breakup/reitz-khrt/test_khrt_interaction.f90
@@ -110,7 +110,7 @@ FORCED_LINE = re.compile(r"\b(?:[Ll]edger|BUGS)\b")
 # rule applies only on a line it matches; an empty class set exempts nothing (a kept-list family that no
 # drop pattern matches, listed so the printout shows the whole kept list)
 ALL = ("*",)
-KH_LINE = r"KH|Reitz|[Ss]tripping|breakupOde|dStable|\[IGLOO-Models\]"
+KH_LINE = r"KH|Reitz|[Ss]tripping|breakupOde|dStable|\[IGLOO-Physics\]"
 _SPECIES = r"(?:N2|H2O|CO2|CO|H2|Ar|O2)"
 ALLOW = [
     ("numeral", {"hash"}, r"[-+−]?\d*\.?\d+(?:[eE][-+−]?\d+)?", ALL, ALL, None,
@@ -118,9 +118,9 @@ ALLOW = [
     ("citation locator", {"ledger"}, r"(?:App\.|Appendix|[Ee]q\.|Fig\.|Table|§)\s*[A-Z]?\d+[a-z]?", ALL, ALL, None,
      "kept: citation tags and their locators"),
     ("input key B0, B1 (as a key)", {"ledger"}, r"`B[01]`|(?<![A-Za-z0-9_-])B[01](?=\s*=)", ALL, ALL, None,
-     "src/lib/Lib_Breakup.f90: BRKTOK, the Reitz-KHRT row keys B0, B1 of the models file"),
+     "src/lib/Lib_Breakup.f90: BRKTOK, the Reitz-KHRT constants B0, B1"),
     ("input key B0, B1 (on a KH line)", {"ledger"}, r"(?<![A-Za-z0-9_-])B[01](?![A-Za-z0-9_])", ALL, ALL, KH_LINE,
-     "src/lib/Lib_Breakup.f90: BRKTOK, the Reitz-KHRT row keys B0, B1 of the models file"),
+     "src/lib/Lib_Breakup.f90: BRKTOK, the Reitz-KHRT constants B0, B1"),
     ("species O2 (in a species list)", {"ledger"}, _SPECIES + r"(?:\s*[,/+]\s*" + _SPECIES + r")+", ALL, ALL, None,
      "kept: a chemical formula"),
     ("drag unit checks A1-A4", {"ledger"}, r"A[1-4]′?", ("tests/standard/drag/INFO.md",), ("test_drag",), None,
@@ -163,8 +163,9 @@ SOURCE_ALLOW = [
     ("body-source checks B0-B5 (the checker)", {"ledger"}, r"B[0-5]'?", ("tests/tools/body_source_check.py",),
      "tests/tools/body_source_check.py"),
     ("KH constants B0, B1 (the KH tests)", {"ledger"}, r"(?<![A-Za-z0-9_-])B[01](?![A-Za-z0-9_])",
-     ("tests/breakup/reitz-khrt/*", "tests/breakup/khrt-*/*", "tests/breakup/breakup-per-material/*"),
-     "src/lib/Lib_Breakup.f90: BRKTOK, the Reitz-KHRT row keys B0, B1 of the models file"),
+     ("tests/breakup/reitz-khrt/*", "tests/breakup/khrt-*/*", "tests/breakup/breakup-per-material/*",
+      "tests/infrastructure/material_constants/*"),
+     "src/lib/Lib_Breakup.f90: BRKTOK, the Reitz-KHRT constants B0, B1"),
     ("DOI", {"hash", "ledger"}, r"(?:DOI:?|doi:?|doi\.org/)\s*10\.\d{4,9}/[^\s|)]+", ALL,
      "kept: a citation identifier"),
     ("RT-path quadrants Q1-Q4", {"plantag"}, r"\bQ[1-4]\b", ("tests/breakup/reitz-khrt/test_khrt_interaction.f90",),

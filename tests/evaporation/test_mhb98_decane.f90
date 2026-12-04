@@ -20,7 +20,7 @@ program test_mhb98_decane
     !   DC1  mass leg   : IGLOO evaporation() mdot vs an independent MHB98-M7 chain
     !                     (their eqs 10, 15-18) at states sampled along the trajectory.
     !   DC2  energy leg : IGLOO blowingFactor() f2 vs their eq. 19 b/(exp(b)-1) with b from
-    !                     their eq. 17.  The ONLY leg that exercises `blowing = LK`.
+    !                     their eq. 17.  The ONLY leg that exercises `evaporation-blowing = LK`.
     !   DC3  paper leg  : the re-coded M7 trajectory, integrated with MHB98's OWN
     !                     Sh/Nu coefficient 0.552 (their eq. 6), vs three quantities
     !                     measured off Fig. 4 by pixel calibration -- beta, T_d(3.5 s),

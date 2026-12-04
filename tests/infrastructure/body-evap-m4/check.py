@@ -12,8 +12,8 @@ import body_source_check  # noqa: E402
 CASE = dict(model=4,
             rho_p=2950.0, cp=1250.0,         # INPUT/properties.dat (common)
             T0=300.0, d0=3.0e-5,             # bc.txt kT 0.5 of T_g, rp 1.5e-5
-            lv=2.0e5,                        # input.ini [IGLOO-Properties] Lv
-            sigma=0.072,                     # input.ini [IGLOO-Properties] sigma: the dormancy gate D
+            lv=2.0e5,                        # input.ini [IGLOO-Phase] latent-heat
+            sigma=0.072,                     # input.ini [IGLOO-Phase] sigma: the dormancy gate D
             neq_ALL=17, neq_S=11,            # model 4 with the body force: Euler slots + W / J and W
             band=1.9e-6)                     # B5: 10 x the 1.82e-7 measured between the two layouts
 

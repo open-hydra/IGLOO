@@ -1,6 +1,6 @@
 # out-dcell3 — the trajectory row cadence print-dcell
 
-**Purpose.** `[IGLOO-General] print-dcell = n` writes a trajectory row at every n-th cell crossing of a parcel
+**Purpose.** `[IGLOO-IO] print-dcell = n` writes a trajectory row at every n-th cell crossing of a parcel
 (and at injection). Every other case runs n = 1.
 
 **Fixture.** `drag-stokes`'s (`INPUT/` symlinked); `input.ini` is `drag-stokes`'s with `print-dcell = 3`.

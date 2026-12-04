@@ -9,7 +9,7 @@ by the names of their headers (tests/tools/datcols.py) and used as the measured 
 Physics
 -------
 Each trajectory row is a state (T, u): slip = |u_g - u|, Re = rho_g slip d/mu_g, Ranz-Marshall
-Nu = 2 + 0.6 Re^1/2 Pr^1/3, Pr = mu_g gamma R/((gamma - 1) k_g). Yinf = 1: no mass transfer and B_M = 0. The surface
+Nu = 2 + 0.6 Re^1/2 Pr^1/3, Pr = mu_g gamma R/((gamma - 1) k_g). A vapour of saturation pressure 0: no mass transfer and B_M = 0. The surface
 temperature T_s of the parabolic profile is the root of
     G(T_s) = T_s - T - Nu k_g (T_g - T_s)/(10 chi(Pe_L) k_l)
 with the internal circulation of Abramzon & Sirignano (1989) at the liquid viscosity of the surface:

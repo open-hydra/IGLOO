@@ -1,0 +1,2 @@
+condensed-dispersed phase
+A 1 q-comb=0 K-burn=2.25e-07 n-burn=1.8 beta-part=0.3 T-ign=550

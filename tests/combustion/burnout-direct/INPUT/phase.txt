@@ -1,2 +1,2 @@
 condensed-dispersed
-A 1 combustion=direct
+A 1 q-comb=3.1e7 T-burn=302 d-burnout=3.0e-6

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""emissivity-cap: [IGLOO-Properties] emissivity = 1.5 is cut to 1.0 with one warning, and the run radiates
+"""emissivity-cap: [IGLOO-Phase] emissivity = 1.5 is cut to 1.0 with one warning, and the run radiates
 at 1.0.
 
   C1  the run completes: the log reports the stop condition, run_err.txt is empty, the trajectory exists

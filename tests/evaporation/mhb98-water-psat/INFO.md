@@ -2,9 +2,9 @@
 
 ## What it is
 `mhb98-water`'s single water droplet (MHB98 Fig. 2 conditions: D0 = 1.1 mm, T_d0 = 282 K, dry air at
-298 K, Re_d = 0, `evaporation = CEM` + `interface = LK`) with the saturation pressure read from the
+298 K, Re_d = 0, `evaporation = CEM` + `evaporation-interface = LK`) with the saturation pressure read from the
 `Psat` column of `INPUT/properties.dat` instead of Clausius-Clapeyron, and the latent heat and the
-vapour molar mass read from its `Lv` and `Mv` columns instead of `[IGLOO-Properties]` constants. It is
+vapour molar mass read from its `Lv` and `Mv` columns instead of constants. It is
 the only e2e case in which the *shape* of the saturation curve moves an observable (the wet-bulb), the
 only e2e run of the table on the Langmuir-Knudsen path, and the only one whose latent-heat sink is
 `L_v(T_p)` from the table.

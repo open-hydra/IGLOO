@@ -14,7 +14,7 @@ A Beckstead drop may also keep part of what it forms. It then **carries a second
 case in view. At burnout the carried material may become a parcel of its own
 ([The burnout residue](#the-burnout-residue)).
 
-The input: [Materials & Models](../user/models.md#burning).
+The input: [Combustion](../user/configure/combustion.md).
 
 ---
 
@@ -38,8 +38,8 @@ so the burn time $t_b = d_0^n/K_\mathrm{eff}$ is exact by construction. For $n =
 
 ### The effective oxidizer
 
-IGLOO's gas carries no species, so the local oxidizer is replaced by a **constant effective oxidizer mole fraction**
-per material, after Beckstead's ranking of the oxidizers (O₂ ≈ 2× H₂O ≈ 5× CO₂):
+The rate follows the **effective oxidizer mole fraction** of the gas around the parcel, after Beckstead's ranking of
+the oxidizers (O₂ ≈ 2× H₂O ≈ 5× CO₂), the mole fractions $C$ those of the gas sample:
 
 $$
 X_\mathrm{eff} = C_{\mathrm{O}_2} + 0.6\,C_{\mathrm{H}_2\mathrm{O}} + 0.22\,C_{\mathrm{CO}_2},
@@ -51,6 +51,10 @@ The effective oxidizer enters linearly, as in Beckstead's final correlation ([Be
 $t_b X_\mathrm{eff}\,p^{0.1}T_0^{0.2} = 0.00735\,D^{1.8}$); the exponent 0.9 sometimes quoted is Belyaev's earlier
 $D^{1.5}$ fit. The correlation's weak dependence on pressure and initial temperature, $p^{0.1}\,T_0^{0.2}$, is not
 applied: it is folded into $K_\mathrm{burn}$, given at $X_\mathrm{eff} = 1$ in m$^n$/s.
+
+A coupler that gives IGLOO the species of the gas gives each material the weights of its oxidizers (those above for
+aluminium, the reaction's for another fuel); $X_\mathrm{eff}$ is then read at each evaluation, and a parcel in a gas
+without oxidizer does not burn. IGLOO alone takes $X_\mathrm{eff} = 1$.
 
 ### Ignition gate
 
@@ -312,7 +316,7 @@ $$
 h_p = \frac{m_\mathrm{Al}\,(c_\mathrm{Al}T + h^\mathrm{off}_\mathrm{Al}) + m_\mathrm{ox}\,(c_\mathrm{ox}T + h^\mathrm{off}_\mathrm{ox})}{m},
 $$
 
-so a carrying material needs the **absolute** datum ([The enthalpy datum](../user/properties.md#the-enthalpy-datum)).
+so a carrying material needs the **absolute** datum ([The enthalpy datum](../user/reference/phase-format.md#the-enthalpy-datum)).
 Per kilogram of metal burnt the books then hand the gas $h_\mathrm{Al}(T) - \xi\nu\,h_\mathrm{ox}(T)$: the metal that
 burns in the gas leaves at $h_\mathrm{Al}$, the oxygen the cap draws comes from the gas at $h_{\mathrm{O_2}}$, and the
 heat of forming the cap's oxide, $\xi\,q_r$ with $q_r = h_\mathrm{Al} + (\nu - 1)h_{\mathrm{O_2}} - \nu\,h_\mathrm{ox}$, is

@@ -126,6 +126,8 @@ contains
     logical  :: doLoop, IamOut, newGas, eventType, eventFlag, exitLoop, startedOut, burnedOut
     logical  :: sectorOut  !> wedge: the segment ended on a k-plane
     logical  :: foldOnly   !> sector fold with no cell crossing
+    logical  :: capEnd     !> the segment ended at a retry's end, short of its own: not residency
+    real(R8) :: t2Seg      !> the segment's own end
     integer  :: nSect
     logical  :: consumed   !> droplet ended INSIDE the domain with mass still on it
     logical  :: noRatio    !> injection: a 411/413 parcel at ratio 1, its reference gas speed 0 or not finite
@@ -161,6 +163,8 @@ contains
     !> Hard cap on child parcels one parent may shed in one call.
     integer,  parameter :: maxShed=1000
     real(R8), parameter :: safety=0.99, dtMin=1.e-14_R8, tauFactor=100._R8
+    !> A segment ends at most segSteps steps of deltat (the solver's largest step) ahead
+    real(R8), parameter :: segSteps=20._R8
     real(R8), parameter :: escapeDist=1.e-6_R8   ! min displacement per sliver-escape hop (startedOut)
     !> Burnout threshold on the droplet mass: the lower of a fraction of its reference mass m0 and an absolute bound [kg].
 
@@ -173,7 +177,7 @@ contains
     atGasBoundary = .true.   !> conservative default: geo consulted until proven interior
     nsp = 1              !> nsp = nspecies(part%Iinj(1)) !> for multi-species gas
     iu  = nsp + 1
-    ng  = iu + 7 ! +1 if eddy viscosity (mut) included
+    ng  = iu + 8 ! u (3), T, mu, gamma, R, k and the material's gas fraction (igf); +1 if eddy viscosity (mut) included
 
     !> ARRAYS ALLOCATION
     addChildLocal = .false.
@@ -226,7 +230,7 @@ contains
       if (ord2) then; call part%findDualCell(gasblock(b)); part%igasOld = part%igas; part%xi0 = 0.5_R8
                       call setAtGasBoundary()
       else;                part%igas = part%i(2:4); endif
-      call gasblock(b)%gasProperties(gas,part%igas)   ! NOT hoistable: consumed just below
+      call gasblock(b)%gasProperties(gas,part%igas,part%mID)   ! NOT hoistable: consumed just below
       if (all(part%iInj==[0,0,0,0])) then
         part%stateVar(4:6) = part%vInj   ! DB hand-off (pin_particles can't write stateVar pre-allocation)
         call part%dbInjectionFallback(gas, iu)
@@ -327,7 +331,9 @@ contains
       if (.not. ieee_is_finite(deltat)) deltat = tauFactor * taup
 
       tStart = part%time
-      t2     = min(tStart + 20.0_R8 * deltat, tEnd)
+      t2     = min(tStart + segSteps * deltat, tEnd)
+      t2Seg  = t2
+      capEnd = .false.
       doLoop = .true.
       consumed = .false.
       shedM = 0._R8; shedV = 0._R8
@@ -517,7 +523,7 @@ contains
             part%xi0(3) = (part%stateVar(3) - gasVert(3,1)) / (gasVert(3,2) - gasVert(3,1) + toll)
             part%xi0 = max(0._R8, min(1._R8, part%xi0))
           endif
-          call gasblock(b)%gasProperties(gas,part%igas)
+          call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
         !> Refresh boundary flag
         wasBoundary = atGasBoundary
@@ -543,7 +549,7 @@ contains
         endif
         !> Residency count on the gas cell; a pure sector fold is neither a crossing nor residency.
         if (newGas .or. IamOut) then; nCross = nCross + 1; part%Ncell = 0
-        elseif (.not.foldOnly) then;  part%Ncell = part%Ncell + 1; endif
+        elseif (.not.(foldOnly .or. capEnd)) then;  part%Ncell = part%Ncell + 1; endif
       else
         !> ord1: geo-driven.
         if (IamOut) then
@@ -553,9 +559,9 @@ contains
         endif
         if (newGas) then
           part%igas = part%i(2:4)
-          call gasblock(b)%gasProperties(gas,part%igas)
+          call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
-        if (all(part%i==part%iold)) then; if (.not.foldOnly) part%Ncell = part%Ncell+1
+        if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
         elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; endif
       endif
@@ -885,6 +891,11 @@ contains
       real(R8) :: s, h, lev, pos(3), vel(3), z7, tp, rho, m, d, np, f, mAlS, mOxS
       integer  :: k
       if (.not. (wAcc > wAccOld .and. wAcc < huge(wAcc))) return
+      !> a full list takes no more rows (the run stops after the loop): no markers to place
+      if (lScat%full) then
+        wAcc = 0._R8
+        return
+      endif
       h = tb - ta
       k = 0
       lev = dNscat
@@ -1003,7 +1014,7 @@ contains
       case(7); nDL = 10; call Run_ODESolver(neq, t1, t2, y, rhs6, no_jacobian, 0, err, deltat, solout)
       case(8); nDL = 10; call Run_ODESolver(neq, t1, t2, y, rhs8, no_jacobian, 0, err, deltat, solout)
       end select
-      !> [IGLOO-ODE] fail-after: model 8 fails once its last accepted time reaches it.
+      !> [IGLOO-Numerics] fail-after: model 8 fails once its last accepted time reaches it.
       if (failAfter > 0._R8 .and. mod_model == 8 .and. err >= 0 .and. timeLocal >= failAfter) err = -1
       if (err < 0) then
         write(*,'(a,i0,a,i0,a,es12.4,a)')                                   &
@@ -1042,6 +1053,7 @@ contains
       endif
       !> Segment consumed with no interrupt: finalize, never re-invoke on the null interval.
       if (.not.(IamOut .or. newGas .or. eventFlag .or. sectorOut)) exitLoop = .true.
+      capEnd = exitLoop .and. t2 < t2Seg
       !> Sliver-escape hop: finalize at the moved position without refinement.
       if (startedOut) exitLoop = .true.
       if (exitLoop) then
@@ -1185,6 +1197,9 @@ contains
           endif
           error stop '[ERROR] deltat update produced bad value'
         endif
+        !> The retry's end follows the segment's rule from its restart: a parcel the drag stops short of the face
+        !  ends its segment inside the cell, never on as many steps of the refined deltat as the solver allows.
+        t2 = min(t2, part%time + segSteps*deltat)
       endif
 
     end subroutine ODEsystem
@@ -1412,7 +1427,7 @@ contains
         call gasblock(b)%getVertices(part%igas,gasVert,mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, gasHexTol)
         call setAtGasBoundary()
       endif
-      call gasblock(b)%gasProperties(gas,part%igas)
+      call gasblock(b)%gasProperties(gas,part%igas,part%mID)
     end subroutine refreshCellEntry
 
     !> A pinned parcel whose point lies in its injection cell by the test that pinned it (the 12-plane
@@ -1482,7 +1497,7 @@ contains
           call part%advanceGasCell(gasblock(b))
         endif
         call gasblock(b)%getVertices(part%igas,gasVert,mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, gasHexTol)
-        call gasblock(b)%gasProperties(gas,part%igas)
+        call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         call setAtGasBoundary()
       endif
     end subroutine handleGeoEvent

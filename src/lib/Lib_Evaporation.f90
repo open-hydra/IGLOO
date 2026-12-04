@@ -6,7 +6,7 @@ module IGLOO_Lib_Evaporation
     public :: assign_evaporation
     public :: assign_liquid, assign_interface, assign_boiling
     public :: assign_blowing, blowingFactor
-    public :: assign_combustion, assign_solidification, assign_residue, assign_carry_law
+    public :: assign_combustion, assign_solidification, assign_carry
     public :: evaporation
     public :: chiETC
     public :: boilingTemperatureCC, alphaBoil, zgrBoiling
@@ -15,6 +15,8 @@ module IGLOO_Lib_Evaporation
     !> Evaporation parameter array: contiguous layout (order mirrored by Lib_RHS ind_Mv..)
     integer(I4), parameter, public :: nep = 10
     integer(I4), parameter, public :: iMv=1, iLv=2, icpv=3, iLe=4
+    !> iYinf: the vapour mass fraction of the gas around the parcel, not a constant: the RHS sets it at each
+    !  evaluation from the gas sample (0 for IGLOO alone).
     integer(I4), parameter, public :: iYinf=5, iLvMvOverRu=6, iinvTboil=7
     !> alphaE consumed by the Langmuir-Knudsen interface; the liquid conductivity and viscosity by P2T.
     integer(I4), parameter, public :: ialphaE=8, ikLiq=9, imuLiq=10
@@ -35,7 +37,7 @@ contains
         integer,          intent(out) :: evapSelect
 
         select case (evaporation_word)
-        case('NoEvaporation')
+        case('none','NoEvaporation')
             evapSelect = 0
         case('d2-law')
             evapSelect = 1
@@ -174,36 +176,24 @@ contains
         end select
     end subroutine assign_solidification
 
-    !> Burnout residue: on, the carried material becomes a parcel of its own at burnout; off, it goes to the gas.
-    subroutine assign_residue(word, resOn)
+    !> What a burning drop carries: nothing, or the carried material, of which it keeps the constant share (law 0) or
+    !  that of Gallier et al. 2021's deposition law (1).
+    subroutine assign_carry(word, carryOn, carryLaw)
         implicit none
         character(len=*), intent(in)  :: word
-        logical,          intent(out) :: resOn
-        select case (word)
-        case('on');  resOn = .true.
-        case('off'); resOn = .false.
-        case default
-            write(*,*) "Wrong residue input ---> "//trim(word)
-            write(*,*) "Choose one of: on, off"
-            error stop 'IGLOO: unknown residue token'
-        end select
-    end subroutine assign_residue
-
-    !> The share of the carried material the drop keeps: constant, the row's share; Gallier21, Gallier et al.
-    !  2021's deposition law.
-    subroutine assign_carry_law(word, carryLaw)
-        implicit none
-        character(len=*), intent(in)  :: word
+        logical,          intent(out) :: carryOn
         integer,          intent(out) :: carryLaw
+        carryOn  = word /= 'none'
+        carryLaw = 0
         select case (word)
-        case('constant');  carryLaw = 0
+        case('none', 'constant')
         case('Gallier21'); carryLaw = 1
         case default
             write(*,*) "Wrong carry law input ---> "//trim(word)
-            write(*,*) "Choose one of: constant, Gallier21"
+            write(*,*) "Choose one of: none, constant, Gallier21"
             error stop 'IGLOO: unknown carry law'
         end select
-    end subroutine assign_carry_law
+    end subroutine assign_carry
 
 
     !> Evaporation rate mdot (< 0) and, for the models that provide it, the gas-side heat Qdot_evap:
@@ -223,7 +213,7 @@ contains
         real(R8), intent(in), optional :: psatExt   !> psat(Tp) from the properties table
         real(R8), intent(out), optional :: BMout    !> the Spalding number of the surface state (before LK), 0 if none
         logical,  intent(out), optional :: lkFail   !> the LK fixed point was not bracketed: the bracket's best estimate
-        real(R8) :: cpg, p, Mg, Pr, Sc, Re05, psat, Xs, Ys, BM
+        real(R8) :: cpg, p, Mg, Pr, Sc, Re05, psat, Xs, Ys, BM, Xinf
         logical  :: lkf
 
         mdot = 0._R8
@@ -236,7 +226,15 @@ contains
         cpg  = gamma * Rg / (gamma - 1._R8)
         if (cpg <= 0._R8) error stop 'evaporation: cpg<=0 (gas args scrambled?)'
         p    = rhog * Rg * Tg
+        !> Mg is the molar mass of the gas without its vapour, which the mass fractions of the
+        !  surface and of the far field are measured against: the mixture's Ru/Rg holds the
+        !  vapour already there. A gas of vapour alone (Xinf at 1) takes no more.
         Mg   = Ru / Rg
+        Xinf = ep(iYinf) * Mg / ep(iMv)
+        if (Xinf > 0._R8) then
+            if (Xinf >= 1._R8 - xsCap .or. ep(iYinf) >= 1._R8) return
+            Mg = (Mg - Xinf*ep(iMv)) / (1._R8 - Xinf)
+        endif
 
         !> Saturation pressure: tabulated, else Clausius-Clapeyron
         if (present(psatExt)) then

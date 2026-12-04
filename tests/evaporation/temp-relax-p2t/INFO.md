@@ -9,7 +9,7 @@
 `standard/temp-relax`'s box, inlet and drop (`kV = 1`: slip 0, `Re = 0`, Ranz–Marshall `Nu = 2`; `T_p0` 300 K in a
 600 K gas; ρ 2950, c 1250, d 11.89 µm; `INPUT/bc.txt`, `solfile.tec` and `properties.dat` symlinked to it), run on the
 evaporating right-hand side (ODE model 2: `evaporation = d2-law`, water vapour data) with a saturated far field
-(`Yinf = 1`: no mass transfer), `liquid-conduction = P2T` and `k-liq = 0.026` W/m/K, the gas conductivity, on the
+(a vapour of saturation pressure 0: no mass transfer), `liquid-conduction = P2T` and `k-liq = 0.026` W/m/K, the gas conductivity, on the
 material line of its own `INPUT/phase.txt`. With `ζ = Nu k_g/(2 k_l) = 1` and `χ = 1` (`Re = 0`):
 
     T_s = (5 T̄ + ζ T_g)/(5 + ζ),     dT̄/dt = (T_g − T̄)/τ,     τ = τ_ITC (1 + ζ/5) = 1.2 τ_ITC,   τ_ITC = c ρ d²/(12 k_g)

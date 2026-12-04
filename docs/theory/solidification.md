@@ -12,7 +12,7 @@ which acts on the liquid and keeps the stream mass ([Breakup on the liquid](#bre
 
 The state holds the position, the velocity, the **temperature** and the **frozen mass fraction** $f \in [0,1]$; a
 drop that also breaks up holds its number rate $\dot n_p$ (system 7). The phase (liquid, undercooled liquid, plateau,
-solid) is carried beside the state. The input: [Materials & Models](../user/models.md#solidification).
+solid) is carried beside the state. The input: [Solidification](../user/configure/solidification.md).
 
 ---
 
@@ -206,7 +206,7 @@ and a solid one of 138.9 J/(mol K) ($1.36$ kJ/(kg K)) at the melting point. The 
 0.8 $T_m$, is a nominal undercooling; set it from data for the material.
 
 The particle files of a freezing material end every row with the frozen fraction $f$, from which a reader derives
-the phase ([Frozen fraction](../user/using.md#frozen-fraction)).
+the phase ([Frozen fraction](../user/reference/output-files.md#frozen-fraction)).
 
 ---
 

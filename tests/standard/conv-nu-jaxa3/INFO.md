@@ -1,11 +1,11 @@
 # conv-nu-jaxa3 — the JAXA3 heat law at constant slip
 
-**Purpose.** `conv-nu`'s constant-slip state under `heat = JAXA3`, Nu = 2 + 0.459 Re^0.55 Pr^⅓
+**Purpose.** `conv-nu`'s constant-slip state under `heat-transfer = JAXA3`, Nu = 2 + 0.459 Re^0.55 Pr^⅓
 (`[SP8039]` Table II, ref. 42): the law enters the temperature history end to end, through the solver's Re and Pr.
 
 **Fixture.** `INPUT/` is `conv-nu`'s (symlink): the shared box, `body-accel = 0 −200 0`, 25 parcels injected at their
 terminal velocity (κ_v = 1.00033, α = −0.02574 rad), κ_t = 0.5 (T₀ = 300 K in a 600 K gas), d = 11.89 µm, Stokes drag.
-`input.ini` is `conv-nu`'s with `heat = JAXA3` and `out-time = on`.
+`input.ini` is `conv-nu`'s with `heat-transfer = JAXA3` and `out-time = on`.
 
 **Oracle** (`check.py`, the shared [`../conv-nu/nu_law_check.py`](../conv-nu/nu_law_check.py)). Re = 0.204062,
 Pr = 0.695423 and the slip Mach number Ma = 5.2431e-4 are constant along every path, so

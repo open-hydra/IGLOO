@@ -3,7 +3,7 @@
 rad-foreign-key -- an [ICE-Physics] emissivity in the same input.ini is not IGLOO's.
 
 drag-stokes's case (INPUT symlinked) plus an [ICE-Physics] section holding emissivity = 0.9 and no
-[IGLOO-Properties] section. check.py runs the plain case (drag-stokes's input.ini) into ref-plain/ with the same
+[IGLOO-Phase] section. check.py runs the plain case (drag-stokes's input.ini) into ref-plain/ with the same
 executable and holds this run to it:
   K1  both runs exit 0
   K2  the trajectory, exit and scatter records equal the plain run's as sorted multisets of lines

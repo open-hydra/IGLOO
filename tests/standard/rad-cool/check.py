@@ -8,7 +8,7 @@ source.tec for the energy deposit being checked.
 
 Physics
 -------
-kV = 1 => the particle moves at u_g (zero slip: Stokes gives no force), x = u_g t; heat = NoHeat
+kV = 1 => the particle moves at u_g (zero slip: Stokes gives no force), x = u_g t; heat-transfer = NoHeat
 removes the convective exchange, so the grey-body term alone changes T:
   m c_p dT/dt = eps sigma pi d^2 (T_g^4 - T^4)  =>  dT/dt = -a (T^4 - T_g^4),  a = 6 eps sigma/(rho d c_p)
   t(T) = (F(T_0) - F(T))/a,  F(T) = [ln((T - T_g)/(T + T_g)) - 2 atan(T/T_g)]/(4 T_g^3),
@@ -45,7 +45,7 @@ RHO_P, C_P = 2950.0, 1250.0                     # common/properties.dat (Density
 D_P = 30.0e-6                                   # bc.txt rp = 1.5e-5
 T_0 = 4.0 * T_G                                 # bc.txt kT = 4
 SIGMA = 5.670374419e-8                          # Stefan-Boltzmann constant, CODATA
-EPS = 0.8                                       # input.ini [IGLOO-Properties] emissivity
+EPS = 0.8                                       # input.ini [IGLOO-Phase] emissivity
 LX = 0.15
 M_P = RHO_P * math.pi / 6.0 * D_P**3
 

@@ -1,2 +1,2 @@
 condensed-dispersed phase
-A 1
+A 1 Cd=0.5 B=0.0758

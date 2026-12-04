@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """mhb98-water-blowing -- the Stefan-blowing correction of the convective heat in the right-hand side
-(blowing = LK; MHB98 eqs. 3, 17-19, 28), on mhb98-water's droplet.
+(evaporation-blowing = LK; MHB98 eqs. 3, 17-19, 28), on mhb98-water's droplet.
 
 With blowing on, the droplet's convective heat is f2 Q, f2 = beta/(e^beta - 1), beta = -(3/2) Pr tau_d mdot/m,
 tau_d = rho_l d^2/(18 mu_G). On the wet-bulb plateau (Re = 0, Nu = Sh = 2, dT/dt ~ 0) f2 2 pi d k (T_G - T_wb) =
@@ -8,7 +8,7 @@ tau_d = rho_l d^2/(18 mu_G). On the wet-bulb plateau (Re = 0, Nu = Sh = 2, dT/dt
 Pr rho_l K/(8 mu_G), MHB98's eq.-28 group, computed here from the fitted K, never from the code.
 
 Gates
-  W1  mhb98-water's gates on this run (its check.py, which reads blowing = LK from this input.ini): the CEM + LK
+  W1  mhb98-water's gates on this run (its check.py, which reads evaporation-blowing = LK from this input.ini): the CEM + LK
       d^2 kernel along the measured T, the mass telescoping, the M7 reproduction, and the wet-bulb identity with f2,
       K and T_wb from the last half of the rows, within 5e-4
   W2  non-vacuity: the identity without f2 misses by more than 2e-3 on every parcel (the blowing acted)
@@ -104,7 +104,7 @@ def run_noblow():
 def main():
     fails = 0
     if not mw.BLOWING:
-        print("[FAIL] W1 mhb98-water's check did not read blowing = LK from this case's input.ini")
+        print("[FAIL] W1 mhb98-water's check did not read evaporation-blowing = LK from this case's input.ini")
         return 1
     print("== W1, W4: mhb98-water's gates on this run, the identity with f2 ==")
     fails += mw.main() != 0

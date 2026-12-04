@@ -1,6 +1,6 @@
 # boiling-temperature-key
 
-**What it gates.** `[IGLOO-Properties] boiling-temperature` is the canonical name of the boiling temperature and
+**What it gates.** `[IGLOO-Evaporation] boiling-temperature` is the canonical name of the boiling temperature and
 `Tboil` its alias; ICE reads the same two names. This case is `evaporation/tc-box` with the canonical name; `check.py`
 runs tc-box's own `input.ini` (the alias) as a sibling and requires identical outputs: every value of `source.tec`
 and the exit records `outloc-A.dat` as a sorted multiset.

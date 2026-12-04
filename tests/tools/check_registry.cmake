@@ -1,4 +1,4 @@
-# Gate: docs/user/registry.md is GENERATED output that is also TRACKED, so it can
+# Gate: docs/user/reference/registry.md is GENERATED output that is also TRACKED, so it can
 # silently disagree with the registry it documents. Regenerate into the build tree
 # and diff against the committed file.
 #
@@ -20,15 +20,15 @@ execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files "${TRACKED}" "${GENERA
                 RESULT_VARIABLE differ OUTPUT_QUIET ERROR_QUIET)
 
 if(differ EQUAL 0)
-    message(STATUS "registry-docs: docs/user/registry.md matches the registry")
+    message(STATUS "registry-docs: docs/user/reference/registry.md matches the registry")
 else()
     message(FATAL_ERROR
-        "docs/user/registry.md is STALE — it does not match what DocGen produces "
+        "docs/user/reference/registry.md is STALE — it does not match what DocGen produces "
         "from src/lib/config/Register_IGLOO.f90.\n"
         "Regenerate and commit:\n"
         "    cmake --build <build-dir> --target DocGen\n"
         "    ./bin/DocGen\n"
-        "(run DocGen from the repo root; it writes docs/user/registry.md)\n"
+        "(run DocGen from the repo root; it writes docs/user/reference/registry.md)\n"
         "Tracked:   ${TRACKED}\n"
         "Generated: ${GENERATED}")
 endif()

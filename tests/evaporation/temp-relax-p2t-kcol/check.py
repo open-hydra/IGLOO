@@ -13,7 +13,7 @@ temp-relax-p2t's surface balance with k_l at the mean temperature T: with Re = 0
 so, anchored at each parcel's first row (x_a, T_a) and with x = u_g t,
     x(T) - x_a = u_g tau_ITC { ln[(T_g - T_a)/(T_g - T)] + k_g/(5 B T_g) [ln(T/T_a) + ln((T_g - T_a)/(T_g - T))] }.
 B = 0.026/450 W/m/K^2: the column (17 significant digits) is linear, so the table's interpolation is exact to its
-printed digits (below 1e-13 K in T_s). Yinf = 1 keeps the mass at its injected value.
+printed digits (below 1e-13 K in T_s). A vapour of saturation pressure 0 keeps the mass at its injected value.
 
 Tolerances (theory, not tuned)
 ------------------------------

@@ -42,9 +42,9 @@ def ini():
     cp = configparser.ConfigParser(comment_prefixes=(";", "#"), inline_comment_prefixes=(";",), strict=False)
     cp.optionxform = str
     cp.read(os.path.join(HERE, "input.ini"))
-    models = cp["IGLOO-Models"]
-    return (float(cp["IGLOO-Properties"]["sigma"]), float(models.get("Ctau", "1")),
-            float(models.get("CRT", "0.1")))
+    brk = cp["IGLOO-Breakup"] if cp.has_section("IGLOO-Breakup") else {}
+    return (float(cp["IGLOO-Phase"]["sigma"]), float(brk.get("Ctau", "1")),
+            float(brk.get("CRT", "0.1")))
 
 
 def table_column(path, name):
@@ -86,7 +86,7 @@ def gas():
 def phase_tmelt():
     toks = open(os.path.join(HERE, "INPUT", "phase.txt")).read().split()
     tm = [float(t.split("=")[1]) for t in toks if t.lower().startswith("t-melt=")]
-    return tm[0] if tm else 2327.0          # the T-melt default
+    return tm[0]
 
 
 def inlet():

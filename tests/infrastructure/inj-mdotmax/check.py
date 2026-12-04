@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-inj-mdotmax -- injection placement from a cap on the parcel's mass flow ([IGLOO-General] mdot-max).
+inj-mdotmax -- injection placement from a cap on the parcel's mass flow ([IGLOO-Numerics] mdot-max).
 
 drag-stokes's box, gas and inlet (401, krho = 0.34) with ds = 0 and mdot-max = 0.25 g/s: each 1 cm inlet cell carries
 F = krho/(1 - krho) rho_g U A = 0.618 g/s, so compute_ds asks for N_pmin = ceil(F/mdot_max) = 3 parcels and packs the

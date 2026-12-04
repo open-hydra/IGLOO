@@ -12,7 +12,7 @@ chord's mean speed can fall before the step's start. This case bounces three par
 drag-stokes's 60×5×5 cells over 0.15 × 0.05 × 0.05 m, the gas at rest, T = 600 K, μ = 1.8e-5 Pa s) and
 `sym-plane-skate`'s `bc.txt` (face 5, z = 0, a symmetry plane; no inlet). Three `[IGLOO-BC]` streams at x = 0.004 m,
 y = 0.015, 0.025, 0.035 m, z₀ = 5e-5 m, at rest along the plane and falling at w₀ = −0.02, −0.05, −0.08 m/s;
-d = 11.89 µm, ρ_p = 2950 kg/m³ (τ = ρ_p d²/(18 μ) = 1.287184e-3 s), `drag = Stokes`, `heat = NoHeat` at the gas
+d = 11.89 µm, ρ_p = 2950 kg/m³ (τ = ρ_p d²/(18 μ) = 1.287184e-3 s), `drag = Stokes`, `heat-transfer = NoHeat` at the gas
 temperature (no exchange either way), `body-accel = 0 0 -9.81`, SDIRK4 at its default tolerances, gas order 1,
 `print-dtime = 1e-300` (a row at every segment end), `out-time = on`. Every segment after the first ends in a reflection
 in the injection cell (10 mm high, hops below 0.2 mm), and the stuck-bounce guard ends each parcel at its 100th

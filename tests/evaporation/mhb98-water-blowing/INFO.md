@@ -1,6 +1,6 @@
 # mhb98-water-blowing — the blowing correction in the right-hand side, and the wet-bulb identity with f₂
 
-**Purpose.** `[IGLOO-Models] blowing = LK` multiplies the droplet's convective heat by MHB98's Stefan-blowing factor
+**Purpose.** `[IGLOO-Physics] evaporation-blowing = LK` multiplies the droplet's convective heat by MHB98's Stefan-blowing factor
 f₂ = β/(e^β − 1), β = −(3/2) Pr τ_d ṁ/m, τ_d = ρ_l d²/(18 μ_G) (`[MHB98]` eqs. 17–19), in models 2 and 4 (model 4's call
 site is pinned by `test_evap_breakup` U4). No other case sets it. On the wet-bulb plateau of a quiescent droplet
 (Re = 0, Nu = Sh = 2, dT/dt ≈ 0) the heat balance f₂·2πd k (T_G − T_wb) = −ṁ L_v gives
@@ -11,9 +11,9 @@ and on the d² line ṁ/m = −(3/2) K/d², so β = Pr ρ_l K/(8 μ_G) — MHB98
 never from the code.
 
 **Fixture.** `INPUT/` is `mhb98-water`'s (symlink): the MHB98 Fig. 2 water droplet (D₀ 1.05 mm, T_d0 282 K in dry air
-at 298 K, Re_d = 0, CEM + LK, MHB98's Appendix-A properties). `input.ini` is `mhb98-water`'s with `blowing = LK`.
+at 298 K, Re_d = 0, CEM + LK, MHB98's Appendix-A properties). `input.ini` is `mhb98-water`'s with `evaporation-blowing = LK`.
 
-**Gates** (`check.py`; it runs `mhb98-water`'s `check.py` on this run, which reads `blowing = LK` from this
+**Gates** (`check.py`; it runs `mhb98-water`'s `check.py` on this run, which reads `evaporation-blowing = LK` from this
 `input.ini`).
 - W1 `mhb98-water`'s gates — the CEM + LK d² kernel along the measured T, the mass telescoping and closure, the M7
   reproduction — and its wet-bulb identity with f₂, K and T_wb from the last half of the rows, within 5e-4.

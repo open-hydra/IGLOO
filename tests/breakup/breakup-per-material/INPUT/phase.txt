@@ -1,5 +1,5 @@
 condensed-dispersed phase
-A 1 breakup=TAB
-B 1 breakup=Reitz-KHRT
+A 1 Comega=10
+B 1 B1=40
 C 1
-D 1 breakup=Reitz-KHRT
+D 1 B1=30

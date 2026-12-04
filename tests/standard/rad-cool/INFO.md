@@ -4,7 +4,7 @@
 The radiative exchange `Q̇_r = ε σ π d² (T_g⁴ − T_p⁴)` end to end on the shared box (`INPUT/` holds
 `solid-box`'s `bc.txt`, `kV = 1`, `kT = 4`, `d = 30 µm`, and the common phase file and property table):
 25 particles enter at `T_0 = 2400 K` into the 600 K gas at the gas velocity, so Stokes drag gives no force
-and `x = u_g t`; `heat = NoHeat` removes the convective exchange and `[IGLOO-Properties] emissivity = 0.8`
+and `x = u_g t`; `heat-transfer = NoHeat` removes the convective exchange and `[IGLOO-Phase] emissivity = 0.8`
 leaves radiation as the only heat exchange. `mollify = off` keeps the energy source per cell.
 
 Closed form of the inputs only (`check.py`, `σ = 5.670374419e-8`): `dT/dt = −a (T⁴ − T_g⁴)`,

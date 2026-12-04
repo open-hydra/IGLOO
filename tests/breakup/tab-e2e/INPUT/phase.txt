@@ -1,2 +1,2 @@
 condensed-dispersed phase
-A 1
+A 1 method=2 n=3.5

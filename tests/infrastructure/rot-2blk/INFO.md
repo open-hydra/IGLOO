@@ -17,7 +17,7 @@ one-material `drop-phase.txt`, and an `input.ini` with block 1's face 1 an inlet
 `drop-kV = 0.1`, `drop-kT = 0.5`, `drop-rp = 5.945e-6`, Dirac), both blocks' face 2 `connection`, block 2's
 face 1 an outlet, every other face a wall. ATLAS pairs the two faces 2 cell by cell — block 1's cell
 (30, j, k) with block 2's cell (30, j, 6 − k) — and writes the orientation `1 0 0 −1` on all 50 records.
-`input.ini` sets `[IGLOO-General] phase = drop`, so IGLOO reads `INPUT/drop-{phase.txt,properties.dat,bc.txt}`
+`input.ini` sets `[IGLOO-Parameters] phase = drop`, so IGLOO reads `INPUT/drop-{phase.txt,properties.dat,bc.txt}`
 (`drop-properties.dat` is `common/properties.dat`) and prefixes its outputs `drop-`; drag-stokes's models
 (Stokes, Ranz-Marshall), gas-order 1, the mollifier at its default (8 passes), `out-file = ALL`, `ds = 10`
 (one parcel per inlet cell). `INPUT-1blk/` is the same box as one block (`make_box_case.py --kv 0.1 --kt 0.5

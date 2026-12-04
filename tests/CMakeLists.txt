@@ -6,11 +6,11 @@
 #
 #   support/            verif_* modules (norms/report/oracle/interp/dump/driver) + test_self + twosweep
 #   standard/           drag/ temperature/ (unit) + drag-stokes/ drag-stokes-dopri5/ drag-morsi/ drag-chang/ temp-relax/ temp-relax-varcp/ temp-relax-varcp-euler/ temp-relax-varrho/ body-force/ body-force-z/ conv-nu/ conv-nu-{jaxa2,jaxa3,jaxa4,kd}/ rad-cool/ rad-cool-epscol/ emissivity-cap/ rad-foreign-key/ vie-plait/ vie-plait-dense/ swirl-wedge/ swirl-wedge-deposit/ swirl-wedge-spin/ swirl-wedge-ord1/ no-exchange/ scatter-weight/ scatter-placement/ out-dcell3/ out-dtime/ out-off/ out-exit-row/ vortex-cloud-st{0p01,0p1,1,10}/ psd-{table,normal,lognormal,rosinrammler}/ (e2e; + vortex-cloud-3way, optional)
-#   evaporation/        unit families (root, interface-neq/, tc-analytic/, evap-breakup/, liquid-p2t/, boiling-zgr/) + d2law/ d2law-line/ burnout-threshold/ burnout-ord2-slab/ d2law-varcp/ lk-neq/ cemb-box/ asm-box/ tc-box/ tc-box-euler/ tc-box-ord2-row/ datum-abs/ boiling-temperature-key/ no-psat/ scatter-weight-evap/ tc-hexadecane/ mhb98-water/ mhb98-water-psat/ mhb98-water-blowing/ evap-breakup-box/ evap-breakup-box-varcp/ d2law-brk-dormant/ temp-relax-p2t/ temp-relax-p2t-kcol/ temp-relax-p2t-mucol/ boiling-zgr-flash/ boiling-zgr-hot/ boiling-zgr-switch/ (e2e) + mhb98-fig7a/ (the digitized figure test_mhb98_decane reads)
+#   evaporation/        unit families (root, interface-neq/, tc-analytic/, evap-breakup/, liquid-p2t/, boiling-zgr/) + d2law/ d2law-line/ burnout-threshold/ burnout-ord2-slab/ d2law-varcp/ lk-neq/ cemb-box/ asm-box/ tc-box/ tc-box-euler/ tc-box-ord2-row/ datum-abs/ boiling-temperature-key/ atlas-line/ scatter-weight-evap/ tc-hexadecane/ mhb98-water/ mhb98-water-psat/ mhb98-water-blowing/ evap-breakup-box/ evap-breakup-box-varcp/ d2law-brk-dormant/ temp-relax-p2t/ temp-relax-p2t-kcol/ temp-relax-p2t-mucol/ boiling-zgr-flash/ boiling-zgr-hot/ boiling-zgr-switch/ (e2e) + mhb98-fig7a/ (the digitized figure test_mhb98_decane reads)
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
-#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_tokens/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
+#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births} (e2e)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
@@ -140,7 +140,7 @@ igloo_unit_test(test_ini_pipeline       infrastructure/ini_pipeline       "unit;
 # same rows from 1 K, the Psat column looked up by name in any order, both enthalpy datums; two-material -- a
 # tabulated zone next to an all-zero one; atlas-water -- the bytes ATLAS GPB writes for water with
 # psat-vapour = H2O, so both repositories test the same file; sigma-mu -- the Sigma and Viscosity columns
-# of a breaking material next to an all-zero zone that keeps the [IGLOO-Properties] constants; columns -- the
+# of a breaking material next to an all-zero zone that keeps the constants of input.ini; columns -- the
 # Conductivity, Viscosity and Emissivity columns of a non-breaking P2T material next to an all-zero zone;
 # boiling-pressure -- boiling points given away from one atmosphere: the Clausius-Clapeyron line through
 # (boiling-temperature, boiling-pressure), and a Psat column checked against boiling-pressure. RED with the
@@ -178,13 +178,12 @@ igloo_unit_test(test_psd_table          infrastructure/psd_table          "unit;
 # name through the readers' indices (IGLOO_Lib_Evaporation iMv..imuLiq, IGLOO_Lib_Combustion imKb..imCs)
 # for models 2, 4, 5 and 6. RED with two slots of either block exchanged in packAuxVars.
 igloo_unit_test(test_slot_order         infrastructure/slot_order         "unit;infrastructure;rhs")
-# The material-line tokens of the phase file (six model words, the breakup word, fourteen reals) and the rows of
-# the models file (the burning constants, twenty-three breakup constants) through apply_material_key,
-# apply_model_row, set_material_defaults, finalize_material_models, read_breakup_constants and
-# apply_breakup_tokens on a material built in the test: each real sets its own field and no other, each model word
-# every allowed selector value, each breakup constant its own slot and no other of its model, the defaults of the
-# fourteen reals and of the five breakup models, T-nuc = 0.8 T-melt, combustion over evaporation, TAB's scale.
-igloo_unit_test(test_material_tokens    infrastructure/material_tokens    "unit;infrastructure;ini")
+# The constants of the materials (IGLOO_Material_Constants) from input.ini and from the material line, and the models
+# of [IGLOO-Physics], on texts and a material built in the test: each constant from either place, which of the two
+# wins, the constants a material takes (those of its models alone), the breakup constants in their slots, the
+# defaults, the words of the models (one for all the materials or one each).
+igloo_unit_test(test_material_constants infrastructure/material_constants "unit;infrastructure;ini")
+target_link_libraries(test_material_constants PRIVATE FiNeR::FiNeR)
 # bcdef-200 dispatch must key off face GEOMETRY, not face index: the wedge is not pinned to faces 5/6 by anything.
 # Covers all six indices for wedges built on i, j and k, and pins the dispatch's agreement with the face-index rule
 # (`f==6` -> -delthe, `f==5` -> +delthe) on the conventional k-ordering. No e2e case reaches bcDef's fold branch
@@ -481,12 +480,12 @@ igloo_twosweep_case(repeat-burn-box-residue repeatability/burn-box-residue
 # only: sweep 1's euler1 2.6e-2, source 9.4e-5 of the scale from sweep 0's.
 igloo_twosweep_case(repeat-chimera-shift repeatability/chimera-shift
                     "e2e;repeatability;chimera" "")
-# docs/user/registry.md is DocGen OUTPUT that is also TRACKED, so it can silently
+# docs/user/reference/registry.md is DocGen OUTPUT that is also TRACKED, so it can silently
 # disagree with the registry it documents. Regenerate
 # into the build tree and diff. Kind 8 (contract meta-test): no physics, no figure.
 add_test(NAME registry-docs COMMAND ${CMAKE_COMMAND}
     -DDOCGEN=$<TARGET_FILE:DocGen>
-    -DTRACKED=${CMAKE_SOURCE_DIR}/docs/user/registry.md
+    -DTRACKED=${CMAKE_SOURCE_DIR}/docs/user/reference/registry.md
     -DGENERATED=${CMAKE_CURRENT_BINARY_DIR}/registry_generated.md
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_registry.cmake)
 set_tests_properties(registry-docs PROPERTIES
@@ -608,7 +607,7 @@ igloo_e2e_case(swirl-wedge-spin standard/swirl-wedge-spin "e2e;standard;drag;gas
 # swirl-wedge-ord1: swirl-wedge at gas-order 1, the cell's meridian-frame velocity rotated to the parcel's azimuth;
 # oracle: swirl-wedge's ODE with the cell-wise swirl W_c(j), switched at the radial face planes.
 igloo_e2e_case(swirl-wedge-ord1 standard/swirl-wedge-ord1 "e2e;standard;drag;gas;axisym")
-# no-exchange: drag = NoDrag and heat = NoHeat on the shared box, the inlet carrying both slips
+# no-exchange: drag = NoDrag and heat-transfer = NoHeat on the shared box, the inlet carrying both slips
 # (1 against 10 m/s, 300 against 600 K). Every trajectory row and every exit keeps the injection
 # u and T to the last printed digit, and the momentum/energy source is exactly 0.0 in every cell.
 # RED on a binary without the two tokens: refused at setup (exit 128, nothing integrated).
@@ -694,7 +693,7 @@ igloo_unit_test(test_liquid_p2t evaporation/liquid-p2t "unit;evaporation;p2t")
 # sides of models 2 and 4 at A = 0, against the heat-fed rate of the defining equation, the adiabatic flash
 # dm/dT = m c/(L_v - c dT) and the regime switch at T_B.
 igloo_unit_test(test_boiling_zgr evaporation/boiling-zgr "unit;evaporation;zgr")
-# temp-relax-p2t: temp-relax's drop (Re 0) on the evaporating right-hand side with no mass transfer (Yinf = 1) and
+# temp-relax-p2t: temp-relax's drop (Re 0) on the evaporating right-hand side with no mass transfer (a vapour of saturation pressure 0) and
 # liquid-conduction = P2T, k_l = k_g: T(x) relaxes with 1.2 times the uniform drop's time constant, and the trajectory's
 # surface-temperature column holds (5 T + T_g)/6 on every row. It fails on a solver that refuses P2T at setup (no
 # output) and on a right-hand side that ignores it.
@@ -749,9 +748,9 @@ igloo_e2e_case(datum-abs evaporation/datum-abs "e2e;evaporation")
 # boiling-temperature-key: tc-box under the canonical key name; check.py runs tc-box (the alias Tboil)
 # as a sibling and requires identical source.tec and exit records. RED on a Tboil-only reader: setup stops.
 igloo_e2e_case(boiling-temperature-key evaporation/boiling-temperature-key "e2e;evaporation")
-# no-psat: tc-box without [IGLOO-Properties] psat, which is accepted and ignored; check.py runs tc-box
-# (psat present) as a sibling and requires identical outputs. RED on a reader requiring psat: setup stops.
-igloo_e2e_case(no-psat evaporation/no-psat "e2e;evaporation")
+# atlas-line: tc-box with its constants on the material line as ATLAS GPB writes it, with those of every model the
+# case does not run; check.py runs tc-box (its constants in input.ini) as a sibling and requires identical outputs.
+igloo_e2e_case(atlas-line evaporation/atlas-line "e2e;evaporation")
 # scatter-weight-evap: scatter-weight's oracle on tc-box's evaporating drops (ODE model 2, the mass an ODE
 # state, the number rate constant). RED when a cut step adds its weight twice: 22 to 23 markers above the
 # bound on every parcel (X about 91).
@@ -765,7 +764,7 @@ igloo_e2e_case(mhb98-water evaporation/mhb98-water "e2e;evaporation;val;mhb98")
 # CP-psat-water table, byte for byte) -- the tabulated p_sat on the CEM + LK path. RED with the column
 # zeroed: no tabulation reported, wet-bulb 282.33 K (the Clausius-Clapeyron case's) instead of 281.31 K.
 igloo_e2e_case(mhb98-water-psat evaporation/mhb98-water-psat "e2e;evaporation;mhb98")
-# mhb98-water-blowing: mhb98-water with blowing = LK: the wet-bulb identity with MHB98's f2, the f2-free form off,
+# mhb98-water-blowing: mhb98-water with evaporation-blowing = LK: the wet-bulb identity with MHB98's f2, the f2-free form off,
 # and the shifts of K and T_wb against a no-blowing sibling (ref-noblow/) and a coupled droplet kernel.
 igloo_e2e_case(mhb98-water-blowing evaporation/mhb98-water-blowing "e2e;evaporation;mhb98")
 # tc-hexadecane: Tonini-Cossali n-hexadecane, TC2012 Fig.11 — a VARIABLE-density case (thermal swelling) on the
@@ -822,7 +821,7 @@ igloo_e2e_case(burn-box-cap combustion/burn-box-cap "e2e;combustion;euler")
 # burn-box-residue: the burnout residue (residue=on, product OX freezing): one residue per parcel burned out inside the
 # box, born at its parent's exit record with the cap's mass; the mass and energy books with the birth flux withdrawn;
 # its nucleation and relaxation; siblings ref-dres/ (d-residue, two groups: the residue IDs' offset) and ref-fail/
-# ([IGLOO-ODE] fail-after: the residue born after a solver failure); in every run each parcel's scatter-marker
+# ([IGLOO-Numerics] fail-after: the residue born after a solver failure); in every run each parcel's scatter-marker
 # count at its rate, a residue's its own at birth against the product's quantum (RED in ref-dres/ on a residue at
 # its parent's rate and on the product's markers at the burning material's quantum).
 igloo_e2e_case(burn-box-residue combustion/burn-box-residue "e2e;combustion;solidification")
@@ -956,7 +955,7 @@ igloo_unit_test(test_breakup_pe   breakup/pilch-erdman  "unit;breakup;pe")
 # vs PE87's closed form within 12 %. RED: the 45 < We <= 351 branch +0.25 for -0.25; d_stable: bp zeroed at runtime.
 igloo_e2e_case(pilch-erdman-e2e breakup/pilch-erdman-e2e "e2e;breakup;val;pe")
 # The same sweep with sigma and mu from the Sigma and Viscosity columns of properties.dat (no
-# [IGLOO-Properties]): pilch-erdman-e2e's PE87 kernel at the columns' values at 300 K.
+# constant of input.ini): pilch-erdman-e2e's PE87 kernel at the columns' values at 300 K.
 igloo_e2e_case(pe-sigma-table breakup/pe-sigma-table "e2e;breakup;pe;io")
 # tab-e2e: TAB vs the ORA87 damped-oscillator closed form (onset We_r=6 +
 # first-breakup time to sub-percent): TAB breaks on time and the resized drops persist (RED on
@@ -1057,12 +1056,11 @@ igloo_e2e_case(khrt-varrho breakup/khrt-varrho "e2e;breakup;khrt")
 # telescopes, a KH child carries its parent's enthalpy, T follows an RK4 of the enthalpy history along every run of rows
 # at one d and stays inside the bracket of every interval in which d changes.
 igloo_e2e_case(khrt-varcp breakup/khrt-varcp "e2e;breakup;khrt")
-# breakup-per-material: four materials in tab-e2e's box, each with its own breakup model named on its phase-file
-# line and its constants in its row of INPUT/models.txt (A: TAB, Comega 10; B: KH-RT, B1 40; C: none; D: KH-RT,
-# B1 30); check.py reruns the case once per material with that material's model in [IGLOO-Models] and its KH-RT or
-# TAB constants in a row under the model - for all four, and requires the same trajectories, exits and children
-# counts; the setup log lists each row's constants and the KH children of B differ from those of D. RED while the
-# models file knows no breakup kind.
+# breakup-per-material: four materials in tab-e2e's box, each with its own breakup model, its word of
+# [IGLOO-Physics], and its constant on its phase-file line (A: TAB, Comega 10; B: KH-RT, B1 40; C: none;
+# D: KH-RT, B1 30); check.py reruns the case once per material with that material's model and its constant, in input.ini, for
+# all four, and requires the same trajectories, exits and children counts; the setup log lists each line's constant
+# and the KH children of B differ from those of D.
 igloo_e2e_case(breakup-per-material breakup/breakup-per-material "e2e;breakup;infrastructure")
 # khrt-plane: khrt-e2e with four planes normal to x (mid-cell, a cell face, mid-cell, the outlet face): the net
 # flow through every plane is the injected flow, every record lies on its parcel's path and names its parent, and
@@ -1284,22 +1282,20 @@ igloo_refusal_case(refuse-p2t              infrastructure/refusals/p2t
 # liquid-conduction = P2T's inputs: the liquid conductivity, and one liquid viscosity (mu-liq, or the breakup
 # viscosity of a breaking material, which mu-liq must not duplicate).
 igloo_refusal_case(refuse-p2t-kliq         infrastructure/refusals/p2t-kliq
-                   "liquid-conduction=P2T requires k-liq > 0"           "e2e;refusal;evaporation")
+                   "IGLOO: liquid-conduction = P2T requires k-liq"           "e2e;refusal;evaporation")
 igloo_refusal_case(refuse-p2t-muliq        infrastructure/refusals/p2t-muliq
-                   "liquid-conduction=P2T requires mu-liq > 0"          "e2e;refusal;evaporation")
-igloo_refusal_case(refuse-p2t-mu-two       infrastructure/refusals/p2t-mu-two
-                   "liquid-conduction=P2T with breakup takes the breakup viscosity" "e2e;refusal;evaporation;breakup")
+                   "IGLOO: liquid-conduction = P2T requires mu-liq"          "e2e;refusal;evaporation")
 igloo_refusal_case(refuse-p2t-mu-zero      infrastructure/refusals/p2t-mu-zero
-                   "requires mu > 0"                                    "e2e;refusal;evaporation;breakup")
+                   "IGLOO: breakup = Reitz-KHRT requires mu-liq"                                    "e2e;refusal;evaporation;breakup")
 # a P2T liquid property given twice: the material-line token and its properties.dat column.
 igloo_refusal_case(refuse-kliq-column-both  infrastructure/refusals/kliq-column-both
-                   "IGLOO: k-liq given both on the material line and as a properties.dat Conductivity column" "e2e;refusal;evaporation;io")
+                   "IGLOO: k-liq given both on the material line and as a properties.dat column" "e2e;refusal;evaporation;io")
 igloo_refusal_case(refuse-muliq-column-both infrastructure/refusals/muliq-column-both
-                   "IGLOO: mu-liq given both on the material line and as a properties.dat Viscosity column" "e2e;refusal;evaporation;io")
+                   "IGLOO: mu-liq given both on the material line and as a properties.dat column" "e2e;refusal;evaporation;io")
 igloo_refusal_case(refuse-zgr              infrastructure/refusals/zgr
                    "boiling=ZGR requires an evaporating material"       "e2e;refusal;infrastructure")
 igloo_refusal_case(refuse-lk-d2law         infrastructure/refusals/lk-d2law
-                   "interface=LK needs evaporation in"                  "e2e;refusal;evaporation")
+                   "evaporation-interface=LK needs evaporation in"                  "e2e;refusal;evaporation")
 igloo_refusal_case(refuse-properties-zones infrastructure/refusals/properties-zones
                    "zone count /= number of materials"                  "e2e;refusal;infrastructure")
 igloo_refusal_case(refuse-properties-range infrastructure/refusals/properties-range
@@ -1325,7 +1321,7 @@ igloo_refusal_case(refuse-pure2d-bc        infrastructure/refusals/pure2d-bc
 igloo_refusal_case(refuse-vapour-cc        infrastructure/refusals/vapour-cc
                    "Lv column: not the slope of the Psat column"        "e2e;refusal;evaporation")
 igloo_refusal_case(refuse-vapour-ini-both  infrastructure/refusals/vapour-ini-both
-                   "IGLOO: Lv given both in [IGLOO-Properties] and as a properties.dat column" "e2e;refusal;evaporation")
+                   "IGLOO: latent-heat given both in input.ini and as a properties.dat column" "e2e;refusal;evaporation")
 # bc.txt layouts: one copy of every block's table, or one copy per family in ATLAS's order; any
 # other record count (two copies for A 3) and a copy that does not repeat copy 1's faces (two
 # swapped headers) stop at setup. A reader that consumes copy 1 only runs both to completion.
@@ -1374,19 +1370,17 @@ igloo_refusal_case(refuse-evaporation-token infrastructure/refusals/evaporation-
                    "IGLOO: unknown evaporation model"                   "e2e;refusal;evaporation")
 # Material-line tokens of the phase file (key=value after "<name> <groups>", written by ATLAS GPB):
 # an unknown key and a non-numeric real must both stop the run at setup.
+igloo_refusal_case(refuse-phase-missing     infrastructure/refusals/phase-missing
+                   "IGLOO: cannot open the phase file"  "e2e;refusal;standard")
 igloo_refusal_case(refuse-phase-token       infrastructure/refusals/phase-token
                    "IGLOO: unknown per-material key in the phase file"  "e2e;refusal;standard")
 igloo_refusal_case(refuse-phase-token-real  infrastructure/refusals/phase-token-real
-                   "IGLOO: non-numeric per-material value in the phase file" "e2e;refusal;standard")
-# An unknown breakup model on a material line goes through the model's own reader and its stop.
-igloo_refusal_case(refuse-breakup-token-material infrastructure/refusals/breakup-token-material
-                   "IGLOO: unknown breakup model"                       "e2e;refusal;breakup")
-# The constants of a breakup model are rows of the models file: in [IGLOO-Models] or as a <tag>-<key> token on a
-# material line each stops the run by name.
+                   "IGLOO: a constant of a material is not one finite real number" "e2e;refusal;standard")
+# A constant of a breakup model in [IGLOO-Physics], and a model on a material line, each stop the run by name.
 igloo_refusal_case(refuse-breakup-section-key infrastructure/refusals/breakup-section-key
-                   "IGLOO: a constant of a breakup model in [IGLOO-Models]" "e2e;refusal;breakup")
-igloo_refusal_case(refuse-breakup-line-token infrastructure/refusals/breakup-line-token
-                   "IGLOO: a breakup constant on the material line of the phase file" "e2e;refusal;breakup")
+                   "IGLOO: unknown key in a section of input.ini" "e2e;refusal;breakup")
+igloo_refusal_case(refuse-phase-model infrastructure/refusals/phase-model
+                   "IGLOO: a model on the material line of the phase file" "e2e;refusal;breakup")
 # INI-contract refusals, each RED on the reader without its check: method=3 runs to non-finite
 # states, gas-order=3 silently becomes 2, out-file=nonsense means both with a warning,
 # ode-solver=H-radau5 ends in a plain `stop`.
@@ -1407,17 +1401,19 @@ igloo_refusal_case(refuse-boiling-temperature-both infrastructure/refusals/boili
                    "give boiling-temperature or its alias Tboil, not both" "e2e;refusal;evaporation")
 # boiling-pressure is a pressure: 0 Pa is refused. RED on a reader that ignores the key: the run goes through (exit 0).
 igloo_refusal_case(refuse-boiling-pressure infrastructure/refusals/boiling-pressure
-                   "IGLOO: [IGLOO-Properties] boiling-pressure must be positive and finite" "e2e;refusal;evaporation")
+                   "IGLOO: boiling-pressure must be > 0" "e2e;refusal;evaporation")
 # the same key on a material that does not evaporate (-1 Pa), refused as ICE refuses it. RED on a reader that
 # checks it only for evaporation: the run goes through (exit 0).
 igloo_refusal_case(refuse-boiling-pressure-noevap infrastructure/refusals/boiling-pressure-noevap
-                   "IGLOO: [IGLOO-Properties] boiling-pressure must be positive and finite" "e2e;refusal;infrastructure")
+                   "IGLOO: boiling-pressure must be > 0" "e2e;refusal;infrastructure")
 # Solidification (ODE models 6 and 7): the latent heat and the solid heat capacity have no default, T-nuc must
 # lie below T-melt, no other phase model on the material, rho-solid not negative.
 igloo_refusal_case(refuse-solid-hfus       infrastructure/refusals/solid-hfus
-                   "solidification=on requires h-fus > 0"               "e2e;refusal;solidification")
+                   "IGLOO: solidification = on requires h-fus"               "e2e;refusal;solidification")
+igloo_refusal_case(refuse-solid-tmelt       infrastructure/refusals/solid-tmelt
+                   "IGLOO: solidification = on requires T-melt"               "e2e;refusal;solidification")
 igloo_refusal_case(refuse-solid-cpsolid    infrastructure/refusals/solid-cpsolid
-                   "solidification=on requires cp-solid > 0"            "e2e;refusal;solidification")
+                   "IGLOO: solidification = on requires cp-solid"            "e2e;refusal;solidification")
 igloo_refusal_case(refuse-solid-tnuc       infrastructure/refusals/solid-tnuc
                    "solidification=on requires T-nuc < T-melt"          "e2e;refusal;solidification")
 igloo_refusal_case(refuse-solid-evap       infrastructure/refusals/solid-evap
@@ -1425,7 +1421,7 @@ igloo_refusal_case(refuse-solid-evap       infrastructure/refusals/solid-evap
 igloo_refusal_case(refuse-solid-comb       infrastructure/refusals/solid-comb
                    "solidification=on with combustion is not supported" "e2e;refusal;solidification")
 igloo_refusal_case(refuse-rho-solid        infrastructure/refusals/rho-solid
-                   "IGLOO: rho-solid must be positive"                  "e2e;refusal;solidification")
+                   "IGLOO: rho-solid must be >= 0"                  "e2e;refusal;solidification")
 # Wedge-layout contract: the fold band, the 2.5D gas sample and the meridian-frame deposits take
 # refDir as the sector CENTRE (k-planes at -+delthe/2, what MOSE/ATLAS write); a sector [0, delthe]
 # would run with everything rotated by delthe/2. Tiny generated wedge (make_wedge_case.py --theta0-deg 0.5).
@@ -1454,106 +1450,93 @@ igloo_refusal_case(refuse-psd-radius-zero  infrastructure/refusals/psd-radius-ze
                    "IGLOO: size-distribution file: a radius is not positive" "e2e;refusal;injection")
 igloo_refusal_case(refuse-psd-mass-zero    infrastructure/refusals/psd-mass-zero
                    "IGLOO: size-distribution file: the mass fractions sum to zero" "e2e;refusal;injection")
-# The phase file's burn-law and breakup checks, the [IGLOO-Properties] vector sizes, a legacy-schema and an
-# empty-payload boundary file, a body acceleration of two components: each its own error stop.
+# The burn law's constants and its exclusions: each its own error stop.
 igloo_refusal_case(refuse-comb-brk         infrastructure/refusals/comb-brk
                    "combustion=Beckstead with breakup is not supported" "e2e;refusal;combustion")
 igloo_refusal_case(refuse-comb-kburn       infrastructure/refusals/comb-kburn
-                   "combustion=Beckstead requires K-burn > 0" "e2e;refusal;combustion")
+                   "IGLOO: combustion = Beckstead requires K-burn" "e2e;refusal;combustion")
 igloo_refusal_case(refuse-comb-nburn       infrastructure/refusals/comb-nburn
-                   "combustion=Beckstead requires 0 < n-burn < 3" "e2e;refusal;combustion")
+                   "IGLOO: n-burn must be in (0, 3)" "e2e;refusal;combustion")
+# The constants that fixed the gas around the parcels were removed: on the line or in input.ini they stop the run.
 igloo_refusal_case(refuse-comb-xeff        infrastructure/refusals/comb-xeff
-                   "combustion=Beckstead requires 0 < X-eff <= 1" "e2e;refusal;combustion")
-# A carrying material (share > 0) without its carried line, without the yield of what it carries.
+                   "IGLOO: a removed constant" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-yinf-removed     infrastructure/refusals/yinf-removed
+                   "IGLOO: a removed constant" "e2e;refusal;evaporation")
+# A carrying material ([IGLOO-Physics] carry) without what it carries, without its yield.
 igloo_refusal_case(refuse-carry-no-carried infrastructure/refusals/carry-no-carried
-                   "a carrying material requires carried = a 0-group material of the phase file" "e2e;refusal;combustion")
+                   "IGLOO: carry requires carried" "e2e;refusal;combustion")
 igloo_refusal_case(refuse-carry-no-yield   infrastructure/refusals/carry-no-yield
-                   "a carrying material requires yield > 0" "e2e;refusal;combustion")
+                   "IGLOO: carry requires yield" "e2e;refusal;combustion")
 # An unknown word for the law of the share kept.
 igloo_refusal_case(refuse-carry-law-token  infrastructure/refusals/carry-law-token
                    "IGLOO: unknown carry law" "e2e;refusal;combustion")
-# share in the carry row of the Gallier21 law (a constant the law does not read), and the law on a line that does not
-# burn.
-igloo_refusal_case(refuse-carry-law-share  infrastructure/refusals/carry-law-share
-                   "IGLOO: a constant the model does not read in the models file" "e2e;refusal;combustion")
+# A law for a material that does not burn.
 igloo_refusal_case(refuse-carry-law-noburn infrastructure/refusals/carry-law-noburn
-                   "IGLOO: carry=Gallier21 requires combustion=Beckstead" "e2e;refusal;combustion")
-# The models file (the constants of the burning models, a row per material and kind): a constant left on the material
-# line, a kind that is not known, a row of another model than the material's, a row for no material of the phase
-# file, two rows of one kind, a row for a material that does not burn, a value that is not a number, a row cut short.
-igloo_refusal_case(refuse-models-line      infrastructure/refusals/models-line
-                   "IGLOO: a constant of a burning model on the material line of the phase file" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-kind      infrastructure/refusals/models-kind
-                   "IGLOO: unknown kind in the models file" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-model     infrastructure/refusals/models-model
-                   "IGLOO: the models file names another model than the material" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-material  infrastructure/refusals/models-material
-                   "IGLOO: a row of the models file names no material of the phase file" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-twice     infrastructure/refusals/models-twice
-                   "IGLOO: two rows of one kind for a material in the models file" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-noburn    infrastructure/refusals/models-noburn
-                   "IGLOO: constants of a burning model for a material that names none" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-real      infrastructure/refusals/models-real
-                   "IGLOO: non-numeric constant in the models file" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-short     infrastructure/refusals/models-short
-                   "IGLOO: malformed row in the models file" "e2e;refusal;combustion")
-# The breakup rows: a row for a material that names no breakup model, a row of another model than the material's, a
-# key its model does not read, two rows of the kind.
-igloo_refusal_case(refuse-models-breakup-none  infrastructure/refusals/models-breakup-none
-                   "IGLOO: constants of a breakup model for a material that names none" "e2e;refusal;breakup")
-igloo_refusal_case(refuse-models-breakup-model infrastructure/refusals/models-breakup-model
-                   "IGLOO: the models file names another model than the material" "e2e;refusal;breakup")
-igloo_refusal_case(refuse-models-breakup-key   infrastructure/refusals/models-breakup-key
-                   "IGLOO: a constant the model does not read in the models file" "e2e;refusal;breakup")
-igloo_refusal_case(refuse-models-breakup-twice infrastructure/refusals/models-breakup-twice
-                   "IGLOO: two rows of one kind for a material in the models file" "e2e;refusal;breakup")
-# The burning models' refusals: a value that is not one finite real, a burning row without q-comb, a carry word without
-# its row (the material would burn carrying nothing), the constants of a burning model in [IGLOO-Models], direct falling
-# back on a boiling temperature that is not the one at one atmosphere.
-igloo_refusal_case(refuse-models-nan       infrastructure/refusals/models-nan
-                   "IGLOO: a constant of the models file that is not one finite real number" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-inf       infrastructure/refusals/models-inf
-                   "IGLOO: a constant of the models file that is not one finite real number" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-comma     infrastructure/refusals/models-comma
-                   "IGLOO: a constant of the models file that is not one finite real number" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-models-no-qcomb  infrastructure/refusals/models-no-qcomb
-                   "IGLOO: combustion without q-comb in its row of the models file" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-carry-word-no-row infrastructure/refusals/carry-word-no-row
-                   "IGLOO: a carry word on the material line without its row in the models file" "e2e;refusal;combustion")
+                   "IGLOO: carry requires combustion=Beckstead" "e2e;refusal;combustion")
+# The rules of the constants and of the models: a key that is no constant of its section, too few words, the
+# accommodation coefficient LK needs, a constant given twice, and the inputs of earlier versions.
+igloo_refusal_case(refuse-constant-key      infrastructure/refusals/constant-key
+                   "IGLOO: unknown key in a section of constants" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-models-words     infrastructure/refusals/models-words
+                   "IGLOO: too few words in a key of [IGLOO-Physics]" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-lk-alpha-e  infrastructure/refusals/lk-alpha-e
+                   "IGLOO: evaporation-interface = LK requires alpha-e" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-constant-twice     infrastructure/refusals/constant-twice
+                   "IGLOO: a constant given twice on a material line" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-properties-section    infrastructure/refusals/properties-section
+                   "IGLOO: a section of input.ini is not read" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-models-file     infrastructure/refusals/models-file
+                   "IGLOO: the models file is not read" "e2e;refusal;combustion")
+# What input.ini would lose: a constant in [IGLOO-Physics], a key in another section than its own, a misspelt key
+# of [IGLOO-BC], a section given twice, the sections of earlier versions.
 igloo_refusal_case(refuse-section-q-comb   infrastructure/refusals/section-q-comb
-                   "IGLOO: a constant of a burning model in [IGLOO-Models]" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-section-d-stop   infrastructure/refusals/section-d-stop
-                   "IGLOO: a constant of a burning model in [IGLOO-Models]" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-section-d-burnout infrastructure/refusals/section-d-burnout
-                   "IGLOO: a constant of a burning model in [IGLOO-Models]" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-direct-pressure  infrastructure/refusals/direct-pressure
-                   "IGLOO: combustion=direct without T-burn, and boiling-temperature not at one atmosphere" "e2e;refusal;combustion")
+                   "IGLOO: unknown key in a section of input.ini" "e2e;refusal;infrastructure")
+igloo_refusal_case(refuse-section-key      infrastructure/refusals/section-key
+                   "IGLOO: unknown key in a section of input.ini" "e2e;refusal;infrastructure")
+igloo_refusal_case(refuse-section-bc-key   infrastructure/refusals/section-bc-key
+                   "IGLOO: unknown key in a section of input.ini" "e2e;refusal;infrastructure")
+igloo_refusal_case(refuse-section-twice    infrastructure/refusals/section-twice
+                   "IGLOO: a section of input.ini is given twice" "e2e;refusal;infrastructure")
+igloo_refusal_case(refuse-section-old      infrastructure/refusals/section-old
+                   "IGLOO: a section of input.ini is not read" "e2e;refusal;infrastructure")
+# A value that is not one finite real (on the line and in input.ini), a burning material without q-comb, a carried
+# material that does not exist, direct without T-burn.
+igloo_refusal_case(refuse-constant-nan       infrastructure/refusals/constant-nan
+                   "IGLOO: a constant of a material is not one finite real number" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-constant-inf       infrastructure/refusals/constant-inf
+                   "IGLOO: a constant of a material is not one finite real number" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-constant-comma     infrastructure/refusals/constant-comma
+                   "IGLOO: a constant of a material is not one finite real number" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-comb-qcomb  infrastructure/refusals/comb-qcomb
+                   "IGLOO: combustion = Beckstead requires q-comb" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-carried-unknown infrastructure/refusals/carried-unknown
+                   "IGLOO: the carried material is no material of the phase file" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-direct-no-tburn  infrastructure/refusals/direct-no-tburn
+                   "IGLOO: combustion = direct requires T-burn" "e2e;refusal;combustion")
 igloo_refusal_case(refuse-carry-varcp      infrastructure/refusals/carry-varcp
                    "a carrying material requires a constant cp and density" "e2e;refusal;combustion")
 igloo_refusal_case(refuse-carry-relative   infrastructure/refusals/carry-relative
                    "a carrying material requires the absolute enthalpy datum (an Enthalpy_abs column)" "e2e;refusal;combustion")
 # The carried fraction at injection (carried-0) outside [0, 1), and without a burning, carrying material.
 igloo_refusal_case(refuse-carried0-range   infrastructure/refusals/carried0-range
-                   "carried-0 must lie in [0, 1)" "e2e;refusal;combustion")
-igloo_refusal_case(refuse-carried0-nocarry infrastructure/refusals/carried0-nocarry
-                   "carried-0 > 0 requires combustion=Beckstead and share > 0" "e2e;refusal;combustion")
+                   "IGLOO: carried-0 must be in [0, 1)" "e2e;refusal;combustion")
+igloo_refusal_case(refuse-carry-no-share infrastructure/refusals/carry-no-share
+                   "IGLOO: carry = constant requires share" "e2e;refusal;combustion")
 igloo_refusal_case(refuse-brk-sigma        infrastructure/refusals/brk-sigma
-                   "Breakup requires sigma" "e2e;refusal;breakup")
+                   "IGLOO: breakup = TAB requires sigma" "e2e;refusal;breakup")
 igloo_refusal_case(refuse-brk-mu           infrastructure/refusals/brk-mu
-                   "Breakup requires mu" "e2e;refusal;breakup")
+                   "IGLOO: breakup = TAB requires mu-liq" "e2e;refusal;breakup")
 igloo_refusal_case(refuse-sigma-both       infrastructure/refusals/sigma-both
-                   "IGLOO: sigma given both in [IGLOO-Properties] and as a properties.dat column" "e2e;refusal;breakup;io")
+                   "IGLOO: sigma given both on the material line and as a properties.dat column" "e2e;refusal;breakup;io")
 igloo_refusal_case(refuse-sigma-column     infrastructure/refusals/sigma-column
                    "Sigma column: a value that is not positive" "e2e;refusal;breakup;io")
-# the Emissivity column: given with [IGLOO-Properties] emissivity, and zero on one row.
+# the Emissivity column: beside emissivity on the line, and zero on one row.
 igloo_refusal_case(refuse-emissivity-column-both infrastructure/refusals/emissivity-column-both
-                   "IGLOO: emissivity given both in [IGLOO-Properties] and as a properties.dat column" "e2e;refusal;radiation;io")
+                   "IGLOO: emissivity given both on the material line and as a properties.dat column" "e2e;refusal;radiation;io")
 igloo_refusal_case(refuse-emissivity-column infrastructure/refusals/emissivity-column
                    "Emissivity column: zero on some rows and not on others" "e2e;refusal;radiation;io")
-igloo_refusal_case(refuse-sigma-size       infrastructure/refusals/sigma-size
-                   "sigma: size mismatch with other property vectors" "e2e;refusal;breakup")
 igloo_refusal_case(refuse-sigma-nm         infrastructure/refusals/sigma-nm
-                   "sigma: size /= number of materials" "e2e;refusal;breakup")
+                   "IGLOO: a constant needs one value per material" "e2e;refusal;breakup")
 igloo_refusal_case(refuse-bc-legacy        infrastructure/refusals/bc-legacy
                    "IGLOO: bc.txt line is not six integers with a 3-digit code" "e2e;refusal;infrastructure;bc")
 igloo_refusal_case(refuse-bc-empty-payload infrastructure/refusals/bc-empty-payload
@@ -1561,7 +1544,7 @@ igloo_refusal_case(refuse-bc-empty-payload infrastructure/refusals/bc-empty-payl
 igloo_refusal_case(refuse-body-accel       infrastructure/refusals/body-accel
                    "body-accel: expected 3 values (gx gy gz)" "e2e;refusal;standard")
 igloo_refusal_case(refuse-plane-x          infrastructure/refusals/plane-x
-                   "IGLOO: [IGLOO-General] plane-x must be a list of x positions [m]" "e2e;refusal;infrastructure")
+                   "IGLOO: [IGLOO-IO] plane-x must be a list of x positions [m]" "e2e;refusal;infrastructure")
 # A 401 inlet line without its 10th field G (a bc.txt of an ATLAS before the mixture rule over the dispersed
 # phases, its field 1 krho), and a negative field 1, krho/(1 - krho_tot) (the krho sum over the phases of a cell
 # is ATLAS's to refuse).
@@ -1593,12 +1576,12 @@ igloo_injection_stop_case(stop-delta-march-nonfinite infrastructure/refusals/del
 igloo_refusal_case(refuse-gas-no-density   infrastructure/refusals/gas-no-density
                    "IGLOO: the gas file has no density variable" "e2e;refusal;infrastructure")
 igloo_refusal_case(refuse-plane-x-empty    infrastructure/refusals/plane-x-empty
-                   "IGLOO: [IGLOO-General] plane-x is empty" "e2e;refusal;infrastructure")
+                   "IGLOO: [IGLOO-IO] plane-x is empty" "e2e;refusal;infrastructure")
 # A scatter floor that is negative, and one of two values (FiNeR reads a list's first value with no error).
 igloo_refusal_case(refuse-scatter-floor-sign  infrastructure/refusals/scatter-floor-sign
-                   "IGLOO: [IGLOO-General] scatter-floor must be a number >= 0" "e2e;refusal;standard")
+                   "IGLOO: [IGLOO-IO] scatter-floor must be a number >= 0" "e2e;refusal;standard")
 igloo_refusal_case(refuse-scatter-floor-count infrastructure/refusals/scatter-floor-count
-                   "IGLOO: [IGLOO-General] scatter-floor must be a number >= 0" "e2e;refusal;standard")
+                   "IGLOO: [IGLOO-IO] scatter-floor must be a number >= 0" "e2e;refusal;standard")
 # drag-stokes-dopri5: the explicit solver (ode-solver = H-dopri5) on drag-stokes's own oracle.
 # RED on a DOPRI5 whose per-step SOLOUT call has the eleven-argument form: IGLOO's interrupt
 # never reaches DOPRI5 and every parcel is lost at injection with exit 0. Needs BOTH OSlo
@@ -1675,8 +1658,8 @@ igloo_e2e_case(inj-edge infrastructure/inj-edge "e2e;infrastructure;pinning")
 igloo_e2e_case(inj-edge-payload infrastructure/inj-edge-payload "e2e;infrastructure;pinning")
 # ini-comment-eq: an `=` inside an in-section `;` comment line must be inert. A FiNeR that parses
 # such a line as an option DROPS every option after it in the same section, at exit 0 -- so the
-# gate is drag-stokes's INI plus one comment line, and the oracle is the three [IGLOO-General]
-# keys that follow it (gas-order, print-dcell, out-file). c1 is a POSITIVE witness
+# gate is drag-stokes's INI plus one such line in [IGLOO-IO] and one in [IGLOO-Numerics], and the oracle
+# is keys that follow them (print-dcell and out-file, gas-order). c1 is a POSITIVE witness
 # (` >> Output field: gas coupling source`): an absence-only check would pass on a run that
 # never reads the file. RED on that FiNeR (stderr `ERROR: parse "..." failed!`,
 # `Defaulting to 2nd order`, the E+S default, euler1.tec written; a/b/c1/c2 FAIL, d PASS);
@@ -1691,7 +1674,7 @@ igloo_e2e_case(foreign-keys-db infrastructure/foreign-keys-db "e2e;infrastructur
 # records and the source equal drag-stokes's, B's files hold no data row -- and the setup log names it once.
 # RED on a reader without the notice (the inert half holds there too).
 igloo_e2e_case(zero-group-line infrastructure/zero-group-line "e2e;infrastructure;io")
-# [IGLOO-General] timing = on: the [IGLOO-timing] report's phases, thread/rank lines, parcel counts
+# [IGLOO-IO] timers = on: the [IGLOO-timing] report's phases, thread/rank lines, parcel counts
 # (strided ownership) and allocated sizes (closed form of the mesh). INPUT/ symlinks vie-plait's.
 igloo_e2e_case(timing-report infrastructure/timing-report "e2e;infrastructure;timing")
 # solver-fail-consumed: a parcel deleted because the ODE solver gives up (`err < 0`, Lib_Integration) must still
@@ -1716,7 +1699,7 @@ igloo_e2e_case(solver-fail-midway infrastructure/solver-fail-midway "e2e;infrast
 # record lies inside the cell, the field holds the exit records' mdot*t, and a body-force sibling closes Fx on the drag
 # reaction plus the impulse. RED with the revert taken out: X past the face, the field -1.000, Fx -9.840e-1 of it.
 igloo_e2e_case(solver-fail-refine infrastructure/solver-fail-refine "e2e;infrastructure;euler")
-# inner-loop-cap: a mesh stretch (left cells 5e-6 m, right cells 1000 times longer) and [IGLOO-ODE] max-inner-iter = 5:
+# inner-loop-cap: a mesh stretch (left cells 5e-6 m, right cells 1000 times longer) and [IGLOO-Numerics] max-inner-iter = 5:
 # every parcel finalizes its 30 left crossings (4 solver calls each) and is capped on the first right cell (7 calls).
 # C0 the cap once per parcel there; C1 each parcel ends at its last accepted step, one state in that cell, its
 # trajectory ending at the cell entry; C2 the Eulerian mass equals the exit records' mdot*t within 1e-5; C4 a sibling of

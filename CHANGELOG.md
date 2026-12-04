@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `set_gas_fraction`: a coupler gives each material how to read its vapour, or its oxidiser, from the gas's species.
+
+### Changed
+
+- **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; IGLOO alone takes a dry gas, X = 1.
+- Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
+- **Breaking.** The sections have ICE's names: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become
+  `[IGLOO-Parameters]`, `[IGLOO-IO]`, `[IGLOO-Numerics]` and `[IGLOO-Physics]`.
+- **Breaking.** So have the keys: `heat` becomes `heat-transfer`, `interface` `evaporation-interface`, `blowing`
+  `evaporation-blowing` and `timing` `timers`.
+- **Breaking.** An unknown key in an `[IGLOO-*]` section stops the run, as does a section given twice or not read; the
+  log names each key's place.
+- **Breaking.** The constants of the materials come from `input.ini` (`[IGLOO-Phase]`, `[IGLOO-Evaporation]`,
+  `[IGLOO-Combustion]`, `[IGLOO-Solidification]`, `[IGLOO-Breakup]`) or their phase-file line; `input.ini` wins.
+- **Breaking.** The models are chosen in `[IGLOO-Physics]` alone, one word for all the materials or one each, with the
+  new keys `carry` and `solidification`. A model on a phase-file line stops the run.
+- **Breaking.** `models.txt` and `[IGLOO-Properties]` stop the run; the log gives the new name of each key of the latter.
+- **Breaking.** No hidden defaults: `alpha-e`, `T-melt`, `T-burn` and the Beckstead constants must be given where a
+  model needs them. `mu` is now `mu-liq`, one liquid viscosity for breakup and `P2T`.
+- A constant of `input.ini` for a liquid property, the vapour's cp or the emissivity replaces its `properties.dat`
+  column, with a warning. An unknown key in a section of constants stops the run.
+- Docs: the user guide follows ICE's: Prepare a Case, Configure, Run, Advanced Setup, Reference. The registry page is
+  now `docs/user/reference/registry.md`.
+
+### Fixed
+
+- With ifx, a stop message built at run time came out as garbage: it is now written whole.
+- Phase file: a group count that is not an integer stops the setup with ifx too (ifx read "18.015" as 18).
+- A parcel that the drag stops short of a cell face ends its segment inside the cell; the solver no longer fails on it.
+- A parcel that never leaves the domain stops the run with the reason once its records pass 1 GiB (it crashed).
+
 ## [1.3.0] - 2026-12-03
 
 ### Changed

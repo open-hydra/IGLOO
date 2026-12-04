@@ -116,7 +116,7 @@ Two oracle styles:
   model with `Cd·Re→24` the low-Re relaxation is `v(t)=u_g+(v0−u_g)e^{−t/τ}`,
   `τ=ρ_p d²/(18μ)`. For nonlinear Cd, terminal velocity from force balance
   `drag=body-force` gives an implicit closed form (the body force is in production:
-  `[IGLOO-General] body-accel`).
+  `[IGLOO-Physics] body-accel`).
 
 ### 1 Newton (Cd=0.45)  [`[CGW78]` inertial regime]
 - (U) trivial: `drag(Re=*,…,1)=0.45` for all args. Oracle=0.45, tol=1e-14: DL4.

@@ -9,7 +9,7 @@ Two inlet families of one material enter the shared box (`tools/make_box_case.py
 `A 2 solidification=on h-fus=1.07e6 cp-solid=600`, `T-melt = 2327 K` and `T-nuc = 1861.6 K` at their defaults;
 `ρ = 2950`, `c_l = 1250` from `common/properties.dat`) at 35 m/s against the 10 m/s, 600 K gas: `d = 30 µm`,
 `Re = 50`, `We_r = 11.25` with the fixture liquid's `σ = 1e-3 N/m`, `μ = 1e-3 Pa s`; `drag = Stokes`,
-`heat = Ranz-Marshall`, `breakup = TAB` (method 2, `n = 3.5`), `mollify = off`, `out-time = on`. Design estimates
+`heat-transfer = Ranz-Marshall`, `breakup = TAB` (method 2, `n = 3.5`), `mollify = off`, `out-time = on`. Design estimates
 at the injection state: TAB's first breakup from rest about 64 µs after the injection; family 1 (`T_0 = 2400 K`)
 nucleates about 1.3 ms after it (`x ≈ 4.6 cm`), so it breaks up while liquid; family 2 (`T_0 = 1862.598 K`, 1 K
 above `T_nuc`) nucleates within 3 µs (`x ≈ 0.1 mm`, inside the first cell), about 20 times sooner than its first

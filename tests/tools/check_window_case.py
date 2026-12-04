@@ -3,7 +3,7 @@
 
     check_window_case.py <case dir> <IGLOO executable> [threads] [budget]     (default 5 threads, 65536 bytes)
 
-The case's input.ini, with `timing = on` added to [IGLOO-General], runs three times in its own directories under the
+The case's input.ini, with `timers = on` added to [IGLOO-IO], runs three times in its own directories under the
 case (INPUT/ symlinked, stdout in run_out.txt), so it never touches the case's own OUTPUT/:
 window-omp1/ at one thread, window-default/ at <threads> threads, window-small/ at <threads> threads with
 IGLOO_IOBUF_BYTES = <budget> (the window's memory budget; the default is 64 MiB). Gates:
@@ -49,8 +49,8 @@ def run(case, exe, name, n, budget):
     lines = []
     for ln in open(os.path.join(case, "input.ini")).read().split("\n"):
         lines.append(ln)
-        if ln.strip() == "[IGLOO-General]":
-            lines.append("timing = on")
+        if ln.strip() == "[IGLOO-IO]":
+            lines.append("timers = on")
     open(os.path.join(d, "input.ini"), "w").write("\n".join(lines))
     env = dict(os.environ, OMP_NUM_THREADS=str(n), KMP_STACKSIZE="100M", IGLOO_EXE=exe)
     env.pop("IGLOO_IOBUF_BYTES", None)

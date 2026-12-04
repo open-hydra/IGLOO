@@ -3,7 +3,6 @@
 module IGLOO_data_phases
   use, intrinsic :: iso_fortran_env, only : R8 => real64
   use IGLOO_particles
-  use IGLOO_Lib_Breakup, only: NBRKTOK
   implicit none
   private
   public :: birthParcel
@@ -65,14 +64,13 @@ module IGLOO_data_phases
     real(R8) :: Tboil      = 0._R8
     real(R8) :: cpv        = 0._R8
     real(R8) :: Le         = 1._R8
-    real(R8) :: Yinf       = 0._R8
     real(R8) :: LvMvOverRu = 0._R8
     real(R8) :: invTboil   = 0._R8
     logical  :: LvVariable = .false., cpvVariable = .false.  !> Lv(T), cpv(T) from the properties.dat columns
     !> Optional per-material properties; each is read only by the model that needs it.
     real(R8) :: alphaE = 1._R8, kLiq = 0._R8, muLiq = 0._R8
-    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, Xeff = 0._R8, betaPart = 0._R8
-    real(R8) :: carryShare = 0._R8, carryYield = 0._R8, carry0 = 0._R8   !> share, yield, carried-0 (the carry row)
+    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, betaPart = 0._R8
+    real(R8) :: carryShare = 0._R8, carryYield = 0._R8, carry0 = 0._R8   !> share, yield, carried-0
     integer  :: carryLaw = 0         !> the share kept: 0 the constant share, 1 Gallier et al. 2021's law
     real(R8) :: Tign = 0._R8, Tmelt = 2327._R8, hFus = 0._R8, Tnuc = 0._R8, cpSol = 0._R8
     real(R8) :: qComb = 0._R8
@@ -120,11 +118,9 @@ module IGLOO_data_phases
     logical  :: epsVariable=.false.   !> eps(T) from the Emissivity column
     real(R8) :: mup   = 0._R8 !> liquid material viscosity       (defined if mup=const)
     real(R8) :: sigma = 0._R8 !> liquid material surface tension (defined if sigma=const)
-    real(R8), allocatable :: bp(:)        !> the breakup model's constants: the defaults, then the material's row
+    real(R8), allocatable :: bp(:)        !> the breakup model's constants: the defaults, then those given
     integer  :: bpMethod = 1              !> TAB product-size method
     real(R8) :: bpScale  = 1._R8          !> TAB product-size scale factor
-    real(R8) :: bpTok(NBRKTOK) = 0._R8    !> the constants of the material's breakup row of the models file
-    logical  :: bpGiven(NBRKTOK) = .false.
     !> Evaporation properties (per-material, constant)
     character(len=50) :: evapWord
     integer  :: evapSelect=0
@@ -137,14 +133,13 @@ module IGLOO_data_phases
     real(R8) :: pBoil      = 101325._R8  !> pressure at which Tboil is given [Pa]
     real(R8) :: cpv        = 0._R8
     real(R8) :: Le         = 1._R8
-    real(R8) :: Yinf       = 0._R8
     real(R8) :: LvMvOverRu = 0._R8
     real(R8) :: invTboil   = 0._R8
     logical  :: LvVariable = .false., cpvVariable = .false.  !> Lv(T), cpv(T) from the properties.dat columns
     !> Optional per-material properties; each is read only by the model that needs it.
     real(R8) :: alphaE = 1._R8, kLiq = 0._R8, muLiq = 0._R8
-    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, Xeff = 0._R8, betaPart = 0._R8
-    real(R8) :: carryShare = 0._R8, carryYield = 0._R8, carry0 = 0._R8   !> share, yield, carried-0 (the carry row)
+    real(R8) :: Kburn = 0._R8, nBurn = 0._R8, betaPart = 0._R8
+    real(R8) :: carryShare = 0._R8, carryYield = 0._R8, carry0 = 0._R8   !> share, yield, carried-0
     integer  :: carryLaw = 0         !> the share kept: 0 the constant share, 1 Gallier et al. 2021's law
     real(R8) :: Tign = 0._R8, Tmelt = 2327._R8, hFus = 0._R8, Tnuc = 0._R8, cpSol = 0._R8
     real(R8) :: qComb = 0._R8
@@ -152,11 +147,10 @@ module IGLOO_data_phases
     real(R8) :: dBurn = 0._R8        !> d-burnout [m]: a burning drop this small is handed whole to the gas; 0 = built-in
     real(R8) :: dGen = 0._R8         !> d-gen [m]: the diameter of the drops the mass this material generates is born
                                      !  with in a coupled phase (the coupler's; IGLOO only holds it); 0 = not given
-    real(R8) :: Tburn = 0._R8        !> T-burn [K] of the models file (direct); 0 = not given: the boiling temperature
-    logical  :: carryAsked = .false. !> the material line names a carried material (carry=<law>)
-    logical  :: qcombSet = .false.   !> q-comb was given in the material's combustion row (0 included)
+    real(R8) :: Tburn = 0._R8        !> T-burn [K] (direct)
+    logical  :: carryOn = .false.    !> [IGLOO-Physics] carry: its burning drops carry a material
     real(R8) :: rhoSol = 0._R8       !> rho-solid [kg/m3]; 0 = the liquid density
-    real(R8) :: emissivity = 0._R8   !> [IGLOO-Properties] emissivity; 0 = no radiation
+    real(R8) :: emissivity = 0._R8   !> emissivity; 0 = no radiation
     !> The carried material: its name and line (0 = none), its density, heat capacity and datum; the stretch c.
     !  bornOnly: a line with no injection groups, whose parcels are all born (burnout residues, the parent's births)
     character(len=20) :: carriedName = ''
@@ -322,7 +316,6 @@ contains
         gr%Tboil        = self%Tboil
         gr%cpv          = self%cpv
         gr%Le           = self%Le
-        gr%Yinf         = self%Yinf
         gr%LvMvOverRu   = self%LvMvOverRu
         gr%invTboil     = self%invTboil
         gr%alphaE = self%alphaE; gr%kLiq = self%kLiq; gr%muLiq = self%muLiq
@@ -332,7 +325,7 @@ contains
       gr%boilSelect = self%boilSelect; gr%combSelect  = self%combSelect
       gr%solidSelect= self%solidSelect
       if (self%combSelect > 0 .or. self%solidSelect > 0) then
-        gr%Kburn = self%Kburn; gr%nBurn = self%nBurn; gr%Xeff  = self%Xeff
+        gr%Kburn = self%Kburn; gr%nBurn = self%nBurn
         gr%betaPart = self%betaPart; gr%carryShare = self%carryShare; gr%carry0 = self%carry0; gr%Tign = self%Tign
         gr%carryLaw = self%carryLaw; gr%carryYield = self%carryYield
         gr%Tmelt = self%Tmelt; gr%hFus = self%hFus; gr%Tnuc = self%Tnuc; gr%cpSol = self%cpSol
@@ -495,7 +488,6 @@ contains
         part%Tboil        = self%Tboil
         part%cpv          = self%cpv
         part%Le           = self%Le
-        part%Yinf         = self%Yinf
         part%LvMvOverRu   = self%LvMvOverRu
         part%invTboil     = self%invTboil
         part%alphaE = self%alphaE; part%kLiq = self%kLiq; part%muLiq = self%muLiq
@@ -505,7 +497,7 @@ contains
       part%boilSelect = self%boilSelect; part%combSelect = self%combSelect
       part%solidSelect= self%solidSelect
       if (self%combSelect > 0 .or. self%solidSelect > 0) then
-        part%Kburn = self%Kburn; part%nBurn = self%nBurn; part%Xeff = self%Xeff
+        part%Kburn = self%Kburn; part%nBurn = self%nBurn
         part%betaPart = self%betaPart; part%carryShare = self%carryShare; part%carry0 = self%carry0; part%Tign = self%Tign
         part%carryLaw = self%carryLaw; part%carryYield = self%carryYield
         part%Tmelt = self%Tmelt; part%hFus = self%hFus; part%Tnuc = self%Tnuc; part%cpSol = self%cpSol

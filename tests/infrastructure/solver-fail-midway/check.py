@@ -3,7 +3,7 @@
 solver-fail-midway -- the Eulerian deposit of a segment the ODE solver gives up on, after finalized ones.
 
 A model-1 box whose gas jumps from 10 to 5 m/s at x = 0.075 m (tools/make_box_case.py --u2 5), parcels of 2 um
-injected at the gas velocity (kv = 1) and [IGLOO-ODE] max-steps-ode = 60: before the jump every segment needs a
+injected at the gas velocity (kv = 1) and [IGLOO-Numerics] max-steps-ode = 60: before the jump every segment needs a
 handful of solver steps; the first segment past it, the parcel relaxing to the slower gas with tau_p = 3.6e-5 s,
 needs more than 60, and SDIRK4 gives up on the segment's first call. The parcel reverts to the last step the call
 accepted and is marked gone there; the segment is deposited up to that step: the Eulerian field holds every

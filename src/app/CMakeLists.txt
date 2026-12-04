@@ -18,7 +18,7 @@ set_target_properties(${solver} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/
     LINKER_LANGUAGE Fortran)
 
-# Doc-only DocGen: regenerates docs/user/registry.md (standalone builds only —
+# DocGen: regenerates docs/user/reference/registry.md (standalone builds only —
 # this directory is not added when IGLOO is configured by hydra).
 add_executable(DocGen "docgen.f90")
 target_link_libraries(DocGen PRIVATE ${lib})

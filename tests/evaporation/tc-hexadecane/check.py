@@ -22,7 +22,7 @@ variable-density diameter, not the Tp evolution, which PC2 below gates):
 
 The saturation pressure is TC2012's own Table-1 curve, tabulated in the Psat column of
 INPUT/properties.dat (piecewise Clausius-Clapeyron through its anchors), and the energy sink is
-Table 1's latent heat at the boiling point (LV_SINK = [IGLOO-Properties] Lv): the psat curve and
+Table 1's latent heat at the boiling point (LV_SINK = [IGLOO-Phase] latent-heat): the psat curve and
 the sink are decoupled. The oracle reads the same column the solver reads (tests/tools/proptab.py,
 linear between the nodes). Two more gates pin that the column is what the run used:
 
@@ -68,7 +68,7 @@ RHO_G = PATM / (R_G * T_G)           # TC2012's atmospheric state: p = RHO_G R_G
 MV, TBOIL, CPV, LE, YINF = 226.45, 560.0, 2582.0, 5.625, 0.0
 #> CPV: n-hexadecane vapour at 529.1 K (Burcat's C16H34 NASA-7 fit); LE = KG/(RHO_G CP_G D_v) with
 #> D_v = 1.2415e-5 m^2/s, Fuller at 529.1 K and 1 atm
-LV_SINK = 2.2695e5                   # [IGLOO-Properties] Lv: TC2012 Table 1 latent heat at Tboil (not in the oracle)
+LV_SINK = 2.2695e5                   # [IGLOO-Phase] latent-heat: TC2012 Table 1 latent heat at Tboil (not in the oracle)
 TMIN, TMAX, _COLS = load_properties(os.path.join(HERE, "INPUT", "properties.dat"))
 PSAT = _COLS.get("psat")             # TC2012 Table-1 curve, the column the solver reads
 T_0D = 493.69                        # zero_d.py plateau with this fixture (PC1)

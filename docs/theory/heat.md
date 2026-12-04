@@ -9,7 +9,7 @@ $$
 in watts, with $\mathrm{Nu}$ one of the six correlations below of the particle's Reynolds, Prandtl and Mach numbers;
 a seventh choice, NoHeat, sets $\mathrm{Nu} = 0$. The Prandtl number comes from the local gas,
 $\mathrm{Pr} = \mu_g\,\gamma\,R_g / ((\gamma - 1)\,k_g)$. The law is chosen once for every material
-([Materials & Models](../user/models.md#drag-and-heat)). A material with an emissivity adds the grey-body exchange of
+([Drag, Heat & Radiation](../user/configure/drag-heat.md)). A material with an emissivity adds the grey-body exchange of
 [Radiation](#radiation).
 
 In the conduction limit, $\mathrm{Nu}=2$, a particle relaxes to the gas temperature in
@@ -125,7 +125,7 @@ current diameter, $T_p$ its temperature and $T_g$ the gas temperature at the par
 ([Gas-state interpolation](governing-equations.md#gas-state-interpolation)).
 
 **The emissivity** is a constant per material, 0 by default (no exchange), or a table in temperature
-([Material Properties](../user/properties.md)). A table is read at the temperature of each radiative term: $T_p$ in the
+([Phase & Material Data](../user/phase.md#constants-and-tabulated-properties)). A table is read at the temperature of each radiative term: $T_p$ in the
 energy equation (the melting temperature on a freezing plateau), or the surface temperature when the drop has a
 temperature profile ([Evaporation](evaporation.md#heat-conduction-inside-the-droplet)), where the surface balance then
 carries $\varepsilon(T_s)$. A value above 1 is cut to 1.
@@ -149,7 +149,7 @@ with the diameter: for alumina at 2300 K in gas at 1500 K ($\varepsilon = 0.8$, 
 3.5 µm, 6.5 % at 20 µm and 32 % at 100 µm.
 
 **hydra's Eulerian coupling.** When hydra asks IGLOO for the drag and heat of a cell's particle state
-([Embedding in Hydra](../user/using.md#embedding-in-hydra)), the same term is added for each particle of the cell,
+([Embedding IGLOO](../development/coupling.md#embedding-igloo)), the same term is added for each particle of the cell,
 with the diameter rebuilt from the particle density and number density, and the emissivity at the cell's mean
 particle temperature. It takes the fourth power of the mean temperature, not the mean of $T_p^4$; the latter is the
 larger, so a spread of temperatures within a cell makes this branch under-state the particles' emission. The

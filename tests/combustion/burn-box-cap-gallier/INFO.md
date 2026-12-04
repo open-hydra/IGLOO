@@ -22,13 +22,11 @@ stays `d₀ⁿ/K_eff`.
 `burn-box-cap`'s case (`burn-box`'s `bc.txt` and `solfile.tec`, `burn-box-cap`'s absolute two-zone table, all
 symlinked), `out-file = S`, `mollify = off`. Its own `INPUT/phase.txt`:
 
-    A 1 combustion=Beckstead carry=Gallier21
+    condensed-dispersed
+    A 1 q-comb=1000000 K-burn=2.25e-07 n-burn=1.8 beta-part=0.3 T-ign=550 yield=1.8894414971926081 carried=OX
     OX 0
 
-and `INPUT/models.txt`:
-
-    A combustion Beckstead K-burn=4.5e-07 n-burn=1.8 X-eff=0.5 T-ign=550 beta-part=0.3 q-comb=1000000
-    A carry Gallier21 carried=OX
+with `combustion = Beckstead none`, `carry = Gallier21 none` in `[IGLOO-Physics]`.
 
 25 parcels of 30 µm; the 15 ms residence is 0.467 of Beckstead's time: no parcel burns out. Over it `d_Al` falls to
 18.8 µm (`g` from 1.101 to its held 20 µm value) and `f_ox` rises to 0.407 (`ξ` 0.195 at the outlet).

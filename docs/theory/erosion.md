@@ -3,7 +3,7 @@
 When erosion is on, every parcel that leaves the domain through a **wall cell** erodes it. The erosion law of the
 parcel's material is evaluated at the parcel's impact speed, angle and diameter, and summed per wall face cell and
 per material, weighted by the parcels' flow. The parcel is removed at its first impact, as at any wall: a rebound is
-not modelled. The input and the wall file: [Wall Erosion](../user/erosion.md).
+not modelled. The input and the wall file: [Wall Erosion](../user/configure/erosion.md).
 
 ---
 

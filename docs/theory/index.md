@@ -26,7 +26,7 @@ The numbers are only labels: the V&V pages use them. The equations of each syste
 [Governing equations](governing-equations.md). Breakup by events (TAB, ETAB) adds no equation: it changes the
 parcel between two steps, so a material that breaks this way stays in system 1, 2 or 6.
 
-The input that selects each model: [Materials & Models](../user/models.md).
+The input that selects each model: [Physical Models](../user/configure/models.md).
 
 ---
 

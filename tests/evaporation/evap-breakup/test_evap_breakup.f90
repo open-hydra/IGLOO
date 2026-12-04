@@ -8,7 +8,7 @@ program test_evap_breakup
     !       -3 n/d (d_s - d)/tau, tau = C_s (d/2)/u sqrt(rho_l/rho_g), d_s = sigma^2/(rho_g mu_g u^3)
     !       [RD87], and F(8) = -m F(9)/n: breakup moves mass between drops, not out of the stream
     !   U3  both: the stream-mass identity n F(8) + m F(9) = n mdot_ref
-    !   U4  U1's state with blowing = LK: the convective heat F(7) m - F(8) L_v/c_p scales by MHB98's
+    !   U4  U1's state with evaporation-blowing = LK: the convective heat F(7) m - F(8) L_v/c_p scales by MHB98's
     !       f2 = b/(e^b - 1), b = -(3/2) Pr tau_d mdot/m, tau_d = rho_l d^2/(18 mu_g) (eqs. 17-19) [MHB98];
     !       the mass rate does not move
     !
@@ -116,7 +116,7 @@ contains
         integer,  intent(in), optional :: blow
         type(obj_particle) :: p
         real(R8), allocatable :: aux(:), auxst(:)
-        real(R8) :: Z(9), gas(9), gasNodes(9,8), gasVert(3,8), dtab(1)
+        real(R8) :: Z(9), gas(10), gasNodes(10,8), gasVert(3,8), dtab(1)
         integer(I4) :: nAux, nAuxSt, nEvV
         logical :: propFlags(7)
 
@@ -132,19 +132,19 @@ contains
 
         p%cp = cp_l;  p%rho = rho_l;  p%d = dp;  p%m = m
         p%sigma = sigma;  p%mup = mu_l
-        p%Mv = Mv;  p%Lv = Lv;  p%cpv = cpv;  p%Le = 1._R8;  p%Yinf = yinf
+        p%Mv = Mv;  p%Lv = Lv;  p%cpv = cpv;  p%Le = 1._R8
         p%LvMvOverRu = Lv*Mv/Ru;  p%invTboil = 1._R8/Tboil;  p%alphaE = 1._R8
         allocate(aux(nauxvar), auxst(max(1,nauxstate)))
         auxst = 0._R8
         call packAuxVars(p, nauxvar, aux)
 
         !> production gas contract: [rho, u, v, w, T, mu, gamma, R, k]
-        gas = [rho_g, ug, 0._R8, 0._R8, Tg, mu_g, gam, Rg, kg]
+        gas = [rho_g, ug, 0._R8, 0._R8, Tg, mu_g, gam, Rg, kg, yinf]   ! slot 10: the gas's vapour
         gasNodes = spread(gas, 2, 8);  gasVert = 0._R8;  dtab = 0._R8
 
         Z = [0._R8, 0._R8, 0._R8, up, 0._R8, 0._R8, Tp, m, np]
         call rhsEvapBreakup(9, 0._R8, Z, F, aux, nauxvar, auxst, max(1,nauxstate), &
-                            dtab, dtab, dtab, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 9, 8)
+                            dtab, dtab, dtab, dtab, dtab, dtab, dtab, gasNodes, gasVert, gas, 10, 8)
     end subroutine rhs_once
 
 end program test_evap_breakup

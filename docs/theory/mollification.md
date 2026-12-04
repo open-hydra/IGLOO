@@ -1,7 +1,7 @@
 # Field Mollification
 
 After every parcel is integrated, the deposited source and Euler fields can be smoothed by a dimension-split binomial
-smoother, on by default with 8 passes ([Run Settings](../user/general.md#smoothing-the-fields)).
+smoother, on by default with 8 passes ([Numerics](../user/configure/numerics.md#smoothing-the-fields)).
 
 ---
 
@@ -81,7 +81,7 @@ are cells of their own block, smoothed there, and are not debited. Each block's 
 by exactly what its chimera cells took, $F_{102}$ (summed link by link in a fixed order), and the guard
 checks $|\sum qV_\mathrm{after} - \sum qV_\mathrm{before} - F_{102}| \le 10^{-10} \sum |q|V$ ($F_{102} = 0$
 without chimera faces). For the source, each block's exchange is added to its mirrored totals (see
-[Boundary conditions](../user/boundary-conditions.md#chimera-faces-code-102)), so the sum over the blocks
+[Connected Faces & Ghost Nodes](../user/reference/connected-faces.md#chimera-faces-102)), so the sum over the blocks
 minus the mirrored totals is still the once-counted total. Where the overlap's cells coincide (one donor
 of weight 1 per facelet), the overlap's deposits mirrored into both blocks and the halo give each block
 the one-block smoothed field on its own cells; with misaligned cells (two donors of weight 1/2 at a

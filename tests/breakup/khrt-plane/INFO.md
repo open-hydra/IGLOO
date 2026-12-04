@@ -26,7 +26,7 @@ number rate times the mass at that d) would be wrong at every plane downstream.
 ## RED (each measured by one mutation of the code)
 | mutation | what fails |
 |---|---|
-| `plane-x` not read (an unknown `[IGLOO-General]` key is ignored) | no `planes-A.dat` |
+| `plane-x` not read | no `planes-A.dat` |
 | no crossing check at the segment finalize (a face crossing ends in a short step that is never latched) | 346 records instead of 792; P1 rel 1.00 at x = 0.075 and 0.15 (no record), P2 845 of 1291, the P5 premises 482 of 723, P6 202 of 241 (39 children with no record) |
 | records for the injected parcels only | P1 rel 1.02e-1, 1.70e-1, 2.14e-1, 2.49e-1 (the children's share), P2 397 of 1089, P6 0 of 241 |
 | the birth row never written | P6 0 of 241 (each child's first row a cadence row on a parent row, U off it by up to 4.9 m/s), P2 1326 of 1330, P4 786 of 792 |

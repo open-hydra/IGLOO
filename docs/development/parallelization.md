@@ -243,7 +243,7 @@ The writer takes its critical section once per parcel and file, not once per rec
 
 ## Per-phase timers
 
-`[IGLOO-General] timing = on` makes `writeout` print an `[IGLOO-timing]` report of the sweep it
+`[IGLOO-IO] timers = on` makes `writeout` print an `[IGLOO-timing]` report of the sweep it
 closes (under hydra-MI2, which calls `writeout` once, of every solve since setup). Off by default,
 and then nothing is printed.
 
@@ -270,7 +270,7 @@ phases are repeated in every report; sweep phases restart at zero after each.
 
 The report costs one `MPI_Gather` of a fixed per-rank record after the files are written, outside
 every loop; no other collective is added. The per-parcel accounting reads the clock twice per
-parcel and only when `timing = on`.
+parcel and only when `timers = on`.
 
 The cycles come from one `perf_event_open` counter per OpenMP thread (`src/lib/igloo_cycles.c`),
 opened by each thread of the team when timing is first known to be on and read by the master at
@@ -520,7 +520,7 @@ ghost-ringed arrays is 1); `nsc` gas species, `nm` materials, `nfam` families (�
 
 During `finalize` at gas-order 2 the cell-shaped results are built beside the dual-shaped
 accumulators, `[(nm + 4) S + 6 nfam E] N³` more, and the mollifier adds two (source) or one
-(Eulerian) cell-sized scratch arrays. `[IGLOO-General] timing = on` prints the allocated totals
+(Eulerian) cell-sized scratch arrays. `[IGLOO-IO] timers = on` prints the allocated totals
 of the first three groups as the `sizes` line, gas / geometry (the last two rows) /
 accumulators: the `timing-report` gate checks that line against this table.
 
@@ -538,7 +538,7 @@ about half of it geometry.
 
 - **Setup is replicated, except the Tecplot read**: rank 0 reads the gas file in one pass, its
   values converted on rank 0's OpenMP threads (`IGLOO_Mod_TecASCII`;
-  [the gas file](../user/general.md#the-gas-file)), and broadcasts the field (`mpi_bcast_orion`: names, solution time, block dimensions, mesh and variables);
+  [the gas file](../user/gas-field.md#the-gas-file)), and broadcasts the field (`mpi_bcast_orion`: names, solution time, block dimensions, mesh and variables);
   every rank then builds the blocks, the geometry and the pinning itself, and the other ranks
   busy-wait while rank 0 reads. The box of [Measured performance](#measured-performance)
   (3 M cells, ASCII) reads its gas in 16.60 s on one core, 2.11 s at 1 × 80, 2.84 s at 4 × 20 and
@@ -548,7 +548,7 @@ about half of it geometry.
 - **The grid output is written by rank 0 alone**, after the cross-rank sum: a stream writer
   formats the mesh and the fields from the solver's arrays, many values per internal WRITE on
   rank 0's OpenMP threads, and writes large blocks
-  ([Field output](../user/using.md#field-output)); with several ranks the phase then merges the
+  ([Field output](../user/reference/output-files.md#field-output)); with several ranks the phase then merges the
   ranks' particle files (the box: its exit records) into one file. The box's source and Eulerian
   fields take 31.53 s on one core and 5.75 s at 1 × 80 (one rank, no merge); at 4 × 20, the merge
   included, 3.82 s with `OUTPUT/` on `/dev/shm` and 6.84–7.12 s on `/data_fast`, a file system

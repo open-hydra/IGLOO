@@ -2,7 +2,7 @@
 
 ## What it verifies
 ODE model 6 with the radiative exchange as the only heat exchange: `solid-box`'s droplets made `d = 10 µm`
-(`tools/make_box_case.py --kv 1.0 --kt 4.0 --rp 5e-6`), `heat = NoHeat`, `[IGLOO-Properties] emissivity = 0.8`.
+(`tools/make_box_case.py --kv 1.0 --kt 4.0 --rp 5e-6`), `heat-transfer = NoHeat`, `[IGLOO-Phase] emissivity = 0.8`.
 25 molten droplets enter at `T_0 = 2400 K` into the 600 K gas at the gas velocity (`x = u_g t`). The material
 line of `INPUT/phase.txt` is `A 1 solidification=on h-fus=1.07e6 cp-solid=600 T-nuc=2300` (`T-melt = 2327 K` at
 its default); `ρ = 2950`, `c_l = 1250` come from `common/properties.dat`. `mollify = off` keeps the energy

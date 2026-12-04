@@ -38,13 +38,15 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 
 | Area | Refused inputs |
 |---|---|
-| Models | unknown drag, heat, breakup or evaporation tokens; TAB `method=3` in a material's breakup row; `gas-order = 3`; an unknown `out-file` or `ode-solver`; `max-inner-iter < 1` |
-| Evaporation | `liquid-conduction = P2T` on a non-evaporating material, without `k-liq` or `mu-liq`, or with both a key and a column; `boiling = ZGR` without evaporation; `interface = LK` with the d²-law; the boiling temperature under both names; a non-positive `boiling-pressure`; an `Lv` column off the `Psat` slope or given twice |
+| Models | unknown drag, heat, breakup or evaporation tokens; TAB `method=3`; too few words for the materials; `gas-order = 3`; an unknown `out-file` or `ode-solver`; `max-inner-iter < 1` |
+| Evaporation | `liquid-conduction = P2T` on a non-evaporating material, without `k-liq` or `mu-liq`, or with one on the line beside its column; `boiling = ZGR` without evaporation; `evaporation-interface = LK` with the d²-law, or without `alpha-e`; the boiling temperature under both names; a non-positive `boiling-pressure`; an `Lv` column off the `Psat` slope, or beside `latent-heat` |
 | Property table | wrong zone count or temperature range; an ambiguous enthalpy datum; a malformed row; a decreasing `Psat` |
-| Breakup | no surface tension or viscosity; vectors of the wrong size; $\sigma$ as key and column; a non-positive `Sigma` |
-| Solidification | no `h-fus` or `cp-solid`; `T-nuc` above `T-melt`; evaporation or combustion on the material; a negative `rho-solid` |
-| Combustion | Beckstead with breakup; no `K-burn`; `n-burn` or `X-eff` out of range; oxide-cap and oxide-fraction inconsistencies; an unknown `cap` law, or one beside `share` or on a line that does not burn; `direct` without `T-burn` when `boiling-pressure` is not one atmosphere |
-| Models file | a burning model's constant left on the material line; a `models.txt` row of the wrong kind, model or material, given twice, too short, not a number, or for a material that does not burn; a value that is not one finite real (`NaN`, `Inf`, `4.5e-07,5`); a burning row without `q-comb`; a `carry` word without its row; `q-comb`, `d-stop` or `d-burnout` in `[IGLOO-Models]`; a breakup constant in `[IGLOO-Models]` or as a token of the material line; a breakup row for a material that does not break, of another model, with a key its model does not read, or given twice |
+| Breakup | no surface tension or viscosity; $\sigma$ on the line beside its column; a non-positive `Sigma` |
+| Solidification | no `T-melt`, `h-fus` or `cp-solid`; `T-nuc` above `T-melt`; evaporation or combustion on the material; a negative `rho-solid` |
+| Combustion | Beckstead with breakup; no `K-burn` or `q-comb`; `n-burn` out of range; `X-eff` or `vapour-mass-fraction` (removed); `direct` without `T-burn` |
+| A carried material | no `share`, `yield` or `carried`; a `carried` that is no material; `carried-0` out of range; an unknown law; `carry` without Beckstead; a varying `Cp`, or a relative enthalpy table |
+| Constants | a value that is not one finite number (`NaN`, `Inf`, `4.5e-07,5`), in `input.ini` or on the line; one given twice; another number of values than materials; an unknown key on the line or in a section of constants; a model on the line; a `models.txt` |
+| Sections of `input.ini` | a key out of its section (a constant in `[IGLOO-Physics]`, `mollify` in `[IGLOO-IO]`); a section given twice; a section that is not read (`[IGLOO-General]`, `[IGLOO-Properties]`, …) |
 | Boundary file | record counts that are neither one copy nor one per family; copies that disagree; five spoiled chimera payloads; a periodic face without a periodic partner; an off-centre wedge; a pure 2D gas file; legacy headers; an empty payload; $\sum k_\rho \ge 1$ or a negative $k_\rho$; a 411/413 injection length (field 2) that is not a finite number above 0, or a 411/413 inlet under `NoDrag`; a 411/413 speed ratio that is not finite at a finite gas speed above 0 (a run-time stop at the injection, `stop-delta-march-nonfinite`); a gas file without density |
 | Gas order 2 | 101 and 201 faces whose orientation integers disagree with the partner cells |
 | Injection | ten defective size distributions (missing, unsorted, negative, zero radius, …) |
@@ -75,7 +77,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 | Gate | Contract |
 |---|---|
 | `test_ini_pipeline` | `input.ini` → module variables through the production reader (IP1–IP5) |
-| `test_material_tokens` | the per-material `key=value` tokens ATLAS writes on the phase-file lines |
+| `test_material_constants` | where each constant of a material comes from, those its models take, the words of the models |
 | `test_properties_reader` | `properties.dat` on six fixtures: tables from 280 K, any column order, both enthalpy datums, `Psat`, `Sigma`, `Viscosity` and the file ATLAS GPB writes; the enthalpy-to-temperature inversion |
 | `test_tec_read` | the one-pass gas-file reader returns ORION's reader's values bit for bit, on every tracked file and 20 synthetic ones, at 4 buffer sizes and 4 thread counts |
 | `test_tec_write`, `test_fmt` | the grid-file writer writes ORION's bytes; the particle files' edit descriptors written without the runtime, byte for byte |
@@ -83,7 +85,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 | `ini-comment-eq` | an `=` inside a `;` comment is inert |
 | `foreign-keys`, `foreign-keys-db`, `rad-foreign-key` | a key of IGLOO's name in another solver's section is not IGLOO's |
 | `zero-group-line` | a material line with 0 groups is inert and named in the log |
-| `registry-docs` | the [Input Parameters](../user/registry.md) page equals DocGen's output |
+| `registry-docs` | the [Input Parameters](../user/reference/registry.md) page equals DocGen's output |
 | `self_test` | the verification support library itself |
 
 ---

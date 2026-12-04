@@ -30,7 +30,7 @@ refinement call, model 1).
 `INPUT/` symlinks `evaporation/tc-hexadecane/INPUT` whole. `input.ini` is tc-hexadecane's
 own file with **one change**: the ODE tolerances go to `1e-30`.
 
-    [IGLOO-ODE]
+    [IGLOO-Numerics]
     ode-solver   = H-sdirk4
     relative-tol = 1e-30
     absolute-tol = 1e-30

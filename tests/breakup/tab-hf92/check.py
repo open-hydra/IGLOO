@@ -129,8 +129,8 @@ def load(case_dir="."):
     ini = read_ini(p("input.ini"))
     lx, ys, zs, gas = read_solfile(p("INPUT", "solfile.tec"))
     tmin, tmax, cols = load_properties(p("INPUT", "properties.dat"))
-    case = {"model": ini[("IGLOO-Models", "breakup")], "sigma": float(ini[("IGLOO-Properties", "sigma")]),
-            "mul": float(ini[("IGLOO-Properties", "mu")]), "rhog": gas["Roi( 1 )"], "ug": gas["U"],
+    case = {"model": ini[("IGLOO-Physics", "breakup")], "sigma": float(ini[("IGLOO-Phase", "sigma")]),
+            "mul": float(ini[("IGLOO-Phase", "mu-liq")]), "rhog": gas["Roi( 1 )"], "ug": gas["U"],
             "mug": gas["MIL"], "tg": gas["T"], "lx": lx}
     case["rhol"] = table_value(cols["rho"], tmin, tmax, case["tg"])
     classes = []

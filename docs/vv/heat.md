@@ -109,7 +109,7 @@ that vary with temperature, and grey-body radiation. Every end-to-end case here 
 `tests/standard/rad-cool` · closed form
 
 - **Setup** — 30 µm parcels enter at 2400 K into the 600 K gas at the gas velocity, with
-  `heat = NoHeat` and emissivity 0.8: radiation is the only exchange.
+  `heat-transfer = NoHeat` and emissivity 0.8: radiation is the only exchange.
 - **Reference** — $\mathrm{d}T/\mathrm{d}t = -a\,(T^4 - T_g^4)$, $a = 6\varepsilon\sigma/(\rho d c_p)$,
   integrated in closed form to $T(0.15\ \mathrm{m}) = 1764.190166$ K; the energy source against
   $\sum\dot m\,c_p(T_0 - T_\mathrm{exit})$.

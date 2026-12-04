@@ -87,7 +87,7 @@ The 13 closures of `Lib_Drag`, called through the production right-hand side.
 
 `tests/standard/no-exchange` · closed form
 
-- **Setup** — `drag = NoDrag` and `heat = NoHeat`, with both slips at injection: 1 m/s against
+- **Setup** — `drag = NoDrag` and `heat-transfer = NoHeat`, with both slips at injection: 1 m/s against
   10 m/s, 300 K against 600 K. Any drag or heat law would move the parcel in the first cells.
 - **Reference** — the injection state, exactly: $\mathrm{d}v/\mathrm{d}t = \mathrm{d}T/\mathrm{d}t = 0$.
 - **Result** — 25/25 parcels at $(1, 0, 0, 300)$ to the last digit on every row; the five source

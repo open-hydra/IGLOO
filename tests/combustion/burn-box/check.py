@@ -5,7 +5,7 @@ Companion to evaporation/d2law/check.py. Verifies the production model-5 burn
 rate against the Beckstead d^n regression written from the LITERATURE (Beckstead
 2005, [Beck05]), not read from the code:
 
-  d^n(t) = d0^n - Keff*t,   Keff = K_burn * X_eff   (linear in X_eff, Beckstead final fit)
+  d^n(t) = d0^n - Keff*t,   Keff = K_burn * X   (linear in X, Beckstead final fit; X = 1: IGLOO alone)
   => mdot = -(rho_p*pi*Keff/(2n)) * d^(3-n)
 
 Above T_ign the rate is temperature-independent, and with kv=1 the particle
@@ -57,9 +57,9 @@ T_G   = 600.0      # gas temperature      [K]      (make_box_case GAS 'T')
 RHO_P = 2950.0     # particle density     [kg/m^3] (properties.dat Density column)
 CP_P  = 1250.0     # particle heat cap.   [J/kg/K] (properties.dat Cp column)
 D0    = 3.0e-5     # injection diameter   [m]      (bc.txt rp=1.5e-5)
-KBURN = 4.5e-7     # burn-rate coeff      [m^n/s]  (input.ini K-burn)
+KBURN = 2.25e-7    # burn-rate coeff      [m^n/s]  (input.ini K-burn)
 NB    = 1.8        # burn exponent                 (input.ini n-burn)
-XEFF  = 0.5        # effective oxidizer fraction   (input.ini X-eff)
+XEFF  = 1.0        # effective oxidizer fraction: IGLOO alone, a pure oxidiser
 TIGN  = 550.0      # ignition temperature [K]      (input.ini T-ign)
 BETA  = 0.3        # heat partition                (input.ini beta-part)
 QCOMB = 1.0e6      # heat of combustion   [J/kg]   (input.ini q-comb)

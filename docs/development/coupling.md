@@ -39,8 +39,16 @@ deposits on itself, and gives up at burnout, stays inside the parcels; `exchange
 | any phase → IGLOO | mass offered to the parcels of a material in a cell; they absorb it | `add_absorption_rate`, `absorption_packet` |
 | any phase → IGLOO | new parcels of a material born in a cell | `add_birth_rate` |
 | IGLOO → any phase | mass taken off the parcels of a material in a cell, as whole droplets | `add_removal_rate`, then `exchange_rate` |
+| gas → IGLOO | how a material reads the gas around its parcels from the species of the gas blocks: its vapour, or the oxidiser of its burning | `set_gas_fraction`, once |
 
 All rates are per second and per cell, the cell's total (no volume factor): kg/s, N, W.
+
+`set_gas_fraction(igloo, m, a, b, why)` gives material `m` one pair of weights per gas species. The parcels then read
+$x = \sum_s a_s \rho_s / \sum_s b_s \rho_s$ from the species densities of the gas blocks; the order-2 sampling
+interpolates it between the nodes as it does the temperature. An evaporating material reads the mass fraction of its
+vapour ($a = 1$ on the vapour, $b = 1$): its drops stop evaporating where the gas is saturated. A `Beckstead` material
+reads $X = \sum_s w_s X_s$ ($a_s = w_s/M_s$, $b_s = 1/M_s$) and burns at `K-burn` $X$. Without the call a material
+sees a dry gas and $X = 1$.
 
 ---
 
@@ -93,7 +101,7 @@ A coupler that turns the processed mass into something else (the smoke of a burn
 the vapour of an evaporating one) needs the state it leaves at. `track_processed(igloo, m, why)` asks for it, from
 the next sweep on. IGLOO then weights the parcels' velocity and temperature by the mass processed over each cell
 residence, step by step. The new phase is the coupler's. IGLOO holds one of its constants for it: `d-gen` of the
-material's combustion row, the diameter the generated drops are born with, which `gen_diameter(igloo, m)` returns
+material's constants (`d-gen`), the diameter the generated drops are born with, which `gen_diameter(igloo, m)` returns
 (0 when the row gives none). IGLOO itself does not use it.
 
 ---
@@ -209,3 +217,61 @@ enddo
 
 The suite drives these calls the same way: `tests/coupling/test_exchange.f90`
 ([Coupling & Outputs](../vv/coupling.md#exchange-channels)).
+
+---
+
+## Embedding IGLOO
+
+The sweep calls of `obj_IGLOO`, the one object that holds the state of a run. Its methods are listed in
+[Code Structure](structure.md#top-level-object-obj_igloo).
+
+When IGLOO is used as a hydra submodule, `obj_IGLOO%setup` accepts an optional `external_gas` argument of `type(orion_data)` (from the ORION library):
+
+```fortran
+use IGLOO_module,  only: obj_IGLOO
+use Lib_ORION_data, only: orion_data
+type(obj_IGLOO)  :: particles
+type(orion_data) :: gas_field   ! provided by the hydra gas solver
+
+call particles%setup(external_gas=gas_field)
+call particles%solve()
+call particles%writeout()
+```
+
+When `external_gas` is present, IGLOO copies the gas field directly from memory and skips reading a Tecplot file. The `gas-file` key in `[IGLOO-IO]` is then ignored. IGLOO does not participate in the gas time loop: each `solve` is one complete sweep of every particle from injection to exit through the frozen field.
+
+A parent whose gas field evolves runs **repeated sweeps**. `setup` is a wrapper over two calls that the parent then makes separately:
+
+```fortran
+call particles%setup_static(external_gas=gas_field)   ! once: INI, mesh, BCs, pinning
+do while (coupling)
+  call particles%reset_state(external_gas=gas_field)  ! per sweep: re-import the gas, restore the pinned population
+  call particles%solve()
+  call particles%writeout()
+enddo
+```
+
+`reset_state` restores every pinned particle to its injection state (same stochastic diameter draw every sweep) and re-imports the gas; it is not optional — `solve` refuses to run on a stale state. The source and eulerian blocks (`particles%source`, `particles%euler`) are valid between a `solve` and the next `reset_state`, which deallocates them. Output files of sweep $N > 0$ carry a `-sweep<N>` suffix; sweep 0 is untagged, so single-sweep runs keep the plain names. Under MPI the parent owns `MPI_Init`/`MPI_Finalize` and must pass `external_gas` identically on every rank (see [Parallelization](parallelization.md)).
+
+After `solve`, hydra can also retrieve the instantaneous gas-coupling terms via `obj_IGLOO%getSourceTerms`, a pure function that evaluates drag force and heat transfer for a given local gas/particle state.
+
+Under `gas-order = 2` the gas is interpolated on a dual mesh whose boundary cells reach one node past every
+block face, and IGLOO fills that ring of ghost nodes itself at the start of each `solve` (see
+[The gas ghost ring](../user/reference/connected-faces.md#the-gas-ghost-ring)). A parent that holds better values
+for a face — the ghost cells of its own solver — hands them over between `reset_state` and `solve`:
+
+```fortran
+call particles%reset_state(external_gas=gas_field)
+call particles%set_ghost_face(b, f, density, velocity, temperature, mil, kl, gam, R)   ! per face, per sweep
+call particles%solve()
+```
+
+The arrays hold the values at the face's ghost nodes over its interior range: `density(nspecies, na, nb)`,
+`velocity(3, na, nb)` and the scalars `(na, nb)`, with `(na, nb)` = (Ny, Nz) on faces 1–2, (Nx, Nz) on faces 3–4
+and (Nx, Ny) on faces 5–6 (a one-layer block has no ring on faces 5 and 6). They replace IGLOO's own fill on that
+face — the linear extrapolation, a wall's mirror, a symmetry plane's mirror ghost, the axis rule and, on a connected face, the interpolated values;
+a node with a non-positive scalar falls back to the interior cell's values. The edge and corner nodes beside the
+face are extrapolated from the provided values as from IGLOO's own, and on a connected face they are still
+interpolated from the connected block unless their other face is provided too. `reset_state` drops every provided
+face, so a parent provides them again for each sweep (under MPI identically on every rank, as the gas); a run
+that provides none is unchanged.

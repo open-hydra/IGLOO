@@ -77,7 +77,7 @@ RHO_P = 2950.0     # particle density        [kg/m^3] (properties.dat Density co
                    #                                  NOTE: [GPB-Phase1] rho is ignored --
                    #                                  density comes from the property table)
 CP_P  = 1250.0     # particle heat capacity  [J/kg/K] (properties.dat Cp column)
-LV    = 2.0e5      # latent heat of vaporiz. [J/kg]   (input.ini [IGLOO-Properties] Lv)
+LV    = 2.0e5      # latent heat of vaporiz. [J/kg]   (input.ini [IGLOO-Phase] latent-heat)
 KT    = 0.5        # inlet temperature scaling        (bc.txt col 5) => Tp0 = KT*T_G
 D0    = 3.0e-5     # injection diameter      [m]      (bc.txt rp=1.5e-5 => d=2*rp)
 RHO_G = 1.2        # gas density             [kg/m^3] (make_box_case GAS 'RHO')

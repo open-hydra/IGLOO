@@ -13,7 +13,7 @@ T_s - T = Q/(10 pi k_l d). With Re = 0 (kV = 1: slip 0) Nu = 2, chi = 1 and Q = 
     T_s = (5 T + zeta T_g)/(5 + zeta),  zeta = Nu k_g/(2 k_l) = 1  (k_l = k_g),
     dT/dt = (T_g - T)/tau,  tau = tau_ITC (1 + zeta/5),  tau_ITC = cp rho_p d^2/(12 k_g)  (the uniform drop's).
 With x = u_g t, anchored at each parcel's first row:  T(x) = T_g + (T_a - T_g) exp(-(x - x_a)/L),  L = u_g tau.
-Yinf = 1 (a saturated far field) keeps the mass at its injected value: m = rho_p pi d^3/6 on every row.
+A vapour of saturation pressure 0 keeps the mass at its injected value: m = rho_p pi d^3/6 on every row.
 
 Tolerances (theory, not tuned)
 ------------------------------

@@ -5,7 +5,7 @@ and against Gallier's own residue sizes.
 Under the law the cap's growth in the metal mass, dm_ox/dm_Al = -nu xi(d_Al, f_ox), d_Al = d_Al0 (m_Al/m_Al0)^(1/3),
 holds no time, burn law or stretch: the residue's mass over the injected one, z = m_ox/m0 at burnout, depends on the
 law and the injected size alone (law_path.path, the law built from the committed tables, never from IGLOO). Five
-inlet rows carry 20, 70, 200, 400 and 100 um (burn-box's bc.txt with the radius set by the row j); K-burn 1.5e-4
+inlet rows carry 20, 70, 200, 400 and 100 um (burn-box's bc.txt with the radius set by the row j); K-burn 7.5e-5
 burns every parcel out inside the box. A parcel burns out at the first accepted step with m_Al <= m_b,
 m_b = min(1e-6 m0, 1e-20 kg) (tools/burnout.py: 1e-20 kg at every size here), so its residue lies between the path's
 cap at m_Al = m_b and at m_Al = 0, and its burnout time between the path's time to m_Al = m_b and Beckstead's
@@ -52,7 +52,7 @@ res = _load("burnboxresidue", os.path.join("..", "burn-box-residue", "check.py")
 bb = law.cap.bb
 
 RHO_AL, RHO_RES, NB = bb.RHO_P, 3950.0, bb.NB
-KEFF = 1.5e-4 * bb.XEFF
+KEFF = 7.5e-5                # phase.txt K-burn: a pure oxidiser, X = 1 (IGLOO alone)
 LX = 0.15
 N_PARENTS = 25
 RHO_AL_G, RHO_OX_G = 3226.0 - 0.604 * 2570.0, 3056.0 - 0.97 * (2570.0 - 2327.0)

@@ -1,6 +1,6 @@
 # INFO — tec_read (the gas file's one-pass reader)
 
-`test_tec_read` pins the reader IGLOO calls for `[IGLOO-General] gas-file`, `tec_read_ascii_fast`
+`test_tec_read` pins the reader IGLOO calls for `[IGLOO-IO] gas-file`, `tec_read_ascii_fast`
 (`src/lib/IGLOO_Mod_TecASCII.f90`), against ORION's reader, `tec_read_structured_multiblock`, linked in the
 same executable: the oracle is ORION's reader on the same bytes, the reader IGLOO falls back to. Every file is read
 by ORION once and by the reader once per buffer size — 64 B, 4 KiB, 1 MiB and the default 256 MiB — so that lines,
@@ -15,7 +15,7 @@ interface that passes the count by value, and asserts it (`omp_get_max_threads`)
 **The suite's files**: every tracked `.tec` input under `tests/`, from the list CMake writes at configure time
 (`build/…/tests/tec_read_files.txt`: the `.tec` files of the source tree outside the directories runs and checks
 write `.tec` outputs into — `OUTPUT/`, `ref-*/`, `tec_n*/`, `_run-*/`, `threads-omp*/` — symlinks resolved, duplicates
-dropped). The test fails unless the list holds `SUITE_FILES` = 79 files, the number of tracked inputs: adding a
+dropped). The test fails unless the list holds `SUITE_FILES` = 80 files, the number of tracked inputs: adding a
 tracked `.tec` input moves that constant. Each file must also be one ORION reads right: no line of 1000 characters
 or more (ORION 2.0 cut a line there), no CR byte, no POINT zone.
 

@@ -7,7 +7,7 @@ The parcels leave two kinds of fields on the gas mesh:
 - **Euler fields**: the averaged state of the particles in each cell: density, velocity, temperature and number
   density, built from moments integrated along each trajectory.
 
-Which fields are written: [Run Settings](../user/general.md#what-igloo-writes). A coupled solver reads them through
+Which fields are written: [Output](../user/configure/output.md#which-files). A coupled solver reads them through
 IGLOO's exchange functions ([Coupling with other solvers](../development/coupling.md)).
 
 ---
@@ -38,7 +38,7 @@ material's specific enthalpy at the parcel's state. For a freezing material $h$ 
   deposits it along its own path: the shed itself gives the gas nothing.
 - On an axisymmetric wedge the momentum source is stored in the **meridian frame**: each residence's momentum is
   rotated back to the meridian plane, so every cell holds (axial, radial, azimuthal) components whatever the parcel's
-  azimuth ([Boundary conditions](../user/boundary-conditions.md#symmetry-handling-code-300)).
+  azimuth ([Symmetry, Walls & Axisymmetry](../user/boundaries/symmetry-walls.md#axisymmetry-200)).
 
 ### Rows of the mass source
 
@@ -140,7 +140,7 @@ outside, and when $t$'s boundary cuts $d$ the sum over the steps in $d$ of each 
 its chord inside $t$ (the deposit taken uniform along the chord). The Euler densities move with the amounts,
 $q'(d') = q(d') + \sum_d I_q(d, t)\,\big(V(d) W\big)/V(d')$. The mirrored part of each block is reported per sweep, so
 the total counted once is the sum of the final source over every block minus the mirrored parts, exactly
-([Boundary conditions](../user/boundary-conditions.md#chimera-faces-code-102)).
+([Connected Faces & Ghost Nodes](../user/reference/connected-faces.md#chimera-faces-102)).
 
 ---
 

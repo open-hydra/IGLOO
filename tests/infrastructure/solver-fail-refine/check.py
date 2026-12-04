@@ -3,7 +3,7 @@
 solver-fail-refine -- the ODE solver gives up on a refinement call: the parcel ends at its last accepted step.
 
 solver-fail-midway's box (INPUT symlinked: tools/make_box_case.py --kv 1.0 --u2 5 --rp 1.0e-6, 25 parcels of 2 um,
-model 1, Stokes drag, injected at the gas velocity) with [IGLOO-ODE] max-steps-ode = 10: in the first cell the
+model 1, Stokes drag, injected at the gas velocity) with [IGLOO-Numerics] max-steps-ode = 10: in the first cell the
 solver's steps grow until one crosses the cell's face (x = 0.0025 m); the crossing interrupts the call, and the call
 that integrates the cut step again runs out of steps. The parcel reverts to its last accepted step, inside the cell,
 and its exit record, its Eulerian deposit and its coupling source describe that one state.
@@ -14,7 +14,7 @@ Gates (on this run, and R0-R2 and R4 also on the sibling of R3)
   R1  every exit record inside the first cell: X <= 0.0025 m + 0.5e-6 m (the F12.6 half-unit), at t > 0
   R2  the Eulerian mass, sum over the cells of rho_p V_cell (V_cell from euler1.tec's nodes), equals the exit
       records' sum of mdot t within TOL_R2 (model 1 deposits the flow over the residence)
-  R3  a sibling run in ref-g/: this input.ini with [IGLOO-General] body-accel = G 0.0 0.0, max-steps-ode = MS_G and
+  R3  a sibling run in ref-g/: this input.ini with [IGLOO-Physics] body-accel = G 0.0 0.0, max-steps-ode = MS_G and
       the ODE tolerances at TOL_G (the same failure): the source's sum of Fx equals
       sum_p [mdot_p (u_inj,p - |u_p|) + mdot_p G t_p] (each parcel's one segment starts at injection: the drag
       reaction plus the body-force impulse over the residence), u_inj,p the parcel's t = 0 trajectory row's U and
@@ -58,12 +58,12 @@ def run_sibling():
     os.makedirs(os.path.join(ref, "OUTPUT"))
     os.symlink(os.path.join(HERE, "INPUT"), os.path.join(ref, "INPUT"))
     text = open(os.path.join(HERE, "input.ini")).read()
-    text, n1 = re.subn(r"^(\[IGLOO-General\][ \t]*\n)", r"\1body-accel  = %s 0.0 0.0\n" % G, text, flags=re.M)
+    text, n1 = re.subn(r"^(\[IGLOO-Physics\][ \t]*\n)", r"\1body-accel  = %s 0.0 0.0\n" % G, text, flags=re.M)
     text, n2 = re.subn(r"^max-steps-ode\s*=.*$", "max-steps-ode = %d" % MS_G, text, flags=re.M)
-    text, n3 = re.subn(r"^(\[IGLOO-ODE\][ \t]*\n)", r"\1relative-tol  = %s\nabsolute-tol  = %s\n" % (TOL_G, TOL_G),
+    text, n3 = re.subn(r"^(\[IGLOO-Numerics\][ \t]*\n)", r"\1relative-tol  = %s\nabsolute-tol  = %s\n" % (TOL_G, TOL_G),
                        text, flags=re.M)
     if (n1, n2, n3) != (1, 1, 1):
-        raise RuntimeError("input.ini: no single [IGLOO-General], max-steps-ode or [IGLOO-ODE] line to edit")
+        raise RuntimeError("input.ini: no single [IGLOO-Physics], max-steps-ode or [IGLOO-Numerics] line to edit")
     open(os.path.join(ref, "input.ini"), "w").write(text)
     with open(os.path.join(ref, "run_out.txt"), "w") as out, open(os.path.join(ref, "run_err.txt"), "w") as err:
         return ref, subprocess.run([IGLOO], cwd=ref, stdout=out, stderr=err).returncode

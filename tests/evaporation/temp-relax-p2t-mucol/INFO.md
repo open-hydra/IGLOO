@@ -11,7 +11,7 @@
 ## What it verifies
 The shared box (u_g = 10 m/s, T_g = 600 K, μ_g 1.8e-5, k_g 0.026, γ 1.4, R 287) and an inlet at κ_v = 0.1 and
 κ_t = 0.5 (`make_box_case.py --kv 0.1 --kt 0.5 --rp 15e-6`): 30 µm drops enter at 1 m/s (9 m/s slip, Re 18, Stokes
-drag) and 300 K; ρ 2950, c 1250, the evaporating right-hand side (model 2) with `Yinf = 1` (no mass transfer,
+drag) and 300 K; ρ 2950, c 1250, the evaporating right-hand side (model 2) with a vapour of saturation pressure 0 (no mass transfer,
 B_M = 0) and `k-liq = 0.026` on the material line, no `mu-liq`. The own `INPUT/properties.dat` (1..1000 K) carries
 `Viscosity` μ_l(T) = 0.1 exp((300 − T)/60) Pa s (17 significant digits), so that Pe_L spans 20.8 to 78.2 across
 χ's centre at 30. On every trajectory row (T̄, u), slip = u_g − u, Nu = 2 + 0.6 Re^1/2 Pr^1/3, and T_s is the root of

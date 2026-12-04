@@ -2,21 +2,18 @@ module IGLOO_Lib_Breakup
     use, intrinsic :: iso_fortran_env, only : I4 => int32, I8 => int64, R8 => real64
     implicit none
     private
-    public :: assign_breakup, tabScale, breakup_token, breakup_row_key, breakup_reads
+    public :: assign_breakup, tabScale, breakup_constant
     public :: breakupOde
     public :: breakupEvent
 
     !> Breakup parameters — variable-size array, set by assign_breakup per model
     integer,  public :: nbp = 0
-    real(R8), allocatable, public :: bp(:)
-    integer,  public :: bpMethod = 1          !> TAB sub-method selector
-    real(R8), public :: bpScale  = 1._R8      !> TAB precomputed scale factor
 
     !> childState layout (fixed): [vel(3), diam, npdot]
     integer(I4), parameter, public :: nchild = 5
 
     !> The breakup constants, <tag>-<key>: model (brkupSelect), bp slot (0: bpMethod). The <key> is the constant's
-    !  name in a breakup row of the models file; the whole <tag>-<key> on a material line is refused by name.
+    !  name in [IGLOO-Breakup] and on the material line.
     integer, parameter, public :: NBRKTOK = 23
     character(len=13), parameter, public :: BRKTOK(NBRKTOK) = [character(len=13) :: 'PE-Cd', 'PE-B', &
         'RD-WeBag', 'RD-Cb', 'RD-Cstrip', 'RD-Cs', 'KHRT-B0', 'KHRT-B1', 'KHRT-Ctau', 'KHRT-CRT', &
@@ -41,49 +38,22 @@ contains
         end select
     end function tabScale
 
-    !> Index of a breakup constant token in BRKTOK, 0 for any other key.
-    pure integer function breakup_token(key)
-        implicit none
-        character(len=*), intent(in) :: key
-        integer :: k
-        breakup_token = 0
-        do k = 1, NBRKTOK
-            if (trim(key) == BRKTOK(k)) then
-                breakup_token = k
-                return
-            endif
-        enddo
-    end function breakup_token
-
     !> Index in BRKTOK of the constant key of breakup model sel (the part after the dash), 0 when the model does not
     !  read it.
-    pure integer function breakup_row_key(sel, key)
+    pure integer function breakup_constant(sel, key)
         implicit none
         integer,          intent(in) :: sel
         character(len=*), intent(in) :: key
         integer :: k
-        breakup_row_key = 0
+        breakup_constant = 0
         do k = 1, NBRKTOK
             if (BRKTOK_MODEL(k) /= sel) cycle
             if (trim(key) == BRKTOK(k)(index(BRKTOK(k), '-')+1:len_trim(BRKTOK(k)))) then
-                breakup_row_key = k
+                breakup_constant = k
                 return
             endif
         enddo
-    end function breakup_row_key
-
-    !> The constant keys breakup model sel reads, blank-separated, a blank before each (' Cd B').
-    pure function breakup_reads(sel) result(reads)
-        implicit none
-        integer, intent(in) :: sel
-        character(len=80)   :: reads
-        integer :: k
-        reads = ''
-        do k = 1, NBRKTOK
-            if (BRKTOK_MODEL(k) == sel) &
-                reads = trim(reads)//' '//BRKTOK(k)(index(BRKTOK(k), '-')+1:len_trim(BRKTOK(k)))
-        enddo
-    end function breakup_reads
+    end function breakup_constant
 
     !> Map the breakup model word to brkupSelect and the ODE/event/child flags.
     subroutine assign_breakup(breakup_word,brkupSelect,brkupEqOde,brkupEvent,brkupHasChild)
@@ -98,7 +68,7 @@ contains
         brkupEvent    = .false.
         brkupHasChild = .false.
         select case (breakup_word)
-        case('NoBreakup')
+        case('none','NoBreakup')
             brkupSelect = 0
         case('Pilch-Erdman')
             brkupSelect = 1

@@ -104,7 +104,6 @@ module IGLOO_particles
     real(R8)     :: Tboil      = 0._R8
     real(R8)     :: cpv        = 0._R8
     real(R8)     :: Le         = 1._R8
-    real(R8)     :: Yinf       = 0._R8
     real(R8)     :: LvMvOverRu = 0._R8
     real(R8)     :: invTboil   = 0._R8
     !> Optional per-material properties; each is read only by the model that needs it.
@@ -113,7 +112,6 @@ module IGLOO_particles
     real(R8)     :: muLiq      = 0._R8  !> liquid viscosity [Pa s] (P2T, a material that does not break)
     real(R8)     :: Kburn      = 0._R8  !> Beckstead d^n rate constant
     real(R8)     :: nBurn      = 0._R8  !> Beckstead exponent
-    real(R8)     :: Xeff       = 0._R8  !> effective oxidizer fraction
     real(R8)     :: betaPart   = 0._R8  !> heat-partition fraction of q-comb to the particle
     real(R8)     :: carryShare = 0._R8  !> share: the part of the carried material formed by the burning that stays on the drop
     real(R8)     :: carryYield = 0._R8  !> yield: the carried material formed per kg burnt
@@ -286,7 +284,7 @@ contains
     class(obj_particle), intent(inout) :: self
     type(obj_block),     intent(in)    :: block(nb)
     type(obj_flowblock), intent(in)    :: gasblock(nb)
-    integer, parameter :: iu = 2, ng = iu + 7       !> one species: integrate's gas layout
+    integer, parameter :: iu = 2, ng = iu + 8       !> one species: integrate's gas layout
     real(R8), allocatable :: gas(:,:)
 
     if (.not. (any(self%stateVar(4:6)>=threshold) .or. self%tp==0._R8)) return
@@ -300,7 +298,7 @@ contains
       self%igas = self%i(2:4)
       allocate(gas(ng,1))
     endif
-    call gasblock(self%i(1))%gasProperties(gas, self%igas)
+    call gasblock(self%i(1))%gasProperties(gas, self%igas, self%mID)
     call self%dbInjectionFallback(gas, iu)
 
   end subroutine injectionGasState
@@ -353,7 +351,7 @@ contains
   !  defect: stop.
   subroutine initializePart(self,block,gasblock,rhoTab,noRatio)
     use IGLOO_data_block, only: obj_flowblock
-    use IGLOO_Mod_MPI,    only: mpi_size_, region_fail
+    use IGLOO_Mod_MPI,    only: mpi_size_, region_fail, stop_text
     implicit none
     class(obj_particle), intent(inout) :: self
     type(obj_block),     intent(in)    :: block(nb)
@@ -470,7 +468,7 @@ contains
           self%gone = .true.
           return
         endif
-        error stop trim(msg)
+        call stop_text(trim(msg))
       endif
     end subroutine ratioOverDelta
 

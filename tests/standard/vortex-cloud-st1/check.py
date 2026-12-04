@@ -195,7 +195,7 @@ def main():
             abs(a - s[0]) > 1e-15 or abs(b - s[1]) > 1e-15 or abs(w / s[2] - 1.0) > 1e-14
             for a, b, w, s in zip(xs, ys, ws, seeds)):
         return rc | fail("G0' the input's x/y/mdot lists are not the generator's %d seeds" % n)
-    if ini.get(("IGLOO-General", "out-time"), "off").lower() in ("off", "false", "no", "0", "f"):
+    if ini.get(("IGLOO-IO", "out-time"), "off").lower() in ("off", "false", "no", "0", "f"):
         return rc | fail("G0' out-time is off: the rows carry no time column")
     try:
         rows = read_rows("OUTPUT/trajectories-A.dat", 11)

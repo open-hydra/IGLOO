@@ -16,7 +16,8 @@ d_floor = (6 m_b/(pi rho_p))^(1/3), rho_p from INPUT/properties.dat at 300 K. It
 carries that state's time and diameter. A parcel at zero slip moves along x only, so its exit (Y, Z) names its inlet
 cell (m, n), and the cell's bc.txt record (the reader's order: n outer, m inner) its D0 = 2 rp.
 
-  B0  the input: models.txt's K-burn x X-eff equals K_eff within 1e-6 (relative), n-burn = 1.8, X-eff = 0.21
+  B0  the input: phase.txt's K-burn equals K_eff within 1e-6 (relative), n-burn = 1.8. IGLOO alone takes a pure
+      oxidiser (X = 1), so K-burn is the rate in this air, K_eff, and Eq. 7's X_eff = 0.21 is folded into it
   B1  every parcel burns out inside: 25 exit records, one per inlet cell, every bc = 0, every d_p <= d_floor
       (1 + 1e-5) and t > 0 -- the burnout witness no other bc-0 ending meets; a parcel's first trajectory row (where
       it has rows) at d = D0 within half an E13.6 print unit, and every row in its inlet cell's (Y, Z)
@@ -28,9 +29,8 @@ cell (m, n), and the cell's bc.txt record (the reader's order: n outer, m inner)
   B4  nothing else moves: T_p = 300 K and u_p = (u_g, 0, 0) on every row and exit record, within half an F12.6 unit
 
 Measured: B0 7.5e-12; B2 3.9e-9 (EPS is the floor 1e-5 of 5 x that), the overshoot -2.7e-9 ... +2.5e-6 of t_floor
-(the largest at 10 um); B3 0.9984 of the budget on 170 rows; B4 exact. K-burn carries K_eff/X_eff to nine digits:
-the late rows of the 121-1000 um parcels resolve the input to 1e-8, and seven digits (6.747407e-6, 1.0e-8 below)
-put 6 of 170 rows over their budget (3.14 x).
+(the largest at 10 um); B3 0.9984 of the budget on 170 rows; B4 exact. K-burn carries K_eff to ten digits: the
+late rows of the 121-1000 um parcels resolve the input to 1e-8.
 
 The gate fails on K-burn x 1.01 (B0 1.0e-2; B2 1.0e-2 and the floor on every parcel; B3, 9.8e-3 of D0^n), on the
 X_eff exponent 1.1 in the solver (B2 0.14, B3), on T-ign = 350 K, above the injection temperature (B1: nothing burns,
@@ -52,7 +52,7 @@ from burnout import burn_diam  # noqa: E402
 TRAJ = os.path.join(HERE, "OUTPUT", "trajectories-A.dat")
 OUTLOC = os.path.join(HERE, "OUTPUT", "outloc-A.dat")
 BC = os.path.join(HERE, "INPUT", "bc.txt")
-MODELS = os.path.join(HERE, "INPUT", "models.txt")
+PHASE = os.path.join(HERE, "INPUT", "phase.txt")
 PROPS = os.path.join(HERE, "INPUT", "properties.dat")
 
 # ---- Eq. 7 at the stated condition ([Beck05] p. 543) ----
@@ -84,8 +84,8 @@ def half_es16(v):
     return 0.0 if v == 0.0 else 0.5e-8 * 10.0 ** math.floor(math.log10(abs(v)))
 
 
-def model_constants(path):
-    """The key=value constants of the rows of models.txt."""
+def line_constants(path):
+    """The key=value constants of the material line of phase.txt."""
     toks = {}
     for line in open(path).read().split("\n"):
         if line.startswith("#"):
@@ -134,12 +134,12 @@ def main():
     print("Eq. 7 at air, 1 atm, 300 K: K_eff = %.9e m^1.8/s; rho_p %.1f kg/m^3" % (KEFF, rho_p))
 
     # ---- B0 ----
-    tok = model_constants(MODELS)
-    kb, nb, xe = float(tok["K-burn"]), float(tok["n-burn"]), float(tok["X-eff"])
-    rel = abs(kb * xe - KEFF) / KEFF
-    verdict(rel <= TOL_B0 and nb == NB and xe == X_EFF,
-            "B0 models.txt: K-burn x X-eff = %.9e against K_eff, relative %.2e (tol %.0e); n-burn %g, X-eff %g" % (
-                kb * xe, rel, TOL_B0, nb, xe))
+    tok = line_constants(PHASE)
+    kb, nb = float(tok["K-burn"]), float(tok["n-burn"])
+    rel = abs(kb - KEFF) / KEFF
+    verdict(rel <= TOL_B0 and nb == NB and "X-eff" not in tok,
+            "B0 phase.txt: K-burn = %.10e against K_eff, relative %.2e (tol %.0e); n-burn %g" % (
+                kb, rel, TOL_B0, nb))
 
     d0 = inlet_d0(BC)
     d_floor = {c: burn_diam(math.pi / 6.0 * rho_p * D ** 3, rho_p) for c, D in d0.items()}
