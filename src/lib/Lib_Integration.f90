@@ -323,8 +323,7 @@ contains
       if (part%model == 8) carIn = part%npdot*part%stateVar(9)
       entryPos = part%stateVar(1:3)   ! cell-entry position (for the closed-form body-force work)
       i = part%i(2); j = part%i(3); k = part%i(4);
-      if (ord2) then; deltat = part%computeDeltat(gasVert)
-                      if (atGasBoundary) deltat = min(deltat, part%computeDeltat(vert))
+      if (ord2) then; deltat = ord2Deltat()
       else;           deltat = part%computeDeltat(vert); endif
       !> Drag relaxation time taup; a non-finite deltat falls back to tauFactor*taup.
       if (part%d > 0._R8 .and. any(gas(6,:) > toll)) taup   = part%rho * part%d**2 / (18._R8 * maxval(gas(6,:)))
@@ -1180,8 +1179,7 @@ contains
           dtNew = deltat/nStep
         endif
         dtSafe = min(deltat,eps/nStep/(norm2(part%oldState(4:6))+toll))/nStep
-        if (ord2) then;      deltat = part%computeDeltat(gasVert)
-          if (atGasBoundary) deltat = min(deltat, part%computeDeltat(vert))
+        if (ord2) then;      deltat = ord2Deltat()
         else;                deltat = part%computeDeltat(vert); endif
         deltat = max(min(deltat,dtNew),dtMin,dtSafe)
         !> Trap a non-finite/zero deltat after the update
@@ -1302,7 +1300,7 @@ contains
       if     ( ord2 ) then; newGas = .not.isPointInsideCell(y(1:3),gasVert,mesh2D,gasHexNorms,gasHexCentroids,gasHexDegen,part%gasExitFace, &
                                                          sectorOut,gasHexTol)
       elseif (IamOut) then; newGas = .true.; endif
-      if (ord2 .and. newGas .and. .not.mesh2D) call outerFacesOnly(y(1:3))
+      if (ord2 .and. newGas) call outerFacesOnly(y(1:3))
 
       !> Locator-lost start: suppress containment interrupts until the particle has moved escapeDist.
       if (NR == 1) startedOut = (IamOut .or. newGas) .and. part%lost
@@ -1445,14 +1443,21 @@ contains
 
     !> A point outside the gas dual cell (newGas) through outer faces only -- faces with no dual cell beyond, the cell
     !  being an outermost one -- is no gas-cell change: there is no cell to go to. The geometry test, on in these
-    !  cells, ends the block; until then the gas is the cell's interpolation continued past the face. Outside
-    !  through a face that has a cell beyond: that face is the exit face. The two-triangle rule of isInsideHex12Fast.
+    !  cells, ends the block; until then the gas is the cell's interpolation continued past the face (in 2D its value
+    !  at the cell's nearest point: interp2ndOrder2D clamps). Outside through a face that has a cell beyond: that face
+    !  is the exit face. The two-triangle rule of isInsideHex12Fast; in 2D the edge rule of isPointInsideQuadrilateral.
     subroutine outerFacesOnly(p)
+      use IGLOO_RayFaceIntersection3D, only: quadExitWithCell
       real(R8), intent(in) :: p(3)
       integer  :: f, q, hi(3)
       real(R8) :: d1, d2
 
       hi = [gasblock(b)%Nx, gasblock(b)%Ny, gasblock(b)%Nz] + 1
+      if (mesh2D) then
+        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi)
+        if (part%gasExitFace == 0) newGas = .false.
+        return
+      endif
       do f = 1, 6
         if (gasHexDegen(1,f)) then
           d1 = 1._R8
@@ -1472,6 +1477,24 @@ contains
       enddo
       newGas = .false.; part%gasExitFace = 0
     end subroutine outerFacesOnly
+
+    !> The step estimate at the second gas order: the residence in the gas dual cell, and in the geometry cell when the
+    !  dual cell is an outermost one. Outside such a cell -- past its outer faces (edges in 2D), where outerFacesOnly
+    !  keeps the parcel -- the geometry cell's alone: a ray leaving the dual cell meets none of its faces, and the dual
+    !  estimate is no residence (in 2D eps over the speed: steps of 20 eps, "stuck in cell" after nMaxCell of them; in
+    !  3D computeDs's miss value, 1 m or the distance back to the last face's plane). Outside by solout's test of the cell.
+    real(R8) function ord2Deltat()
+      use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+      if (atGasBoundary) then
+        if (.not. isPointInsideCell(part%oldState(1:3), gasVert, mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, &
+                                    tol=gasHexTol)) then
+          ord2Deltat = part%computeDeltat(vert)
+          return
+        endif
+      endif
+      ord2Deltat = part%computeDeltat(gasVert)
+      if (atGasBoundary) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
+    end function ord2Deltat
 
     !> True when the gas dual cell sits on a block boundary
     subroutine setAtGasBoundary()
