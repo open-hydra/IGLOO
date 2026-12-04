@@ -1479,13 +1479,15 @@ contains
     end subroutine outerFacesOnly
 
     !> The step estimate at the second gas order: the residence in the gas dual cell, and in the geometry cell when the
-    !  dual cell is an outermost one. In 2D a parcel outside such a cell -- past its outer edges, where outerFacesOnly
-    !  keeps it -- has no dual edge to time (a ray leaving the cell meets none, and the estimate falls to eps over the
-    !  speed: steps of 20 eps, "stuck in cell" after nMaxCell of them): the geometry cell's alone.
+    !  dual cell is an outermost one. Outside such a cell -- past its outer faces (edges in 2D), where outerFacesOnly
+    !  keeps the parcel -- the geometry cell's alone: a ray leaving the dual cell meets none of its faces, and the dual
+    !  estimate is no residence (in 2D eps over the speed: steps of 20 eps, "stuck in cell" after nMaxCell of them; in
+    !  3D computeDs's miss value, 1 m or the distance back to the last face's plane). Outside by solout's test of the cell.
     real(R8) function ord2Deltat()
       use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
-      if (atGasBoundary .and. mesh2D) then
-        if (.not. isPointInsideCell(part%oldState(1:3), gasVert, mesh2D)) then
+      if (atGasBoundary) then
+        if (.not. isPointInsideCell(part%oldState(1:3), gasVert, mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, &
+                                    tol=gasHexTol)) then
           ord2Deltat = part%computeDeltat(vert)
           return
         endif
