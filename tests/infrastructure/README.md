@@ -125,6 +125,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`two-mat/`](two-mat/INFO.md) | Two materials (nm = 2) that differ only by density |
 | [`varcp-tmin/`](varcp-tmin/INFO.md) | A varying-cp table from 280 K, the parcels above its end |
 | [`wall-approach/`](wall-approach/INFO.md) | The ord2 gas ghost ring must know its boundary conditions |
+| [`wall-kink-ord2/`](wall-kink-ord2/INFO.md) | A parcel past the outer edge of the gas dual of a 2D block reaches the wall |
 | [`wedge-axis-row/`](wedge-axis-row/INFO.md) | A wedge whose axis row sits at r = 1e-8 stays a wedge |
 | [`wedge-fold/`](wedge-fold/INFO.md) | The axisymmetric 200-face FOLD with a swirling parcel |
 | [`wedge-tiny/`](wedge-tiny/INFO.md) | A single-layer sector of 5e-7 rad is a planar single layer |
