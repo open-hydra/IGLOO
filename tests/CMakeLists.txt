@@ -1487,11 +1487,13 @@ igloo_refusal_case(refuse-properties-section    infrastructure/refusals/properti
                    "IGLOO: a section of input.ini is not read" "e2e;refusal;combustion")
 igloo_refusal_case(refuse-models-file     infrastructure/refusals/models-file
                    "IGLOO: the models file is not read" "e2e;refusal;combustion")
-# What input.ini would lose: a constant in [IGLOO-Physics], a key in another section than its own, a section given
-# twice, the sections of earlier versions.
+# What input.ini would lose: a constant in [IGLOO-Physics], a key in another section than its own, a misspelt key
+# of [IGLOO-BC], a section given twice, the sections of earlier versions.
 igloo_refusal_case(refuse-section-q-comb   infrastructure/refusals/section-q-comb
                    "IGLOO: unknown key in a section of input.ini" "e2e;refusal;infrastructure")
 igloo_refusal_case(refuse-section-key      infrastructure/refusals/section-key
+                   "IGLOO: unknown key in a section of input.ini" "e2e;refusal;infrastructure")
+igloo_refusal_case(refuse-section-bc-key   infrastructure/refusals/section-bc-key
                    "IGLOO: unknown key in a section of input.ini" "e2e;refusal;infrastructure")
 igloo_refusal_case(refuse-section-twice    infrastructure/refusals/section-twice
                    "IGLOO: a section of input.ini is given twice" "e2e;refusal;infrastructure")

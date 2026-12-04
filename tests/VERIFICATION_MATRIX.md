@@ -391,6 +391,7 @@ oracle possible.
 | **refuse-carry-law-noburn** | — (kind 8, refusal) | *setup refusal*: `carry = Gallier21 none` without a burning model → `IGLOO: carry requires combustion=Beckstead` | as `burn-box-cap` | own `phase.txt` |
 | **refuse-section-q-comb** | — (kind 8, refusal) | *setup refusal*: `q-comb` in `[IGLOO-Physics]` → `IGLOO: unknown key in a section of input.ini` | as `burn-box` | own `phase.txt` |
 | **refuse-section-key** | — (kind 8, refusal) | *setup refusal*: `mollify`, a key of `[IGLOO-Numerics]`, in `[IGLOO-IO]` → `IGLOO: unknown key in a section of input.ini` | as `burn-box` | own `phase.txt` |
+| **refuse-section-bc-key** | — (kind 8, refusal) | *setup refusal*: `fsampl`, a misspelt `fsample`, in `[IGLOO-BC]` → `IGLOO: unknown key in a section of input.ini` | as `burn-box` | own `phase.txt` |
 | **refuse-section-twice** | — (kind 8, refusal) | *setup refusal*: `[IGLOO-Numerics]` given twice → `IGLOO: a section of input.ini is given twice` | as `burn-box` | own `phase.txt` |
 | **refuse-section-old** | — (kind 8, refusal) | *setup refusal*: the keys in `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` → `IGLOO: a section of input.ini is not read` | as `burn-box` | own `phase.txt` |
 | **refuse-properties-section** | — (kind 8, refusal) | *setup refusal*: the section `[IGLOO-Properties]`, which earlier versions read (the log gives each key's new name) → `IGLOO: a section of input.ini is not read` | as `burn-box` | own `phase.txt` |

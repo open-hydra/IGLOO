@@ -412,15 +412,14 @@ contains
 
   !> What input.ini would lose stops the run: an [IGLOO-*] section that is not read (those of earlier versions too,
   !  each key with its new place), a section given twice (FiNeR hands out the first), and a key its section does not
-  !  hold. The keys are the registry's. A constant is checked with the phase file (IGLOO_Material_Constants), and
-  !  [IGLOO-BC] and [IGLOO-Erosion] are read as they are.
+  !  hold. The keys are the registry's. A constant is checked with the phase file (IGLOO_Material_Constants).
   subroutine check_sections()
     use IGLOO_Register,       only: Register_IGLOO_Params
     use IGLOO_Input_Registry, only: reg
     use IGLOO_Material_Constants, only: removed_constant
     implicit none
-    character(len=16), parameter :: checked(4) = [character(len=16) :: 'IGLOO-Parameters', 'IGLOO-IO', &
-                                                  'IGLOO-Numerics', 'IGLOO-Physics']
+    character(len=16), parameter :: checked(6) = [character(len=16) :: 'IGLOO-Parameters', 'IGLOO-IO', &
+                                                  'IGLOO-Numerics', 'IGLOO-Physics', 'IGLOO-BC', 'IGLOO-Erosion']
     character(len=:), allocatable :: sections(:), pairs(:), section
     integer :: s
     logical :: unread, twice, unknown, empty

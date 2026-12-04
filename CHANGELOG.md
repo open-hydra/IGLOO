@@ -18,8 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `[IGLOO-Parameters]`, `[IGLOO-IO]`, `[IGLOO-Numerics]` and `[IGLOO-Physics]`.
 - **Breaking.** So have the keys: `heat` becomes `heat-transfer`, `interface` `evaporation-interface`, `blowing`
   `evaporation-blowing` and `timing` `timers`.
-- **Breaking.** In these sections an unknown key stops the run, as does an `[IGLOO-*]` section that is given twice or
-  not read; the log names each key's place.
+- **Breaking.** An unknown key in an `[IGLOO-*]` section stops the run, as does a section given twice or not read; the
+  log names each key's place.
 - **Breaking.** The constants of the materials come from `input.ini` (`[IGLOO-Phase]`, `[IGLOO-Evaporation]`,
   `[IGLOO-Combustion]`, `[IGLOO-Solidification]`, `[IGLOO-Breakup]`) or their phase-file line; `input.ini` wins.
 - **Breaking.** The models are chosen in `[IGLOO-Physics]` alone, one word for all the materials or one each, with the
