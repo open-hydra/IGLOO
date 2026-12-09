@@ -137,6 +137,7 @@ module IGLOO_particles
     procedure, pass(self) :: computeDs
     procedure, pass(self) :: computeDeltat
     procedure, pass(self) :: findParticle
+    procedure, pass(self) :: claimOwner
     procedure, pass(self) :: connectedExit
     procedure, pass(self) :: findDualCell
     procedure, pass(self) :: advanceGasCell
@@ -542,7 +543,8 @@ contains
 
   !> Locates the geometry cell containing the particle: seed block first, then every other block; only
   !  when no block holds it, the same search again with the bounding boxes widened by the cells'
-  !  containment tolerance (a point on the domain's outer face, a few ulps outside).
+  !  containment tolerance (a point on the domain's outer face, a few ulps outside). On a cut-overlap mesh the
+  !  cell found is then given to its owner block where the point lies in it (claimOwner).
   logical function findParticle (self,block)
     use IGLOO_data_block, only: obj_block
     implicit none
@@ -561,7 +563,9 @@ contains
       if (bseed > 0) then
         if (searchInBlock(block(bseed), p, self%i(2:4), self%exitFace, .false., &
                           self%oldstate(1:3), self%oldstate(4:6), found, pass == 2)) then
-          self%i = [bseed,found]; self%wasin = .true.; self%lost = .false.; findParticle = .true.; return
+          self%i = [bseed,found]; self%wasin = .true.; self%lost = .false.; findParticle = .true.
+          call self%claimOwner(block)
+          return
         endif
       endif
 
@@ -570,12 +574,84 @@ contains
         if (b == bseed) cycle
         if (searchInBlock(block(b), p, [0,0,0], 0, .false., &
                           self%oldstate(1:3), self%oldstate(4:6), found, pass == 2)) then
-          self%i = [b,found]; self%wasin = .true.; self%lost = .false.; findParticle = .true.; return
+          self%i = [b,found]; self%wasin = .true.; self%lost = .false.; findParticle = .true.
+          call self%claimOwner(block)
+          return
         endif
       enddo
     enddo
 
   end function findParticle
+
+
+  !> The owner rule of a cut-overlap mesh on the cell the particle was located in, self%i: every point belongs to one
+  !  cell, and a point of a cut block G that the owner block H covers is H's. In a cut cell (class 1) the point goes
+  !  to the cell of H holding it, if any (ownerHolds); a retired cell (class 2) lies wholly inside H, so its point
+  !  goes to H's cell holding it within the widened tolerance, else to the nearest of the retired cell's search
+  !  seeds, counted in nCutRetired. Nothing changes in an untouched cell, in H, or off a cut-overlap mesh.
+  subroutine claimOwner(self, block)
+    use IGLOO_data_block, only: obj_block
+    use IGLOO_cut,        only: cutMesh, cutBlk, seedFirst, seedCount, seedCell
+    implicit none
+    class(obj_particle), intent(inout) :: self
+    class(obj_block),    intent(in)    :: block(nb)
+    integer  :: b, c, cls, h(4), q, best
+    real(R8) :: p(3), d, dBest
+
+    if (.not. cutMesh) return
+    b = self%i(1)
+    if (b < 1) return
+    cls = cutBlk(b)%cls(self%i(2), self%i(3), self%i(4))
+    if (cls == 0) return
+    c = cutBlk(b)%line(self%i(2), self%i(3), self%i(4))
+    if (seedCount(c) < 1) return
+    p = self%stateVar(1:3)
+    if (ownerHolds(block, p, self%oldstate(1:3), self%oldstate(4:6), c, cls == 2, h)) then
+      self%i = h
+      return
+    endif
+    if (cls == 1) return
+    !> a retired cell's point that no cell of H holds: the nearest of its seeds
+    best = seedFirst(c); dBest = huge(1._R8)
+    do q = seedFirst(c), seedFirst(c) + seedCount(c) - 1
+      d = norm2(p - block(seedCell(1, q))%center(:, seedCell(2, q), seedCell(3, q), seedCell(4, q)))
+      if (d < dBest) then
+        dBest = d; best = q
+      endif
+    enddo
+    self%i = seedCell(:, best)
+    !$OMP ATOMIC
+    nCutRetired = nCutRetired + 1
+
+  end subroutine claimOwner
+
+
+  !> On a cut-overlap mesh, whether the owner block H holds point p of the cut or retired cell of CELLS line c, and
+  !  H's cell h = [Hb, Hi, Hj, Hk] that does: the search of H from the cell's first seed (tiers 0-1 and the guided walk
+  !  pold -> p); retired: also the full sweep of H, and then the same search with the bounding boxes widened.
+  logical function ownerHolds(block, p, pold, vold, c, retired, h)
+    use IGLOO_data_block, only: obj_block
+    use IGLOO_cut,        only: seedFirst, seedCell
+    implicit none
+    class(obj_block), intent(in)  :: block(:)
+    real(R8),         intent(in)  :: p(3), pold(3), vold(3)
+    integer,          intent(in)  :: c
+    logical,          intent(in)  :: retired
+    integer,          intent(out) :: h(4)
+    integer :: s(4), found(3), pass
+
+    ownerHolds = .false.
+    s = seedCell(:, seedFirst(c))
+    h = s
+    do pass = 1, merge(2, 1, retired)
+      if (searchInBlock(block(s(1)), p, s(2:4), 0, .false., pold, vold, found, pass == 2, sweep=retired)) then
+        h = [s(1), found]
+        ownerHolds = .true.
+        return
+      endif
+    enddo
+
+  end function ownerHolds
 
   
   !> Advances self%igas to the gas dual cell containing the particle after a gas-cell crossing. When no dual cell
@@ -663,8 +739,9 @@ contains
 
 
   !> Layered cell search on one block (geometry or gas dual): tier 0 the neighbour across `face`,
-  !  tier 1 a +-1 box around `seed` plus a guided ray walk pold -> p, tier 2 a full sweep.
-  logical function searchInBlock(blk, p, seed, face, gasMesh, pold, vold, found, widen)
+  !  tier 1 a +-1 box around `seed` plus a guided ray walk pold -> p, tier 2 a full sweep (skipped when sweep is
+  !  false).
+  logical function searchInBlock(blk, p, seed, face, gasMesh, pold, vold, found, widen, sweep)
     use IGLOO_variables,  only: mesh2D
     use IGLOO_data_block, only: obj_block
     use IGLOO_bcBox,      only: checkBoundary
@@ -677,6 +754,7 @@ contains
     real(R8),         intent(in)  :: pold(3), vold(3)   !> ray endpoints for the guided walk
     integer,          intent(out) :: found(3)
     logical, optional, intent(in) :: widen   !> bounding boxes widened by the containment tolerance
+    logical, optional, intent(in) :: sweep   !> tier 2, the full sweep (absent: true)
     real(R8) :: verts(3,8), bpad
     logical  :: wide
     real(R8) :: org(3), dir(3), ipoint(3)
@@ -751,6 +829,9 @@ contains
     endif
 
     !> Tier 2: full sweep of this block (fallback).
+    if (present(sweep)) then
+      if (.not. sweep) return
+    endif
     do ck = 1, merge(1, hi(3), mesh2D)
       do cj = 1, hi(2)
         do ci = 1, hi(1)
@@ -789,6 +870,7 @@ contains
   !  the cell search, then boundary handling (periodic transport, BC definitions) with a flip-flop
   !  cycle breaker.
   subroutine updateCell(self,block,lookGas,reflected,wrapped)
+    use IGLOO_cut, only: cutMesh
     implicit none
     class(obj_particle), intent(inout) :: self
     class(obj_block),    intent(in)    :: block(nb)
@@ -797,8 +879,8 @@ contains
     logical, optional,   intent(out)   :: wrapped     !> this relocation transported the particle through a 201 face
     real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh
     real(R8)     :: vertices(3,8)
-    integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3)
-    logical      :: found, retry, noBC, gasGeo, refl, wrp
+    integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3), hc(4)
+    logical      :: found, retry, noBC, gasGeo, refl, wrp, handed
 
     gasGeo = .false.   !> no declaration initializer: it would imply SAVE
     if (present(lookGas)) gasGeo = lookGas
@@ -838,7 +920,16 @@ contains
       call checkBoundary(blk,vertices,p,pold,vold,iold(2),iold(3),iold(4), &
                         intersectionPoint,f,m,n,noBC,found)
       if (.not.(gasGeo.or.noBC)) then
-        if (blk%face(f)%cell(m,n)%bcdef == 201) then
+        handed = .false.
+        if (cutMesh) then
+          if (blk%face(f)%cell(m,n)%bcdef == 106) handed = handToOwner(block, blk%face(f)%cell(m,n), p, pold, vold, hc)
+        endif
+        if (handed) then
+          !> Past a facelet of a cut block inside its owner block: the owner block's cell holding the point.
+          iold = hc; ind = hc; retry = .false.
+          !$OMP ATOMIC
+          nCutRetired = nCutRetired + 1
+        elseif (blk%face(f)%cell(m,n)%bcdef == 201) then
           !> Periodic: transport to the partner face and relocate.
           call periodicTransport(block, blk%face(f)%cell(m,n), p, iold)
           if (present(wrapped)) wrapped = .true.
@@ -855,10 +946,17 @@ contains
             self%exitCell = [b, f, m, n]
             self%vImp     = vh
           endif
-          !> a rim: an unresolved connection (100) or a chimera face no donor holds the particle in
-          if (self%gone .and. (blk%face(f)%cell(m,n)%bcdef == 100 .or. blk%face(f)%cell(m,n)%bcdef == 102)) then
+          !> a rim: an unresolved connection (100), a chimera face no donor holds the particle in, a cut-overlap
+          !  face (105) of an owner block no cell of the cut block holds it past
+          if (self%gone .and. (blk%face(f)%cell(m,n)%bcdef == 100 .or. blk%face(f)%cell(m,n)%bcdef == 102 .or. &
+                               blk%face(f)%cell(m,n)%bcdef == 105)) then
             !$OMP ATOMIC
             nRimExit = nRimExit + 1
+          endif
+          !> a facelet of a cut block inside its owner block past which no cell of the owner block holds the particle
+          if (self%gone .and. blk%face(f)%cell(m,n)%bcdef == 106) then
+            !$OMP ATOMIC
+            nCutLost = nCutLost + 1
           endif
         endif
       endif
@@ -884,6 +982,7 @@ contains
 
     if (.not.self%gone) then
       self%i = self%iold
+      if (.not.gasGeo) call self%claimOwner(block)
       return
     endif
 
@@ -895,10 +994,39 @@ contains
   end subroutine updateCell
 
 
+  !> A point p past a 106 facelet (a face of the cut block G inside its owner block H): H's cell h = [Hb, Hi, Hj, Hk]
+  !  holding it, searched in H from the facelet's layer-1 donor of the largest weight (a cell of H; one of its first
+  !  ghost layer stands for the cell behind it), every tier, then with the bounding boxes widened.
+  logical function handToOwner(block, cell, p, pold, vold, h)
+    use IGLOO_data_block, only: obj_block, obj_bc_cell
+    implicit none
+    class(obj_block),  intent(in)  :: block(:)
+    type(obj_bc_cell), intent(in)  :: cell
+    real(R8),          intent(in)  :: p(3), pold(3), vold(3)
+    integer,           intent(out) :: h(4)
+    integer :: s(4), found(3), pass
+
+    handToOwner = .false.
+    h = 0
+    if (cell%chimN(1) < 1) return
+    s = cell%chimDonor(maxloc(cell%chimW, dim=1), :)
+    s(2:4) = max(1, min(s(2:4), [block(s(1))%Nx, block(s(1))%Ny, block(s(1))%Nz]))
+    do pass = 1, 2
+      if (searchInBlock(block(s(1)), p, s(2:4), 0, .false., pold, vold, found, pass == 2)) then
+        h = [s(1), found]
+        handToOwner = .true.
+        return
+      endif
+    enddo
+
+  end function handToOwner
+
+
   !> After a step out of the current cell through a connected block face (101/103 with a partner
-  !  cell, 201, 102), searches the connected cell first: the partner cell, the partner cell after the
-  !  periodic transport, or the layer-1 donors by decreasing weight. 1 = found (self%i set), 0 = not
-  !  such an exit, -1 = not found.
+  !  cell, 201, 102, 105), searches the connected cell first: the partner cell, the partner cell after the
+  !  periodic transport, the layer-1 donors by decreasing weight, or (105, a face of an owner block on the
+  !  cut) the cut block from the facelet's first donor, every tier; the cell found is given to its owner block
+  !  where the point lies in it (claimOwner). 1 = found (self%i set), 0 = not such an exit, -1 = not found.
   integer function connectedExit(self, block, wrapped)
     implicit none
     class(obj_particle), intent(inout) :: self
@@ -961,21 +1089,29 @@ contains
           exit
         endif
       enddo
+    case (105)
+      if (searchInBlock(block(cell%chimDonor(1,1)), p, cell%chimDonor(1,2:4), 0, .false., &
+                        ipt, self%oldstate(4:6), loc)) then
+        self%i = [cell%chimDonor(1,1), loc]
+        self%wasin = .true.; self%lost = .false.
+        connectedExit = 1
+      endif
     end select
     end associate
     if (connectedExit == 1) then
       !$OMP ATOMIC
       nConnHit = nConnHit + 1
+      call self%claimOwner(block)
     endif
 
   contains
 
-    !> A connected facelet: 101/103 with a partner cell, 201, or 102.
+    !> A connected facelet: 101/103 with a partner cell, 201, 102, or 105.
     logical function isConnected(cell)
       type(obj_bc_cell), intent(in) :: cell
       select case (cell%bcdef)
       case (101, 103, 201); isConnected = cell%connection(1) > 0
-      case (102);           isConnected = .true.
+      case (102, 105);      isConnected = .true.
       case default;         isConnected = .false.
       end select
     end function isConnected

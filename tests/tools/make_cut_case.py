@@ -42,8 +42,9 @@ cases (dx the cell of drag-stokes's box, 2.5 mm):
   d1     G = [0, 1]^3 of 12^3 cells (block 1, every face 400), H = [0.28, 0.72]^3 of 6^3 cells (block 2, every face on
          the cut): 1512 untouched, 152 cut, 64 retired cells, 96 groups. No gas file.
   cross  drag-stokes's box (60 x 5 x 5 cells, the inlet 401 on face 1, every other face 400) as G (block 1) and
-         H = x in [20 dx, 30 dx] on G's grid lines (block 2, 10 x 5 x 5 cells; faces 1 and 2 on the cut, its lateral
-         faces on G's walls, 400): G's cells 21-30 retired, 20 and 31 cut and wholly open.
+         H = x in [20 dx, 30 dx] on G's grid lines (block 2, 10 x 5 x 5 cells, its nodes G's bit for bit; faces 1
+         and 2 on the cut, its lateral faces on G's walls, 400): G's cells 21-30 retired, 20 and 31 cut and wholly
+         open. twin() writes the box as one block the same way (the run without the cut).
   shift  as cross with H = x in [20.3 dx, 30.3 dx]: G's cell 21 open 0.3 merged with 20, 22-30 retired, 31 open 0.7.
   end    G = x in [0, 32 dx] (block 2, 32 x 5 x 5 cells of drag-stokes's box, the inlet 401 on face 1, face 2 on the
          cut, the others 400) ends inside H = x in [28.3 dx, 60.3 dx] (block 1, 32 x 5 x 5 cells; face 1 on the cut,
@@ -629,13 +630,15 @@ def case(name):
                   {f: 'cut' for f in range(1, 7)})
         return [G, H], [(2, 1)], False
     if name in ('cross', 'shift'):
-        x0 = 20.0 if name == 'cross' else 20.3
         gf = {f: box.BCDEF_WALL for f in range(1, 7)}
         gf[1] = box.BCDEF_INLET
         hf = {f: box.BCDEF_WALL for f in range(1, 7)}
         hf[1] = hf[2] = 'cut'
-        G = Block(uniform(0.0, box.LX, box.NX), uniform(0.0, box.LY, box.NY), uniform(0.0, box.LZ, box.NZ), gf)
-        H = Block([(x0 + i) * DX for i in range(11)], uniform(0.0, box.LY, box.NY), uniform(0.0, box.LZ, box.NZ), hf)
+        gx = uniform(0.0, box.LX, box.NX)
+        G = Block(gx, uniform(0.0, box.LY, box.NY), uniform(0.0, box.LZ, box.NZ), gf)
+        # cross: H's nodes are G's own (bit for bit), so the box as one block (twin) is the same mesh
+        hx = gx[20:31] if name == 'cross' else [(20.3 + i) * DX for i in range(11)]
+        H = Block(hx, uniform(0.0, box.LY, box.NY), uniform(0.0, box.LZ, box.NZ), hf)
         return [G, H], [(2, 1)], True
     if name in ('end', 'end3'):
         gf = {f: box.BCDEF_WALL for f in range(1, 7)}
@@ -875,6 +878,20 @@ def write(name, out_dir, prefix='', spoil_name=None, gas_file=True):
             f.write("\n".join(text))
     if gas and gas_file:
         write_solfile(os.path.join(out_dir, 'solfile.tec'), blocks)
+
+
+def twin(out_dir):
+    """The box of cases cross and shift as one block, written as those cases write their block G (the same nodes,
+    records and gas): out_dir/bc.txt and out_dir/solfile.tec."""
+    blocks, _, _ = case('cross')
+    G = blocks[0]
+    os.makedirs(out_dir, exist_ok=True)
+    bc = os.path.join(out_dir, 'bc.txt')
+    with open(bc, 'w') as f:
+        for h, pay in bc_records([G], [], box.inlet_data(box.KV, box.KT, box.RP)):
+            f.write("\n".join([h] + pay) + "\n")
+    bc401.convert(bc, quiet=True)
+    write_solfile(os.path.join(out_dir, 'solfile.tec'), [G])
 
 
 def main():

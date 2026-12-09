@@ -36,6 +36,7 @@ module IGLOO_cut
   private
   public :: read_cut_file
   public :: deposit_cell, deposit_volume, cut_smooth, cut_mollify_sources, cut_mollify_euler, cut_composite
+  public :: owns_block, piece_distance
 
   !> The cut data of one block (allocated for every block of a cut-overlap mesh).
   type, public :: cutBlock
@@ -654,6 +655,39 @@ contains
     if (.not. cutMesh) return
     if (cutBlk(b)%vown(i, j, k) > 0._R8) vol = cutBlk(b)%vown(i, j, k)
   end function deposit_volume
+
+
+  !> Block h is the owner block of a pair whose cut block is g (a line of PAIRS); false off a cut-overlap mesh.
+  pure logical function owns_block(h, g)
+    implicit none
+    integer, intent(in) :: h, g
+    owns_block = .false.
+    if (.not. cutMesh) return
+    owns_block = any(cutPairs(:)%H == h .and. cutPairs(:)%G == g)
+  end function owns_block
+
+
+  !> The distance along the unit direction dir from x to the nearest plane of a piece of the cut cell of CELLS line
+  !  c that dir crosses into the owner block (a piece's area vector points out of H, so dir . S < 0); -1 when dir
+  !  crosses none ahead of x.
+  pure real(R8) function piece_distance(c, x, dir) result(s)
+    implicit none
+    integer,  intent(in) :: c
+    real(R8), intent(in) :: x(3), dir(3)
+    real(R8) :: n(3), a, dn, t
+    integer  :: p
+    s = -1._R8
+    do p = pcFirst(c), pcFirst(c) + pcCount(c) - 1
+      a = norm2(pcS(:, p))
+      if (.not. (a > 0._R8)) cycle
+      n  = pcS(:, p)/a
+      dn = dot_product(dir, n)
+      if (.not. (dn < 0._R8)) cycle
+      t = dot_product(x - pcX(:, p), n)/(-dn)
+      if (t < 0._R8) t = 0._R8
+      if (s < 0._R8 .or. t < s) s = t
+    enddo
+  end function piece_distance
 
 
   !> The faces of block b the smoothing keeps closed, every face of a retired cell (the block's own faces included),
