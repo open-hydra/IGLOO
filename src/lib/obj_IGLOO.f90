@@ -81,7 +81,8 @@ contains
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
     use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
-    use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion
+    use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion, &
+                                    wallOn, wallMech, wallThermo, wallAdim, wallSig, wallMup, wallSigTab, wallMupTab
     use Lib_ORION_data
     implicit none
     class(obj_IGLOO), intent(inout)        :: self
@@ -152,8 +153,21 @@ contains
       endif
     endif
     call read_cdp_bc_file(IGLOO_phase_prefix,self%material,self%geoblock,self%gasblock)
-    !> [IGLOO-Erosion]: the faces holding a wall cell and their sums (an empty entry per block otherwise).
+    !> [IGLOO-Erosion], wall-variables: the faces holding a wall cell and their sums (an empty entry per block otherwise).
     call setupWall(self%geoblock, self%wall, nm, nWallFace)
+    if (allocated(wallSig)) deallocate(wallSig, wallMup, wallSigTab, wallMupTab)
+    allocate(wallSig(nm), wallMup(nm), wallSigTab(nm), wallMupTab(nm))
+    do m = 1, nm
+      wallSig(m) = self%material(m)%sigma; wallSigTab(m) = self%material(m)%sigVariable
+      wallMup(m) = max(self%material(m)%mup, self%material(m)%muLiq); wallMupTab(m) = self%material(m)%mupVariable
+    enddo
+    if (wallOn .and. .not. erosionOn .and. mpi_is_root) then
+      write(*,'(A,I0,A)') ' [IGLOO] wall file: ', nWallFace, ' block face(s) with wall cells (codes 301, 103, 104)'
+      if (nWallFace == 0) write(*,'(A)') ' [WARNING] [IGLOO-IO] wall-variables: no wall cell in the boundary file: no OUTPUT/wall.tec'
+    endif
+    if ((wallMech .or. wallThermo .or. wallAdim) .and. mpi_is_root) &
+      write(*,'(A)') ' [IGLOO] wall file groups:'//trim(merge(' mech  ', '       ', wallMech))// &
+                     trim(merge(' thermo', '       ', wallThermo))//trim(merge(' adim', '     ', wallAdim))
     if (erosionOn .and. mpi_is_root) then
       write(*,'(A,I0,A)') ' [IGLOO] wall erosion: ', nWallFace, ' block face(s) with wall cells (codes 301, 103, 104)'
       do m = 1, nm
@@ -422,7 +436,7 @@ contains
                                 probeOn, probeIDs, axisym, nSectorFold, nMultiFold, nStencilRefresh, &
                                 nConnHit, nSweepHit, nRimExit, nInjNoCell, nDualMiss, nInjMoved, nKHRTwarn, &
                                 nInjNoRatio, &
-                                unitSnap, snapOn, timeOn, tEnd, frozenOn, unitPlane, planeOn, &
+                                unitSnap, snapOn, timeOn, tEnd, frozenOn, unitPlane, planeOn, unitInj, injOn, rowMech, rowThermo, rowAdim, adimBrk, nAdim, &
                                 massTolBurnout, kMassTol
     use IGLOO_IC,         only: initialize_fields
     use IGLOO_allocation, only: allocateAccumulators
@@ -437,8 +451,8 @@ contains
     use IGLOO_Mod_Footprint,  only: record_footprint
     use IGLOO_overlap,        only: mirrorSource, mirrorEuler, resetCuts
     use IGLOO_Lib_Combustion, only: carryLawPath
-    use IGLOO_records,        only: rec_setup, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, &
-                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT
+    use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, &
+                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ
     use IGLOO_Lib_Erosion,    only: zeroWall
     use oslo
     use omp_lib
@@ -466,6 +480,7 @@ contains
     real(R8) :: Lref, xmin(3), xmax(3), Ndot, Vsum, Vref, tauRef, vsp, rRes, cLaw, zEnd, rhoB
     type(obj_particle) :: ptmp   ! throwaway copy for the inject-only pre-pass
     character(len=4) :: fHead    !> the frozen-fraction header entry, blank for a material that does not solidify
+    character(len=:), allocatable :: rowHead, adHead   !> the row files' leading columns and adim columns
     character(len=10) :: tsHead  !> the trajectory file's surface-temperature entry, blank for a material without P2T
     character(len=3)  :: g3      !> a group's number as its zone line prints it (I3)
     character, parameter :: LF = achar(10)
@@ -513,7 +528,7 @@ contains
     !> The particle files' record layouts, compiled once; the files' indices of this solve (MPI).
     call rec_setup()
     if (allocated(self%pidx)) deallocate(self%pidx)
-    allocate(self%pidx(5, nm))
+    allocate(self%pidx(6, nm))
 
     !> Two passes: every injected material before every born-only one (they receive residues), whatever the line order.
     do pass = 1, 2
@@ -523,19 +538,32 @@ contains
       !> A material of which a group solidifies ends every particle-file row with f.
       frozenOn = any(mat%group(1:mat%ngroups)%solidSelect > 0)
       fHead = ''; if (frozenOn) fHead = ',"f"'
-      !> A P2T material's trajectory rows end with the surface temperature.
-      tsHead = ''; if (mat%liqSelect == 1) tsHead = ',"T<sub>s"'
+      !> A P2T material's trajectory rows end with the surface temperature (thermo).
+      tsHead = ''; if (mat%liqSelect == 1 .and. rowThermo) tsHead = ',"T<sub>s"'
+      !> traj-variables: the columns of the trajectory, snapshot and scatter rows, and their layouts.
+      adimBrk = mat%brkupSelect > 0
+      nAdim = 0
+      if (rowAdim) nAdim = 3 + merge(1, 0, rowThermo) + merge(2, 0, adimBrk)
+      call rec_row_layout(rowMech, rowThermo, nAdim)
+      rowHead = ' variables="X","Y","Z"'
+      if (rowMech) rowHead = rowHead//',"U","V","W"'
+      if (rowThermo) rowHead = rowHead//',"T"'
+      rowHead = rowHead//',"d<sub>p","m<sub>p","ID"'
+      adHead = ''
+      if (rowAdim) then
+        adHead = ',"St","Re<sub>p","Ma<sub>p"'
+        if (rowThermo) adHead = adHead//',"Nu"'
+        if (adimBrk) adHead = adHead//',"We","Oh"'
+      endif
       !> Per-material output files: <kind>-<material><sweeptag><ranksuffix>.dat (rank suffix empty at one rank).
       if (trajOn) then
         open(newunit=unitTraj,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'trajectories-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_TRAJ, unitTraj)
         if (timeOn) then
-          call ps_text(STR_TRAJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","ID","time"'//trim(fHead)// &
-                       trim(tsHead)//LF, 0, 0)
+          call ps_text(STR_TRAJ, rowHead//',"time"'//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
         else
-          call ps_text(STR_TRAJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","ID"'//trim(fHead)// &
-                       trim(tsHead)//LF, 0, 0)
+          call ps_text(STR_TRAJ, rowHead//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
         endif
       endif
       open(newunit=unitExit,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
@@ -547,6 +575,13 @@ contains
       else
         call ps_text(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID",'// &
                      '"bc","d<sub>p</sub>"'//trim(fHead)//LF, 0, 0)
+      endif
+      !> One record per injected parcel: its state at injection (a born-only material injects none).
+      if (injOn) then
+        open(newunit=unitInj,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'injection-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+             access='stream', form='unformatted', status='replace')
+        call ps_open(STR_INJ, unitInj)
+        call ps_text(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, 0, 0)
       endif
       !> One record per plane crossing.
       if (planeOn) then
@@ -561,8 +596,7 @@ contains
         open(newunit=unitSnap,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'snapshot-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_SNAP, unitSnap)
-        call ps_text(STR_SNAP, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","ID","time"'//trim(fHead)//LF, &
-                     0, 0)
+        call ps_text(STR_SNAP, rowHead//',"time"'//trim(fHead)//adHead//LF, 0, 0)
       endif
 
       !> Scatter cloud: one zone per material; auto-size the weight quantum dNscat to ~trajSample points per stream.
@@ -571,7 +605,7 @@ contains
         open(newunit=unitScat,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'scatter-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_SCAT, unitScat)
-        call ps_text(STR_SCAT, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","ID"'//trim(fHead)//',"weight"'//LF, &
+        call ps_text(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, &
                      0, 0)
         call ps_text(STR_SCAT, 'Zone T="Mat '//trim(mat%matName)//' scatter"'//LF, 0, 1)
         !> Serial inject-only pre-pass over ALL particles (replicated on every rank so dNscat is
@@ -729,6 +763,7 @@ contains
         if (trajOn) call ps_zone(STR_TRAJ, 'ZONE T="Mat '//trim(mat%matName)//' Group'//g3)
         call ps_text(STR_EXIT, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
         if (snapOn) call ps_text(STR_SNAP, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
+        if (injOn) call ps_text(STR_INJ, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
         if (planeOn) call ps_text(STR_PLANE, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
 
         if (gr%brkupHasChild) then
@@ -964,6 +999,7 @@ contains
       if (scatOn) call ps_close(STR_SCAT, self%pidx(STR_SCAT, m))
       if (snapOn) call ps_close(STR_SNAP, self%pidx(STR_SNAP, m))
       if (planeOn) call ps_close(STR_PLANE, self%pidx(STR_PLANE, m))
+      if (injOn) call ps_close(STR_INJ, self%pidx(STR_INJ, m))
       call ps_close(STR_EXIT, self%pidx(STR_EXIT, m))
     enddo
     enddo
@@ -1168,13 +1204,13 @@ contains
   end function getSourceTerms
 
 
-  !> Write the grid fields (root only): the source and eulerian fields and, with [IGLOO-Erosion], the wall file;
+  !> Write the grid fields (root only): the source and eulerian fields and, with [IGLOO-Erosion] or wall-variables, the wall file;
   !  merge this sweep's per-rank particle files and print the timing report (timers = on).
   subroutine writeout(self)
     use IGLOO_IO
     use IGLOO_Mod_MPI,     only: mpi_is_root, mpi_barrier_env
     use IGLOO_Mod_Timing,  only: tm_phase, tm_report, TM_WRITE
-    use IGLOO_Lib_Erosion, only: erosionOn
+    use IGLOO_Lib_Erosion, only: wallOn
     implicit none
     class(obj_IGLOO), intent(inout) :: self
 
@@ -1185,7 +1221,7 @@ contains
     if (mpi_is_root) then
       call write_outfield(self%material,self%geoblock,self%source,self%euler,self%srcSwitch, &
                           self%eulSwitch, tag=self%sweepTag())
-      if (erosionOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=self%sweepTag())
+      if (wallOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=self%sweepTag())
 
       !> Collapse the last solve's per-rank .dat shards into the serial layout (no-op at one rank).
       if (allocated(self%pidx)) call merge_rank_particle_files(self%material, self%pidx, tag=self%sweepTag())

@@ -36,11 +36,12 @@ my_case/
 └── OUTPUT/               ← create it before the run
     ├── trajectories-<mat>.dat   ← one zone per parcel trajectory (X Y Z U V W T d_p m_p ID)
     ├── outloc-<mat>.dat         ← exit or stop location, speed, angle, area, boundary code, diameter per particle
+    ├── injection-<mat>.dat      ← each injected parcel's state at injection
     ├── scatter-<mat>.dat        ← number-density scatter cloud
     ├── snapshot-<mat>.dat       ← each particle's state at time-end (only when time-end is set)
     ├── planes-<mat>.dat         ← one record per crossing of a plane normal to x (only when plane-x is set)
     ├── source.tec               ← gas-coupling source terms on the mesh
-    ├── wall.tec                 ← wall erosion per wall face cell (only with [IGLOO-Erosion])
+    ├── wall.tec                 ← what hits each wall face cell (only with wall-variables or [IGLOO-Erosion])
     └── euler<fam>.tec           ← equivalent Eulerian fields on the mesh, one per particle family
 ```
 

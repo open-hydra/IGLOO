@@ -71,3 +71,6 @@ constants.
 | `er-<mat>` | the erosion ratio: eroded mass per unit mass of impacting particles, weighted by their flow (0 where none hit) | kg/kg |
 | `g-<mat>` | the incident mass flux | kg/(m² s) |
 | `rdot` | the recession rate of the wall, all materials together | m/s |
+
+`wall-variables` in `[IGLOO-IO]` adds groups of impact values (speed, angle, temperature, Weber number, …) after `rdot`:
+[The wall file](output.md#the-wall-file).

@@ -39,6 +39,12 @@ ref-1blk-raw
 ref-400
 # wall-flux runs its deck without [IGLOO-Erosion] into ref-noerosion/ (tests/erosion/wall-flux/check.py)
 ref-noerosion
+# traj-variables runs its siblings into ref-default/, ref-none/ and ref-cell/ (its check.py)
+ref-default
+ref-none
+ref-cell
+# wall-groups runs its deck with [IGLOO-Erosion] into ref-erosion/ (ref-plain/ is listed below)
+ref-erosion
 # wall-laws runs its deck with n1, n2, k2 as values into ref-direct/ (tests/erosion/wall-laws/check.py)
 ref-direct
 # out-dcell3, out-off and rad-foreign-key run the plain drag-stokes case into ref-plain/ (their check.py);

@@ -7,16 +7,18 @@ What each file of `OUTPUT/` holds. [Output](../configure/output.md) says how to 
 | `trajectories-<mat>.dat` | [the trajectories](#trajectories) | unless `out-traj = off` |
 | `scatter-<mat>.dat` | [a cloud of markers](#scatter-cloud) that shows where the drops are | unless `out-scatter = off` |
 | `outloc-<mat>.dat` | [where and how each parcel ended](#exit-locations) | always |
+| `injection-<mat>.dat` | [each parcel's state at injection](#injection-records) | unless `out-injection = off` |
 | `snapshot-<mat>.dat` | [each parcel still inside](#snapshot-at-an-end-time) at `time-end` | with `time-end` |
 | `planes-<mat>.dat` | [the crossings of planes](#plane-crossings) | with `plane-x` |
 | `source.tec`, `euler<fam>.tec` | [the fields on the mesh](#field-output) | as `out-file` says |
-| `wall.tec` | [the erosion of the walls](#field-output) | with `[IGLOO-Erosion]` |
+| `wall.tec` | [what hits the walls](#field-output) | with `wall-variables` or `[IGLOO-Erosion]` |
 
 How the names are built: [Names of the files](../case-directory.md#names-of-the-files).
 
 ## The order of the particle files
 
-A parcel's rows reach the particle files (trajectories, scatter cloud, exit locations, snapshot, plane crossings) when
+A parcel's rows reach the particle files (trajectories, scatter cloud, exit locations, injection records, snapshot,
+plane crossings) when
 its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID. For
 one executable and one input, the files are therefore the same bytes at every thread count and, merged, at every MPI
 rank count.
@@ -43,6 +45,9 @@ rank count.
 Under `P2T` the column `T` is the droplet's mean temperature. No other file carries the surface temperature.
 
 ### The rows
+
+The columns below are the default. [`traj-variables`](../configure/output.md#row-variables) drops `U V W` or `T` and adds
+non-dimensional numbers at the end of the row, here and in the scatter cloud and the snapshot.
 
 - **The first row** is the injection, and **the last** the stop (a boundary exit, a burnout, a solver failure, a guard,
   `time-end`), with the state of the exit record. A parcel that is never integrated, because no cell holds its
@@ -148,6 +153,24 @@ cloud unbiased.
 | 4 (evaporation with ODE breakup) | the flow at exit, $\dot n_p m$, after evaporation and stripping (a drop consumed in the domain leaves with its remnant) |
 | 2, 5 and 8, whose drops lose mass to evaporation or combustion | the injected flow (a breakup child's birth flow) |
 
+## Injection records
+
+`OUTPUT/injection-<mat>.dat` holds one record per injected parcel, one zone per injection group: the parcel's state as
+it enters the domain, before its first step.
+
+| Column | Meaning | Unit |
+| :--- | :--- | :---: |
+| `X Y Z` | the injection position | m |
+| `U V W` | the injection velocity | m/s |
+| `T` | the temperature | K |
+| `d_p`, `m_p` | the diameter and the mass of one particle | m, kg |
+| `mdot` | the mass flow of the parcel's stream | kg/s |
+| `npdot` | its number rate, `mdot`/`m_p` | 1/s |
+| `ID` | the parcel's ID, that of its trajectory and exit record | |
+
+A parcel that is not integrated (no cell holds its injection point) has no injection record: its exit record says so.
+A breakup child or a burnout residue is born, not injected, and has none either. `out-injection = off` drops the file.
+
 ## Snapshot at an end time
 
 With [`time-end`](../configure/run-control.md#when-a-parcel-stops), a particle still inside at that time:
@@ -217,7 +240,7 @@ At the end of a sweep IGLOO writes its fields on the mesh:
 |------|---------|
 | `source.tec` | Gas-coupling source terms: mass, momentum, energy deposition per cell |
 | `euler<fam>.tec` | Equivalent Eulerian fields per particle family: density, velocity, temperature, number density (`rho_p u_p v_p w_p T_p n_p`) |
-| `wall.tec` | With `[IGLOO-Erosion]`: one zone `B<b>F<f>` per block face holding a wall cell, on the face's nodes; per cell the erosion ratio `er-<mat>` [kg/kg] and incident mass flux `g-<mat>` [kg/(m² s)] of every material, then the recession rate `rdot` [m/s] ([Wall erosion](../configure/erosion.md#the-wall-file)); not mollified |
+| `wall.tec` | With `wall-variables` or `[IGLOO-Erosion]`: one zone `B<b>F<f>` per block face holding a wall cell, on the face's nodes; per cell the incident mass flux `g-<mat>` [kg/(m² s)] of every material; with `[IGLOO-Erosion]` the erosion ratio `er-<mat>` [kg/kg] before it and the recession rate `rdot` [m/s] after it ([Wall erosion](../configure/erosion.md#the-wall-file)); then the groups of `wall-variables` ([The wall file](../configure/output.md#the-wall-file)); not mollified |
 
 `source.tec` and `euler<fam>.tec` are mollified by a local binomial smoother (controlled by `mollify` and `mollify-passes` in `[IGLOO-Numerics]`) to reduce deposition noise.
 

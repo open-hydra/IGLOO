@@ -160,6 +160,7 @@ contains
     use IGLOO_variables
     use IGLOO_Mod_Timing,  only: timingOn
     use IGLOO_Mod_MPI,     only: mpi_is_root
+    use IGLOO_Lib_Erosion, only: wallMech, wallThermo, wallAdim, lowercase
     implicit none
     logical,             intent(out) :: srcSwitch, eulSwitch
     character(len=llen), intent(out) :: gasfile
@@ -230,6 +231,21 @@ contains
     trajOn = .not.( error==0 .and. is_off_token(word) )
     call fini%get(section_name='IGLOO-IO', option_name='out-scatter', val=word, error=error)
     scatOn = .not.( error==0 .and. is_off_token(word) )
+    call fini%get(section_name='IGLOO-IO', option_name='out-injection', val=word, error=error)
+    injOn = .not.( error==0 .and. is_off_token(word) )
+    !> wall-variables: the groups of impact means of wall.tec (absent = none); traj-variables: the column groups of
+    !  the trajectory, scatter and snapshot rows (absent = mech thermo). Tokens mech, thermo, adim, any case.
+    wallMech = .false.; wallThermo = .false.; wallAdim = .false.
+    call read_groups('wall-variables', wallMech, wallThermo, wallAdim)
+    rowMech = .true.; rowThermo = .true.; rowAdim = .false.
+    call read_groups('traj-variables', rowMech, rowThermo, rowAdim)
+    !> stokes-length [m] > 0: the length of the rows' Stokes number; absent or <= 0 = the parcel's cell
+    stokesLen = 0._R8
+    if (inSection('IGLOO-IO','stokes-length')) then
+      call fini%get(section_name='IGLOO-IO', option_name='stokes-length', val=stokesLen, error=error)
+      if (error/=0 .or. .not. ieee_is_finite(stokesLen)) &
+        error stop 'IGLOO: [IGLOO-IO] stokes-length must be a number [m]'
+    endif
     !> The trajectory row rule in force, once (root); silent on the diagnostic crossing cadence
     if (trajOn .and. mpi_is_root) then
       if (dcellSet) then
@@ -262,6 +278,36 @@ contains
         planeOn = .true.
       end block
     endif
+
+  contains
+
+    !> The groups of key in [IGLOO-IO]: when the key is there, exactly those it names (all: the three; none: none).
+    subroutine read_groups(key, mech, thermo, adim)
+      character(len=*), intent(in)    :: key
+      logical,          intent(inout) :: mech, thermo, adim
+      character(len=24), allocatable :: toks(:)
+      integer :: t, nt
+      if (.not. inSection('IGLOO-IO', key)) return
+      mech = .false.; thermo = .false.; adim = .false.
+      nt = fini%count_values(section_name='IGLOO-IO', option_name=key)
+      if (nt < 1) return
+      allocate(toks(nt))
+      call fini%get(section_name='IGLOO-IO', option_name=key, val=toks, error=error)
+      do t = 1, nt
+        select case (lowercase(trim(adjustl(toks(t)))))
+        case ('mech');   mech = .true.
+        case ('thermo'); thermo = .true.
+        case ('adim');   adim = .true.
+        case ('all');    mech = .true.; thermo = .true.; adim = .true.
+        case ('none')
+        case default
+          write(*,'(A)') ' [ERROR] [IGLOO-IO] '//key//': unknown token "'//trim(toks(t))// &
+                         '": mech, thermo, adim, all or none'
+          error stop 'IGLOO: unknown output-variables token'
+        end select
+      enddo
+    end subroutine read_groups
+
   end subroutine read_io
 
 

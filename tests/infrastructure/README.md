@@ -75,6 +75,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`db-varrho/`](db-varrho/INFO.md) | Database streams sized at their injection cell's gas |
 | [`db-varrho-ord2/`](db-varrho-ord2/INFO.md) | Database streams sized at their injection gas under gas-order 2 |
 | [`exit-census/`](exit-census/INFO.md) | Every parcel whose integration stops leaves one exit record |
+| [`traj-variables/`](traj-variables/INFO.md) | The column groups of the trajectory, scatter and snapshot rows (`traj-variables`: mech, thermo, adim) |
 | [`foreign-keys/`](foreign-keys/INFO.md) | Presence tests ask IGLOO's own section |
 | [`foreign-keys-db/`](foreign-keys-db/INFO.md) | The optional keys of the assigned-position path |
 | [`ini-comment-eq/`](ini-comment-eq/INFO.md) | `=` inside an in-section `;` comment |
