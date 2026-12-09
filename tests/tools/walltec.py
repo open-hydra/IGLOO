@@ -8,14 +8,14 @@ them. A zone whose value count differs from its header's raises ValueError.
 
 >>> import os, tempfile
 >>> p = os.path.join(tempfile.mkdtemp(), "wall.tec")
->>> vals = [0.15] * 4 + [0.0, 0.01, 0.0, 0.01] + [0.0, 0.0, 0.01, 0.01] + [0.5, 3.0, 1.0e-6]
+>>> vals = [0.15] * 4 + [0.0, 0.01, 0.0, 0.01] + [0.0, 0.0, 0.01, 0.01] + [3.0, 0.5, 1.0e-6]
 >>> _ = open(p, "w").write(
-...     ' VARIABLES = x y z  er-A   g-A   rdot \\n'
+...     ' VARIABLES = x y z  g-A   er-A   rdot \\n'
 ...     ' ZONE  T = B1F2, I=1, J=2, K=2, DATAPACKING=BLOCK, VARLOCATION=([1-3]=NODAL,[4-6]=CELLCENTERED), '
 ...     'SOLUTIONTIME=10, STRANDID = 0\\n' + ''.join('%23.15E\\n' % v for v in vals))
 >>> w = read(p)
 >>> w["names"]
-['x', 'y', 'z', 'er-A', 'g-A', 'rdot']
+['x', 'y', 'z', 'g-A', 'er-A', 'rdot']
 >>> z = w["zones"][0]
 >>> z["title"], z["I"], z["J"], z["K"], z["centred"], z["nodes"]["y"], z["cells"]["g-A"]
 ('B1F2', 1, 2, 2, [4, 5, 6], [0.0, 0.01, 0.0, 0.01], [3.0])

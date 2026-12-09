@@ -55,7 +55,7 @@ with [Input File Basics](../input.md).
 
 | To get | Set | In | Page |
 |---|---|---|---|
-| **Only some of the files** | `out-file`, `out-traj`, `out-scatter`, `out-injection`, `traj-variables`, `wall-variables` | `[IGLOO-IO]` | [Output](output.md#which-files) |
+| **Only some of the files** | `out-file`, `out-traj`, `out-scatter`, `out-injection`, `traj-variables` | `[IGLOO-IO]` | [Output](output.md#which-files) |
 | **More rows in a trajectory** | `print-ds`, `print-dtime` or `print-dcell` | `[IGLOO-IO]` | [Output](output.md#trajectory-rows) |
 | **The flow through a plane** | `plane-x` | `[IGLOO-IO]` | [Output](output.md#which-files) |
 | **The time each phase takes** | `timers = on` | `[IGLOO-IO]` | [Log & Timing](../log.md#time-a-run) |

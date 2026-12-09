@@ -10,14 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `injection-<mat>.dat`: the state of every injected parcel at injection (`[IGLOO-IO] out-injection`, on by default).
 - `[IGLOO-IO] traj-variables = mech thermo adim`: the column groups of the trajectory, scatter and snapshot rows, as
-  MOSE's `wall-variables`: `U V W`; `T`; the Stokes, Reynolds and Mach numbers, `Nu` with `thermo`, `We` and `Oh` for a
+  `wall-variables` does for MOSE's wall file: `U V W`; `T`; the Stokes, Reynolds and Mach numbers, `Nu` with `thermo`, `We` and `Oh` for a
   material that breaks up (`stokes-length` gives the Stokes number its length). Default `mech thermo`: today's rows.
-- `[IGLOO-IO] wall-variables = mech thermo adim`: groups of impact values in `wall.tec` (speed, normal speed, angle,
-  diameter; temperature; Weber, Ohnesorge, Reynolds and Stokes numbers), with or without `[IGLOO-Erosion]`.
 - `set_gas_fraction`: a coupler gives each material how to read its vapour, or its oxidiser, from the gas's species.
 
 ### Changed
 
+- **Breaking.** `wall.tec` holds `g-<mat>` of every material, then `er-<mat>`, then the new eroded mass flux `g-ero`
+  and `rdot` (it held `er`, `g`, `rdot`).
 - **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; IGLOO alone takes a dry gas, X = 1.
 - Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
 - **Breaking.** The sections have ICE's names: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become

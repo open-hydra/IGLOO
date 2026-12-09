@@ -11,7 +11,7 @@ What each file of `OUTPUT/` holds. [Output](../configure/output.md) says how to 
 | `snapshot-<mat>.dat` | [each parcel still inside](#snapshot-at-an-end-time) at `time-end` | with `time-end` |
 | `planes-<mat>.dat` | [the crossings of planes](#plane-crossings) | with `plane-x` |
 | `source.tec`, `euler<fam>.tec` | [the fields on the mesh](#field-output) | as `out-file` says |
-| `wall.tec` | [what hits the walls](#field-output) | with `wall-variables` or `[IGLOO-Erosion]` |
+| `wall.tec` | [the erosion of the walls](#field-output) | with `[IGLOO-Erosion]` |
 
 How the names are built: [Names of the files](../case-directory.md#names-of-the-files).
 
@@ -240,7 +240,7 @@ At the end of a sweep IGLOO writes its fields on the mesh:
 |------|---------|
 | `source.tec` | Gas-coupling source terms: mass, momentum, energy deposition per cell |
 | `euler<fam>.tec` | Equivalent Eulerian fields per particle family: density, velocity, temperature, number density (`rho_p u_p v_p w_p T_p n_p`) |
-| `wall.tec` | With `wall-variables` or `[IGLOO-Erosion]`: one zone `B<b>F<f>` per block face holding a wall cell, on the face's nodes; per cell the incident mass flux `g-<mat>` [kg/(m² s)] of every material; with `[IGLOO-Erosion]` the erosion ratio `er-<mat>` [kg/kg] before it and the recession rate `rdot` [m/s] after it ([Wall erosion](../configure/erosion.md#the-wall-file)); then the groups of `wall-variables` ([The wall file](../configure/output.md#the-wall-file)); not mollified |
+| `wall.tec` | With `[IGLOO-Erosion]`: one zone `B<b>F<f>` per block face holding a wall cell, on the face's nodes; per cell the incident mass flux `g-<mat>` [kg/(m² s)] and the erosion ratio `er-<mat>` [kg/kg] of every material, then the eroded mass flux `g-ero` [kg/(m² s)] and the recession rate `rdot` [m/s] ([Wall erosion](../configure/erosion.md#the-wall-file)); not mollified |
 
 `source.tec` and `euler<fam>.tec` are mollified by a local binomial smoother (controlled by `mollify` and `mollify-passes` in `[IGLOO-Numerics]`) to reduce deposition noise.
 

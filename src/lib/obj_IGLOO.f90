@@ -81,8 +81,7 @@ contains
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
     use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
-    use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion, &
-                                    wallOn, wallMech, wallThermo, wallAdim, wallSig, wallMup, wallSigTab, wallMupTab
+    use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion
     use Lib_ORION_data
     implicit none
     class(obj_IGLOO), intent(inout)        :: self
@@ -153,21 +152,8 @@ contains
       endif
     endif
     call read_cdp_bc_file(IGLOO_phase_prefix,self%material,self%geoblock,self%gasblock)
-    !> [IGLOO-Erosion], wall-variables: the faces holding a wall cell and their sums (an empty entry per block otherwise).
+    !> [IGLOO-Erosion]: the faces holding a wall cell and their sums (an empty entry per block otherwise).
     call setupWall(self%geoblock, self%wall, nm, nWallFace)
-    if (allocated(wallSig)) deallocate(wallSig, wallMup, wallSigTab, wallMupTab)
-    allocate(wallSig(nm), wallMup(nm), wallSigTab(nm), wallMupTab(nm))
-    do m = 1, nm
-      wallSig(m) = self%material(m)%sigma; wallSigTab(m) = self%material(m)%sigVariable
-      wallMup(m) = max(self%material(m)%mup, self%material(m)%muLiq); wallMupTab(m) = self%material(m)%mupVariable
-    enddo
-    if (wallOn .and. .not. erosionOn .and. mpi_is_root) then
-      write(*,'(A,I0,A)') ' [IGLOO] wall file: ', nWallFace, ' block face(s) with wall cells (codes 301, 103, 104)'
-      if (nWallFace == 0) write(*,'(A)') ' [WARNING] [IGLOO-IO] wall-variables: no wall cell in the boundary file: no OUTPUT/wall.tec'
-    endif
-    if ((wallMech .or. wallThermo .or. wallAdim) .and. mpi_is_root) &
-      write(*,'(A)') ' [IGLOO] wall file groups:'//trim(merge(' mech  ', '       ', wallMech))// &
-                     trim(merge(' thermo', '       ', wallThermo))//trim(merge(' adim', '     ', wallAdim))
     if (erosionOn .and. mpi_is_root) then
       write(*,'(A,I0,A)') ' [IGLOO] wall erosion: ', nWallFace, ' block face(s) with wall cells (codes 301, 103, 104)'
       do m = 1, nm
@@ -1204,13 +1190,13 @@ contains
   end function getSourceTerms
 
 
-  !> Write the grid fields (root only): the source and eulerian fields and, with [IGLOO-Erosion] or wall-variables, the wall file;
+  !> Write the grid fields (root only): the source and eulerian fields and, with [IGLOO-Erosion], the wall file;
   !  merge this sweep's per-rank particle files and print the timing report (timers = on).
   subroutine writeout(self)
     use IGLOO_IO
     use IGLOO_Mod_MPI,     only: mpi_is_root, mpi_barrier_env
     use IGLOO_Mod_Timing,  only: tm_phase, tm_report, TM_WRITE
-    use IGLOO_Lib_Erosion, only: wallOn
+    use IGLOO_Lib_Erosion, only: erosionOn
     implicit none
     class(obj_IGLOO), intent(inout) :: self
 
@@ -1221,7 +1207,7 @@ contains
     if (mpi_is_root) then
       call write_outfield(self%material,self%geoblock,self%source,self%euler,self%srcSwitch, &
                           self%eulSwitch, tag=self%sweepTag())
-      if (wallOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=self%sweepTag())
+      if (erosionOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=self%sweepTag())
 
       !> Collapse the last solve's per-rank .dat shards into the serial layout (no-op at one rank).
       if (allocated(self%pidx)) call merge_rank_particle_files(self%material, self%pidx, tag=self%sweepTag())

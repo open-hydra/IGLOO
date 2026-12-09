@@ -41,7 +41,7 @@ my_case/
     ├── snapshot-<mat>.dat       ← each particle's state at time-end (only when time-end is set)
     ├── planes-<mat>.dat         ← one record per crossing of a plane normal to x (only when plane-x is set)
     ├── source.tec               ← gas-coupling source terms on the mesh
-    ├── wall.tec                 ← what hits each wall face cell (only with wall-variables or [IGLOO-Erosion])
+    ├── wall.tec                 ← wall erosion per wall face cell (only with [IGLOO-Erosion])
     └── euler<fam>.tec           ← equivalent Eulerian fields on the mesh, one per particle family
 ```
 

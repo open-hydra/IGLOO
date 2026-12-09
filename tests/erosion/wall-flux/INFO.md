@@ -10,9 +10,10 @@ without a partner) adds, to that face cell and its material, `ṁ_p = ṅ_p m_p`
 law at the parcel's velocity where its last step crosses the face; 0 for `none`). The file `OUTPUT/wall.tec` holds
 one zone `B<b>F<f>` per block face with a wall cell, on the face's nodes, with per cell
 
-- `er-<mat>` = Σ ṁ_p E_p / Σ ṁ_p over the material's parcels [kg/kg] (0 where none arrived),
 - `g-<mat>` = Σ ṁ_p / A_f [kg/(m² s)], `A_f` the face cell's area (the exit record's `Af`),
-- `rdot` = Σ_mat g-<mat> er-<mat> / `wall-density` [m/s].
+- `er-<mat>` = Σ ṁ_p E_p / Σ ṁ_p over the material's parcels [kg/kg] (0 where none arrived),
+- `g-ero` = Σ_mat g-<mat> er-<mat> [kg/(m² s)], the eroded mass flux,
+- `rdot` = `g-ero` / `wall-density` [m/s].
 
 Without the section, nothing is summed and no file is written.
 
@@ -44,11 +45,11 @@ straight line at its injection velocity; every group injects every stream, so A 
 | id | gate | tolerance | measured |
 |---|---|---|---|
 | W0 | the run ends normally, its stderr empty; the log names 1 block face with wall cells and `none` for A and B | exact lines | — |
-| W1 | `wall.tec`: variables `x y z er-A er-B g-A g-B rdot`; one zone `B1F2`, I = 1, J = K = 6; variables 4–8 cell-centred | exact | — |
+| W1 | `wall.tec`: variables `x y z g-A g-B er-A er-B g-ero rdot`; one zone `B1F2`, I = 1, J = K = 6; variables 4–9 cell-centred | exact | — |
 | W2 | the zone's 36 nodes are face 2's: x = 0.15, y and z on the 0.01 m grid | 1e-15 m | 0 |
 | W3 | `g-A`, `g-B` per cell = the flow of the streams whose straight line meets x = 0.15 in the cell before any side face, times the material's groups, over dy·dz; exactly 0 in the other 22 cells | 1e-12 of the largest | 7.4e-17 |
 | W4 | the same `g` from the exit records: bc-301 rows binned by Y, Z, Σ `mdot` / `Af` (E13.6 prints) | 1e-6 relative | 1.5e-16 |
-| W5 | `er-A`, `er-B`, `rdot` are 0 in every cell (model `none`) | exact | 0 |
+| W5 | `er-A`, `er-B`, `g-ero`, `rdot` are 0 in every cell (model `none`) | exact | 0 |
 | W6 | the exit census per material: groups × 5 records, groups × 4 at bc 301 (streams 1–4), groups × 1 at bc 400 | exact | A 10/8/2, B 5/4/1 |
 | W7 | `ref-noerosion/`: no `wall.tec`, no wall-erosion log line, the same exit records (sorted multiset) — the sums change no parcel | exact | — |
 

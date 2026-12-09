@@ -160,7 +160,7 @@ contains
     use IGLOO_variables
     use IGLOO_Mod_Timing,  only: timingOn
     use IGLOO_Mod_MPI,     only: mpi_is_root
-    use IGLOO_Lib_Erosion, only: wallMech, wallThermo, wallAdim, lowercase
+    use IGLOO_Lib_Erosion, only: lowercase
     implicit none
     logical,             intent(out) :: srcSwitch, eulSwitch
     character(len=llen), intent(out) :: gasfile
@@ -233,10 +233,8 @@ contains
     scatOn = .not.( error==0 .and. is_off_token(word) )
     call fini%get(section_name='IGLOO-IO', option_name='out-injection', val=word, error=error)
     injOn = .not.( error==0 .and. is_off_token(word) )
-    !> wall-variables: the groups of impact means of wall.tec (absent = none); traj-variables: the column groups of
-    !  the trajectory, scatter and snapshot rows (absent = mech thermo). Tokens mech, thermo, adim, any case.
-    wallMech = .false.; wallThermo = .false.; wallAdim = .false.
-    call read_groups('wall-variables', wallMech, wallThermo, wallAdim)
+    !> traj-variables: the column groups of the trajectory, scatter and snapshot rows (absent = mech thermo). Tokens
+    !  mech, thermo, adim, any case.
     rowMech = .true.; rowThermo = .true.; rowAdim = .false.
     call read_groups('traj-variables', rowMech, rowThermo, rowAdim)
     !> stokes-length [m] > 0: the length of the rows' Stokes number; absent or <= 0 = the parcel's cell
@@ -303,7 +301,7 @@ contains
         case default
           write(*,'(A)') ' [ERROR] [IGLOO-IO] '//key//': unknown token "'//trim(toks(t))// &
                          '": mech, thermo, adim, all or none'
-          error stop 'IGLOO: unknown output-variables token'
+          error stop 'IGLOO: unknown traj-variables token'
         end select
       enddo
     end subroutine read_groups

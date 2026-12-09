@@ -36,10 +36,6 @@ Neilson-Gilchrist) with one change:
 | `refuse-erosion-not-number` | wall-laws's with `k1 = -0.12 abc` | `IGLOO: [IGLOO-Erosion] a constant that is not a number` — B's `k1` is not read by its model, a token that is not a number is refused all the same |
 | `refuse-erosion-wall-count` | wall-laws's with `Hv = 1.43 2.0` | `IGLOO: [IGLOO-Erosion] a wall constant takes one value` |
 
-`wall-variables-token/` is not an `[IGLOO-Erosion]` case: `wall-flux`'s deck without the section and with
-`[IGLOO-IO] wall-variables = mech chem`, registered as `refuse-wall-variables-token`, payload `IGLOO: unknown output-variables token`
-(`read_io`, `src/lib/Lib_INI.f90`).
-
 A misspelled key (`wall-densty = 1800.0`) is the missing key: `refuse-erosion-density-missing`'s stop.
 
 ## RED (measured: each check taken out, the tree rebuilt, the case run as ctest runs it)

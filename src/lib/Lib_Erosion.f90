@@ -10,8 +10,7 @@ module IGLOO_Lib_Erosion
   public :: erosionOn, eroModel, eroModelWord, rhoWall
   public :: eroKey, NERO_KEYS, eroKeyName, eroIn, NERO_WALL, eroWallName, eroWall, eroWallGiven
   public :: okaK, okaK1, okaK2, okaK3, okaN1, okaN2, okaVref, okaDref, ngPhi, ngEps, ngK, ngN
-  public :: wallOn, wallMech, wallThermo, wallAdim, nWallAcc, iwMech, iwThermo, iwAdim, NW_MECH, NW_THERMO, NW_ADIM
-  public :: wallSig, wallMup, wallSigTab, wallMupTab, lowercase
+  public :: lowercase
   public :: isWallCode, setupWall, zeroWall, erosionRatio, okaVolume, ngRatio, checkErosionInput, describeErosion
 
   integer, parameter :: EROSION_NONE = 0   !> the material erodes nothing; its incident flow still counts
@@ -23,18 +22,6 @@ module IGLOO_Lib_Erosion
   !> The model token of each material of the phase file, as read, and its code.
   character(len=64), allocatable :: eroModelWord(:)
   integer,           allocatable :: eroModel(:)
-  !> [IGLOO-IO] wall-variables: the groups of impact means wall.tec carries (mech: speed, normal speed, angle, diameter;
-  !  thermo: temperature; adim: Weber, Ohnesorge, Reynolds, Stokes), each a sum of mdot*value per cell and material.
-  logical :: wallMech = .false., wallThermo = .false., wallAdim = .false.
-  integer, parameter :: NW_MECH = 4, NW_THERMO = 1, NW_ADIM = 4
-  !> The wall sums are kept and wall.tec is written (erosion, or a group); the sums per cell and material (1: mdot*E,
-  !  2: mdot, then the groups) and the slot before each group's first (set by setupWall).
-  logical :: wallOn = .false.
-  integer :: nWallAcc = 2, iwMech = 0, iwThermo = 0, iwAdim = 0
-  !> adim: each material's surface tension [N/m] and liquid viscosity [Pa s] (constants; <= 0: not given), or its
-  !  table (set at setup).
-  real(R8), allocatable :: wallSig(:), wallMup(:)
-  logical,  allocatable :: wallSigTab(:), wallMupTab(:)
   !> Wall density [kg/m^3], the same for every wall: rdot = sum over the materials of g*er/rhoWall.
   real(R8) :: rhoWall = 0._R8
 
@@ -92,12 +79,7 @@ contains
 
     allocate(wall(size(geo)))
     nface = 0
-    wallOn = erosionOn .or. wallMech .or. wallThermo .or. wallAdim
-    nWallAcc = 2
-    iwMech = nWallAcc;   if (wallMech)   nWallAcc = nWallAcc + NW_MECH
-    iwThermo = nWallAcc; if (wallThermo) nWallAcc = nWallAcc + NW_THERMO
-    iwAdim = nWallAcc;   if (wallAdim)   nWallAcc = nWallAcc + NW_ADIM
-    if (.not. wallOn) return
+    if (.not. erosionOn) return
     do b = 1, size(geo)
       do f = 1, 6
         if (.not. allocated(geo(b)%face(f)%cell)) cycle
@@ -107,7 +89,7 @@ contains
           enddo
         enddo
         if (.not. wall(b)%on(f)) cycle
-        allocate(wall(b)%face(f)%acc(nWallAcc, nmat, geo(b)%face(f)%Nm, geo(b)%face(f)%Nn))
+        allocate(wall(b)%face(f)%acc(2, nmat, geo(b)%face(f)%Nm, geo(b)%face(f)%Nn))
         wall(b)%face(f)%acc = 0._R8
         nface = nface + 1
       enddo

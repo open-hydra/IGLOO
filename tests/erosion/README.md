@@ -11,8 +11,7 @@ to run the tests and find a case.
 ctest --test-dir build/verif -L erosion --output-on-failure
 ```
 
-The fifteen `[IGLOO-Erosion]` refusals live in [`refusals/`](refusals/INFO.md), registered as `refuse-erosion-<folder>`; the
-`wall-variables` refusal, `refuse-wall-variables-token`, lives beside them.
+The fifteen `[IGLOO-Erosion]` refusals live in [`refusals/`](refusals/INFO.md), registered as `refuse-erosion-<folder>`.
 
 An end-to-end case can also be run by hand from its folder, after one `./tests/test.sh` build:
 
@@ -38,4 +37,3 @@ adding a test) are in [`../README.md`](../README.md).
 |---|---|
 | [`wall-flux/`](wall-flux/INFO.md) | The wall sums of `[IGLOO-Erosion]`: `OUTPUT/wall.tec` |
 | [`wall-laws/`](wall-laws/INFO.md) | The erosion laws in `OUTPUT/wall.tec` |
-| [`wall-groups/`](wall-groups/INFO.md) | The `wall-variables` groups of `OUTPUT/wall.tec` (speed, angle, temperature, Weber, …) and `OUTPUT/injection-<mat>.dat` |

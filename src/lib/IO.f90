@@ -36,7 +36,6 @@ contains
     use Lib_ORION_data
     use Lib_Tecplot
     use IGLOO_Lib_Evaporation, only: Patm, Ru, invTboil_at, COMB_BECKSTEAD, COMB_DIRECT
-    use IGLOO_Lib_Erosion,     only: wallAdim
     implicit none
     character(len=32),  intent(in)  :: prefix
     type(obj_material), intent(out), allocatable :: material(:)
@@ -272,16 +271,6 @@ contains
         if (.not. mat%mupVariable) then
           call require(i, C_MULIQ, model, 'Viscosity')
           mat%mup = constant_value(C_MULIQ, i)
-        endif
-      endif
-
-      !> wall-variables = adim, a material that does not break: its surface tension and viscosity when given
-      if (wallAdim .and. mat%brkupSelect == 0) then
-        call read_positive_column(i, C_SIGMA, isig, 'Sigma', 'sigma', mat%sigTab, mat%sigVariable)
-        if (.not. mat%sigVariable) mat%sigma = constant_value(C_SIGMA, i)
-        if (mat%liqSelect == 0) then
-          call read_positive_column(i, C_MULIQ, imu, 'Viscosity', 'mu', mat%mupTab, mat%mupVariable)
-          if (.not. mat%mupVariable) mat%mup = constant_value(C_MULIQ, i)
         endif
       endif
 
@@ -1331,11 +1320,9 @@ contains
 
 
   !> Write OUTPUT/<prefix>wall<tag>.tec in MOSE's wall-file layout: one zone per block face holding a wall cell
-  !  (B<b>F<f>: the face's nodes, the values cell-centred), er-<mat> and g-<mat> of every material, then rdot.
-  !  Per face cell: er-<mat> = sum(mdot*E)/sum(mdot) over the material's parcels that left through it, g-<mat> =
-  !  sum(mdot)/A with A the area of the cell's face, rdot = sum over the materials of g*er/wall-density. Without
-  !  [IGLOO-Erosion], g-<mat> alone. Then the wall-variables groups, each value per material the mean over the parcels
-  !  weighted by mdot (0 where none hit): v, vn, alpha, d (mech); T (thermo); We, Oh, Re, St (adim).
+  !  (B<b>F<f>: the face's nodes, the values cell-centred), g-<mat> and er-<mat> of every material, then g-ero and
+  !  rdot. Per face cell: g-<mat> = sum(mdot)/A over the material's parcels that left through it, A the area of the
+  !  cell's face, er-<mat> = sum(mdot*E)/sum(mdot), g-ero = sum over the materials of g*er, rdot = g-ero/wall-density.
   subroutine write_wallfield(material, geoblock, wall, tag)
     use IR_Precision
     use Lib_Tecplot
@@ -1344,8 +1331,7 @@ contains
     use IGLOO_data_block,            only: obj_block, obj_wallblock
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_RayFaceIntersection3D, only: computeArea
-    use IGLOO_Lib_Erosion,           only: rhoWall, erosionOn, wallMech, wallThermo, wallAdim, iwMech, iwThermo, &
-                                           iwAdim, NW_MECH, NW_THERMO, NW_ADIM
+    use IGLOO_Lib_Erosion,           only: rhoWall
     implicit none
     type(obj_material),  intent(in) :: material(:)
     class(obj_block),    intent(in) :: geoblock(:)
@@ -1353,9 +1339,7 @@ contains
     character(len=*),    intent(in), optional :: tag
     type(orion_data) :: orion
     integer(I4P)     :: E_IO
-    integer          :: b, f, z, m, n, i, j, k, mat, cell(3), lo(3), hi(3), nvar, gbase, s, nq, q
-    integer          :: slot(NW_MECH + NW_THERMO + NW_ADIM)
-    character(len=5) :: qname(NW_MECH + NW_THERMO + NW_ADIM)
+    integer          :: b, f, z, m, n, i, j, k, mat, cell(3), lo(3), hi(3)
     real(R8)         :: vertices(3,8), area, ermSum
     character(len=:), allocatable :: sfx, varnames
 
@@ -1366,22 +1350,6 @@ contains
       z = z + count(wall(b)%on)
     enddo
     if (z == 0) return
-
-    !> the group values: each one's slot in the sums and its name; g's first variable follows gbase
-    nq = 0
-    if (wallMech) then
-      slot(nq+1:nq+NW_MECH) = [(iwMech + s, s = 1, NW_MECH)]
-      qname(nq+1:nq+NW_MECH) = [character(len=5) :: 'v', 'vn', 'alpha', 'd']; nq = nq + NW_MECH
-    endif
-    if (wallThermo) then
-      slot(nq+1) = iwThermo + 1; qname(nq+1) = 'T'; nq = nq + NW_THERMO
-    endif
-    if (wallAdim) then
-      slot(nq+1:nq+NW_ADIM) = [(iwAdim + s, s = 1, NW_ADIM)]
-      qname(nq+1:nq+NW_ADIM) = [character(len=5) :: 'We', 'Oh', 'Re', 'St']; nq = nq + NW_ADIM
-    endif
-    gbase = 0; if (erosionOn) gbase = nm
-    nvar = gbase + nm + nq*nm; if (erosionOn) nvar = nvar + 1
 
     orion%tec%node     = .false.
     orion%tec%bc       = .false.
@@ -1408,7 +1376,7 @@ contains
         allocate(zb%mesh(1:3, 0:hi(1)-lo(1), 0:hi(2)-lo(2), 0:hi(3)-lo(3)))
         zb%mesh = blk%node(:, lo(1):hi(1), lo(2):hi(2), lo(3):hi(3))
         zb%Ni = hi(1) - lo(1); zb%Nj = hi(2) - lo(2); zb%Nk = hi(3) - lo(3)
-        allocate(zb%vars(1:nvar, max(zb%Ni,1), max(zb%Nj,1), max(zb%Nk,1)))
+        allocate(zb%vars(1:2*nm+2, max(zb%Ni,1), max(zb%Nj,1), max(zb%Nk,1)))
         zb%vars = 0._R8
         do n = 1, blk%face(f)%Nn
           do m = 1, blk%face(f)%Nm
@@ -1423,17 +1391,12 @@ contains
             end select
             ermSum = 0._R8
             do mat = 1, nm
-              if (erosionOn .and. acc(2,mat,m,n) > 0._R8) &
-                zb%vars(mat, cell(1), cell(2), cell(3)) = acc(1,mat,m,n)/acc(2,mat,m,n)
-              zb%vars(gbase+mat, cell(1), cell(2), cell(3)) = acc(2,mat,m,n)/area
+              zb%vars(mat, cell(1), cell(2), cell(3)) = acc(2,mat,m,n)/area
+              if (acc(2,mat,m,n) > 0._R8) zb%vars(nm+mat, cell(1), cell(2), cell(3)) = acc(1,mat,m,n)/acc(2,mat,m,n)
               ermSum = ermSum + acc(1,mat,m,n)
-              if (acc(2,mat,m,n) > 0._R8) then
-                do q = 1, nq
-                  zb%vars(nvar-(nq-q+1)*nm+mat, cell(1), cell(2), cell(3)) = acc(slot(q),mat,m,n)/acc(2,mat,m,n)
-                enddo
-              endif
             enddo
-            if (erosionOn) zb%vars(2*nm+1, cell(1), cell(2), cell(3)) = ermSum/(area*rhoWall)
+            zb%vars(2*nm+1, cell(1), cell(2), cell(3)) = ermSum/area
+            zb%vars(2*nm+2, cell(1), cell(2), cell(3)) = ermSum/(area*rhoWall)
           enddo
         enddo
         end associate
@@ -1441,20 +1404,13 @@ contains
     enddo
 
     varnames = ''
-    if (erosionOn) then
-      do mat = 1, nm
-        varnames = varnames//'"er-'//trim(material(mat)%matName)//'"'
-      enddo
-    endif
     do mat = 1, nm
       varnames = varnames//'"g-'//trim(material(mat)%matName)//'"'
     enddo
-    if (erosionOn) varnames = varnames//'"rdot"'
-    do q = 1, nq
-      do mat = 1, nm
-        varnames = varnames//'"'//trim(qname(q))//'-'//trim(material(mat)%matName)//'"'
-      enddo
+    do mat = 1, nm
+      varnames = varnames//'"er-'//trim(material(mat)%matName)//'"'
     enddo
+    varnames = varnames//'"g-ero""rdot"'
     write(*,*)
     write(*,*)' Writing tec-format file: wall.tec'
     write(*,*)

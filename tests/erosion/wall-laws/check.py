@@ -15,7 +15,7 @@ Gates
   L0  the run ends normally; the log names A: Oka and B: Neilson-Gilchrist with the constants it uses, n1, n2 and
       k2 the correlations s Hv^q (ES12.5 prints)
   L1  er-A and er-B per cell = sum(mdot E)/sum(mdot) over the streams that hit it (the groups cancel), 0 elsewhere
-  L2  g-A, g-B per cell = groups x sum(mdot)/(dy dz); rdot = (g-A er-A + g-B er-B)/rho_wall
+  L2  g-A, g-B per cell = groups x sum(mdot)/(dy dz); g-ero = g-A er-A + g-B er-B, rdot = g-ero/rho_wall
   L3  the deck covers both branches of Neilson-Gilchrist and its threshold: a stream with alpha < alpha0 and
       V sin(alpha) <= k, one with alpha > alpha0 and V sin(alpha) > k; the two streams of cell (1,1) differ in angle
   L4  ref-direct/: this deck with n1, n2 and k2 given as values (the correlations, 17 digits): the same wall.tec
@@ -118,7 +118,7 @@ def expected(cfg):
     for cell, (mA, mB, m) in sums.items():
         gA, gB = GROUPS["A"] * m / (DY * DZ), GROUPS["B"] * m / (DY * DZ)
         exp[cell] = {"er-A": mA / m, "er-B": mB / m, "g-A": gA, "g-B": gB,
-                     "rdot": (gA * mA / m + gB * mB / m) / rho}
+                     "g-ero": gA * mA / m + gB * mB / m, "rdot": (gA * mA / m + gB * mB / m) / rho}
     return exp, A, B
 
 
@@ -130,7 +130,7 @@ def cell_values(zone, name):
 def compare(zone, exp, label):
     """Worst relative difference of every variable against the oracle; exact zero where no stream hits."""
     rc, worst = 0, {}
-    for name in ("er-A", "er-B", "g-A", "g-B", "rdot"):
+    for name in ("er-A", "er-B", "g-A", "g-B", "g-ero", "rdot"):
         got = cell_values(zone, name)
         w = 0.0
         for c, val in got.items():
@@ -216,7 +216,7 @@ def main():
         else:
             print(f"L1 {name} in the {len(exp)} hit cells = sum(mdot E)/sum(mdot) of the oracle: worst "
                   f"{worst[name]:.1e} <= {REL:.0e}, 0 elsewhere PASS")
-    for name in ("g-A", "g-B", "rdot"):
+    for name in ("g-A", "g-B", "g-ero", "rdot"):
         if worst[name] > REL:
             rc |= fail(f"L2 {name}: worst {worst[name]:.2e} relative")
         else:

@@ -40,7 +40,7 @@ and 7 hit below α0 and with V sin α ≤ k (cutting alone); streams 1 and 8 sha
 |---|---|---|---|
 | L0 | the run ends normally; the log names A: Oka and B: Neilson-Gilchrist with the constants it uses, n1, n2, k2 the correlations s·Hv^q | 6e-6 (ES12.5) | within |
 | L1 | `er-A`, `er-B` in the 7 hit cells = Σ ṁ E / Σ ṁ of the oracle (the groups cancel); exactly 0 in the 18 others | 1e-12 relative | 3.9e-15, 1.8e-15 |
-| L2 | `g-A`, `g-B` = groups × Σ ṁ / (dy dz); `rdot` = (g-A er-A + g-B er-B)/ρ_wall | 1e-12 relative | 1.5e-16; 1.9e-15 |
+| L2 | `g-A`, `g-B` = groups × Σ ṁ / (dy dz); `g-ero` = g-A er-A + g-B er-B, `rdot` = g-ero/ρ_wall | 1e-12 relative | 1.5e-16; 1.9e-15 |
 | L3 | the deck covers both branches of Neilson-Gilchrist and its threshold (streams 6, 7 below α0 and k; the others above), and cell (1,1)'s two impacts differ in angle | exact | — |
 | L4 | `ref-direct/`: the deck with `n1`, `n2`, `k2` as values (the correlations, 17 digits): `er-A`, `er-B`, `rdot` the same | 1e-13 relative | 0 |
 

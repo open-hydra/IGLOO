@@ -13,7 +13,6 @@ in [Output Files](../reference/output-files.md).
 | `out-injection` | `on` | the injection records, `injection-<mat>.dat`: the state of every injected parcel as it enters ([Injection records](../reference/output-files.md#injection-records)) |
 | `traj-variables` | `mech thermo` | the column groups of the trajectory, scatter and snapshot rows, any of `mech`, `thermo`, `adim`; `all` for the three, `none` for none ([Row variables](#row-variables)). Another word stops the run |
 | `stokes-length` | — | the length $L$ [m] of the Stokes number of `adim`; absent or ≤ 0: the shortest edge of the parcel's cell |
-| `wall-variables` | — | the groups of impact values `wall.tec` holds, any of `mech`, `thermo`, `adim`; `all` for the three, `none` for none ([The wall file](#the-wall-file)). Another word stops the run |
 | `out-time` | `off` | `on` adds the parcel's time [s], after the column `ID`, to every trajectory and exit row |
 | `plane-x` | — | planes normal to $x$ at the listed positions [m], e.g. `plane-x = 0.001 0.18`: one record per crossing in `planes-<mat>.dat` ([Plane crossings](../reference/output-files.md#plane-crossings)). An empty value or a word that is not a number stops the run |
 | `timers` | `off` | `on` prints the wall time of each phase, the parcel counts and the load balance after each write ([Parallelization](../../development/parallelization.md#per-phase-timers)) |
@@ -23,7 +22,7 @@ The exit records (`outloc-<mat>.dat`) are always written.
 ## Row variables
 
 `traj-variables` chooses what a row of `trajectories-<mat>.dat`, `scatter-<mat>.dat` and `snapshot-<mat>.dat` holds,
-the way `wall-variables` does in MOSE: by groups. Every row holds `X Y Z`, the diameter `d_p`, the particle mass `m_p`
+by groups, the way `wall-variables` does for MOSE's wall file. Every row holds `X Y Z`, the diameter `d_p`, the particle mass `m_p`
 and the `ID`. The groups add their columns in this order, whatever the order of the words:
 
 ```ini
@@ -50,38 +49,6 @@ of `adim` take the gas where the parcel is, $s = |\mathbf u_g - \mathbf u_p|$ th
 | `Oh` | Ohnesorge, $\mu_p/\sqrt{\rho_p \sigma d}$ | a material with a breakup model |
 
 The exit, plane and injection records keep their columns.
-
-## The wall file
-
-`OUTPUT/wall.tec` describes what hits the walls: one zone per block face holding a wall cell, in MOSE's wall-file
-layout, the values at the centres of the face cells. A wall cell is a dispersed-phase wall (code 301), a chimera face
-toward a block of another phase (104), or a connection toward another phase with no partner cell (103). The file is
-written with `wall-variables`, with [`[IGLOO-Erosion]`](erosion.md), or with both.
-
-```ini
-[IGLOO-IO]
-wall-variables = mech thermo adim
-```
-
-Every file holds the incident mass flux `g-<mat>` [kg/(m² s)] of each material; `[IGLOO-Erosion]` adds `er-<mat>` before
-it and `rdot` after it. Then come the groups asked for, in this order, each value once per material. A value is the
-mean over the parcels of the material that hit the cell, weighted by their mass flow; it is 0 where none hit.
-
-| Group | Variable | Meaning | Unit |
-| :--- | :--- | :--- | :---: |
-| `mech` | `v-<mat>` | the speed at impact, $v$ | m/s |
-| | `vn-<mat>` | its component along the wall normal, $v_n$ | m/s |
-| | `alpha-<mat>` | the angle of impact from the wall surface, $\arcsin(v_n/v)$ | deg |
-| | `d-<mat>` | the diameter, $d$ | m |
-| `thermo` | `T-<mat>` | the temperature | K |
-| `adim` | `We-<mat>` | the Weber number of the impact, $\rho_p v_n^2 d/\sigma$ | — |
-| | `Oh-<mat>` | the Ohnesorge number, $\mu_p/\sqrt{\rho_p \sigma d}$ | — |
-| | `Re-<mat>` | the Reynolds number of the impact, $\rho_p v_n d/\mu_p$ | — |
-| | `St-<mat>` | the Stokes number of the collision, $\rho_p v_n d/(9\mu_g)$, $\mu_g$ the gas viscosity where the parcel leaves | — |
-
-$\rho_p$, $\sigma$ and $\mu_p$ are the particle's density, surface tension and liquid viscosity at its temperature:
-`sigma` and `mu-liq` of [`[IGLOO-Phase]`](../phase.md), or the `Sigma` and `Viscosity` columns of `properties.dat`. A
-material without one of them gets 0 for the numbers that need it.
 
 ## Trajectory rows
 

@@ -1236,14 +1236,6 @@ igloo_e2e_case(wall-flux erosion/wall-flux "e2e;erosion;io")
 # constants, n1 n2 k2 from their correlations), B Neilson-Gilchrist (Table I, k = 20 m/s): er-A, er-B, g, rdot per
 # cell against an independent oracle of the two laws; ref-direct/ gives n1, n2, k2 as values: the same wall.tec.
 igloo_e2e_case(wall-laws erosion/wall-laws "e2e;erosion;io")
-# wall-groups: wall-flux's box and streams with [IGLOO-IO] wall-variables = mech thermo adim and no [IGLOO-Erosion]: wall.tec's
-# g-<mat> and the nine group values per wall cell and material against the flow-weighted means of the streams'
-# straight lines; injection-<mat>.dat against [IGLOO-BC]; ref-erosion/ (the groups after rdot, the same values);
-# ref-plain/ (neither key and out-injection = off: no wall file, no injection file, the same exit records).
-igloo_e2e_case(wall-groups erosion/wall-groups "e2e;erosion;io")
-# An wall-variables token that names no group stops the run.
-igloo_refusal_case(refuse-wall-variables-token erosion/refusals/wall-variables-token
-                   "IGLOO: unknown output-variables token" "e2e;refusal;erosion;io")
 # [IGLOO-Erosion] refusals on wall-flux's case (INPUT symlinked, materials A and B), each RED on the reader without
 # its check: the missing and the empty model stop at the next check (another payload), one token for two materials
 # reads past its list and stops at the unknown-token check, an unknown token and the missing or negative
@@ -1756,6 +1748,12 @@ igloo_e2e_case(exit-census infrastructure/exit-census "e2e;infrastructure;io")
 # (the key absent: the same bytes without the adim columns), ref-none/ (X Y Z d_p m_p ID alone), ref-cell/ (adim
 # alone, the Stokes number on the cell's edge).
 igloo_e2e_case(traj-variables infrastructure/traj-variables "e2e;infrastructure;io")
+# A traj-variables token that names no group stops the run.
+igloo_refusal_case(refuse-traj-variables-token infrastructure/traj-variables-token
+                   "IGLOO: unknown traj-variables token" "e2e;refusal;infrastructure;io")
+# injection-records: wall-flux's box and streams: injection-<mat>.dat, one zone per group, every record its stream's
+# [IGLOO-BC] state, m_p, npdot and ID; ref-off/ (out-injection = off): no injection file, the same exit records.
+igloo_e2e_case(injection-records infrastructure/injection-records "e2e;infrastructure;io")
 
 # vv-order, check-order: the V&V figures (verify.py) and the printouts of the gates that pick parcels (check.py) are
 # the same whatever the order of the records of each zone of the .dat files and of a trajectory file's zones

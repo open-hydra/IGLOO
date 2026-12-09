@@ -12,7 +12,7 @@ module IGLOO_Register
   integer,           target :: d_i(20)
   real(R8),          target :: d_r(64)
   real(R8),          target :: d_a(48,3)
-  character(len=64), target :: d_s(33)
+  character(len=64), target :: d_s(32)
 
 contains
 
@@ -59,13 +59,7 @@ contains
     call reg%add('IGLOO-IO','out-injection',d_s(31),'on', &
       'Write per-material injection-*.dat: one record per injected parcel, its state at injection (position, '// &
       'velocity, temperature, diameter, particle mass, mass flow, number rate, ID)','on, off',.false.)
-    call reg%add('IGLOO-IO','wall-variables',d_s(32),'-', &
-      'Groups of impact means in wall.tec, space-separated, per wall face cell and material, weighted by the '// &
-      'mass flow of the parcels that hit the cell: mech = speed, normal speed, angle from the surface, diameter; '// &
-      'thermo = temperature; adim = Weber, Ohnesorge, Reynolds and Stokes numbers of the impact; all = the three; '// &
-      'with a group and no [IGLOO-Erosion], wall.tec holds the mass flux and the groups; absent or none = no group', &
-      'mech, thermo, adim, all, none',.false.)
-    call reg%add('IGLOO-IO','traj-variables',d_s(33),'mech thermo', &
+    call reg%add('IGLOO-IO','traj-variables',d_s(32),'mech thermo', &
       'Column groups of the trajectory, scatter and snapshot rows, space-separated, after X Y Z (d_p, m_p and ID '// &
       'always follow): mech = U V W; thermo = T (and a P2T material''s surface temperature); adim, at the row''s '// &
       'end = the Stokes number, the Reynolds and Mach numbers of the slip, the Nusselt number with thermo, the '// &

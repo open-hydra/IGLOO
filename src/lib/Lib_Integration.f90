@@ -32,8 +32,7 @@ contains
     use IGLOO_particles,  only: obj_particle, eps
     use IGLOO_bcBox,      only: axisymFold, sectorDs, stallStep
     use IGLOO_data_block, only: obj_block, obj_flowblock, obj_eulerblock, obj_sourceblock, obj_wallblock
-    use IGLOO_Lib_Erosion, only: isWallCode, erosionRatio, erosionOn, wallMech, wallThermo, wallAdim, &
-                                 iwMech, iwThermo, iwAdim, wallSig, wallMup, wallSigTab, wallMupTab
+    use IGLOO_Lib_Erosion, only: isWallCode, erosionRatio
     use IGLOO_Lib_Properties
     use Lib_Equations
     use Lib_RHS, only: packAuxVars, nauxvar, packAuxState, unpackAuxState,     &
@@ -1573,13 +1572,11 @@ contains
     end subroutine handleGeoEvent
 
 
-    !> The wall impact of a parcel that left through a wall cell joins the cell's sums: its flow npdot*m; with
-    !  [IGLOO-Erosion], its eroded flow, the flow times its erosion ratio at its speed and angle from the surface at
-    !  the crossing point; and the flow times each value of the wall-variables groups.
+    !> The wall impact of a parcel that left through an eroding wall cell: its flow npdot*m and its eroded flow, the flow
+    !  times its erosion ratio at its speed and angle from the surface at the crossing point, join the cell's sums.
     subroutine depositErosion()
-      use IGLOO_Lib_Properties, only: tableValue, Tmin, Tmax
       integer  :: wb, wf, wm, wn, wmat
-      real(R8) :: mdotW, ermW, vmag, nmag, sinA, nn(3), vn, sig, mul, q(4)
+      real(R8) :: mdotW, ermW, vmag, nmag, sinA, nn(3)
 
       wb = part%exitCell(1); wf = part%exitCell(2); wm = part%exitCell(3); wn = part%exitCell(4)
       if (wb < 1 .or. wf < 1) return
@@ -1592,45 +1589,12 @@ contains
       nmag  = norm2(nn)
       sinA  = 0._R8
       if (vmag > 0._R8 .and. nmag > 0._R8) sinA = min(1._R8, abs(dot_product(part%vImp, nn))/(vmag*nmag))
-      ermW  = 0._R8
-      if (erosionOn) ermW = mdotW*erosionRatio(wmat, vmag, asin(sinA), part%d, part%rho)
+      ermW  = mdotW*erosionRatio(wmat, vmag, asin(sinA), part%d, part%rho)
       !$OMP ATOMIC UPDATE
       wallblock(wb)%face(wf)%acc(1,wmat,wm,wn) = wallblock(wb)%face(wf)%acc(1,wmat,wm,wn) + ermW
       !$OMP ATOMIC UPDATE
       wallblock(wb)%face(wf)%acc(2,wmat,wm,wn) = wallblock(wb)%face(wf)%acc(2,wmat,wm,wn) + mdotW
-      vn = vmag*sinA
-      !> mech: speed, normal speed [m/s], angle from the surface [deg], diameter [m]
-      if (wallMech) call addWall(iwMech, [vmag, vn, 180._R8/pi*asin(sinA), part%d])
-      !> thermo: temperature [K]
-      if (wallThermo) call addWall(iwThermo, [part%tp])
-      !> adim: We = rho vn^2 d/sigma, Oh = mu/sqrt(rho sigma d), Re = rho vn d/mu (the particle's rho, sigma, mu at
-      !  its temperature; 0 without the property), St = rho vn d/(9 mu_gas)
-      if (wallAdim) then
-        if (wallSigTab(wmat)) then; sig = tableValue(sigTab, Tmin, Tmax, part%tp); else; sig = wallSig(wmat); endif
-        if (wallMupTab(wmat)) then; mul = tableValue(mupTab, Tmin, Tmax, part%tp); else; mul = wallMup(wmat); endif
-        q = 0._R8
-        if (sig > 0._R8) q(1) = part%rho*vn*vn*part%d/sig
-        if (sig > 0._R8 .and. mul > 0._R8) q(2) = mul/sqrt(part%rho*sig*part%d)
-        if (mul > 0._R8) q(3) = part%rho*vn*part%d/mul
-        if (gasState(6) > 0._R8) q(4) = part%rho*vn*part%d/(9._R8*gasState(6))
-        call addWall(iwAdim, q)
-      endif
     end subroutine depositErosion
-
-
-    !> Add mdot*v(:) to the slots after i0 of the parcel's exit cell.
-    subroutine addWall(i0, v)
-      integer,  intent(in) :: i0
-      real(R8), intent(in) :: v(:)
-      integer  :: s
-      real(R8) :: w
-      do s = 1, size(v)
-        w = part%npdot*part%m*v(s)
-        !$OMP ATOMIC UPDATE
-        wallblock(part%exitCell(1))%face(part%exitCell(2))%acc(i0+s, part%mID, part%exitCell(3), part%exitCell(4)) = &
-          wallblock(part%exitCell(1))%face(part%exitCell(2))%acc(i0+s, part%mID, part%exitCell(3), part%exitCell(4)) + w
-      enddo
-    end subroutine addWall
 
 
 
