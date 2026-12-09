@@ -31,7 +31,8 @@ ref-tboil
 ref-ini
 # breakup-per-material runs one sibling per material into ref-A/ to ref-D/ (its check.py)
 ref-[A-D]
-# two-fam-bc-2blk runs its one-block sibling into ref-1blk/ (tests/infrastructure/two-fam-bc-2blk/check.py)
+# two-fam-bc-2blk runs its one-block sibling into ref-1blk/ (tests/infrastructure/two-fam-bc-2blk/check.py), and
+# cut-box-cross the box as one block (tests/infrastructure/cut-box-cross/check.py)
 ref-1blk
 # two-fam-bc-2blk-mollify also runs it unsmoothed into ref-1blk-raw/ (tests/infrastructure/two-fam-bc-2blk-mollify/check.py)
 ref-1blk-raw
@@ -87,6 +88,8 @@ ref-ord2
 ref-burnout
 # burnout-direct runs its enthalpy-state sibling into ref-varcp/ (tests/combustion/burnout-direct/check.py)
 ref-varcp
+# cut-box-shift-mollify runs itself unsmoothed into ref-nomollify/ (tests/infrastructure/cut-box-shift-mollify/check.py)
+ref-nomollify
 # Verification build tree lives INSIDE build/ (build/verif), so the `build` rule above
 # already covers it; build_*/ stays as a guard against stray out-of-tree variants.
 build_*/

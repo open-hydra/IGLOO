@@ -14,13 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   inconsistency of the file, of the 105/106 donors and weights (a donor, a piece or a record outside its pair
   included), a chimera record beside them and an inlet the owner covers stops the setup with its reason, and the
   setup line counts the pairs, facelets, cut cells, groups and retired cells. Volumes are checked against IGLOO's to
-  1e-9 relative. A valid cut-overlap mesh then stops with
-  `IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`: no parcel is tracked on it yet.
+  1e-9 relative. A valid cut-overlap mesh is tracked at gas order 1 (below); at gas order 2 the setup stops with
+  `IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version`.
   `IGLOO_Mod_Exchange` answers `owner_of`, `cut_class` and `group_volume` for a cell. `tests/tools/make_cut_case.py`
   writes cut-overlap fixtures of axis-aligned blocks by BCB's rules. Tests `test_cut_reader`, `refuse-cut-*` (a
-  case per check, six accepted controls); `refuse-cut-code` and `refuse-cut-code-106` (105/106 records without the cut
+  case per check, five accepted controls at gas order 2); `refuse-cut-code` and `refuse-cut-code-106` (105/106 records without the cut
   file) stop at the missing file. See docs/user/reference/connected-faces.md.
-- Cut-overlap meshes, what the parcels deposit (not yet reached: the setup still stops at a valid cut-overlap mesh).
+- Cut-overlap meshes, what the parcels deposit.
   A parcel's deposits go to the cell holding its geometry cell's data (`IGLOO_cut`'s `deposit_cell`: the cell, or
   its group's holder) at both gas orders, a per-volume (Eulerian) deposit divided by the volume those data refer to
   (`deposit_volume`), and the accumulators keep the geometry cells' shape there at gas order 2; the absorbed, removed
@@ -32,6 +32,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   cells' `cut_class` there. `IGLOO_Mod_Exchange`'s `add_absorption_rate`, `add_removal_rate` and `add_birth_rate`
   refuse a retired cell and a group's other member with their reasons; a birth starts at the position its cell
   stands for (a cut cell's open centroid). Tests `test_cut_owner`, `test_mollify_blocks` U-C1..U-C8.
+- Cut-overlap meshes, the tracking (gas order 1): a point of a cut block that its owner block covers is the owner's.
+  Each cell search that places a parcel in a cut or retired cell (`findParticle`, the connected-cell search, the
+  injection, the births of a coupler, which are now located by the cell search there) hands it to the owner's cell
+  holding it, searched from the cell's seeds (`claimOwner`); a step starting in a cut cell ends where it enters the
+  owner, on the nearest piece's plane; a parcel leaving the owner through a 105 facelet continues in the cut block
+  through the facelet's donor, one leaving the cut block through a 106 facelet goes to the owner's cell holding it.
+  The log prints per sweep the entries into and exits from the owner blocks, the retired cells' points no owner cell
+  held and the parcels lost at a 106 facelet. Tests `cut-box-cross` (a parcel crossing G, H and G again: the box as
+  one block's trajectories and fields), `cut-box-shift` (each owner cell's share against Stokes relaxation),
+  `cut-box-shift-mollify`, `repeat-cut-shift`, `threads-cut-box-shift-mollify`, `mpi-consistency-cut` (MPI builds;
+  the consistency gate compares the cut-overlap log lines), `test_cut_owner` W6 and W7.
 
 ## [2.0.1] - 2026-12-10
 

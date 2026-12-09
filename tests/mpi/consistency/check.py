@@ -7,7 +7,7 @@ The other cases under `tests/mpi/` prove that each case's own oracle still passe
 That is necessary and not sufficient: an oracle checks PHYSICS, and the things MPI can break here are
 mostly not physics. This gate compares runs of the same binary over a rank axis (1 vs 4 ranks at the
 ctest thread count) and a thread axis (4 ranks at 1 and at 5 threads per rank) against the 1-rank
-run, on five axes:
+run, on six axes:
 
   1. WITNESS -- the 4-rank run must report `MPI ranks = 4` and the 1-rank run must NOT print the line
      at all. Without this the gate is vacuous in the most likely wrong configuration: a USE_MPI=OFF
@@ -30,6 +30,10 @@ run, on five axes:
      1e-12 of the line's largest magnitude: the root prints what the mirror copied, which equals the
      1-rank total only when the mirror runs on the rank-summed fields. Inert where the 1-rank log has
      no such line.
+  6. CUT OVERLAP -- on a cut-overlap mesh (105/106 faces), every arm prints the 1-rank run's crossings line
+     (` [IGLOO] cut-overlap: <n> entries ...`, the same counts: every rank's parcels summed) and its
+     deposited-composite line, each value within 1e-12 of the line's largest magnitude (raw and final are
+     sums over the rank-summed fields). Inert where the 1-rank log has no such line.
 
 Plus an integration criterion: two runs that both produced nothing would agree perfectly. Every run
 must show particles that actually moved: the records of all its .dat files together span more than
@@ -61,6 +65,9 @@ MIN_RECORDS = 20          #> below this the comparison is too thin to mean anyth
 MIN_MOVE = 1.0e-9         #> metres; a particle that moved less never left its injection point
 TOL_MIRROR = 1.0e-12      #> axis 5: of the largest magnitude on the line
 MIRROR = re.compile(r"\[IGLOO\] chimera overlap: block (\d+) mirrored source \(mass, momentum, energy\):(.*)")
+CUT_LINES = (re.compile(r"\[IGLOO\] cut-overlap: (\d+) entries into an owner block, (\d+) exits from it, (\d+) "
+                        r"parcels located in a retired cell or handed to H at a 106 facelet, (\d+) lost"),
+             re.compile(r"\[IGLOO\] cut-overlap: deposited composite \(mass, momentum, energy\): raw(.*) final(.*)"))
 
 
 def data_lines(path):
@@ -123,6 +130,17 @@ def mirror_lines(text):
     return out
 
 
+def cut_lines(text):
+    """Axis 6: {0: crossing counts, 1: composite values} of the run log's cut-overlap lines (empty without the cut)."""
+    out = {}
+    for ln in text.split("\n"):
+        for q, rx in enumerate(CUT_LINES):
+            m = rx.search(ln)
+            if m:
+                out[q] = [float(x) for x in " ".join(m.groups()).split()]
+    return out
+
+
 def run(mpiexec, npflag, exe, arm, keep):
     n, t = arm
     shutil.rmtree("OUTPUT", ignore_errors=True)
@@ -169,7 +187,7 @@ def run(mpiexec, npflag, exe, arm, keep):
     if not snap:
         print(f"[FAIL] n={n}: no .dat output at all")
         return None
-    return snap, mirror_lines(text)
+    return snap, mirror_lines(text), cut_lines(text)
 
 
 def main():
@@ -180,7 +198,7 @@ def main():
 
     print(f"MPI consistency gate: {' vs '.join(label(a) for a in ARMS)}; the rank count, then the "
           f"thread count, is the only variable")
-    snaps, keeps, mirrors = {}, {}, {}
+    snaps, keeps, mirrors, cuts = {}, {}, {}, {}
     for arm in ARMS:
         keeps[arm] = f"tec_{tag(arm)}"
         shutil.rmtree(keeps[arm], ignore_errors=True)
@@ -188,7 +206,7 @@ def main():
         got = run(mpiexec, npflag, exe, arm, keeps[arm])
         if got is None:
             return 1
-        snaps[arm], mirrors[arm] = got
+        snaps[arm], mirrors[arm], cuts[arm] = got
         print(f"  {label(arm)}: " + "  ".join(
             f"{name}={h}({nr}r,{nl}L,{nz}Z)" for name, (h, nr, nl, nz, _) in sorted(snaps[arm].items())))
 
@@ -253,12 +271,27 @@ def main():
                 bad.append(f"block {b} mirrored totals differ beyond {TOL_MIRROR:.0e} of the line's largest "
                            f"value:\n      {label(ref)}: {vref}\n      {label(arm)}: {v}")
 
+    #> Axis 6.
+    for arm in ARMS[1:]:
+        if sorted(cuts[arm]) != sorted(cuts[ref]):
+            bad.append(f"cut-overlap lines {sorted(cuts[arm])} at {label(arm)}, {sorted(cuts[ref])} at {label(ref)}")
+            continue
+        for q, vref in sorted(cuts[ref].items()):
+            v = cuts[arm][q]
+            scale = max(abs(x) for x in vref) if vref else 0.0
+            tol = 0.0 if q == 0 else TOL_MIRROR * scale
+            if len(v) != len(vref) or any(abs(x - y) > tol for x, y in zip(v, vref)):
+                bad.append(f"cut-overlap {'crossings' if q == 0 else 'composite'} line differs:\n      "
+                           f"{label(ref)}: {vref}\n      {label(arm)}: {v}")
+
     if bad:
         for b in bad:
             print(f"  [FAIL] {b}")
         return 1
 
     nmir = f", {len(mirrors[ref])} mirrored-total line(s) equal" if mirrors[ref] else ""
+    if cuts[ref]:
+        nmir += f", {len(cuts[ref])} cut-overlap line(s) equal"
     print(f"  [PASS] {len(snaps[ref])} .dat byte-identical, layout identical, "
           f"{ntec} .tec comparison(s) within scale-relative {DEFAULT_TOL:.0e}{nmir}, across "
           f"{', '.join(label(a) for a in ARMS)}")

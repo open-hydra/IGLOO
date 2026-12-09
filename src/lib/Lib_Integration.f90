@@ -27,8 +27,8 @@ contains
                                 epsBurn, mBurnAbs,                         &
                                 planeOn, planeX, failAfter, maxInnerIter, nm, nsm, &
                                 carryColumns, procColumns, absColumns, rowCarry, rowProc, &
-                                trackProc, absorbs, removes
-    use IGLOO_particles,  only: obj_particle, eps
+                                trackProc, absorbs, removes, nCutEntry, nCutExit
+    use IGLOO_particles,  only: obj_particle, eps, ownerHolds
     use IGLOO_bcBox,      only: axisymFold, sectorDs, stallStep
     use IGLOO_data_block, only: obj_block, obj_flowblock, obj_eulerblock, obj_sourceblock, obj_wallblock
     use IGLOO_Lib_Erosion, only: isWallCode, erosionRatio
@@ -53,7 +53,7 @@ contains
                                         phUndercooled, breakupStateAtSwitch
     use IGLOO_Mod_MPI,     only: mpi_size_, region_fail, region_failed
     use IGLOO_overlap,     only: overlapCuts, chordInside
-    use IGLOO_cut,         only: cutMesh, deposit_cell, deposit_volume
+    use IGLOO_cut,         only: cutMesh, deposit_cell, deposit_volume, cutBlk, seedCount, owns_block, piece_distance
     use IGLOO_records,     only: recList, rec_emit, rec_emit_traj, rec_push, rec_break, &
                                  STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, &
                                  L_ROW, L_ROW_T, L_ROW_F, L_ROW_TF, L_ROW_S, L_ROW_TS, &
@@ -137,6 +137,10 @@ contains
     real(R8) :: mdotSeg           !> model 3: the stream flow over this segment, before a shed at its end
     real(R8) :: hShed, vShed
     logical  :: atGasBoundary, wasBoundary   ! ord2: geo consulted only at gas-boundary cells
+    !> A cut-overlap mesh: the parcel's cell is a cut cell (class 1) of a cut block, cutLine its line of CELLS; the
+    !  step's end lies inside the owner block (cutIn); the block before a relocation
+    logical  :: inCut, cutIn
+    integer  :: cutLine, bPrev
     real(R8) :: geoHexNorms(3,2,6), geoHexCentroids(3,2,6)
     real(R8) :: gasHexNorms(3,2,6), gasHexCentroids(3,2,6)
     logical  :: geoHexDegen(2,6), gasHexDegen(2,6)
@@ -348,7 +352,7 @@ contains
             '[WARNING] Inner loop > ',maxInnerIter,' iter, part=',part%ID,' ==> marking gone'
           call revertToLastAccepted()
           !> The reverted state crossed nothing: the cut step's crossing flags go with it.
-          IamOut = .false.; newGas = .false.; sectorOut = .false.
+          IamOut = .false.; newGas = .false.; sectorOut = .false.; cutIn = .false.
           exit
         endif
         t1     = part%time
@@ -504,7 +508,7 @@ contains
       if (present(cuts)) call depositCuts()
 
       !> Wedge sector exit: fold the azimuth back into the band after the deposits, before the cell logic.
-      foldOnly = sectorOut .and. .not.(newGas .or. IamOut)
+      foldOnly = sectorOut .and. .not.(newGas .or. IamOut .or. cutIn)
       if (sectorOut) then
         if (rowsNew) call trajRow(preRow, nPre, layPre)
         call axisymFold(part%stateVar, nSect=nSect)
@@ -562,19 +566,21 @@ contains
         if (newGas .or. IamOut) then; nCross = nCross + 1; part%Ncell = 0
         elseif (.not.(foldOnly .or. capEnd)) then;  part%Ncell = part%Ncell + 1; endif
       else
-        !> ord1: geo-driven.
-        if (IamOut) then
+        !> ord1: geo-driven; on a cut-overlap mesh a step into the owner block from a cut cell relocates too.
+        if (IamOut .or. cutIn) then
+          bPrev = b
           call relocate(); b = part%i(1)
           call geoblock(b)%getVertices(part%i(2:4),vert, norms=geoHexNorms, centroids=geoHexCentroids, degen=geoHexDegen, &
               tol=geoHexTol)
+          if (cutMesh) call cutCrossing()
         endif
-        if (newGas) then
+        if (newGas .or. cutIn) then
           part%igas = part%i(2:4)
           call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
         if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
-        elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; endif
+        elseif (IamOut .or. cutIn) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; endif
       endif
 
       !> Wedge safety net: fold a segment that ended past a k-plane together with an x-y crossing.
@@ -991,6 +997,7 @@ contains
 
       deltat = safety*deltat
       newGas = .false.; IamOut = .false.; exitLoop = .false.; eventFlag = .false.; startedOut = .false.
+      cutIn = .false.
       burnedOut = .false.; sectorOut = .false.
       kickPend = .false.; kickDV = 0._R8
       solidEv = .false.; sEv = 0._R8; whichEv = 0
@@ -1063,14 +1070,14 @@ contains
         part%oldState(4:6) = part%oldState(4:6) + kickDV
       endif
       !> Segment consumed with no interrupt: finalize, never re-invoke on the null interval.
-      if (.not.(IamOut .or. newGas .or. eventFlag .or. sectorOut)) exitLoop = .true.
+      if (.not.(IamOut .or. newGas .or. eventFlag .or. sectorOut .or. cutIn)) exitLoop = .true.
       capEnd = exitLoop .and. t2 < t2Seg
       !> Sliver-escape hop: finalize at the moved position without refinement.
       if (startedOut) exitLoop = .true.
       if (exitLoop) then
         doLoop = .false.
         !> Solidification event alone on the step: interpolate to the crossing, then jump by absolute assignment.
-        if (solidEv .and. .not.(IamOut .or. newGas .or. sectorOut)) then
+        if (solidEv .and. .not.(IamOut .or. newGas .or. sectorOut .or. cutIn)) then
           y  = oldLocal + sEv*(y - oldLocal)
           t1 = timeLocal + sEv*(t1 - timeLocal)
           wAcc = wAccOld + sEv*(wAcc - wAccOld)
@@ -1078,7 +1085,7 @@ contains
         !> Planes and scatter markers the finalized step crosses, before the phase jump and the breakup event.
         if (planeOn) call emitPlanes(timeLocal, oldLocal, t1, y)
         if (scatOn .and. dNscat>0._R8) call emitScatter(timeLocal, oldLocal, t1, y)
-        if (solidEv .and. .not.(IamOut .or. newGas .or. sectorOut)) then
+        if (solidEv .and. .not.(IamOut .or. newGas .or. sectorOut .or. cutIn)) then
           phaseEv = nint(stateLocal(ind_sph))
           if (mod_propFlags(1)) then
             call solidTransitionTab(whichEv, hTab, part%cpSol, part%Tmelt, part%hFus, y(7), y(8), phaseEv)
@@ -1181,6 +1188,7 @@ contains
         if (dout>eps) then
           dir  = deltaS/dout
           if     (IamOut)    then; din = part%computeDs(vert,dir)
+          elseif (cutIn)     then; din = piece_distance(cutLine, part%oldState(1:3), dir)
           elseif (newGas)    then; din = part%computeDs(gasVert,dir)
           elseif (sectorOut) then; din = sectorDs(part%oldState(1:3),dir)   ! exact: the k-plane is a plane
           else;                    din = dout/nStep; endif
@@ -1289,6 +1297,7 @@ contains
       real(R8) :: gOld, gEnd
       real(R8) :: vEvt(3)   !> the velocity breakupEvent works on (Y stays the solver's)
       real(R8) :: tProc     !> a tracked material: the parcel's temperature at this step's end
+      integer  :: hcIn(4)   !> the owner block's cell holding the step's end (cut cell)
       logical  :: brkOn     !> the breakup event acts on this step
       real(R8), parameter :: oneThird=0.3333333333333333_R8, sixOverPi=1.90985931710274403_R8
 
@@ -1313,11 +1322,16 @@ contains
                                                          sectorOut,gasHexTol)
       elseif (IamOut) then; newGas = .true.; endif
       if (ord2 .and. newGas) call outerFacesOnly(y(1:3))
+      !> A cut cell of a cut block: a step that ends inside the owner block, still in this cell, ends the segment
+      !  there (the segment's start is never tested)
+      cutIn = .false.
+      if (inCut .and. NR > 1 .and. .not.IamOut) cutIn = ownerHolds(geoblock, y(1:3), oldLocal(1:3), oldLocal(4:6), &
+                                                                   cutLine, .false., hcIn)
 
       !> Locator-lost start: suppress containment interrupts until the particle has moved escapeDist.
       if (NR == 1) startedOut = (IamOut .or. newGas) .and. part%lost
       if (startedOut .and. norm2(y(1:3)-part%oldState(1:3)) <= escapeDist) then
-        IamOut = .false.; newGas = .false.; sectorOut = .false.
+        IamOut = .false.; newGas = .false.; sectorOut = .false.; cutIn = .false.
       endif
 
       !> Burnout test on the droplet mass (model 8: the metal's), consumption models only. A burning model removes a
@@ -1396,7 +1410,7 @@ contains
         if (ind_sb1 > 0) stateLocal(ind_sb1:ind_sb2) = brkupState(1:nbrkst)
       endif
 
-      if (IamOut .or. newGas .or. eventFlag .or. burnedOut .or. sectorOut .or. solidEv) then
+      if (IamOut .or. newGas .or. eventFlag .or. burnedOut .or. sectorOut .or. solidEv .or. cutIn) then
         IRTRN = -2724
         return
       endif
@@ -1438,7 +1452,34 @@ contains
         call setAtGasBoundary()
       endif
       call gasblock(b)%gasProperties(gas,part%igas,part%mID)
+      call cutEntry()
     end subroutine refreshCellEntry
+
+    !> A cut-overlap mesh: whether the parcel's cell is a cut cell (class 1) with pieces, tested for the owner block
+    !  at every accepted step, and its line of CELLS.
+    subroutine cutEntry()
+      inCut = .false.; cutLine = 0
+      if (.not. cutMesh) return
+      if (part%i(1) < 1) return
+      if (cutBlk(part%i(1))%cls(part%i(2), part%i(3), part%i(4)) /= 1) return
+      cutLine = cutBlk(part%i(1))%line(part%i(2), part%i(3), part%i(4))
+      inCut = seedCount(cutLine) > 0
+    end subroutine cutEntry
+
+    !> A cut-overlap mesh, after a relocation from block bPrev: an entry into an owner block from the block it cuts,
+    !  or an exit from it, counted; the new cell's cut state.
+    subroutine cutCrossing()
+      if (.not. part%gone .and. b /= bPrev) then
+        if (owns_block(b, bPrev)) then
+          !$OMP ATOMIC
+          nCutEntry = nCutEntry + 1
+        elseif (owns_block(bPrev, b)) then
+          !$OMP ATOMIC
+          nCutExit = nCutExit + 1
+        endif
+      endif
+      call cutEntry()
+    end subroutine cutCrossing
 
     !> A pinned parcel whose point lies in its injection cell by the test that pinned it (the 12-plane
     !  test of the cell, also on a one-layer mesh) takes that cell, with no search.
@@ -1451,6 +1492,8 @@ contains
       if (.not. isPointInsideHexahedron12(part%pInj, v)) return
       part%i = part%iInj; part%wasin = .true.; part%lost = .false.
       injCellHolds = .true.
+      !> a cut cell's point the owner block covers is the owner block's
+      if (cutMesh) call part%claimOwner(geoblock)
     end function injCellHolds
 
     !> A point outside the gas dual cell (newGas) through outer faces only -- faces with no dual cell beyond, the cell

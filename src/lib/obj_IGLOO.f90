@@ -20,7 +20,7 @@ module IGLOO_module
     type(linkDonors) :: donors
     !> Gas-order 2 with a 101 or 201 face: the vertex classes of the dual across those faces, built once.
     type(vertexClass),     allocatable :: classes(:)
-    !> A face cell carries 101, 103, 201, 102 or 100: solve reports the block changes.
+    !> A face cell carries 101, 103, 201, 102, 100 or 105: solve reports the block changes.
     logical :: connFaces = .false.
     !> Chimera faces only: each cell's covering cells in the other blocks and its coverage count.
     type(overlapMap) :: ovl
@@ -153,11 +153,12 @@ contains
       endif
     endif
     call read_cdp_bc_file(IGLOO_phase_prefix,self%material,self%geoblock,self%gasblock)
-    !> A cut-overlap mesh (105/106 records): its cut file read and checked; this version tracks no parcel on it.
+    !> A cut-overlap mesh (105/106 records): its cut file read and checked; this version tracks parcels on it at gas
+    !  order 1 only.
     call read_cut_file(IGLOO_phase_prefix, self%geoblock)
-    if (cutMesh) then
-      write(*,'(A)') '[ERROR] IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
-      error stop 'IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version'
+    if (cutMesh .and. ord2) then
+      write(*,'(A)') '[ERROR] IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version'
+      error stop 'IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version'
     endif
     !> [IGLOO-Erosion]: the faces holding a wall cell and their sums (an empty entry per block otherwise).
     call setupWall(self%geoblock, self%wall, nm, nWallFace)
@@ -428,7 +429,7 @@ contains
                                 trajOn, scatOn, dNscat, npFloor, scatterFloor, trajSample, threshold, &
                                 probeOn, probeIDs, axisym, nSectorFold, nMultiFold, nStencilRefresh, &
                                 nConnHit, nSweepHit, nRimExit, nInjNoCell, nDualMiss, nInjMoved, nKHRTwarn, &
-                                nInjNoRatio, &
+                                nInjNoRatio, nCutEntry, nCutExit, nCutRetired, nCutLost, &
                                 unitSnap, snapOn, timeOn, tEnd, frozenOn, unitPlane, planeOn, &
                                 massTolBurnout, kMassTol
     use IGLOO_IC,         only: initialize_fields
@@ -489,6 +490,7 @@ contains
     nSectorFold = 0; nMultiFold = 0; nStencilRefresh = 0; nConnHit = 0; nSweepHit = 0; nRimExit = 0
     nInjNoCell = 0; nDualMiss = 0; nInjMoved = 0; nKHRTwarn = 0
     nInjNoRatio = 0
+    nCutEntry = 0; nCutExit = 0; nCutRetired = 0; nCutLost = 0
     allocate(nLKfail(nm)); nLKfail = 0
 
     sourceSwitch = self%srcSwitch
@@ -680,7 +682,7 @@ contains
         group: associate(gr => mat%group(g))
         !> A born-only line: the coupler's births join its residues
         if (mat%bornOnly .and. mat%births%n > 0) &
-          call drainBirths(gr, mat%births, mat%birthBase, mat%hTab, mat%rhoTab, self%gasblock)
+          call drainBirths(gr, mat%births, mat%birthBase, mat%hTab, mat%rhoTab, self%gasblock, self%geoblock)
         call gr%setup_particleODE()
         if (allocated(relTol)) deallocate(relTol); allocate(relTol(gr%neq)); relTol(:) = rtol
         if (allocated(absTol)) deallocate(absTol); allocate(absTol(gr%neq)); absTol(:) = atol
@@ -1075,6 +1077,7 @@ contains
                                                  foldStat(1), ' (multi-sector: ', foldStat(2), ')'
     endif
     if (self%connFaces) call reportBlockChanges()
+    if (cutMesh) call reportCutCrossings()
     noCell = [nInjNoCell]
     call mpi_allreduce_sum_i4_array(noCell, 1)
     if (mpi_is_root .and. noCell(1) > 0) write(*,'(A,I0,A)') ' [WARNING] ', noCell(1), &
@@ -1247,6 +1250,22 @@ contains
   end subroutine reportBlockChanges
 
 
+  !> A cut-overlap mesh: the sweep's parcels entering and leaving an owner block, located in a retired cell no cell of
+  !  the owner block holds or handed to it at a 106 facelet, lost at a 106 facelet; summed over the ranks, printed by
+  !  the root rank.
+  subroutine reportCutCrossings()
+    use IGLOO_variables, only: nCutEntry, nCutExit, nCutRetired, nCutLost
+    use IGLOO_Mod_MPI,   only: mpi_allreduce_sum_i4_array, mpi_is_root
+    implicit none
+    integer :: cnt(4)
+    cnt = [nCutEntry, nCutExit, nCutRetired, nCutLost]
+    call mpi_allreduce_sum_i4_array(cnt, 4)
+    if (mpi_is_root) write(*,'(A,4(I0,A))') ' [IGLOO] cut-overlap: ', cnt(1), ' entries into an owner block, ', cnt(2), &
+      ' exits from it, ', cnt(3), ' parcels located in a retired cell or handed to H at a 106 facelet, ', cnt(4), &
+      ' lost at a 106 facelet'
+  end subroutine reportCutCrossings
+
+
   !> Print the IGLOO banner.
   subroutine print_header()
     write(*,*)
@@ -1319,17 +1338,21 @@ contains
 
   !> The births a coupler added to a born-only material become parcels of its group pg, birth e on the rank that
   !  owns e (MPI): the particle array grows, the new range is set up and each takes its birth state; ID =
-  !  birthBase + e. hTab, rhoTab: the material's tables. At gas order 2 each finds its gas dual cell.
-  subroutine drainBirths(pg, births, birthBase, hTab, rhoTab, gasblock)
+  !  birthBase + e. hTab, rhoTab: the material's tables. On a cut-overlap mesh each is located at its position
+  !  (the owner rule: a point inside the owner block is born in its cell there), and at gas order 1 reads the gas of
+  !  that cell. At gas order 2 each finds its gas dual cell.
+  subroutine drainBirths(pg, births, birthBase, hTab, rhoTab, gasblock, geoblock)
     use IGLOO_data_phases, only: obj_group, shedList, birthParcel
     use IGLOO_Mod_MPI,     only: owns_particle
     use IGLOO_variables,   only: ord2
+    use IGLOO_cut,         only: cutMesh
     implicit none
     type(obj_group),     intent(inout) :: pg
     type(shedList),      intent(in)    :: births
     integer,             intent(in)    :: birthBase
     real(R8),            intent(in)    :: hTab(:), rhoTab(:)
     type(obj_flowblock), intent(in)    :: gasblock(:)
+    type(obj_block),     intent(in)    :: geoblock(:)
     integer :: e, k, nNew, start, nEnd
 
     nNew = 0
@@ -1348,8 +1371,14 @@ contains
       k = k + 1
       associate(kid => pg%particle(k), rec => births%item(e))
       call birthParcel(kid, rec, birthBase + e, rec%diam, hTab, rhoTab)
+      if (cutMesh) then
+        if (kid%findParticle(geoblock)) then
+          if (.not. ord2) kid%igas = kid%i(2:4)
+          kid%igasOld = kid%igas
+        endif
+      endif
       if (ord2) then
-        call kid%findDualCell(gasblock(rec%ipos(1)))
+        call kid%findDualCell(gasblock(kid%i(1)))
         kid%igasOld = kid%igas
       endif
       end associate

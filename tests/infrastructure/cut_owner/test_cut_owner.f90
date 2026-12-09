@@ -2,8 +2,8 @@ program test_cut_owner
     !
     ! Where a cut-overlap mesh's deposits, posts and births go, cell by cell: IGLOO_cut's deposit_cell and
     ! deposit_volume (the cell and the divisor integrate's deposits take) and the posts of IGLOO_Mod_Exchange, with
-    ! the cells given directly (the parcel loop that calls them for the cell a parcel is in runs end to end only once
-    ! the tracking locates parcels on such a mesh).
+    ! the cells given directly; then the production locate (findParticle with the owner rule) of points spread over
+    ! the cut, and the births a coupler posts, drained into parcels (drainBirths).
     !
     ! Fixture: test_cut_reader's (INPUT/cutd1-bc.txt and INPUT/cutd1-cut.txt, tools/make_cut_case.py d1): G = [0, 1]^3
     ! of 12^3 cells (block 1) cut by H = [0.28, 0.72]^3 of 6^3 cells (block 2); 64 retired cells, 152 cut cells of
@@ -26,6 +26,19 @@ program test_cut_owner
     !   W4  one add_birth_rate on each of the 152 holders of the cut cells and groups (56 unmerged cut cells, 96
     !       group holders): born at the position CELLS prints for the holder (bit for bit), 56 of them inside H's box
     !       (the edge and corner cut cells' open centroids; no merged cut cell's lies inside H)
+    !   W6  50000 points of a Halton sequence (bases 2, 3, 5) in [0.15, 0.85]^3, each located by findParticle seeded
+    !       with G's cell holding it (a parcel coming from G): none in a retired cell, every point inside H's box
+    !       (the test's own count) in H's cell holding it, every other point in G's cell holding it, none counted
+    !       in nCutRetired; one deposit of m = 1e-3 per point at deposit_cell of its cell: every deposit lands on a
+    !       cell holding data (counted, exact), and per such cell the per-volume deposits times group_volume give
+    !       back its deposits' mass to 1.1e-13 (summing the 50000 equal deposits in two orders differs by 5e-13 of
+    !       the total, the test's own round-off, so the identity is held per cell and in counts). RED with
+    !       the owner rule off: the points in G's retired cells ([4/12, 8/12]^3, the test's own count) stay there
+    !       and none is in H
+    !   W7  the 152 births of W4 drained into parcels of a born-only group (drainBirths): the 56 whose position
+    !       lies inside H's box in H's cell holding it, the 96 others at the holder they were posted to, each
+    !       reading its cell's gas (gas order 1), the mass flow of the parcels the posted mass to 1.1e-13. RED with
+    !       the birth taken at the cell it was posted to (no locate): 0 in H, 152 in G
     !   W5  the own volume each cell is smoothed on (cutBlk%vsm), against the volumes the test reads from CELLS
     !       itself, bit for bit: a listed cut or untouched cell's is its printed volume, a retired cell's and an
     !       unlisted cell's (both blocks) is the cell's volume; per group the two members' own volumes sum to
@@ -39,8 +52,10 @@ program test_cut_owner
     use IGLOO_cut,          only: read_cut_file, deposit_cell, deposit_volume, cutMesh, cutBlk, nGroups, grpHold, &
                                   grpOther
     use IGLOO_data_block,   only: obj_flowblock
-    use IGLOO_variables,    only: nb, nm, mesh2D, dsSwitch, absorbs, removes
-    use IGLOO_module,       only: obj_IGLOO
+    use IGLOO_variables,    only: nb, nm, mesh2D, dsSwitch, absorbs, removes, ord2, nCutRetired
+    use IGLOO_module,       only: obj_IGLOO, drainBirths
+    use IGLOO_particles,    only: obj_particle
+    use IGLOO_data_phases,  only: obj_group
     use IGLOO_Mod_Exchange, only: owner_of, cut_class, group_volume, add_absorption_rate, add_removal_rate, &
                                   add_birth_rate, clear_import_rates
     implicit none
@@ -59,6 +74,7 @@ program test_cut_owner
     call posts()
     call births()
     call ownVolumes()
+    call locate()
 
     if (nfail == 0) then
         print '(a)', ''
@@ -282,8 +298,138 @@ contains
         call check_int('W4 births not at the position CELLS prints for their holder', nOff, 0)
         call check_int('W4 births not recorded at their holder', nAt, 0)
         call check_int('W4 births inside H''s box', nIn, 56)
+        call drained()
         call clear_import_rates(ig)
     end subroutine births
+
+    !> W7: the births posted, drained into a born-only group at gas order 1.
+    subroutine drained()
+        type(obj_group) :: pg
+        type(obj_flowblock) :: gas(2)
+        real(real64) :: tab(1), posted, got
+        integer :: e, nH, nG, nOff, nGas
+        ord2 = .false.
+        pg%rho = 2950.0_real64; pg%cp = 1250.0_real64
+        pg%cpVariable = .false.; pg%rhoVariable = .false.; pg%sigVariable = .false.; pg%mupVariable = .false.
+        pg%mID = 1; pg%gID = 1; pg%famID = 1
+        allocate(pg%particle(0))
+        pg%nparticles = 0
+        tab = 0.0_real64
+        call drainBirths(pg, ig%material(1)%births, 0, tab, tab, gas, ig%geoblock)
+        nH = 0; nG = 0; nOff = 0; nGas = 0
+        posted = 0.0_real64; got = 0.0_real64
+        do e = 1, ig%material(1)%births%n
+            associate (kid => pg%particle(e), rec => ig%material(1)%births%item(e))
+                posted = posted + rec%mass
+                got = got + kid%m*kid%npdot
+                if (kid%i(1) == 2) then
+                    nH = nH + 1
+                    if (.not. holds(2, kid%i(2:4), kid%stateVar(1:3))) nOff = nOff + 1
+                elseif (all(kid%i == rec%ipos)) then
+                    nG = nG + 1
+                else
+                    nOff = nOff + 1
+                endif
+                if (any(kid%igas /= kid%i(2:4))) nGas = nGas + 1
+            end associate
+        enddo
+        call check_int('W7 births drained', pg%nparticles, 152)
+        call check_int('W7 of them, born in H''s cell holding their position', nH, 56)
+        call check_int('W7 of them, born at the holder they were posted to', nG, 96)
+        call check_int('W7 born elsewhere', nOff, 0)
+        call check_int('W7 born reading another cell''s gas than their own', nGas, 0)
+        call check_real('W7 the parcels'' mass flow against the mass posted, relative', abs(got - posted)/posted, TOL)
+    end subroutine drained
+
+    !> W6: the production locate of N points spread over the cut, and their deposits.
+    subroutine locate()
+        integer, parameter :: NP = 50000
+        type(obj_particle) :: p
+        real(real64), allocatable :: rho(:,:,:,:)
+        integer,      allocatable :: cnt(:,:,:,:)
+        real(real64) :: x(3), r, worst
+        integer :: n, b, i, j, k, c(3), nRet, nH, nHbox, nRbox, nOffH, nOffG, nMiss, nHeld
+        allocate(rho(NG, NG, NG, 2), source=0.0_real64)
+        allocate(cnt(NG, NG, NG, 2), source=0)
+        allocate(p%stateVar(7), p%oldstate(7))
+        nRet = 0; nH = 0; nHbox = 0; nRbox = 0; nOffH = 0; nOffG = 0; nMiss = 0
+        nCutRetired = 0
+        do n = 1, NP
+            x = 0.15_real64 + 0.7_real64*[halton(n, 2), halton(n, 3), halton(n, 5)]
+            if (all(x > 0.28_real64 .and. x < 0.72_real64)) nHbox = nHbox + 1
+            if (all(x > 4.0_real64/12 .and. x < 8.0_real64/12)) nRbox = nRbox + 1
+            p%stateVar = 0.0_real64; p%oldstate = 0.0_real64
+            p%stateVar(1:3) = x; p%oldstate(1:3) = x
+            p%exitFace = 0
+            p%i = [1, min(NG, 1 + int(x*NG))]
+            if (.not. p%findParticle(ig%geoblock)) then
+                nMiss = nMiss + 1
+                cycle
+            endif
+            b = p%i(1)
+            if (cut_class(ig, b, p%i(2), p%i(3), p%i(4)) == 2) nRet = nRet + 1
+            if (b == 2) then
+                nH = nH + 1
+                if (.not. holds(2, p%i(2:4), x)) nOffH = nOffH + 1
+            elseif (.not. holds(1, p%i(2:4), x) .or. all(x > 0.28_real64 .and. x < 0.72_real64)) then
+                nOffG = nOffG + 1
+            endif
+            c = deposit_cell(b, p%i(2), p%i(3), p%i(4))
+            cnt(c(1), c(2), c(3), b) = cnt(c(1), c(2), c(3), b) + 1
+            rho(c(1), c(2), c(3), b) = rho(c(1), c(2), c(3), b) + &
+                M/deposit_volume(b, c(1), c(2), c(3), ig%geoblock(b)%cellVol(c(1), c(2), c(3)))
+        enddo
+        nHeld = 0; worst = 0.0_real64
+        do b = 1, 2
+            do k = 1, ig%geoblock(b)%Nz; do j = 1, ig%geoblock(b)%Ny; do i = 1, ig%geoblock(b)%Nx
+                if (cut_class(ig, b, i, j, k) == 2) cycle
+                if (any(owner_of(ig, b, i, j, k) /= [b, i, j, k])) cycle
+                nHeld = nHeld + cnt(i, j, k, b)
+                if (cnt(i, j, k, b) == 0) cycle
+                r = rho(i, j, k, b)*group_volume(ig, b, i, j, k)/(M*cnt(i, j, k, b))
+                worst = max(worst, abs(r - 1.0_real64))
+            enddo; enddo; enddo
+        enddo
+        print '(a,i0,a,i0,a,i0,a)', '  [info] W6 of ', NP, ' points: ', nHbox, ' inside H''s box, ', nRbox, &
+            ' inside G''s retired cells'
+        call check_int('W6 points no block holds', nMiss, 0)
+        call check_int('W6 points located in a retired cell', nRet, 0)
+        call check_int('W6 points located in H (the points inside H''s box)', nH, nHbox)
+        call check_int('W6 points in H outside the H cell they were given', nOffH, 0)
+        call check_int('W6 points in G outside the G cell they were given, or inside H''s box', nOffG, 0)
+        call check_int('W6 points counted in nCutRetired', nCutRetired, 0)
+        call check_int('W6 deposits on the cells holding data (of the points located)', nHeld, NP - nMiss)
+        call check_real('W6 per cell holding data, the per-volume deposits times group_volume over its deposits'' '// &
+                        'mass, worst |ratio - 1|', worst, TOL)
+    end subroutine locate
+
+    !> Cell c of block b's box holds x (the cubes of this fixture: G [0, 1]^3 of 12^3, H [0.28, 0.72]^3 of 6^3).
+    logical function holds(b, c, x)
+        integer,      intent(in) :: b, c(3)
+        real(real64), intent(in) :: x(3)
+        real(real64) :: lo, h
+        if (b == 1) then
+            lo = 0.0_real64; h = 1.0_real64/NG
+        else
+            lo = 0.28_real64; h = 0.44_real64/NH
+        endif
+        holds = all(x >= lo + (c - 1)*h - 1.0e-12_real64 .and. x <= lo + c*h + 1.0e-12_real64)
+    end function holds
+
+    !> Element n of the van der Corput sequence in base q.
+    real(real64) function halton(n, q)
+        integer, intent(in) :: n, q
+        integer :: m
+        real(real64) :: f
+        halton = 0.0_real64
+        f = 1.0_real64
+        m = n
+        do while (m > 0)
+            f = f/q
+            halton = halton + f*mod(m, q)
+            m = m/q
+        enddo
+    end function halton
 
     !> W5: the own volumes against CELLS as this test reads it.
     subroutine ownVolumes()

@@ -157,16 +157,45 @@ IGLOO keeps only the faces on the blocks' boundaries, for that last check. The s
  [IGLOO] cut-overlap: <p> pair(s), <n5> owner facelets (105), <n6> cut-block facelets (106), <c> cut cells (<g> groups), <r> retired cells
 ```
 
-follows, and this version then stops (`IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version`):
-no parcel is tracked on a cut-overlap mesh yet. The coupler's queries `owner_of`, `cut_class` and `group_volume`
-(`IGLOO_Mod_Exchange`) answer for each cell of G the cell holding its data, its class and the volume its data refer
-to. Verified by `test_cut_reader` and the `refuse-cut-*` cases (see [Contracts](../../vv/contracts.md#refusals)).
+follows. Under `gas-order = 2` the setup then stops (`IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version`).
+Under `gas-order = 1` the parcels are tracked by ownership, a point of G that H covers being H's:
+
+- **The owner rule.** Wherever a cell search places a parcel in a cut or retired cell of G (the end of a step, an
+  entry through a connected face, an injection, a birth), IGLOO searches H from the cell's first seed (a cell of H
+  behind one of the cut cell's pieces; for a retired cell, its first RETIRED donor) and moves the parcel to the cell of
+  H holding the point. A cut cell's point that H does not hold lies in the cell's open part and stays in G. A retired
+  cell lies wholly inside H: its point is also searched over all of H, then with the cells' bounding boxes widened,
+  and, held by none, goes to the nearest of the cell's seeds (counted below). No parcel stays in a retired cell.
+- **In flight.** A step that starts in a cut cell ends where the parcel enters H, on the plane of the nearest piece it
+  moves towards, as a step ends on a cell face; the parcel goes on in H from that point.
+- **105 and 106.** A parcel leaving H through a 105 facelet continues in G: G is searched from the facelet's first
+  layer-1 donor, and the owner rule applies to the cell found; a point G does not hold either is a rim exit. A parcel
+  leaving G through a 106 facelet (the owner rule moves it to H before it gets there, so this is a safeguard) goes to
+  the cell of H holding it, searched from the facelet's donor of the largest weight; held by none, it is lost
+  (counted below).
+
+Its deposits go to the cell holding the data of the cell it is in (the cell, or its group's holder). When the mesh
+is a cut-overlap one, `solve` prints once per sweep, summed over the MPI ranks,
+
+```
+ [IGLOO] cut-overlap: <n> entries into an owner block, <m> exits from it, <r> parcels located in a retired cell or handed to H at a 106 facelet, <l> lost at a 106 facelet
+```
+
+`<n>` and `<m>` count the steps that take a parcel from G into H and from H into G; `<r>` the retired cells' points
+no cell of H held (placed at the nearest seed) plus the parcels handed to H past a 106 facelet; `<l>` the parcels
+lost past a 106 facelet. `<r>` and `<l>` are 0 on every verification mesh. The coupler's queries `owner_of`,
+`cut_class` and `group_volume` (`IGLOO_Mod_Exchange`) answer for each cell of G the cell holding its data, its class and
+the volume its data refer to. Verified by `test_cut_reader`, `test_cut_owner`, the `refuse-cut-*` cases (see
+[Contracts](../../vv/contracts.md#refusals)), `cut-box-cross` (a parcel crossing G, H and G again, held to the box as
+one block), `cut-box-shift` (H shifted by 0.3 of a cell: the entry inside a cut cell, the shares against Stokes
+relaxation), `cut-box-shift-mollify`, `repeat-cut-shift`, `threads-cut-box-shift-mollify` and, in an MPI build,
+`mpi-consistency-cut`.
 
 ## The particle search
 
 A face cell is connected when its record names where a particle continues: a 101 (or a 103 with a
 partner cell) names the partner cell, a 201 the partner cell across the periodic pair, a 102 its layer-1
-donor cells. When a step ends outside its cell through a connected face cell, the cell search tries the
+donor cells, a 105 its first layer-1 donor cell (a cell of the cut block, which is searched from it). When a step ends outside its cell through a connected face cell, the cell search tries the
 connected cell first — the partner cell, the partner cell after the periodic transport, or each donor by
 decreasing weight — together with its ±1 neighbourhood and a walk from the point where the step crossed
 the face. Only when that search fails does it fall back to the cell search of the current block and of
@@ -174,9 +203,9 @@ every other block, and only when no block contains the point does the face's own
 index jump, the 201 transport, an exit).
 
 A particle that leaves the domain through a 100 facelet (ATLAS's unresolved connection: a connection or
-chimera facelet that found no partner) or through a 102 facelet whose donors and blocks do not hold it is
-a *rim exit*; its exit record is an ordinary one (position, `Af` of the facelet, `bc` = 100 or 102). When the bc file holds
-any 101, 103, 201, 102 or 100 facelet, `solve` prints once per sweep, summed over the MPI ranks:
+chimera facelet that found no partner), through a 102 facelet whose donors and blocks do not hold it or
+through a 105 facelet past which no block holds it is a *rim exit*; its exit record is an ordinary one (position, `Af` of the facelet, `bc` = 100 or 102). When the bc file holds
+any 101, 103, 201, 102, 105 or 100 facelet, `solve` prints once per sweep, summed over the MPI ranks:
 
 ```
  [IGLOO] block changes: N via the connected cell, M via the block sweep, K rim exits; stencil refreshed on a block change at a boundary entry: n

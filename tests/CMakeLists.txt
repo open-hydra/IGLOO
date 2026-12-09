@@ -10,10 +10,10 @@
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
-#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ cut_reader/ cut_owner/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ cut-box-cross/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},cut-{code,code-106,shift,end,end3,donor-face,partner-vol-in,stray,mixed,pairs-empty,version,syntax,cell-range,cell-twice,vopen,vopen-zero,partner-vol,face-twice,piece-cell,piece-face,piece-nopair,retired-twice,retired-edge,retired-donor,retired-donor-cut,weights-range,weights-sum,weights-scale,retired-gap,group-pair,small-alone,uncut-retired,donor105-range,donor105,donor105-member,donor105-empty,donor105-nopair,donor-edge,donor106-nopair,facelet106-nopair,weights105,inlet-covered,inlet-covered-411,inlet-retired},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
-#   repeatability/      two-sweep gates (twosweep driver): 16 cases
+#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ cut_reader/ cut_owner/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ cut-box-cross/ cut-box-shift/ cut-box-shift-mollify/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},cut-{code,code-106,shift,end,end3,donor-face,partner-vol-in,stray,mixed,pairs-empty,version,syntax,cell-range,cell-twice,vopen,vopen-zero,partner-vol,face-twice,piece-cell,piece-face,piece-nopair,retired-twice,retired-edge,retired-donor,retired-donor-cut,weights-range,weights-sum,weights-scale,retired-gap,group-pair,small-alone,uncut-retired,donor105-range,donor105,donor105-member,donor105-empty,donor105-nopair,donor-edge,donor106-nopair,facelet106-nopair,weights105,inlet-covered,inlet-covered-411,inlet-retired},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
+#   repeatability/      two-sweep gates (twosweep driver): 17 cases
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births} (e2e)
-#   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
+#   mpi/                registered only under USE_MPI: 9 rank-count cases + 7 consistency + 1 determinism
 #                       + 14 two-sweep cases
 #
 # Run everything via ../test.sh (it builds this tree's IGLOO, which every e2e case runs, and publishes it to bin/).
@@ -516,6 +516,12 @@ igloo_twosweep_case(repeat-burn-box-residue repeatability/burn-box-residue
 # only: sweep 1's euler1 2.6e-2, source 9.4e-5 of the scale from sweep 0's.
 igloo_twosweep_case(repeat-chimera-shift repeatability/chimera-shift
                     "e2e;repeatability;chimera" "")
+# repeat-cut-shift: cut-box-shift-mollify's case swept twice: the cut data the tracking reads (classes, seeds, pieces)
+# are static and survive a sweep. RED with the seeds dropped by reset_state from the second sweep on (the owner rule
+# and the in-flight test then act nowhere). A holder map reset to the cells themselves is not seen: the cut smoothing
+# gathers each group on its holder (also with mollify off), so the sources do not move.
+igloo_twosweep_case(repeat-cut-shift repeatability/cut-shift
+                    "e2e;repeatability;cut" "")
 # docs/user/reference/registry.md is DocGen OUTPUT that is also TRACKED, so it can silently
 # disagree with the registry it documents. Regenerate
 # into the build tree and diff. Kind 8 (contract meta-test): no physics, no figure.
@@ -1154,6 +1160,9 @@ igloo_e2e_case(db-2daxi infrastructure/db-2daxi "e2e;infrastructure")
 igloo_e2e_case(axis-200 infrastructure/axis-200 "e2e;infrastructure")
 # threads-axis-200: axis-200 at 1, 2 and 5 threads (the gas-order-2 wedge and its deposits).
 igloo_threads_case(threads-axis-200 infrastructure/axis-200 "e2e;infrastructure;omp")
+# threads-cut-box-shift-mollify: cut-box-shift-mollify at 1, 2 and 5 threads (the owner rule, the in-flight test,
+# the crossing counters and the cut smoothing).
+igloo_threads_case(threads-cut-box-shift-mollify infrastructure/cut-box-shift-mollify "e2e;infrastructure;omp;cut")
 # wedge-fold: axis-200 + wp on the near-axis parcel, so the 200-face fold ROTATES it (as on the swirl-wedge cases).
 # RED on a rotateVector that returns R(-theta) (the Rodrigues matrix transposed): the parcel folds out of the sector.
 igloo_e2e_case(wedge-fold infrastructure/wedge-fold "e2e;infrastructure")
@@ -1263,6 +1272,24 @@ igloo_e2e_case(chimera-2blk-shift-mollify infrastructure/chimera-2blk-shift-moll
 # S3-5 6.0e-4 of Sum |S|; with the cut dual cells dropped: S3-4 column 1 at 1.3e3, S3-6 18 of the tolerance; with
 # the records looked up by the geometry cell: 724, 6.1.
 igloo_e2e_case(chimera-2blk-shift3 infrastructure/chimera-2blk-shift3 "e2e;infrastructure;bc;chimera")
+# cut-box-cross: drag-stokes's box (G) cut by an owner block H = x in [20 dx, 30 dx] on G's grid lines (its nodes G's
+# bit for bit; refusals/make_cut.py), gas order 1, mollify off: every parcel crosses G -> H -> G, entering H through
+# G's retired cell 21 (the owner rule) and leaving it through H's 105 face; check.py holds it to the box as one block
+# written the same way (make_cut_case.twin): trajectories and exits equal, source and euler1 per owner cell to 1e-12
+# of the scale (measured 2.9e-16; the trajectory files are the same bytes), 25 entries and 25 exits, retired cells 0,
+# the composite the twin's total. RED on the reader that refused every cut mesh: the run stops at set-up; with the
+# owner rule's test of H skipped, H's cells 0 and the parcels held by G's retired cells.
+igloo_e2e_case(cut-box-cross infrastructure/cut-box-cross "e2e;infrastructure;bc;cut")
+# cut-box-shift: H = x in [20.3 dx, 30.3 dx] (G's cell 21 open 0.3 merged with 20, 22-30 retired, 31 open 0.7; INPUT
+# of refusals/cut-shift): a parcel enters H inside the cut cell 21 (the in-flight test ends the step at the piece) and
+# leaves it into the cut cell 31. Every owner cell's share of the composite x-momentum on the closed form of Stokes
+# relaxation to 100 x the floor the same oracle has on the box as one block (8.7e-7); retired
+# cells 0, the groups' other member 0 in source.tec. RED with the in-flight test off: H's share 14.9 % short.
+igloo_e2e_case(cut-box-shift infrastructure/cut-box-shift "e2e;infrastructure;bc;cut")
+# cut-box-shift-mollify: cut-box-shift with the field mollifier at its default (8 passes): the composite kept across
+# the smoothing to 1.1e-13, H's x-momentum equal to the unsmoothed run's (ref-nomollify/), retired cells 0. RED with
+# the faces of retired cells open: the final composite short of the raw one.
+igloo_e2e_case(cut-box-shift-mollify infrastructure/cut-box-shift-mollify "e2e;infrastructure;bc;cut;mollify")
 # varcp-tmin: a varying-cp table from 280 K, the parcels at 600 K on its extended last segment.
 igloo_e2e_case(varcp-tmin infrastructure/varcp-tmin "e2e;infrastructure;heat")
 
@@ -1393,22 +1420,22 @@ igloo_refusal_case(refuse-cut-code         infrastructure/refusals/cut-code
 igloo_refusal_case(refuse-cut-code-106     infrastructure/refusals/cut-code-106
                    "IGLOO: cut.txt: INPUT/cut.txt is missing: bc.txt holds cut-overlap (105/106) records" "e2e;refusal;infrastructure;bc;cut")
 # The cut-overlap reader's set-up checks (refusals/make_cut.py: drag-stokes's box cut by an owner block, INPUT of four
-# meshes and one spoiled copy per check). Each case holds one spoil and stops with its text; the controls (the four
-# meshes, a 106 donor in H's first ghost layer across one face, a partner's volume 5e-10 off) pass every check and stop
-# with the text of a cut-overlap mesh this version does not track. RED on a reader without the cut: every case holding
-# a 105/106 record stops at that record's text, and refuse-cut-stray (105/106 written 400) runs to the end.
-igloo_refusal_case(refuse-cut-box-cross    infrastructure/cut-box-cross
-                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+# meshes and one spoiled copy per check). Each case holds one spoil and stops with its text; the controls (three
+# meshes, a 106 donor in H's first ghost layer across one face, a partner's volume 5e-10 off; gas order 2) pass every
+# check and stop with the text of a cut-overlap mesh at gas order 2, which this version does not track (the fourth
+# mesh, cut-box-cross, runs at gas order 1 as an e2e case). RED on a reader without the cut: every case holding a
+# 105/106 record stops at that record's text, and refuse-cut-stray (105/106 written 400) runs to the end; on the
+# reader that refused every cut mesh the controls stop with its text.
 igloo_refusal_case(refuse-cut-shift        infrastructure/refusals/cut-shift
-                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+                   "IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
 igloo_refusal_case(refuse-cut-end          infrastructure/refusals/cut-end
-                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+                   "IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
 igloo_refusal_case(refuse-cut-end3          infrastructure/refusals/cut-end3
-                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+                   "IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
 igloo_refusal_case(refuse-cut-donor-face   infrastructure/refusals/cut-donor-face
-                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+                   "IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
 igloo_refusal_case(refuse-cut-partner-vol-in infrastructure/refusals/cut-partner-vol-in
-                   "IGLOO: boundary code 105/106 (cut-overlap) is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
+                   "IGLOO: gas-order 2 on a cut-overlap mesh is not supported by this version" "e2e;refusal;infrastructure;bc;cut")
 igloo_refusal_case(refuse-cut-stray        infrastructure/refusals/cut-stray
                    "IGLOO: cut.txt: INPUT/cut.txt is present but bc.txt holds no cut-overlap (105/106) record" "e2e;refusal;infrastructure;bc;cut")
 igloo_refusal_case(refuse-cut-mixed        infrastructure/refusals/cut-mixed
@@ -1992,6 +2019,17 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
             ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
             TIMEOUT 900)
     endforeach()
+    # the same gate on a cut-overlap mesh (cut-box-shift-mollify): IGLOO splits parcels, not blocks, so the owner rule,
+    # the crossing counts and the composite before and after the smoothing the root prints must not depend on the
+    # decomposition (axis 6 of its check.py)
+    add_test(NAME mpi-consistency-cut
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
+                                   "$<TARGET_FILE:IGLOO>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/consistency-cut")
+    set_tests_properties(mpi-consistency-cut PROPERTIES
+        LABELS "e2e;mpi;infrastructure;consistency;cut"
+        ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
     # the cross-rank sum in rank order: at n = 3 and 4 the grid fields are the same bytes with the library's
     # default collectives and with its ring allreduce (I_MPI_ADJUST_ALLREDUCE=8; Open MPI's coll_tuned algorithm 4
     # under use_dynamic_rules), and within 1e-12 of n = 1. Fixture: the 1672-parcel vortex cloud (every cell fed by

@@ -2013,7 +2013,7 @@ contains
   end subroutine buildInterfaceLinks
 
 
-  !> True when a face cell carries a connected, periodic or unresolved code (101, 103, 201, 102, 100).
+  !> True when a face cell carries a connected, periodic or unresolved code (101, 103, 201, 102, 100, 105).
   logical function hasConnectedFaces(geo)
     implicit none
     type(obj_block), intent(in) :: geo(:)
@@ -2023,7 +2023,7 @@ contains
       do f = 1, 6
         if (.not. allocated(geo(b)%face(f)%cell)) cycle
         associate(c => geo(b)%face(f)%cell(:,:)%bcdef)
-        if (any(c == 101 .or. c == 103 .or. c == 201 .or. c == 102 .or. c == 100)) hasConnectedFaces = .true.
+        if (any(c == 101 .or. c == 103 .or. c == 201 .or. c == 102 .or. c == 100 .or. c == 105)) hasConnectedFaces = .true.
         end associate
       enddo
     enddo

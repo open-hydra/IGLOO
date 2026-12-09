@@ -30,6 +30,10 @@ module IGLOO_variables
   integer  :: nStencilRefresh = 0  !> per-sweep: gas stencils re-sought after a block change found at a gas-boundary entry
   !> per-sweep block changes: through the connected cell of a connected face, through the block sweep, rim exits
   integer  :: nConnHit = 0, nSweepHit = 0, nRimExit = 0
+  !> per-sweep, cut-overlap mesh: parcels entering an owner block from the block it cuts and leaving it again, parcels
+  !  located in a retired cell that no cell of the owner block holds or handed to it at a 106 facelet, parcels lost at
+  !  a 106 facelet
+  integer  :: nCutEntry = 0, nCutExit = 0, nCutRetired = 0, nCutLost = 0
   integer  :: nInjNoCell = 0  !> per-sweep: parcels whose injection point no cell holds (not integrated)
   integer  :: nDualMiss = 0   !> per-sweep: gas dual-cell searches no candidate accepted (the nearest one taken)
   integer  :: nInjMoved = 0   !> per-sweep: pinned parcels whose injection point lies outside its injection cell
