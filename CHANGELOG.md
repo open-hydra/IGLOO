@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- With `print-dcell`, a segment that a refined retry ends inside a cell (since 2.0.0) wrote a trajectory row although it
+  crossed no cell: after a breakup event, at a nucleation just before a face, after a reflection at gas order 1. The
+  rows are again those the key documents: every `print-dcell`-th crossing (a periodic wrap is one), `time-end` and a
+  boundary exit.
+
 ## [2.0.1] - 2026-12-10
 
 ### Changed

@@ -127,6 +127,7 @@ contains
     logical  :: sectorOut  !> wedge: the segment ended on a k-plane
     logical  :: foldOnly   !> sector fold with no cell crossing
     logical  :: capEnd     !> the segment ended at a retry's end, short of its own: not residency
+    logical  :: crossedSeg !> the segment ended crossing a cell: print-dcell counts it
     real(R8) :: t2Seg      !> the segment's own end
     integer  :: nSect
     logical  :: consumed   !> droplet ended INSIDE the domain with mass still on it
@@ -333,6 +334,7 @@ contains
       t2     = min(tStart + segSteps * deltat, tEnd)
       t2Seg  = t2
       capEnd = .false.
+      crossedSeg = .false.
       doLoop = .true.
       consumed = .false.
       shedM = 0._R8; shedV = 0._R8
@@ -547,7 +549,7 @@ contains
           call relocate(); call handleGeoEvent()
         endif
         !> Residency count on the gas cell; a pure sector fold is neither a crossing nor residency.
-        if (newGas .or. IamOut) then; nCross = nCross + 1; part%Ncell = 0
+        if (newGas .or. IamOut) then; nCross = nCross + 1; part%Ncell = 0; crossedSeg = .true.
         elseif (.not.(foldOnly .or. capEnd)) then;  part%Ncell = part%Ncell + 1; endif
       else
         !> ord1: geo-driven.
@@ -562,7 +564,7 @@ contains
         endif
         if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
-        elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; endif
+        elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; crossedSeg = .true.; endif
       endif
 
       !> Wedge safety net: fold a segment that ended past a k-plane together with an x-y crossing.
@@ -615,7 +617,8 @@ contains
 
       !> MPI: end every parcel in flight after a failure, before the row decision writes its last row
       if (region_failed()) part%gone = .true.
-      !> Rows: the parcel rule (print-ds, else print-dtime, from the last row; a last row at a stop) or print-dcell's cadence
+      !> Rows: the parcel rule (print-ds, else print-dtime, from the last row; a last row at a stop) or print-dcell's cadence:
+      !  a row at a segment end that crossed a cell (a capped segment ends inside one), every print-dcell-th crossing
       if (.not.dcellSet) then
         if (rowsNew) then
           if (part%gone .or. part%time>=tEnd) then
@@ -626,7 +629,7 @@ contains
             if (part%time - tL >= dtprint) call writeRuleRow()
           endif
         endif
-      elseif ((dtprint>0._R8.and.part%time>=tprint).or.(mod(nCross,iprint)==0.and.part%Ncell==0.and..not.foldOnly) &
+      elseif ((dtprint>0._R8.and.part%time>=tprint).or.(mod(nCross,iprint)==0.and.crossedSeg) &
           .or.part%time>=tEnd) then
         if (trajOn) call writeTrajRow()
         tprint = tprint + dtprint
