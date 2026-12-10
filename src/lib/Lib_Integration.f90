@@ -565,6 +565,8 @@ contains
         if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
         elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; crossedSeg = .true.; endif
+        !> A periodic (201) wrap leaves the partner cell as both cell and old cell: a crossing for print-dcell's rows
+        if (IamOut .and. wrp) crossedSeg = .true.
       endif
 
       !> Wedge safety net: fold a segment that ended past a k-plane together with an x-y crossing.
