@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="244.51235pt" version="1.1" viewBox="0 0 316.08125 244.51235" width="316.08125pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(39.140057 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -129,7 +127,6 @@ L 109.840341 60.3546
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(102.490341 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -149,7 +146,6 @@ L 172.040625 60.3546
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(164.690625 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -169,7 +165,6 @@ L 234.240909 60.3546
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(226.890909 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -231,7 +226,6 @@ L 296.441193 60.3546
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(289.091193 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -549,7 +543,6 @@ L 0 2
      </g>
     </g>
     <g id="text_6">
-     <!-- $Re$ -->
      <g transform="translate(164.660625 234.985475)scale(0.12 -0.12)">
       <defs>
        <path d="M 4.890625 0 
@@ -682,7 +675,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{2}$ -->
       <g transform="translate(23.2 188.922676)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-50"/>
       </g>
@@ -700,7 +692,6 @@ L 308.88125 153.462909
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{4}$ -->
       <g transform="translate(23.2 156.93244)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -745,7 +736,6 @@ L 308.88125 121.472673
       </g>
      </g>
      <g id="text_9">
-      <!-- $\mathdefault{6}$ -->
       <g transform="translate(23.2 124.942204)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -820,7 +810,6 @@ L 308.88125 89.482438
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{8}$ -->
       <g transform="translate(23.2 92.951969)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -881,7 +870,6 @@ z
      </g>
     </g>
     <g id="text_11">
-     <!-- $\dot{m}(Re)/\dot{m}(0)$ -->
      <g transform="translate(16.2 166.7966)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 8.40625 61.375 
@@ -1161,7 +1149,6 @@ z
     </g>
    </g>
    <g id="text_12">
-    <!-- CEM convective enhancement $\dot{m}(Re)/\dot{m}(0)$ -->
     <g transform="translate(57.320625 54.3546)scale(0.12 -0.12)">
      <defs>
       <path d="M 22.796875 10.6875 
@@ -1690,7 +1677,6 @@ L 64.2 74.9546
     </g>
     <g id="line2d_57"/>
     <g id="text_13">
-     <!-- $(2+0.6\,Re^{1/2}\,Sc^{1/3})/2$ -->
      <g transform="translate(72.2 78.4546)scale(0.1 -0.1)">
       <defs>
        <path d="M 7.515625 23 
@@ -1849,7 +1835,6 @@ z
      </g>
     </g>
     <g id="text_14">
-     <!-- production evaporation() -->
      <g transform="translate(72.2 93.4546)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 -19.390625 
@@ -2022,7 +2007,6 @@ z
    </g>
   </g>
   <g id="text_15">
-   <!-- evaporation-cem unit family: production vs literature -->
    <g transform="translate(15.220625 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 3.21875 0 

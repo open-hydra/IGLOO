@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="244.00835pt" version="1.1" viewBox="0 0 649.061641 244.00835" width="649.061641pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{-2}}$ -->
       <g transform="translate(49.736973 220.215537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -169,7 +167,6 @@ L 93.542609 60.25335
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(85.042609 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -190,7 +187,6 @@ L 128.848245 60.25335
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(121.498245 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -210,7 +206,6 @@ L 164.153881 60.25335
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(156.803881 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -230,7 +225,6 @@ L 199.459517 60.25335
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(192.109517 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -250,7 +244,6 @@ L 234.765154 60.25335
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(227.415154 220.215537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -329,7 +322,6 @@ L 270.07079 60.25335
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{10^{4}}$ -->
       <g transform="translate(262.72079 220.215537)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -376,7 +368,6 @@ L 305.376426 60.25335
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{10^{5}}$ -->
       <g transform="translate(298.026426 220.215537)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.6875 11.375 
@@ -879,7 +870,6 @@ L 0 2
      </g>
     </g>
     <g id="text_9">
-     <!-- $Re$ -->
      <g transform="translate(174.426699 234.481475)scale(0.12 -0.12)">
       <defs>
        <path d="M 4.890625 0 
@@ -1012,7 +1002,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{10^{-2}}$ -->
       <g transform="translate(21.88 172.385508)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -1033,7 +1022,6 @@ L 317.733399 130.982636
       </g>
      </g>
      <g id="text_11">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(24.18 134.463105)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -1053,7 +1041,6 @@ L 317.733399 93.060234
       </g>
      </g>
      <g id="text_12">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(24.18 96.540702)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -1062,7 +1049,6 @@ L 317.733399 93.060234
      </g>
     </g>
     <g id="text_13">
-     <!-- $C_d$ -->
      <g transform="translate(15.553125 140.153975)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 14.59375 21.578125 
@@ -1303,7 +1289,6 @@ z
     </g>
    </g>
    <g id="text_14">
-    <!-- Stokes drag: $C_d(Re)$ -->
     <g transform="translate(128.766699 54.25335)scale(0.12 -0.12)">
      <defs>
       <path d="M 5.609375 -1.421875 
@@ -1841,7 +1826,6 @@ L 222.972461 73.25335
     </g>
     <g id="line2d_88"/>
     <g id="text_15">
-     <!-- Stokes $24/Re$ -->
      <g transform="translate(230.972461 76.75335)scale(0.1 -0.1)">
       <defs>
        <path d="M 5.609375 -23 
@@ -1880,7 +1864,6 @@ z
      </g>
     </g>
     <g id="text_16">
-     <!-- production drag() -->
      <g transform="translate(230.972461 91.75335)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 -19.390625 
@@ -2090,7 +2073,6 @@ L 382.365215 60.25335
       </g>
      </g>
      <g id="text_17">
-      <!-- $\mathdefault{10^{-2}}$ -->
       <g transform="translate(373.865215 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2111,7 +2093,6 @@ L 417.670851 60.25335
       </g>
      </g>
      <g id="text_18">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(409.170851 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2132,7 +2113,6 @@ L 452.976487 60.25335
       </g>
      </g>
      <g id="text_19">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(445.626487 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2152,7 +2132,6 @@ L 488.282124 60.25335
       </g>
      </g>
      <g id="text_20">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(480.932124 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2172,7 +2151,6 @@ L 523.58776 60.25335
       </g>
      </g>
      <g id="text_21">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(516.23776 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2192,7 +2170,6 @@ L 558.893396 60.25335
       </g>
      </g>
      <g id="text_22">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(551.543396 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2212,7 +2189,6 @@ L 594.199032 60.25335
       </g>
      </g>
      <g id="text_23">
-      <!-- $\mathdefault{10^{4}}$ -->
       <g transform="translate(586.849032 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2232,7 +2208,6 @@ L 629.504668 60.25335
       </g>
      </g>
      <g id="text_24">
-      <!-- $\mathdefault{10^{5}}$ -->
       <g transform="translate(622.154668 220.215537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2675,7 +2650,6 @@ L 629.504668 60.25335
      </g>
     </g>
     <g id="text_25">
-     <!-- $Re$ -->
      <g transform="translate(498.554942 234.481475)scale(0.12 -0.12)">
       <use transform="translate(0 0.6875)" xlink:href="#Cmmi10-82"/>
       <use transform="translate(75.878906 0.6875)" xlink:href="#Cmmi10-101"/>
@@ -2695,7 +2669,6 @@ L 641.861641 186.6433
       </g>
      </g>
      <g id="text_26">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(348.308242 190.123769)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2715,7 +2688,6 @@ L 641.861641 151.24422
       </g>
      </g>
      <g id="text_27">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(348.308242 154.724689)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2735,7 +2707,6 @@ L 641.861641 115.84514
       </g>
      </g>
      <g id="text_28">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(348.308242 119.325609)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2755,7 +2726,6 @@ L 641.861641 80.44606
       </g>
      </g>
      <g id="text_29">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(348.308242 83.926529)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -3000,7 +2970,6 @@ L -2 0
      </g>
     </g>
     <g id="text_30">
-     <!-- $C_d$ -->
      <g transform="translate(341.981367 140.153975)rotate(-90)scale(0.12 -0.12)">
       <use transform="translate(0 0.484375)" xlink:href="#Cmmi10-67"/>
       <use transform="translate(71.386719 -16.521875)scale(0.7)" xlink:href="#Cmmi10-100"/>
@@ -3160,7 +3129,6 @@ L 641.861641 60.25335
     </g>
    </g>
    <g id="text_31">
-    <!-- Schiller-Naumann / Wen-Yu drag: $C_d(Re)$ -->
     <g transform="translate(393.914942 54.25335)scale(0.12 -0.12)">
      <defs>
       <path d="M 2.984375 0 
@@ -3434,7 +3402,6 @@ L 447.061641 74.35335
     </g>
     <g id="line2d_214"/>
     <g id="text_32">
-     <!-- $24/Re\,(1+0.15\,Re^{0.687})$ ($Re\leq10^3$) -->
      <g transform="translate(455.061641 77.85335)scale(0.1 -0.1)">
       <defs>
        <path d="M 7.515625 23 
@@ -3676,7 +3643,6 @@ L 447.061641 88.85335
     </g>
     <g id="line2d_216"/>
     <g id="text_33">
-     <!-- production Wen-Yu -->
      <g transform="translate(455.061641 92.35335)scale(0.1 -0.1)">
       <use xlink:href="#Cmr10-112"/>
       <use x="55.517578" xlink:href="#Cmr10-114"/>
@@ -3704,7 +3670,6 @@ L 447.061641 88.85335
      </g>
     </g>
     <g id="text_34">
-     <!-- production Schiller-Naumann ($Re\leq10^3$) -->
      <g transform="translate(455.061641 107.792413)scale(0.1 -0.1)">
       <use transform="translate(0 0.109375)" xlink:href="#Cmr10-112"/>
       <use transform="translate(55.517578 0.109375)" xlink:href="#Cmr10-114"/>
@@ -3747,7 +3712,6 @@ L 447.061641 88.85335
    </g>
   </g>
   <g id="text_35">
-   <!-- standard-drag unit family: production vs literature -->
    <g transform="translate(189.038828 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 3.21875 0 

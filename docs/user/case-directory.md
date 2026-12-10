@@ -87,4 +87,4 @@ In the output names:
   the phase file, so a single material with one group writes `euler1.tec`.
 - A **carried material** (the 0-group line a burning material names with `carried`) has its own particle files, for
   its burnout residues, and one family after the injected ones
-  ([The burnout residue](../theory/combustion.md#the-burnout-residue)).
+  ([The burnout residue](../theory/physics/combustion/residue.md)).

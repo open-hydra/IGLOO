@@ -18,7 +18,7 @@ By default IGLOO places the parcels on the inlet faces of `bc.txt`:
 
 | Key | Default | Meaning |
 | :--- | :---: | :--- |
-| `ds` | `0` | the spacing of the parcels on the inlet [cm]. `0`: one parcel at the centre of each inlet cell. Above 0: a hexagonal packing at that spacing, with every inlet cell the packing misses given one parcel ([Injection](../../theory/injection.md)). Column 9 of `bc.txt` overrides it cell by cell |
+| `ds` | `0` | the spacing of the parcels on the inlet [cm]. `0`: one parcel at the centre of each inlet cell. Above 0: a hexagonal packing at that spacing, with every inlet cell the packing misses given one parcel ([Placing the Parcels](../../theory/numerics/injection/index.md)). Column 9 of `bc.txt` overrides it cell by cell |
 | `ds-degen` | `0` | skip inlet cells smaller than this [cm] (collapsed cells at edges); 0 is off |
 | `fsample` | `1` | with one parcel per cell, use only every `fsample`-th inlet cell |
 
@@ -42,4 +42,4 @@ Giving any of `x`, `y`, `z` places the parcels at those points instead, and igno
 
 `mdot` and `diam` are required. One value stands for every point.
 
-How the parcels fill an inlet: [Injection](../../theory/injection.md).
+How the parcels fill an inlet: [Placing the Parcels](../../theory/numerics/injection/index.md).

@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-10
+
+### Changed
+
+- Docs: the Theoretical Guide is split into Physics and Numerics, one short page per topic; it is self-contained and
+  names no other solver.
+- `CITATION.cff` has a complete abstract and new keywords; `AUTHORS.md` names IGLOO, not MOSE.
+
+### Fixed
+
+- Docs: the V&V drag page lost every section after its first figure: the V&V figures are written without comments.
+
+## [2.0.0] - 2026-12-04
+
 ### Added
 
 - `set_gas_fraction`: a coupler gives each material how to read its vapour, or its oxidiser, from the gas's species.
@@ -14,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; IGLOO alone takes a dry gas, X = 1.
 - Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
-- **Breaking.** The sections have ICE's names: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become
+- **Breaking.** The sections are renamed: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become
   `[IGLOO-Parameters]`, `[IGLOO-IO]`, `[IGLOO-Numerics]` and `[IGLOO-Physics]`.
 - **Breaking.** So have the keys: `heat` becomes `heat-transfer`, `interface` `evaporation-interface`, `blowing`
   `evaporation-blowing` and `timing` `timers`.
@@ -29,7 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   model needs them. `mu` is now `mu-liq`, one liquid viscosity for breakup and `P2T`.
 - A constant of `input.ini` for a liquid property, the vapour's cp or the emissivity replaces its `properties.dat`
   column, with a warning. An unknown key in a section of constants stops the run.
-- Docs: the user guide follows ICE's: Prepare a Case, Configure, Run, Advanced Setup, Reference. The registry page is
+- Docs: the user guide is reorganised: Prepare a Case, Configure, Run, Advanced Setup, Reference. The registry page is
   now `docs/user/reference/registry.md`.
 
 ### Fixed

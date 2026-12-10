@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="272.870563pt" version="1.1" viewBox="0 0 432.264599 272.870563" width="432.264599pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -63,7 +62,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(167.591102 245.6915)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -130,7 +128,6 @@ L 417.714599 22.2
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(410.364599 245.6915)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -366,7 +363,6 @@ L 406.605893 22.2
      </g>
     </g>
     <g id="text_3">
-     <!-- $We_r = \rho_g u^2 r/\sigma$ -->
      <g transform="translate(194.397299 261.830562)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.828125 -1.125 
@@ -733,7 +729,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{2.5}$ -->
       <g transform="translate(28.2 216.449928)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.40625 5.515625 
@@ -820,7 +815,6 @@ L 417.714599 184.554528
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{5.0}$ -->
       <g transform="translate(28.2 188.024059)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-53"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -840,7 +834,6 @@ L 417.714599 156.128659
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{7.5}$ -->
       <g transform="translate(28.2 159.59819)scale(0.1 -0.1)">
        <defs>
         <path d="M 17.390625 2.59375 
@@ -890,7 +883,6 @@ L 417.714599 127.70279
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{10.0}$ -->
       <g transform="translate(23.2 131.172321)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -911,7 +903,6 @@ L 417.714599 99.27692
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{12.5}$ -->
       <g transform="translate(23.2 102.746452)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-50"/>
@@ -932,7 +923,6 @@ L 417.714599 70.851051
       </g>
      </g>
      <g id="text_9">
-      <!-- $\mathdefault{15.0}$ -->
       <g transform="translate(23.2 74.320583)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-53"/>
@@ -953,7 +943,6 @@ L 417.714599 42.425182
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{17.5}$ -->
       <g transform="translate(23.2 45.894714)scale(0.1 -0.1)">
        <use transform="translate(0 0.421875)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.421875)" xlink:href="#Cmr10-55"/>
@@ -963,7 +952,6 @@ L 417.714599 42.425182
      </g>
     </g>
     <g id="text_11">
-     <!-- $t_{bu}$ [ms] -->
      <g transform="translate(16.2 146.405281)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 6.203125 8.109375 
@@ -1390,7 +1378,6 @@ L 417.714599 22.2
 " style="fill:none;stroke:#000000;stroke-linecap:square;stroke-linejoin:miter;stroke-width:0.8;"/>
    </g>
    <g id="text_12">
-    <!-- tab-e2e: TAB first-breakup time vs ORA87 closed form [ORA87] -->
     <g transform="translate(61.944487 16.2)scale(0.12 -0.12)">
      <defs>
       <path d="M 10.203125 12.015625 
@@ -2238,7 +2225,6 @@ L 77 35.2
     </g>
     <g id="line2d_55"/>
     <g id="text_13">
-     <!-- ORA87 damped oscillator: first $y{=}1$ crossing (gated) -->
      <g transform="translate(85 38.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 8.40625 -14.3125 
@@ -2506,7 +2492,6 @@ z
 " style="fill:#808080;opacity:0.15;stroke:#808080;stroke-linejoin:miter;"/>
     </g>
     <g id="text_14">
-     <!-- no-break: $We_r&lt;6$ (gated) -->
      <g transform="translate(85 53.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 9.28125 23.296875 
@@ -2628,7 +2613,6 @@ L 67 60.2
      </g>
     </g>
     <g id="text_15">
-     <!-- IGLOO (measured bracket) -->
      <g transform="translate(85 68.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 0 

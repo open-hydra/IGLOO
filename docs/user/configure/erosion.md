@@ -2,7 +2,7 @@
 
 Add an `[IGLOO-Erosion]` section and every parcel that hits a wall erodes it. IGLOO writes the erosion of each wall
 face to `OUTPUT/wall.tec`. Without the section nothing erodes and no file is written. The laws:
-[Wall Erosion](../../theory/erosion.md).
+[Wall Erosion](../../theory/physics/erosion.md).
 
 Which faces are walls: the dispersed-phase wall (code 301), a chimera face toward a block of another phase (104),
 and a connection toward another phase with no partner cell (103). See

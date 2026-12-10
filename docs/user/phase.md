@@ -21,7 +21,7 @@ The first line names the phase type. Each further line is a material:
 - its constants as `key=value`, in any order. ATLAS writes the whole list, with 0 for those that are not given.
 
 A material with **0 groups** is never injected: its parcels are only born, as the burnout residues of a drop that
-carries it ([The burnout residue](../theory/combustion.md#the-burnout-residue)) or as the births a coupled solver adds
+carries it ([The burnout residue](../theory/physics/combustion/residue.md)) or as the births a coupled solver adds
 ([Coupling](../development/coupling.md)). It keeps its own zone of `properties.dat` and its own output files. The
 log says so: `0 groups -- its parcels are born only`.
 

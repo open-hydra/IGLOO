@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="286.501875pt" version="1.1" viewBox="0 0 489.713828 286.501875" width="489.713828pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -119,7 +118,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{0.00}$ -->
       <g transform="translate(51.405174 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -184,7 +182,6 @@ L 113.918971 22.2
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{0.02}$ -->
       <g transform="translate(105.018971 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -247,7 +244,6 @@ L 167.532769 22.2
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{0.04}$ -->
       <g transform="translate(158.632769 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -295,7 +291,6 @@ L 221.146566 22.2
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{0.06}$ -->
       <g transform="translate(212.246566 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -373,7 +368,6 @@ L 274.760363 22.2
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{0.08}$ -->
       <g transform="translate(265.860363 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -448,7 +442,6 @@ L 328.374161 22.2
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{0.10}$ -->
       <g transform="translate(319.474161 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -486,7 +479,6 @@ L 381.987958 22.2
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{0.12}$ -->
       <g transform="translate(373.087958 261.362812)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -507,7 +499,6 @@ L 435.601755 22.2
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{0.14}$ -->
       <g transform="translate(426.701755 261.362812)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -517,7 +508,6 @@ L 435.601755 22.2
      </g>
     </g>
     <g id="text_9">
-     <!-- $x$ [m] -->
      <g transform="translate(247.556914 276.301875)scale(0.12 -0.12)">
       <defs>
        <path d="M 7.8125 2.875 
@@ -681,7 +671,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{14}$ -->
       <g transform="translate(23.2 242.161529)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-52"/>
@@ -700,7 +689,6 @@ L 482.513828 204.316239
       </g>
      </g>
      <g id="text_11">
-      <!-- $\mathdefault{15}$ -->
       <g transform="translate(23.2 207.78577)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.6875 11.375 
@@ -774,7 +762,6 @@ L 482.513828 169.94048
       </g>
      </g>
      <g id="text_12">
-      <!-- $\mathdefault{16}$ -->
       <g transform="translate(23.2 173.410011)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-54"/>
@@ -793,7 +780,6 @@ L 482.513828 135.564721
       </g>
      </g>
      <g id="text_13">
-      <!-- $\mathdefault{17}$ -->
       <g transform="translate(23.2 139.034252)scale(0.1 -0.1)">
        <defs>
         <path d="M 17.390625 2.59375 
@@ -842,7 +828,6 @@ L 482.513828 101.188962
       </g>
      </g>
      <g id="text_14">
-      <!-- $\mathdefault{18}$ -->
       <g transform="translate(23.2 104.658493)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-56"/>
@@ -861,7 +846,6 @@ L 482.513828 66.813202
       </g>
      </g>
      <g id="text_15">
-      <!-- $\mathdefault{19}$ -->
       <g transform="translate(23.2 70.282734)scale(0.1 -0.1)">
        <defs>
         <path d="M 11.28125 4.203125 
@@ -929,7 +913,6 @@ L 482.513828 32.437443
       </g>
      </g>
      <g id="text_16">
-      <!-- $\mathdefault{20}$ -->
       <g transform="translate(23.2 35.906974)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-50"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -937,7 +920,6 @@ L 482.513828 32.437443
      </g>
     </g>
     <g id="text_17">
-     <!-- $d$ [$\mu$m] -->
      <g transform="translate(16.2 151.911875)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.390625 -1.125 
@@ -1205,7 +1187,6 @@ z
     </g>
    </g>
    <g id="text_18">
-    <!-- lk-neq: Langmuir-Knudsen non-equilibrium along measured $T_p$ [MHB98] (ID 1) -->
     <g transform="translate(53.156914 16.2)scale(0.12 -0.12)">
      <defs>
       <path d="M 3.078125 0 
@@ -2209,7 +2190,6 @@ L 69.2 192.224219
     </g>
     <g id="line2d_35"/>
     <g id="text_19">
-     <!-- LK non-eq.:  $\frac{d(d^2)}{dt}=-\frac{8\rho_g D_v}{\rho_p}\ln(1+B_M)$ -->
      <g transform="translate(77.2 186.524687)scale(0.1 -0.1)">
       <defs>
        <path d="M 6.203125 8.109375 
@@ -2644,7 +2624,6 @@ L 989.200438 13.076563
 z
 "/>
      </g>
-     <!-- $X_s=X_s^{eq}-\frac{2L_K}{d}\beta$,  $\beta=\frac{-\dot{m}\,\mathrm{Pr}}{2\pi\mu_g d}$ -->
      <g transform="translate(77.2 202.984687)scale(0.1 -0.1)">
       <defs>
        <path d="M 3.609375 0 
@@ -3211,7 +3190,6 @@ L 69.2 218.484687
     </g>
     <g id="line2d_37"/>
     <g id="text_20">
-     <!-- VLE equilibrium (regression) -->
      <g transform="translate(77.2 221.984687)scale(0.1 -0.1)">
       <defs>
        <path d="M 35.203125 -1.125 
@@ -3318,7 +3296,6 @@ z
      </g>
     </g>
     <g id="text_21">
-     <!-- IGLOO -->
      <g transform="translate(77.2 236.484687)scale(0.1 -0.1)">
       <defs>
        <path d="M 23 10.6875 
