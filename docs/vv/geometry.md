@@ -146,7 +146,8 @@ between compiler generations.
 - **Sensitivity** — a crossing on the straight chord ends the parcels 7.6–8.8 % early and writes
   rows moving into the plane.
 - **Variants** — parcels launched along the plane (`skate`), pressed onto it (`bounce`), creeping on
-  it (`creep`), each at both gas orders; the gas ghost ring at a wall (`wall-approach`).
+  it (`creep`), each at both gas orders; the gas ghost ring at a wall (`wall-approach`); a 2D wall kink whose
+  ghost chord leaves a strip of fluid outside the gas dual (`wall-kink-ord2`).
 
 ---
 
