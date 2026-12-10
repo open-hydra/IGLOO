@@ -4,7 +4,7 @@
 Companion to lk-neq/check.py. Verifies the production particle DIAMETER output (col 8)
 against the TC2012 variable-density Stefan-Fuchs rate written from the LITERATURE
 (Tonini & Cossali, IJTS 57:45, 2012; Antonov et al., IJMF 179:104922, 2024, eq.9;
-the form in docs/theory/evaporation.md), not read from the code:
+the form in docs/theory/physics/evaporation/models.md), not read from the code:
 
   Xs   = psat_CC(Tp)/p                          (Clausius-Clapeyron, mole fraction)
   rhs0 = (Mv/Minf)*ln[(1-Xinf)/(1-Xs)]          (molar Stefan driver; Yinf=0 => Xinf=0)

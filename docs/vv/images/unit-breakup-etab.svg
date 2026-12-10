@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="244.51235pt" version="1.1" viewBox="0 0 316.082795 244.51235" width="316.082795pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(50.885582 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -122,7 +120,6 @@ L 219.841564 59.6346
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(212.491564 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -255,7 +252,6 @@ L 0 2
      </g>
     </g>
     <g id="text_3">
-     <!-- $We$ -->
      <g transform="translate(169.131398 234.985475)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.828125 -1.125 
@@ -372,7 +368,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{-1.0}$ -->
       <g transform="translate(23.2 187.660777)scale(0.1 -0.1)">
        <defs>
         <path d="M 1.125 18.5 
@@ -413,7 +408,6 @@ L 308.882795 153.235792
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{-0.8}$ -->
       <g transform="translate(23.2 156.705323)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -488,7 +482,6 @@ L 308.882795 122.280339
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{-0.6}$ -->
       <g transform="translate(23.2 125.74987)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -566,7 +559,6 @@ L 308.882795 91.324885
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{-0.4}$ -->
       <g transform="translate(23.2 94.794416)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -614,7 +606,6 @@ L 308.882795 60.369432
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{-0.2}$ -->
       <g transform="translate(23.2 63.838963)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-45"/>
        <use transform="translate(33.300781 0.390625)" xlink:href="#Cmr10-48"/>
@@ -624,7 +615,6 @@ L 308.882795 60.369432
      </g>
     </g>
     <g id="text_9">
-     <!-- $\ln(r_{new}/r)$ -->
      <g transform="translate(16.2 159.1766)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 3.078125 0 
@@ -1040,7 +1030,6 @@ z
     </g>
    </g>
    <g id="text_10">
-    <!-- $\mathrm{ETAB\ product\ size\ across\ We_{trans}}$ -->
     <g transform="translate(89.451398 53.6346)scale(0.12 -0.12)">
      <defs>
       <path d="M 3.078125 0 
@@ -1697,7 +1686,6 @@ L 207.11717 72.1346
     </g>
     <g id="line2d_29"/>
     <g id="text_11">
-     <!-- Tanner closed form -->
      <g transform="translate(215.11717 75.6346)scale(0.1 -0.1)">
       <defs>
        <path id="Cmr10-32"/>
@@ -1814,7 +1802,6 @@ z
      </g>
     </g>
     <g id="text_12">
-     <!-- production -->
      <g transform="translate(215.11717 89.573663)scale(0.1 -0.1)">
       <use xlink:href="#Cmr10-112"/>
       <use x="55.517578" xlink:href="#Cmr10-114"/>
@@ -1831,7 +1818,6 @@ z
    </g>
   </g>
   <g id="text_13">
-   <!-- breakup-etab unit family: production vs literature -->
    <g transform="translate(23.882795 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 10.40625 0 

@@ -10,12 +10,10 @@ where $d$ is the particle diameter, $\mathrm{Re} = \rho_g\,|\mathbf{v}_g - \math
 Reynolds number, and $C_d(\mathrm{Re}, \mathrm{Ma}, \gamma, T_r)$ is one of the 13 correlations below; a fourteenth
 choice, NoDrag, turns the momentum exchange off. The compressible correlations also take the slip Mach number
 $\mathrm{Ma} = |\mathbf{v}_g - \mathbf{v}_p| / \sqrt{\gamma R_g T_g}$, the gas $\gamma$, and the temperature ratio
-$T_r = T_p / T_g$. The law is chosen once for every material ([Drag, Heat & Radiation](../user/configure/drag-heat.md)).
+$T_r = T_p / T_g$. The law is chosen once for every material ([Drag, Heat & Radiation](../../../user/configure/drag-heat.md)).
 
 Every correlation adds $\varepsilon = 10^{-20}$ to each denominator that could vanish at $\mathrm{Re} = 0$ or
 $\mathrm{Ma} = 0$; the formulas below show it only where it changes the result.
-
----
 
 ## Incompressible correlations
 
@@ -137,8 +135,6 @@ The plateau $0.4392$ is the published value (Shimada 2006, eq. 17); the low bran
 $24\,(1 + 100/6)/1000 = 0.424$ at $\mathrm{Re} = 1000$, so the published form carries a
 $\approx 3.5\,\%$ step at the handoff.
 
----
-
 ## Compressible correlations
 
 ### Henderson
@@ -209,8 +205,6 @@ $$
 
 Compressible correlation valid across the full Mach range.
 
----
-
 ## No momentum exchange
 
 ### NoDrag
@@ -224,8 +218,6 @@ Without a body acceleration a parcel keeps its injection velocity, and no moment
 exchanged with the gas.  Under Reitz KH-RT breakup the Rayleigh–Taylor
 branch, driven by the drag deceleration $\mathbf{F}_\mathrm{drag}/m$, never fires; the
 Kelvin–Helmholtz branch depends on the slip Weber number only.
-
----
 
 ## Selection summary
 
@@ -246,11 +238,9 @@ Kelvin–Helmholtz branch depends on the slip Weber number only.
 | Carlson-Hoglund | yes | all | Mach correction on Wen–Yu |
 | NoDrag | — | any | $C_d = 0$: no momentum exchange |
 
----
-
 ## V&V
 
 Routine-level comparison of every correlation against its source expression, and the
-end-to-end Stokes relaxation case: [Drag laws](../vv/drag.md#drag-laws),
-[Stokes drag](../vv/drag.md#drag-stokes).  NoDrag is checked end to end in
-[No exchange](../vv/drag.md#no-exchange).
+end-to-end Stokes relaxation case: [Drag laws](../../../vv/drag.md#drag-laws),
+[Stokes drag](../../../vv/drag.md#drag-stokes).  NoDrag is checked end to end in
+[No exchange](../../../vv/drag.md#no-exchange).

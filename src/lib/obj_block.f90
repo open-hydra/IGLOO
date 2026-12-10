@@ -657,7 +657,7 @@ contains
 
   end subroutine fmn2ijk
 
-  !> Hex volume, nodes 1 + a + 2b + 4c: |integral of det J| of the trilinear map, MOSE's and ICE's (docs/theory/geometry.md).
+  !> Hex volume, nodes 1 + a + 2b + 4c: |integral of det J| of the trilinear map (docs/theory/numerics/tracking/index.md).
   !  The nodes relative to the first go through a VOLATILE copy, so a reassociating compiler keeps the differences.
   function hexVolume(verts) result(vol)
     use IGLOO_VectorModule, only: cross

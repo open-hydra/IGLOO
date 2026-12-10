@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="456.92492pt" version="1.1" viewBox="0 0 898.75 456.92492" width="898.75pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(39.85 321.832937)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -122,7 +120,6 @@ L 163.45 41.76
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(156.1 321.832937)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -184,7 +181,6 @@ L 279.7 41.76
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(272.35 321.832937)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -449,7 +445,6 @@ L 274.380692 41.76
      </g>
     </g>
     <g id="text_4">
-     <!-- $We = \rho_G d_0 u_0^2/\sigma$ -->
      <g transform="translate(123.07 337.972)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.828125 -1.125 
@@ -837,7 +832,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{10^{-3}}$ -->
       <g transform="translate(23.2 311.352469)scale(0.1 -0.1)">
        <defs>
         <path d="M 1.125 18.5 
@@ -866,7 +860,6 @@ L 279.7 227.257161
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{10^{-2}}$ -->
       <g transform="translate(23.2 230.73763)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -887,7 +880,6 @@ L 279.7 146.642323
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(23.2 150.122792)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -908,7 +900,6 @@ L 279.7 66.027484
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(25.5 69.507953)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -1222,7 +1213,6 @@ L 279.7 41.76
      </g>
     </g>
     <g id="text_9">
-     <!-- $d/d_0$ -->
      <g transform="translate(16.2 186.576)rotate(-90)scale(0.12 -0.12)">
       <use xlink:href="#Cmmi10-100"/>
       <use transform="translate(52.001953 0)" xlink:href="#Cmmi10-61"/>
@@ -1653,7 +1643,6 @@ L 279.7 41.76
 " style="fill:none;stroke:#000000;stroke-linecap:square;stroke-linejoin:miter;stroke-width:0.8;"/>
    </g>
    <g id="text_10">
-    <!-- bag -->
     <g style="fill:#808080;" transform="translate(68.938972 301.488817)rotate(-90)scale(0.08 -0.08)">
      <defs>
       <path d="M 10.40625 0 
@@ -1817,7 +1806,6 @@ z
     </g>
    </g>
    <g id="text_11">
-    <!-- multimode -->
     <g style="fill:#808080;" transform="translate(118.940967 301.488817)rotate(-90)scale(0.08 -0.08)">
      <defs>
       <path d="M 2.984375 0 
@@ -2092,7 +2080,6 @@ z
     </g>
    </g>
    <g id="text_12">
-    <!-- shear -->
     <g style="fill:#808080;" transform="translate(160.677268 301.488817)rotate(-90)scale(0.08 -0.08)">
      <defs>
       <path d="M 3.328125 -0.296875 
@@ -2215,7 +2202,6 @@ z
     </g>
    </g>
    <g id="text_13">
-    <!-- (a) the parent drop against the core drop $d_b$ -->
     <g transform="translate(47.47 35.76)scale(0.12 -0.12)">
      <defs>
       <path d="M 31 -24.8125 
@@ -2477,7 +2463,6 @@ L 91.13 362.12992
     </g>
     <g id="line2d_111"/>
     <g id="text_14">
-     <!-- [HF93] eqs. [7]-[8], $(4Eo_{cr}/3\bar C_D)^{1/2}$ = 2.0656 -->
      <g transform="translate(97.53 364.92992)scale(0.08 -0.08)">
       <defs>
        <path d="M 11.8125 -25 
@@ -3205,7 +3190,6 @@ L 91.13 374.12992
     </g>
     <g id="line2d_113"/>
     <g id="text_15">
-     <!-- [HF93] eq. [8] as printed, 2.3 -->
      <g transform="translate(97.53 376.92992)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-91"/>
       <use x="27.685547" xlink:href="#Cmr10-72"/>
@@ -3246,7 +3230,6 @@ L 91.13 374.12992
      </g>
     </g>
     <g id="text_16">
-     <!-- IGLOO before its first RT, bag -->
      <g transform="translate(97.53 388.57117)scale(0.08 -0.08)">
       <defs>
        <path d="M 2.59375 0 
@@ -3519,7 +3502,6 @@ z
      </g>
     </g>
     <g id="text_17">
-     <!-- IGLOO before its first RT, multimode -->
      <g transform="translate(97.53 399.86117)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -3566,7 +3548,6 @@ z
      </g>
     </g>
     <g id="text_18">
-     <!-- IGLOO before its first RT, shear -->
      <g transform="translate(97.53 411.05367)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -3609,7 +3590,6 @@ z
      </g>
     </g>
     <g id="text_19">
-     <!-- IGLOO at $t_b = 5\,t^*$, bag -->
      <g transform="translate(97.53 422.28492)scale(0.08 -0.08)">
       <defs>
        <path d="M 6.203125 8.109375 
@@ -3720,7 +3700,6 @@ z
      </g>
     </g>
     <g id="text_20">
-     <!-- IGLOO at $t_b = 5\,t^*$, multimode -->
      <g transform="translate(97.53 433.64492)scale(0.08 -0.08)">
       <use transform="translate(0 0.196875)" xlink:href="#Cmr10-73"/>
       <use transform="translate(36.083984 0.196875)" xlink:href="#Cmr10-71"/>
@@ -3757,7 +3736,6 @@ z
      </g>
     </g>
     <g id="text_21">
-     <!-- IGLOO at $t_b = 5\,t^*$, shear -->
      <g transform="translate(97.53 444.92492)scale(0.08 -0.08)">
       <use transform="translate(0 0.196875)" xlink:href="#Cmr10-73"/>
       <use transform="translate(36.083984 0.196875)" xlink:href="#Cmr10-71"/>
@@ -3807,7 +3785,6 @@ L 349.45 41.76
       </g>
      </g>
      <g id="text_22">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(342.1 321.832937)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -3827,7 +3804,6 @@ L 465.7 41.76
       </g>
      </g>
      <g id="text_23">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(458.35 321.832937)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -3847,7 +3823,6 @@ L 581.95 41.76
       </g>
      </g>
      <g id="text_24">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(574.6 321.832937)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -4048,7 +4023,6 @@ L 576.630692 41.76
      </g>
     </g>
     <g id="text_25">
-     <!-- $We$ -->
      <g transform="translate(457.24 336.098875)scale(0.12 -0.12)">
       <use transform="translate(0 0.6875)" xlink:href="#Cmmi10-87"/>
       <use transform="translate(94.384766 0.6875)" xlink:href="#Cmmi10-101"/>
@@ -4068,7 +4042,6 @@ L 581.95 307.872
       </g>
      </g>
      <g id="text_26">
-      <!-- $\mathdefault{0.0}$ -->
       <g transform="translate(329.65 311.341531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -4088,7 +4061,6 @@ L 581.95 259.488
       </g>
      </g>
      <g id="text_27">
-      <!-- $\mathdefault{0.2}$ -->
       <g transform="translate(329.65 262.957531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -4108,7 +4080,6 @@ L 581.95 211.104
       </g>
      </g>
      <g id="text_28">
-      <!-- $\mathdefault{0.4}$ -->
       <g transform="translate(329.65 214.573531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -4128,7 +4099,6 @@ L 581.95 162.72
       </g>
      </g>
      <g id="text_29">
-      <!-- $\mathdefault{0.6}$ -->
       <g transform="translate(329.65 166.189531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -4148,7 +4118,6 @@ L 581.95 114.336
       </g>
      </g>
      <g id="text_30">
-      <!-- $\mathdefault{0.8}$ -->
       <g transform="translate(329.65 117.805531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -4168,7 +4137,6 @@ L 581.95 65.952
       </g>
      </g>
      <g id="text_31">
-      <!-- $\mathdefault{1.0}$ -->
       <g transform="translate(329.65 69.421531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -4177,7 +4145,6 @@ L 581.95 65.952
      </g>
     </g>
     <g id="text_32">
-     <!-- $|u_g - u_p|/u_0$ -->
      <g transform="translate(321.81 205.596)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 11.921875 -23.1875 
@@ -4557,7 +4524,6 @@ L 581.95 41.76
 " style="fill:none;stroke:#000000;stroke-linecap:square;stroke-linejoin:miter;stroke-width:0.8;"/>
    </g>
    <g id="text_33">
-    <!-- bag -->
     <g style="fill:#808080;" transform="translate(371.188972 298.1952)rotate(-90)scale(0.08 -0.08)">
      <use xlink:href="#Cmr10-98"/>
      <use x="55.517578" xlink:href="#Cmr10-97"/>
@@ -4565,7 +4531,6 @@ L 581.95 41.76
     </g>
    </g>
    <g id="text_34">
-    <!-- multimode -->
     <g style="fill:#808080;" transform="translate(421.190967 298.1952)rotate(-90)scale(0.08 -0.08)">
      <use xlink:href="#Cmr10-109"/>
      <use x="83.300781" xlink:href="#Cmr10-117"/>
@@ -4579,7 +4544,6 @@ L 581.95 41.76
     </g>
    </g>
    <g id="text_35">
-    <!-- shear -->
     <g style="fill:#808080;" transform="translate(462.927268 298.1952)rotate(-90)scale(0.08 -0.08)">
      <use xlink:href="#Cmr10-115"/>
      <use x="39.404297" xlink:href="#Cmr10-104"/>
@@ -4589,7 +4553,6 @@ L 581.95 41.76
     </g>
    </g>
    <g id="text_36">
-    <!-- (b) the relative velocity -->
     <g transform="translate(403.608438 35.76)scale(0.12 -0.12)">
      <defs>
       <path d="M 24.421875 0 
@@ -4704,7 +4667,6 @@ L 403.86 360.84992
     </g>
     <g id="line2d_188"/>
     <g id="text_37">
-     <!-- [HF93] eqs. [2]-[4], $1/(1 + C)$ = 0.6079 -->
      <g transform="translate(410.26 363.64992)scale(0.08 -0.08)">
       <defs>
        <path d="M 7.515625 23 
@@ -4780,7 +4742,6 @@ z
      </g>
     </g>
     <g id="text_38">
-     <!-- IGLOO at its first RT, bag -->
      <g transform="translate(410.26 375.29117)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -4817,7 +4778,6 @@ z
      </g>
     </g>
     <g id="text_39">
-     <!-- IGLOO at its first RT, multimode -->
      <g transform="translate(410.26 386.58117)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -4860,7 +4820,6 @@ z
      </g>
     </g>
     <g id="text_40">
-     <!-- IGLOO at its first RT, shear -->
      <g transform="translate(410.26 397.77367)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -4899,7 +4858,6 @@ z
      </g>
     </g>
     <g id="text_41">
-     <!-- IGLOO at $t_b = 5\,t^*$, bag -->
      <g transform="translate(410.26 409.00492)scale(0.08 -0.08)">
       <use transform="translate(0 0.196875)" xlink:href="#Cmr10-73"/>
       <use transform="translate(36.083984 0.196875)" xlink:href="#Cmr10-71"/>
@@ -4930,7 +4888,6 @@ z
      </g>
     </g>
     <g id="text_42">
-     <!-- IGLOO at $t_b = 5\,t^*$, multimode -->
      <g transform="translate(410.26 420.36492)scale(0.08 -0.08)">
       <use transform="translate(0 0.196875)" xlink:href="#Cmr10-73"/>
       <use transform="translate(36.083984 0.196875)" xlink:href="#Cmr10-71"/>
@@ -4967,7 +4924,6 @@ z
      </g>
     </g>
     <g id="text_43">
-     <!-- IGLOO at $t_b = 5\,t^*$, shear -->
      <g transform="translate(410.26 431.64492)scale(0.08 -0.08)">
       <use transform="translate(0 0.196875)" xlink:href="#Cmr10-73"/>
       <use transform="translate(36.083984 0.196875)" xlink:href="#Cmr10-71"/>
@@ -5017,7 +4973,6 @@ L 651.7 41.76
       </g>
      </g>
      <g id="text_44">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(644.35 321.832937)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -5037,7 +4992,6 @@ L 767.95 41.76
       </g>
      </g>
      <g id="text_45">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(760.6 321.832937)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -5057,7 +5011,6 @@ L 884.2 41.76
       </g>
      </g>
      <g id="text_46">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(876.85 321.832937)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -5258,7 +5211,6 @@ L 878.880692 41.76
      </g>
     </g>
     <g id="text_47">
-     <!-- $We$ -->
      <g transform="translate(759.49 336.098875)scale(0.12 -0.12)">
       <use transform="translate(0 0.6875)" xlink:href="#Cmmi10-87"/>
       <use transform="translate(94.384766 0.6875)" xlink:href="#Cmmi10-101"/>
@@ -5278,7 +5230,6 @@ L 884.2 307.872
       </g>
      </g>
      <g id="text_48">
-      <!-- $\mathdefault{0}$ -->
       <g transform="translate(639.7 311.341531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
       </g>
@@ -5296,7 +5247,6 @@ L 884.2 263.52
       </g>
      </g>
      <g id="text_49">
-      <!-- $\mathdefault{1}$ -->
       <g transform="translate(639.7 266.989531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
       </g>
@@ -5314,7 +5264,6 @@ L 884.2 219.168
       </g>
      </g>
      <g id="text_50">
-      <!-- $\mathdefault{2}$ -->
       <g transform="translate(639.7 222.637531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-50"/>
       </g>
@@ -5332,7 +5281,6 @@ L 884.2 174.816
       </g>
      </g>
      <g id="text_51">
-      <!-- $\mathdefault{3}$ -->
       <g transform="translate(639.7 178.285531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-51"/>
       </g>
@@ -5350,7 +5298,6 @@ L 884.2 130.464
       </g>
      </g>
      <g id="text_52">
-      <!-- $\mathdefault{4}$ -->
       <g transform="translate(639.7 133.933531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-52"/>
       </g>
@@ -5368,7 +5315,6 @@ L 884.2 86.112
       </g>
      </g>
      <g id="text_53">
-      <!-- $\mathdefault{5}$ -->
       <g transform="translate(639.7 89.581531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-53"/>
       </g>
@@ -5386,14 +5332,12 @@ L 884.2 41.76
       </g>
      </g>
      <g id="text_54">
-      <!-- $\mathdefault{6}$ -->
       <g transform="translate(639.7 45.229531)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-54"/>
       </g>
      </g>
     </g>
     <g id="text_55">
-     <!-- $t/t^*$, $t^* = d_0 (\rho_L/\rho_G)^{1/2}/u_0$ -->
      <g transform="translate(632.7 246.156)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 4.6875 0 
@@ -5659,7 +5603,6 @@ L 884.2 41.76
 " style="fill:none;stroke:#000000;stroke-linecap:square;stroke-linejoin:miter;stroke-width:0.8;"/>
    </g>
    <g id="text_56">
-    <!-- bag -->
     <g style="fill:#808080;" transform="translate(673.438972 301.2192)rotate(-90)scale(0.08 -0.08)">
      <use xlink:href="#Cmr10-98"/>
      <use x="55.517578" xlink:href="#Cmr10-97"/>
@@ -5667,7 +5610,6 @@ L 884.2 41.76
     </g>
    </g>
    <g id="text_57">
-    <!-- multimode -->
     <g style="fill:#808080;" transform="translate(723.440967 301.2192)rotate(-90)scale(0.08 -0.08)">
      <use xlink:href="#Cmr10-109"/>
      <use x="83.300781" xlink:href="#Cmr10-117"/>
@@ -5681,7 +5623,6 @@ L 884.2 41.76
     </g>
    </g>
    <g id="text_58">
-    <!-- shear -->
     <g style="fill:#808080;" transform="translate(765.177268 301.2192)rotate(-90)scale(0.08 -0.08)">
      <use xlink:href="#Cmr10-115"/>
      <use x="39.404297" xlink:href="#Cmr10-104"/>
@@ -5691,7 +5632,6 @@ L 884.2 41.76
     </g>
    </g>
    <g id="text_59">
-    <!-- (c) the time of the first RT -->
     <g transform="translate(696.234063 35.76)scale(0.12 -0.12)">
      <use xlink:href="#Cmr10-40"/>
      <use x="38.818359" xlink:href="#Cmr10-99"/>
@@ -5744,7 +5684,6 @@ L 721.743125 360.84992
     </g>
     <g id="line2d_262"/>
     <g id="text_60">
-     <!-- [HF93] $t_b/t^* = 5$ -->
      <g transform="translate(728.143125 363.64992)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-91"/>
       <use transform="translate(27.685547 0)" xlink:href="#Cmr10-72"/>
@@ -5769,7 +5708,6 @@ L 721.743125 360.84992
      </g>
     </g>
     <g id="text_61">
-     <!-- IGLOO, first RT, bag -->
      <g transform="translate(728.143125 375.29117)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -5800,7 +5738,6 @@ L 721.743125 360.84992
      </g>
     </g>
     <g id="text_62">
-     <!-- IGLOO, first RT, multimode -->
      <g transform="translate(728.143125 386.58117)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -5837,7 +5774,6 @@ L 721.743125 360.84992
      </g>
     </g>
     <g id="text_63">
-     <!-- IGLOO, first RT, shear -->
      <g transform="translate(728.143125 397.77367)scale(0.08 -0.08)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-71"/>
@@ -5866,7 +5802,6 @@ L 721.743125 360.84992
    </g>
   </g>
   <g id="text_64">
-   <!-- khrt-hf93: Reitz KH-RT's parent drop on Hsiang &amp; Faeth's water series ($d_0$ = 1 mm, $We$ 15-600) against [HF93]'s core drop at the end of breakup -->
    <g transform="translate(65.56 16.2)scale(0.12 -0.12)">
     <defs>
      <path d="M 2.59375 0 

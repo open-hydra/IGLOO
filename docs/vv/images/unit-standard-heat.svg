@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="244.51235pt" version="1.1" viewBox="0 0 643.397896 244.51235" width="643.397896pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(42.721211 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -129,7 +127,6 @@ L 113.058517 60.25335
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(105.708517 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -149,7 +146,6 @@ L 174.895823 60.25335
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(167.545823 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -169,7 +165,6 @@ L 236.733129 60.25335
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(229.383129 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -231,7 +226,6 @@ L 298.570434 60.25335
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(291.220434 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -549,7 +543,6 @@ L 0 2
      </g>
     </g>
     <g id="text_6">
-     <!-- $Re$ -->
      <g transform="translate(167.515823 234.985475)scale(0.12 -0.12)">
       <defs>
        <path d="M 4.890625 0 
@@ -682,7 +675,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{5}$ -->
       <g transform="translate(26.85375 180.957294)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.6875 11.375 
@@ -755,7 +747,6 @@ L 310.937896 137.559717
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{10}$ -->
       <g transform="translate(21.85375 141.029248)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -774,7 +765,6 @@ L 310.937896 97.631672
       </g>
      </g>
      <g id="text_9">
-      <!-- $\mathdefault{15}$ -->
       <g transform="translate(21.85375 101.101203)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-53"/>
@@ -782,7 +772,6 @@ L 310.937896 97.631672
      </g>
     </g>
     <g id="text_10">
-     <!-- $Nu$ -->
      <g transform="translate(15.526875 141.785975)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 4.6875 0 
@@ -1028,7 +1017,6 @@ z
     </g>
    </g>
    <g id="text_11">
-    <!-- Ranz-Marshall $Nu(Re)$ at $Pr=0.7$ -->
     <g transform="translate(84.055823 54.25335)scale(0.12 -0.12)">
      <defs>
       <path d="M 3.328125 0 
@@ -1621,7 +1609,6 @@ L 67.85375 73.814288
     </g>
     <g id="line2d_55"/>
     <g id="text_12">
-     <!-- $2+0.6\,Re^{1/2}\,Pr^{1/3}$ -->
      <g transform="translate(75.85375 77.314288)scale(0.1 -0.1)">
       <defs>
        <path d="M 7.515625 23 
@@ -1744,7 +1731,6 @@ z
      </g>
     </g>
     <g id="text_13">
-     <!-- production heat() -->
      <g transform="translate(75.85375 91.75335)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 -19.390625 
@@ -2028,7 +2014,6 @@ L 376.481211 60.25335
       </g>
      </g>
      <g id="text_14">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(369.131211 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2048,7 +2033,6 @@ L 458.930952 60.25335
       </g>
      </g>
      <g id="text_15">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(451.580952 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2068,7 +2052,6 @@ L 541.380693 60.25335
       </g>
      </g>
      <g id="text_16">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(534.030693 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2088,7 +2071,6 @@ L 623.830434 60.25335
       </g>
      </g>
      <g id="text_17">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(616.480434 220.719537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -2279,7 +2261,6 @@ L 623.830434 60.25335
      </g>
     </g>
     <g id="text_18">
-     <!-- $Re$ -->
      <g transform="translate(492.775823 234.985475)scale(0.12 -0.12)">
       <use transform="translate(0 0.6875)" xlink:href="#Cmmi10-82"/>
       <use transform="translate(75.878906 0.6875)" xlink:href="#Cmmi10-101"/>
@@ -2299,7 +2280,6 @@ L 636.197896 180.724878
       </g>
      </g>
      <g id="text_19">
-      <!-- $\mathdefault{5}$ -->
       <g transform="translate(352.11375 184.194409)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-53"/>
       </g>
@@ -2317,7 +2297,6 @@ L 636.197896 143.350963
       </g>
      </g>
      <g id="text_20">
-      <!-- $\mathdefault{10}$ -->
       <g transform="translate(347.11375 146.820494)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -2336,7 +2315,6 @@ L 636.197896 105.977048
       </g>
      </g>
      <g id="text_21">
-      <!-- $\mathdefault{15}$ -->
       <g transform="translate(347.11375 109.446579)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-53"/>
@@ -2355,7 +2333,6 @@ L 636.197896 68.603132
       </g>
      </g>
      <g id="text_22">
-      <!-- $\mathdefault{20}$ -->
       <g transform="translate(347.11375 72.072664)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-50"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -2363,7 +2340,6 @@ L 636.197896 68.603132
      </g>
     </g>
     <g id="text_23">
-     <!-- $Nu$ -->
      <g transform="translate(340.786875 141.785975)rotate(-90)scale(0.12 -0.12)">
       <use transform="translate(0 0.6875)" xlink:href="#Cmmi10-78"/>
       <use transform="translate(80.322266 0.6875)" xlink:href="#Cmmi10-117"/>
@@ -2498,7 +2474,6 @@ L 636.197896 60.25335
     </g>
    </g>
    <g id="text_24">
-    <!-- Kavanau-Drake $Nu(Re)$ at $Ma=0$ -->
     <g transform="translate(408.535823 54.25335)scale(0.12 -0.12)">
      <defs>
       <path d="M 3.078125 0 
@@ -2784,7 +2759,6 @@ L 393.11375 73.214288
     </g>
     <g id="line2d_103"/>
     <g id="text_25">
-     <!-- $2+0.459\,Re^{0.55}\,Pr^{0.33}$ -->
      <g transform="translate(401.11375 76.714288)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.78125 16.5 
@@ -2888,7 +2862,6 @@ z
      </g>
     </g>
     <g id="text_26">
-     <!-- production heat() -->
      <g transform="translate(401.11375 91.15335)scale(0.1 -0.1)">
       <use xlink:href="#Cmr10-112"/>
       <use x="55.517578" xlink:href="#Cmr10-114"/>
@@ -2912,7 +2885,6 @@ z
    </g>
   </g>
   <g id="text_27">
-   <!-- standard-heat unit family: production vs literature -->
    <g transform="translate(183.729458 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 3.21875 0 

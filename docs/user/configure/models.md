@@ -23,17 +23,17 @@ At setup IGLOO prints the models of each material, and each constant with the fi
 
 | Model | Switch it on | Its constants | Theory |
 |---|---|---|---|
-| [Drag](drag-heat.md) | `drag = <name>` | | [Drag](../../theory/drag.md) |
-| [Convective heat](drag-heat.md) | `heat-transfer = <name>` | | [Heat Transfer](../../theory/heat.md) |
-| [Radiation](drag-heat.md#radiation) | `emissivity` > 0 | `[IGLOO-Phase]` | [Heat Transfer](../../theory/heat.md) |
-| [Evaporation](evaporation.md) | `evaporation = <model>` | `[IGLOO-Phase]`, `[IGLOO-Evaporation]` | [Evaporation](../../theory/evaporation.md) |
-| [Conduction inside the drop](evaporation.md) | `liquid-conduction = P2T` | `[IGLOO-Phase]` | [Evaporation](../../theory/evaporation.md) |
-| [Boiling](evaporation.md) | `boiling = ZGR` | | [Evaporation](../../theory/evaporation.md) |
-| [Solidification](solidification.md) | `solidification = on` | `[IGLOO-Solidification]` | [Solidification](../../theory/solidification.md) |
-| [Combustion](combustion.md) | `combustion = direct` or `Beckstead` | `[IGLOO-Phase]`, `[IGLOO-Combustion]` | [Metal Combustion](../../theory/combustion.md) |
-| [A carried material](combustion.md#a-carried-material) | `carry = constant` or `Gallier21` | `[IGLOO-Combustion]` | [Metal Combustion](../../theory/combustion.md#a-drop-that-carries-what-it-forms) |
-| [Breakup](breakup.md) | `breakup = <model>` | `[IGLOO-Phase]`, `[IGLOO-Breakup]` | [Breakup](../../theory/breakup.md) |
-| [Wall erosion](erosion.md) | an `[IGLOO-Erosion]` section | `[IGLOO-Erosion]` | [Wall Erosion](../../theory/erosion.md) |
+| [Drag](drag-heat.md) | `drag = <name>` | | [Drag](../../theory/physics/exchange/drag.md) |
+| [Convective heat](drag-heat.md) | `heat-transfer = <name>` | | [Heat Transfer](../../theory/physics/exchange/heat.md) |
+| [Radiation](drag-heat.md#radiation) | `emissivity` > 0 | `[IGLOO-Phase]` | [Heat Transfer](../../theory/physics/exchange/heat.md) |
+| [Evaporation](evaporation.md) | `evaporation = <model>` | `[IGLOO-Phase]`, `[IGLOO-Evaporation]` | [Evaporation](../../theory/physics/evaporation/index.md) |
+| [Conduction inside the drop](evaporation.md) | `liquid-conduction = P2T` | `[IGLOO-Phase]` | [Evaporation](../../theory/physics/evaporation/index.md) |
+| [Boiling](evaporation.md) | `boiling = ZGR` | | [Evaporation](../../theory/physics/evaporation/index.md) |
+| [Solidification](solidification.md) | `solidification = on` | `[IGLOO-Solidification]` | [Solidification](../../theory/physics/solidification/index.md) |
+| [Combustion](combustion.md) | `combustion = direct` or `Beckstead` | `[IGLOO-Phase]`, `[IGLOO-Combustion]` | [Combustion](../../theory/physics/combustion/index.md) |
+| [A carried material](combustion.md#a-carried-material) | `carry = constant` or `Gallier21` | `[IGLOO-Combustion]` | [Carried Material](../../theory/physics/combustion/carried.md) |
+| [Breakup](breakup.md) | `breakup = <model>` | `[IGLOO-Phase]`, `[IGLOO-Breakup]` | [Breakup](../../theory/physics/breakup/index.md) |
+| [Wall erosion](erosion.md) | an `[IGLOO-Erosion]` section | `[IGLOO-Erosion]` | [Wall Erosion](../../theory/physics/erosion.md) |
 
 ## Models of each material
 

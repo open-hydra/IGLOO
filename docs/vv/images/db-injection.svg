@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="287.941875pt" version="1.1" viewBox="0 0 489.275078 287.941875" width="489.275078pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{0.02}$ -->
       <g transform="translate(80.078418 262.802812)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -160,7 +158,6 @@ L 146.364791 22.2
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{0.04}$ -->
       <g transform="translate(137.464791 262.802812)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -208,7 +205,6 @@ L 203.751165 22.2
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{0.06}$ -->
       <g transform="translate(194.851165 262.802812)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -286,7 +282,6 @@ L 261.137539 22.2
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{0.08}$ -->
       <g transform="translate(252.237539 262.802812)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -361,7 +356,6 @@ L 318.523913 22.2
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{0.10}$ -->
       <g transform="translate(309.623913 262.802812)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -399,7 +393,6 @@ L 375.910287 22.2
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{0.12}$ -->
       <g transform="translate(367.010287 262.802812)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -420,7 +413,6 @@ L 433.29666 22.2
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{0.14}$ -->
       <g transform="translate(424.39666 262.802812)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -430,7 +422,6 @@ L 433.29666 22.2
      </g>
     </g>
     <g id="text_8">
-     <!-- $x$ [m] -->
      <g transform="translate(247.337539 277.741875)scale(0.12 -0.12)">
       <defs>
        <path d="M 7.8125 2.875 
@@ -594,7 +585,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_9">
-      <!-- $\mathdefault{2}$ -->
       <g transform="translate(28.2 219.13488)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-50"/>
       </g>
@@ -612,7 +602,6 @@ L 482.075078 169.874341
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{4}$ -->
       <g transform="translate(28.2 173.343872)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-52"/>
       </g>
@@ -630,7 +619,6 @@ L 482.075078 124.083333
       </g>
      </g>
      <g id="text_11">
-      <!-- $\mathdefault{6}$ -->
       <g transform="translate(28.2 127.552864)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-54"/>
       </g>
@@ -648,7 +636,6 @@ L 482.075078 78.292326
       </g>
      </g>
      <g id="text_12">
-      <!-- $\mathdefault{8}$ -->
       <g transform="translate(28.2 81.761857)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-56"/>
       </g>
@@ -666,7 +653,6 @@ L 482.075078 32.501318
       </g>
      </g>
      <g id="text_13">
-      <!-- $\mathdefault{10}$ -->
       <g transform="translate(23.2 35.970849)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -674,7 +660,6 @@ L 482.075078 32.501318
      </g>
     </g>
     <g id="text_14">
-     <!-- $u$ [m/s] -->
      <g transform="translate(16.2 154.671875)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 10.59375 10.890625 
@@ -1483,7 +1468,6 @@ L 482.075078 22.2
 " style="fill:none;stroke:#000000;stroke-linecap:square;stroke-linejoin:miter;stroke-width:0.8;"/>
    </g>
    <g id="text_15">
-    <!-- db-injection: assigned-position injection + Stokes relaxation (diagnostic) -->
     <g transform="translate(70.835352 16.2)scale(0.12 -0.12)">
      <defs>
       <path d="M 24.421875 -1.125 
@@ -2323,7 +2307,6 @@ L 445.506328 178.668437
      </g>
     </g>
     <g id="text_16">
-     <!-- ID 1 -->
      <g transform="translate(453.506328 182.168437)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 0 
@@ -2392,7 +2375,6 @@ L 445.506328 192.6075
      </g>
     </g>
     <g id="text_17">
-     <!-- ID 2 -->
      <g transform="translate(453.506328 196.1075)scale(0.1 -0.1)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-68"/>
@@ -2411,7 +2393,6 @@ L 445.506328 206.546562
      </g>
     </g>
     <g id="text_18">
-     <!-- ID 3 -->
      <g transform="translate(453.506328 210.046562)scale(0.1 -0.1)">
       <defs>
        <path d="M 9.515625 7.71875 
@@ -2489,7 +2470,6 @@ L 445.506328 220.485625
      </g>
     </g>
     <g id="text_19">
-     <!-- ID 4 -->
      <g transform="translate(453.506328 223.985625)scale(0.1 -0.1)">
       <use xlink:href="#Cmr10-73"/>
       <use x="36.083984" xlink:href="#Cmr10-68"/>
@@ -2508,7 +2488,6 @@ L 445.506328 234.424687
      </g>
     </g>
     <g id="text_20">
-     <!-- ID 5 -->
      <g transform="translate(453.506328 237.924687)scale(0.1 -0.1)">
       <defs>
        <path d="M 8.6875 11.375 

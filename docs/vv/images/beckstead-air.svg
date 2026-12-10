@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="387.51275pt" version="1.1" viewBox="0 0 476.254094 387.51275" width="476.254094pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -255,7 +254,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(39.85 362.373687)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -322,7 +320,6 @@ L 254.452047 22.2
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(247.102047 362.373687)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -384,7 +381,6 @@ L 461.704094 22.2
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(454.354094 362.373687)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -569,7 +565,6 @@ L 0 2
      </g>
     </g>
     <g id="text_4">
-     <!-- $D$ [$\mu$m] -->
      <g transform="translate(235.552047 377.31275)scale(0.12 -0.12)">
       <defs>
        <path d="M 4.890625 0 
@@ -760,7 +755,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(23.2 351.893219)scale(0.1 -0.1)">
        <defs>
         <path d="M 1.125 18.5 
@@ -789,7 +783,6 @@ L 461.704094 283.1702
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{10^{0}}$ -->
       <g transform="translate(25.5 286.650669)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -809,7 +802,6 @@ L 461.704094 217.92765
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(25.5 221.408119)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -829,7 +821,6 @@ L 461.704094 152.6851
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(25.5 156.165569)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -849,7 +840,6 @@ L 461.704094 87.44255
       </g>
      </g>
      <g id="text_9">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(25.5 90.923019)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -869,7 +859,6 @@ L 461.704094 22.2
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{10^{4}}$ -->
       <g transform="translate(25.5 25.680469)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -1190,7 +1179,6 @@ L -2 0
      </g>
     </g>
     <g id="text_11">
-     <!-- $t_b$ [ms] -->
      <g transform="translate(16.2 202.346375)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 6.203125 8.109375 
@@ -1361,7 +1349,6 @@ L 461.704094 58.171885
 " style="fill:none;stroke:#1f77b4;stroke-linecap:square;stroke-width:1.6;"/>
    </g>
    <g id="text_12">
-    <!-- beckstead-air: aluminium burning times [Beck05] -->
     <g transform="translate(125.909547 16.2)scale(0.12 -0.12)">
      <defs>
       <path d="M 10.40625 0 
@@ -2058,7 +2045,6 @@ z
      </g>
     </g>
     <g id="text_13">
-     <!-- Beckstead (2005) Fig. 1, 12 sources (digitized) -->
      <g transform="translate(84.2 38.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 31 -24.8125 
@@ -2288,7 +2274,6 @@ L 76.2 51.2
     </g>
     <g id="line2d_82"/>
     <g id="text_14">
-     <!-- Fig. 1 fit as drawn, $t=0.00258\,D^{1.989}$ (label: $0.003\,D^{1.99}$) -->
      <g transform="translate(84.2 54.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 3.21875 0 
@@ -2566,7 +2551,6 @@ L 76.2 67.2
     </g>
     <g id="line2d_84"/>
     <g id="text_15">
-     <!-- Eq. 7, air, 1 atm, 300 K: $t_b=a\,D^{1.8}/(X_\mathrm{eff}\,p^{0.1}\,T_0^{0.2})$ -->
      <g transform="translate(84.2 70.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 3.078125 0 
@@ -2990,7 +2974,6 @@ z
      </g>
     </g>
     <g id="text_16">
-     <!-- IGLOO burnout times (exit records) -->
      <g transform="translate(84.2 86)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 0 

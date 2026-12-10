@@ -1,7 +1,7 @@
 !> Wall erosion by particle impact ([IGLOO-Erosion]): the model of each material and its constants, the boundary
 !  codes where a parcel's exit hits the wall, and the wall-impact sums behind OUTPUT/wall.tec. Laws: Oka, Okamura
 !  and Yoshida (2005), Wear 259, 95-101, with Oka and Yoshida (2005), Wear 259, 102-109; Neilson and Gilchrist
-!  (1968), Wear 11, 111-122 (docs/theory/erosion.md).
+!  (1968), Wear 11, 111-122 (docs/theory/physics/erosion.md).
 module IGLOO_Lib_Erosion
   use, intrinsic :: iso_fortran_env, only : R8 => real64
   implicit none

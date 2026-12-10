@@ -3,9 +3,7 @@
 When erosion is on, every parcel that leaves the domain through a **wall cell** erodes it. The erosion law of the
 parcel's material is evaluated at the parcel's impact speed, angle and diameter, and summed per wall face cell and
 per material, weighted by the parcels' flow. The parcel is removed at its first impact, as at any wall: a rebound is
-not modelled. The input and the wall file: [Wall Erosion](../user/configure/erosion.md).
-
----
+not modelled. The input and the wall file: [Wall Erosion](../../user/configure/erosion.md).
 
 ## Wall cells
 
@@ -15,12 +13,12 @@ dispersed-phase file: the walls a coupled solver gives). A 103 that names a part
 connection: the parcel crosses it and nothing erodes. Every other code — outlets (400), symmetries (300),
 inlets, connections — is no wall. ATLAS writes a manifold (501) and every gas-surface interaction (502–506) as a
 symmetry (300) for a dispersed phase, so they do not erode either; a solid-propellant grain (502) whose section
-gives the phase's inlet keys is an inlet ([Boundary Conditions](../user/boundary-conditions.md)).
+gives the phase's inlet keys is an inlet ([Boundary Conditions](../../user/boundary-conditions.md)).
 
 ## The impact
 
 At the exit step, IGLOO finds where the step crosses the face and interpolates the parcel's velocity linearly
-along the step to that point, as it does for a reflection ([Geometry & Cell Tracking](geometry.md)); the parcel
+along the step to that point, as it does for a reflection ([Cell Tracking](../numerics/tracking/index.md)); the parcel
 keeps that velocity $\mathbf v_\mathrm{imp}$ and the face cell it crossed. The law takes
 
 - the impact speed $V = |\mathbf v_\mathrm{imp}|$;
@@ -44,8 +42,6 @@ $$
 
 the mass-weighted erosion ratio, the incident mass flux ($A$ the face area of the cell) and the recession rate of the
 wall, $\rho_w$ the wall density.
-
----
 
 ## Oka et al. (2005)
 
@@ -118,13 +114,11 @@ The paper's constants are in ft·lbf per gram of eroded material and ft/s: 1 ft�
 (4.842 MJ/kg), $\varepsilon$ = 8375 ft·lbf/g (11.35 MJ/kg), $n$ = 5; the paper reports that $\varphi$ and
 $\varepsilon$ depend on the particle velocity, their ratio little.
 
----
-
 ## V&V
 
 Oka's $g(\alpha)$ against the maxima the papers state and $E_{90}$ against its closed form, Neilson–Gilchrist's
 branches and their meeting at $\alpha_0$, the 35° threshold of their Fig. 11, and both laws in the wall file against an
-independent oracle, eight impacts from 10° to 90°: the erosion tests of the suite ([Testing](../development/testing.md)).
+independent oracle, eight impacts from 10° to 90°: the erosion tests of the suite ([Testing](../../development/testing.md)).
 
 ## References
 

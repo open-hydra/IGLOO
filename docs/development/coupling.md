@@ -91,7 +91,7 @@ Offers and births stay until `clear_import_rates`: a parent that sets them again
 `gas_rate(igloo, b, i, j, k)` returns the momentum (1:3) and energy (4) all parcels gave the gas in the cell.
 
 For a burning drop that carries what it forms, the metal burnt in the cell is
-`mass + carried_in - carried_out` ([Rows of the mass source](../theory/eulerian-feedback.md#rows-of-the-mass-source)).
+`mass + carried_in - carried_out` ([Rows of the mass source](../theory/physics/coupling.md#rows-of-the-mass-source)).
 What the parcels absorbed is not in `mass`, `gas_rate` or the gas's books: it came from the donor. Nor is what a
 removal took off them: it goes to the receiver.
 
@@ -152,7 +152,7 @@ freeze (models 6, 7) or carry a second material (model 8).
 `add_birth_rate(igloo, m, b, i, j, k, mass, u, T, d, why)` adds one stream of new parcels of material `m`, born at
 the centre of the cell with velocity `u`, temperature `T` and diameter `d`. Births go to a **born-only** material:
 a line of the phase file with no injection groups. Such a line also holds the burnout residues of a drop that
-carries it ([The burnout residue](../theory/combustion.md#the-burnout-residue)); births come after the residues
+carries it ([The burnout residue](../theory/physics/combustion/residue.md)); births come after the residues
 (their IDs follow), and are integrated after every injected material.
 
 ---

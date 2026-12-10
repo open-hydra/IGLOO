@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="272.049313pt" version="1.1" viewBox="0 0 432.662817 272.049313" width="432.662817pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(103.411156 244.87025)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -122,7 +120,6 @@ L 412.954234 22.2
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(405.604234 244.87025)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -322,7 +319,6 @@ L 399.126638 22.2
      </g>
     </g>
     <g id="text_3">
-     <!-- $We_r = \rho_g u^2 r/\sigma$ -->
      <g transform="translate(196.131409 261.009313)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.828125 -1.125 
@@ -689,7 +685,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{0.3}$ -->
       <g transform="translate(23.92 216.986401)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.40625 5.515625 
@@ -780,7 +775,6 @@ L 425.462817 178.731984
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{0.4}$ -->
       <g transform="translate(23.92 182.201516)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -827,7 +821,6 @@ L 425.462817 143.947099
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{0.5}$ -->
       <g transform="translate(23.92 147.41663)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.6875 11.375 
@@ -902,7 +895,6 @@ L 425.462817 109.162214
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{0.6}$ -->
       <g transform="translate(23.92 112.631745)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -979,7 +971,6 @@ L 425.462817 74.377328
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{0.7}$ -->
       <g transform="translate(23.92 77.846859)scale(0.1 -0.1)">
        <defs>
         <path d="M 17.390625 2.59375 
@@ -1029,7 +1020,6 @@ L 425.462817 39.592443
       </g>
      </g>
      <g id="text_9">
-      <!-- $\mathdefault{0.8}$ -->
       <g transform="translate(23.92 43.061974)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -1092,7 +1082,6 @@ z
      </g>
     </g>
     <g id="text_10">
-     <!-- $d_\mathrm{child}/d_\mathrm{parent}$ -->
      <g transform="translate(16.2 157.334656)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.390625 -1.125 
@@ -1662,7 +1651,6 @@ L 425.462817 22.2
 " style="fill:none;stroke:#000000;stroke-linecap:square;stroke-linejoin:miter;stroke-width:0.8;"/>
    </g>
    <g id="text_11">
-    <!-- bag$\,\to\,$strip -->
     <g style="fill:#808080;" transform="translate(386.267612 67.420351)scale(0.07 -0.07)">
      <defs>
       <path d="M 10.40625 0 
@@ -1859,7 +1847,6 @@ z
     </g>
    </g>
    <g id="text_12">
-    <!-- etab-e2e: ETAB cascade product size vs Tanner [Tan97/98] -->
     <g transform="translate(77.248909 16.2)scale(0.12 -0.12)">
      <defs>
       <path d="M 1.125 18.5 
@@ -2314,7 +2301,6 @@ L 269.962817 35.2
     </g>
     <g id="line2d_46"/>
     <g id="text_13">
-     <!-- Tanner cascade (gated) -->
      <g transform="translate(277.962817 38.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 31 -24.8125 
@@ -2395,7 +2381,6 @@ z
      </g>
     </g>
     <g id="text_14">
-     <!-- IGLOO (measured 1st break) -->
      <g transform="translate(277.962817 53.7)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 0 
@@ -2639,7 +2624,6 @@ L 269.962817 68.8
     </g>
     <g id="line2d_50"/>
     <g id="text_15">
-     <!-- strip asymptote $e^{-k_2\sqrt{24}}=0.337$ -->
      <g transform="translate(277.962817 72.3)scale(0.1 -0.1)">
       <defs>
        <path d="M 6.890625 -16.40625 

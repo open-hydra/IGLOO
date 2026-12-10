@@ -25,7 +25,7 @@ that vary with temperature, and grey-body radiation. Every end-to-end case here 
   grid to $10^{-14}$; the rarefaction term by the identity
   $1/\mathrm{Nu}(\mathrm{Ma}) - 1/\mathrm{Nu}(0) = 3.42\,\mathrm{Ma}/(\mathrm{Re}\,\mathrm{Pr})$.
 - **Value pin** (XH1) — JAXA1 as published, $2.5\,\mathrm{Re}^{0.15} + 0.04\,\mathrm{Re}$, with no
-  $+2$ floor: a faithful transcription of the source (see [Heat transfer](../theory/heat.md)).
+  $+2$ floor: a faithful transcription of the source (see [Heat Transfer](../theory/physics/exchange/heat.md)).
 - **End to end** — the four laws at constant slip (`conv-nu-jaxa2`, `-jaxa3`, `-jaxa4`, `-kd`).
 - **Sources** — Ranz & Marshall 1952; Shimada 2006 eqs. 45–50; NASA SP-8039 Table II.
 

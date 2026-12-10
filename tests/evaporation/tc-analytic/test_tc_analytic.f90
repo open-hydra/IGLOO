@@ -2,7 +2,7 @@ program test_tc_analytic
     !
     ! Unit checks of the Tonini-Cossali analytical gas-side model (TC2012), called
     ! DIRECTLY with correctly-ordered gas args. Independent transcription of the
-    ! TC2012 rate in [ATC24]'s one-equation form, its Eq (9) (docs/theory/evaporation.md):
+    ! TC2012 rate in [ATC24]'s one-equation form, its Eq (9) (docs/theory/physics/evaporation/models.md):
     !   rhs0 = (Mv/Minf)*ln[(1-Xinf)/(1-Xs)]   (molar Stefan driver)
     !   G(m) = m + (Ts/Tg - 1)*Lev*(f(m/Lev)-1) - rhs0,  f(x)=x/(1-e^-x)
     !   mdot = -pi*d*rho*Dv*Sh*m,  Sh = 2+0.6*Re^1/2*Sc^1/3 (bolt-on)
