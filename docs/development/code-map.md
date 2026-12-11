@@ -198,8 +198,9 @@ Module `IGLOO_RayFaceIntersection3D` (`geometry.f90`):
   `axisymFold`, `periodicTransport`.
 
 **Trajectory rows at a fold or a wrap.** With `print-dcell` set, a sector crossing writes no row and a periodic wrap is
-a cell crossing, whose first row opens the new zone. Without it, the fold and the wrap each write two rows at one time,
-the state before and after; the wrap's second row opens the new zone.
+one cell crossing, whose first row opens the new zone (at gas order 2 a geometry exit; at gas order 1 the transport
+leaves cell and old cell equal, and the crossing branch takes it by the segment's wrap flag). Without `print-dcell`, the
+fold and the wrap each write two rows at one time, the state before and after; the wrap's second row opens the new zone.
 
 ---
 

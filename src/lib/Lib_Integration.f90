@@ -335,6 +335,7 @@ contains
       t2Seg  = t2
       capEnd = .false.
       crossedSeg = .false.
+      wrp = .false.
       doLoop = .true.
       consumed = .false.
       shedM = 0._R8; shedV = 0._R8
@@ -562,11 +563,11 @@ contains
           part%igas = part%i(2:4)
           call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
-        if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
+        !> A periodic (201) wrap is one crossing, although the transport leaves the partner cell as both cell and old cell
+        if (IamOut .and. wrp) then; nCross = nCross + 1; part%Ncell = 0; nRefl = 0; crossedSeg = .true.
+        elseif (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
         elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; crossedSeg = .true.; endif
-        !> A periodic (201) wrap leaves the partner cell as both cell and old cell: a crossing for print-dcell's rows
-        if (IamOut .and. wrp) crossedSeg = .true.
       endif
 
       !> Wedge safety net: fold a segment that ended past a k-plane together with an x-y crossing.

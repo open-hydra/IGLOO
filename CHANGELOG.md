@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   crossed no cell: after a breakup event, at a nucleation just before a face, after a reflection at gas order 1. The
   rows are again those the key documents: every `print-dcell`-th crossing (a periodic wrap is one), `time-end` and a
   boundary exit.
+- With `print-dcell` of 2 or more at `gas-order = 1`, a periodic (201) wrap did not advance the crossing count: the wrap
+  wrote a row when the count before it was a multiple of `print-dcell`, and the parcel's later rows fell one crossing
+  off. A wrap is now one crossing at either gas order.
 
 ## [2.0.1] - 2026-12-10
 

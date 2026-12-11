@@ -51,7 +51,8 @@ Under `P2T` the column `T` is the droplet's mean temperature. No other file carr
   ([Trajectory rows](../configure/output.md#trajectory-rows)). With neither `print-ds` nor `print-dtime` nor
   `print-dcell`, there are only the first and the last.
 - **A periodic (201) wrap and a wedge's sector fold** each write two rows at the same time, the state before the
-  transport and after it. With `print-dcell` the fold writes none, and a wrap counts as a cell crossing.
+  transport and after it. With `print-dcell` the fold writes none, and a wrap counts as one cell crossing, at either
+  `gas-order`.
 - **A breakup child** starts with its birth state, written before its first step: its parent's position, velocity and
   temperature at the shed, and its own diameter and mass.
 - **A combustion residue** starts with its birth state too, in the file of the carried material: its parent's
