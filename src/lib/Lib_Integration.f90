@@ -106,6 +106,8 @@ contains
     logical  :: procOn            !   this residence accumulates them
     logical  :: absOn             ! this residence absorbs its share of an offer
     logical  :: remOn             ! this residence loses its share of a removal
+    logical  :: geoTrack          ! gas order 2: the geometry cell followed at every step (absorption, removal)
+    logical  :: kidFound          ! a newborn's geometry cell re-found (else its record's kept)
     integer  :: ic, jc, kc        ! the deposit cell (the geo cell, or the gas dual cell at gas order 2)
     integer  :: s
     real(R8) :: wAcc          ! scatter-cloud accumulator: npRef*h per step, a marker per dNscat (host-associated)
@@ -271,6 +273,13 @@ contains
       if (eulerSwitch)    part%stateVar(part%nOde+1:part%neq) = 0._R8
       if (part%bodyAccum) part%stateVar(part%neq-1 :part%neq) = 0._R8
     endif
+    !> Gas order 2 follows the geometry cell only in a boundary dual cell, unless the parcel's material absorbs or a
+    !  coupler removes from it: then at every step, so that each segment lies in one geometry cell, the one its held
+    !  mass is booked in and its share read from. A newborn then starts in the geometry cell that holds it, its record's
+    !  when none does (a residue carries its parent's last cell, which a parent that did not follow it left behind).
+    geoTrack = ord2 .and. absColumns
+    if (geoTrack) geoTrack = absorbs(part%mID) .or. removes(part%mID)
+    if (geoTrack .and. part%newborn) kidFound = part%findParticle(geoblock)
     !> Block index and cell-entry state for every entry (children enter with time /= 0).
     b = part%i(1)
     call refreshCellEntry()
@@ -1291,8 +1300,8 @@ contains
       !> Scatter cloud: accumulate this step's marker weight at the parcel's constant rate.
       if (scatOn .and. dNscat>0._R8) wAcc = wAcc + part%npRef*(x - xold)
 
-      !> Geo containment only when the gas cell is on a boundary  (ord2==true)
-      if (.not.ord2 .or. atGasBoundary) then
+      !> Geo containment at gas order 2 only when the gas cell is on a boundary, or the geometry cell is followed
+      if (.not.ord2 .or. atGasBoundary .or. geoTrack) then
             IamOut = .not. isPointInsideCell(y(1:3),vert,mesh2D,geoHexNorms,geoHexCentroids,geoHexDegen,part%exitFace,sectorOut, &
                                             geoHexTol)
       else; IamOut = .false.
@@ -1479,10 +1488,11 @@ contains
     end subroutine outerFacesOnly
 
     !> The step estimate at the second gas order: the residence in the gas dual cell, and in the geometry cell when the
-    !  dual cell is an outermost one. Outside such a cell -- past its outer faces (edges in 2D), where outerFacesOnly
-    !  keeps the parcel -- the geometry cell's alone: a ray leaving the dual cell meets none of its faces, and the dual
-    !  estimate is no residence (in 2D eps over the speed: steps of 20 eps, "stuck in cell" after nMaxCell of them; in
-    !  3D computeDs's miss value, 1 m or the distance back to the last face's plane). Outside by solout's test of the cell.
+    !  dual cell is an outermost one or the geometry cell is followed (geoTrack). Outside an outermost dual cell -- past
+    !  its outer faces (edges in 2D), where outerFacesOnly keeps the parcel -- the geometry cell's alone: a ray leaving
+    !  the dual cell meets none of its faces, and the dual estimate is no residence (in 2D eps over the speed: steps of
+    !  20 eps, "stuck in cell" after nMaxCell of them; in 3D computeDs's miss value, 1 m or the distance back to the last
+    !  face's plane). Outside by solout's test of the cell.
     real(R8) function ord2Deltat()
       use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
       if (atGasBoundary) then
@@ -1493,7 +1503,7 @@ contains
         endif
       endif
       ord2Deltat = part%computeDeltat(gasVert)
-      if (atGasBoundary) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
+      if (atGasBoundary .or. geoTrack) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
     end function ord2Deltat
 
     !> True when the gas dual cell sits on a block boundary

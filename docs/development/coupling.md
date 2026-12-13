@@ -131,8 +131,9 @@ $$
 
 with $M$ the mass offered per second and $H$ the mass the material held there last sweep. Summed over the parcels
 this is $M$ once the held mass settles; the first sweep after an offer absorbs nothing, and the next ones converge
-to the offer in a few sweeps (the suite measures 3 % off at the second sweep and 0.06 % at the third). The droplet's
-velocity and total energy mix with the offer's, so mass, momentum and energy are conserved exactly:
+to the offer in a few sweeps (the suite measures, at either gas order, 3 % off at the second sweep and 0.06 % at the
+third, in all and in each row of cells the drops cross). The droplet's velocity and total energy mix with the
+offer's, so mass, momentum and energy are conserved exactly:
 
 $$
 \mathbf u' = \frac{m\,\mathbf u + \delta m\,\mathbf u_\mathrm{in}}{m + \delta m}, \qquad
@@ -142,6 +143,14 @@ $$
 `absorption_packet(igloo, m, mass, u, T)` builds the offer $[M, M\mathbf u, M e_\mathrm{in}]$ in material `m`'s own
 enthalpy datum. The absorbed amounts are kept per geometry cell, apart from the smoothed source fields, so the
 parent removes from each donor cell exactly what was taken there.
+
+**Offered and held.** What is *offered* in a cell is $M$: the offers of the cell for the material, added up until
+`clear_import_rates`. What a material *holds* in a cell is the mass of its droplets there, on average over the sweep:
+each parcel adds its number rate times its droplets' mass times its residence in the cell, $\dot n\,m\,T_\mathrm{stay}$
+[kg]. $H$ is last sweep's. Both are kept per geometry cell, the cell the parcel stays in: at `gas-order = 2`, where
+the gas is read on the dual mesh, a parcel of a material that absorbs or is removed from is followed through the
+geometry cells at every step, so its residence is booked in each cell it crosses (its trajectory has a row at every
+geometry face it crosses, as at a block boundary).
 
 Parcels that can absorb: inert drops (model 1), evaporating drops (models 2, 4) and burning drops (model 5). The
 call refuses, in plain words, a material whose parcels keep a fixed mass (breakup without evaporation, model 3),

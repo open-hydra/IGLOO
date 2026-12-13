@@ -142,8 +142,9 @@ from `(seed, family, ID)` (`rngSeedFor`). The KH-RT validity count prints
 **Outer loop** (one iteration per segment, at most `maxIter = 500000`):
 
 1. `initializeCell` / `computeSource`: the entry state.
-2. `deltat` from `computeDeltat(vert)`: the distance `computeDs` returns along the velocity over the speed (on the gas
-   dual cell at `gas-order = 2`); a non-finite value falls back to `tauFactor = 100` Stokes times.
+2. `deltat` from `computeDeltat(vert)`: the distance `computeDs` returns along the velocity over the speed (at
+   `gas-order = 2` on the gas dual cell, and the least of it and the geometry cell's where the geometry test runs); a
+   non-finite value falls back to `tauFactor = 100` Stokes times.
 3. The horizon `t2 = tStart + 20 deltat`.
 4. The inner loop: `ODEsystem` up to `max-inner-iter` times, until `exitLoop`.
 5. `computeSrcField`, `computeEulField`: the deposits (each an `!$OMP ATOMIC UPDATE`).
@@ -165,7 +166,11 @@ from `(seed, family, ID)` (`rngSeedFor`). The KH-RT validity count prints
 
 1. the scatter accumulator (`npRef*h`, markers at multiples of `dNscat`, weight `dNscat*npdot/npRef`);
 2. `IamOut = .not. isPointInsideCell(y(1:3), vert, ...)`, `sectorOut` on a wedge, and `newGas` for the gas dual cell
-   at `gas-order = 2` (`atGasBoundary` limits the geometry test to boundary dual cells);
+   at `gas-order = 2`. There `atGasBoundary` limits the geometry test to boundary dual cells, unless `geoTrack`: set at
+   the parcel's start when its material absorbs or is removed from (`absorbs(m)`, `removes(m)`), it runs the test at
+   every step, so that each segment lies in one geometry cell, the one `held`, `absorbed` and `removed` are booked in
+   and the shares are read from. A newborn under `geoTrack` starts with `findParticle` (a residue carries its parent's
+   last geometry cell);
 3. the burnout test on the mass slot;
 4. the NaN and tiny-step guard (`any(y /= y)`, `deltat < dtMin`);
 5. `breakupEvent`, and `addChild` for a shed;
@@ -206,7 +211,8 @@ the state before and after; the wrap's second row opens the new zone.
 ## Deposits
 
 - `obj_sourceblock` (`obj_block.f90`): `sourceMass(nsm(), Nx, Ny, Nz)`, `sourceMom(3, ...)`, `sourceEn(...)`, and the
-  coupling arrays `offered`, `absorbed`, `held`, `heldLast`. `variables.f90`: `nsm()` counts the rows, `rowCarry(m, s)`
+  coupling arrays `offered`, `asked`, `absorbed`, `removed`, `held`, `heldLast`, per geometry cell (`part%i`, at
+  either gas order). `variables.f90`: `nsm()` counts the rows, `rowCarry(m, s)`
   and `rowProc(m, s)` number the optional ones. `source.tec` writes the `nm` net rows only.
 - `finalize` reduces the dual mesh to the cells with the weights of `precomputeDualWeights`;
   `assembleInterfaceDual` builds the vertex classes of 101 and 201 faces at setup, `combineInterfaceDual` sums them

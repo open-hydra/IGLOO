@@ -7,7 +7,9 @@ crossed and the cell beyond it.
 
 At the second gas order a parcel is tracked in two meshes at once: the geometry cell, for the deposits and the
 boundaries, and the gas dual cell, for the interpolation. A step ends when the parcel leaves either. The geometry test
-is needed only in the dual cells on a block boundary; in the interior, leaving the dual cell is the one test.
+is needed only in the dual cells on a block boundary; in the interior, leaving the dual cell is the one test. A parcel
+whose material absorbs or is removed from ([Coupling with other solvers](../../../development/coupling.md#receiving-mass))
+takes the geometry test at every step: what it holds, absorbs and loses is booked in the geometry cell it is in.
 
 A step that leaves its cell is refined onto the exit face ([A Segment](../time/segment.md)): the
 distance to the face along the motion, from a ray–triangle intersection, sets the shorter step. When the ray grazes a
@@ -29,7 +31,8 @@ decreasing weight. Otherwise it searches the current block, then every other blo
 point takes the parcel. The tests include their tolerance, so a conformal interface leaves no gap.
 
 At the second gas order a step always ends at a block face, since the parcel changes block there. Within a single block
-it ends there only for a parcel whose dual cell lies on the block boundary. The deposits add over the cut step; the
+it ends there only for a parcel whose dual cell lies on the block boundary, or whose material absorbs or is removed
+from. The deposits add over the cut step; the
 averaged velocity and temperature move at second order in the step
 ([Block interfaces](../fields/index.md#block-interfaces)). The gas stencil is then sought in the new block's own dual
 mesh.

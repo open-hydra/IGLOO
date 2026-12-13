@@ -30,6 +30,8 @@
 !            25 rows within 4 % and 15 at -100 % (their parcels book the whole traverse in x-cell 1);
 !            absorb-ord2-off 3.71587E-04, 9 of 25 rows; remove-ord2 removes 3.87637E-04 of 1.0E-03, 10 of 25.
 !            Order 1: +3.13 % absorbed and -3.01 % removed in sweep 2, every row alike; -0.06 % in sweep 3.
+!            With the cell followed at gas order 2: +3.22 % absorbed (either deck) and -3.09 % removed in sweep 2,
+!            -0.06 % and -0.07 % in sweep 3, every row within its bound.
 !    births  zero-group-line's deck (A injected, B a 0-group line). Two births of B:
 !            B1 an injected material is refused, and a birth without a diameter; B2 the two births are integrated
 !            as two parcels of B, IDs 1 and 2; B3 each reaches the outlet with its mass flow (inert drops); B4 a

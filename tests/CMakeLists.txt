@@ -884,8 +884,8 @@ foreach(_mode track absorb remove births)
 endforeach()
 # The absorb and remove modes at gas-order 2: the parcels start on faces of the dual cells (the inlet cells' centres,
 # exchange-absorb-ord2, exchange-remove-ord2) or 0.3 of a cell off them (given points, exchange-absorb-ord2-off).
-# Every (j, k) row's parcel crosses the band, so each row is held to its own share of the offer. RED while a parcel
-# books and reads the shares in a geometry cell left stale at gas order 2.
+# Every (j, k) row's parcel crosses the band, so each row is held to its own share of the offer: each parcel books
+# its held mass and reads its share in the geometry cell it is in.
 foreach(_case absorb-ord2 absorb-ord2-off remove-ord2)
     string(REGEX MATCH "^[a-z]+" _mode "${_case}")
     igloo_rc_gate(_gate test_exchange)
