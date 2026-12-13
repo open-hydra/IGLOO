@@ -107,7 +107,7 @@ contains
     logical  :: absOn             ! this residence absorbs its share of an offer
     logical  :: remOn             ! this residence loses its share of a removal
     logical  :: geoTrack          ! gas order 2: the geometry cell followed at every step (absorption, removal)
-    logical  :: kidFound          ! a newborn's geometry cell re-found (else its record's kept)
+    logical  :: geoSilent         ! a stop at a geometry face that only geoTrack makes: no crossing, no residency, no row
     integer  :: ic, jc, kc        ! the deposit cell (the geo cell, or the gas dual cell at gas order 2)
     integer  :: s
     real(R8) :: wAcc          ! scatter-cloud accumulator: npRef*h per step, a marker per dNscat (host-associated)
@@ -279,7 +279,12 @@ contains
     !  when none does (a residue carries its parent's last cell, which a parent that did not follow it left behind).
     geoTrack = ord2 .and. absColumns
     if (geoTrack) geoTrack = absorbs(part%mID) .or. removes(part%mID)
-    if (geoTrack .and. part%newborn) kidFound = part%findParticle(geoblock)
+    geoSilent = .false.
+    if (geoTrack .and. part%newborn) then
+      if (.not. part%findParticle(geoblock)) then
+        !> no cell holds its point: the record's cell stays
+      endif
+    endif
     !> Block index and cell-entry state for every entry (children enter with time /= 0).
     b = part%i(1)
     call refreshCellEntry()
@@ -519,6 +524,10 @@ contains
       endif
 
       reflSeg = .false.
+      !> A geometry face met inside an interior dual cell is a stop only geoTrack makes: the geometry cell follows the
+      !  parcel there, and the crossing count, the residency count and the rows do not see it -- they are those of a
+      !  parcel that is not followed.
+      geoSilent = ord2 .and. geoTrack .and. IamOut .and. .not.(newGas .or. atGasBoundary)
       if (ord2) then
         !> Gas crossing: advance igas on the dual mesh (gas-primary tracking).
         if (newGas) then
@@ -551,13 +560,18 @@ contains
             call relocate(); call handleGeoEvent()
           endif
         endif
-        !> Geo domain exit / BC handling.
-        if (IamOut) then
+        !> Geo domain exit / BC handling. A silent stop only moves the geometry cell: block, wall and periodic faces lie in
+        !  the outermost dual cells, so it changes no block, wraps or reflects nothing, and the dual cell stays.
+        if (geoSilent) then
+          call relocate()
+          call geoblock(b)%getVertices(part%i(2:4),vert, norms=geoHexNorms, centroids=geoHexCentroids, degen=geoHexDegen, &
+              tol=geoHexTol)
+        elseif (IamOut) then
           call relocate(); call handleGeoEvent()
         endif
-        !> Residency count on the gas cell; a pure sector fold is neither a crossing nor residency.
-        if (newGas .or. IamOut) then; nCross = nCross + 1; part%Ncell = 0
-        elseif (.not.(foldOnly .or. capEnd)) then;  part%Ncell = part%Ncell + 1; endif
+        !> Residency count on the gas cell; a pure sector fold and a silent stop are neither a crossing nor residency.
+        if (newGas .or. (IamOut .and. .not.geoSilent)) then; nCross = nCross + 1; part%Ncell = 0
+        elseif (.not.(foldOnly .or. capEnd .or. geoSilent)) then;  part%Ncell = part%Ncell + 1; endif
       else
         !> ord1: geo-driven.
         if (IamOut) then
@@ -629,12 +643,16 @@ contains
         if (rowsNew) then
           if (part%gone .or. part%time>=tEnd) then
             call writeLastRow()
+          elseif (geoSilent) then
+            !> no row at a silent stop
           elseif (dsprint>0._R8) then
             if (norm2(part%stateVar(1:3) - xL) >= dsprint) call writeRuleRow()
           elseif (dtprint>0._R8) then
             if (part%time - tL >= dtprint) call writeRuleRow()
           endif
         endif
+      elseif (geoSilent .and. .not.(part%gone .or. part%time>=tEnd)) then
+        !> no row at a silent stop
       elseif ((dtprint>0._R8.and.part%time>=tprint).or.(mod(nCross,iprint)==0.and.part%Ncell==0.and..not.foldOnly) &
           .or.part%time>=tEnd) then
         if (trajOn) call writeTrajRow()

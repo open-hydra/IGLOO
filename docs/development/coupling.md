@@ -149,8 +149,8 @@ parent removes from each donor cell exactly what was taken there.
 each parcel adds its number rate times its droplets' mass times its residence in the cell, $\dot n\,m\,T_\mathrm{stay}$
 [kg]. $H$ is last sweep's. Both are kept per geometry cell, the cell the parcel stays in: at `gas-order = 2`, where
 the gas is read on the dual mesh, a parcel of a material that absorbs or is removed from is followed through the
-geometry cells at every step, so its residence is booked in each cell it crosses (its trajectory has a row at every
-geometry face it crosses, as at a block boundary).
+geometry cells at every step, so its residence is booked in each cell it crosses. Those stops write no trajectory
+row: a parcel's rows are the same whether an offer is posted or not.
 
 Parcels that can absorb: inert drops (model 1), evaporating drops (models 2, 4) and burning drops (model 5). The
 call refuses, in plain words, a material whose parcels keep a fixed mass (breakup without evaporation, model 3),

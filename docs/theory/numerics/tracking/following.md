@@ -10,6 +10,7 @@ boundaries, and the gas dual cell, for the interpolation. A step ends when the p
 is needed only in the dual cells on a block boundary; in the interior, leaving the dual cell is the one test. A parcel
 whose material absorbs or is removed from ([Coupling with other solvers](../../../development/coupling.md#receiving-mass))
 takes the geometry test at every step: what it holds, absorbs and loses is booked in the geometry cell it is in.
+Inside an interior dual cell those stops are not crossings: the trajectory rows do not see them.
 
 A step that leaves its cell is refined onto the exit face ([A Segment](../time/segment.md)): the
 distance to the face along the motion, from a ray–triangle intersection, sets the shorter step. When the ray grazes a

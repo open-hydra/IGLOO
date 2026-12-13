@@ -37,7 +37,8 @@
 !            With the cell followed at gas order 2: +3.22 % absorbed (either deck) and -3.09 % removed in sweep 2,
 !            -0.06 % and -0.07 % in sweep 3, every row within its bound. A5b and R5b, RED while the stops at the
 !            geometry faces of a followed parcel wrote rows: 3025 rows with the offer set against 2140 cleared
-!            (absorb-ord2-off: 3025 against 2081).
+!            (absorb-ord2-off: 3025 against 2081); with those stops silent, the same rows, worst position gap 0 at
+!            the printed 1e-6 m.
 !    births  zero-group-line's deck (A injected, B a 0-group line). Two births of B:
 !            B1 an injected material is refused, and a birth without a diameter; B2 the two births are integrated
 !            as two parcels of B, IDs 1 and 2; B3 each reaches the outlet with its mass flow (inert drops); B4 a

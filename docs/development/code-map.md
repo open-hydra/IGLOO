@@ -169,8 +169,9 @@ from `(seed, family, ID)` (`rngSeedFor`). The KH-RT validity count prints
    at `gas-order = 2`. There `atGasBoundary` limits the geometry test to boundary dual cells, unless `geoTrack`: set at
    the parcel's start when its material absorbs or is removed from (`absorbs(m)`, `removes(m)`), it runs the test at
    every step, so that each segment lies in one geometry cell, the one `held`, `absorbed` and `removed` are booked in
-   and the shares are read from. A newborn under `geoTrack` starts with `findParticle` (a residue carries its parent's
-   last geometry cell);
+   and the shares are read from. A stop that only `geoTrack` makes (`geoSilent`: a geometry face inside an interior
+   dual cell) moves the geometry cell and nothing else: no crossing, no residency count, no row. A newborn under
+   `geoTrack` starts with `findParticle` (a residue carries its parent's last geometry cell);
 3. the burnout test on the mass slot;
 4. the NaN and tiny-step guard (`any(y /= y)`, `deltat < dtMin`);
 5. `breakupEvent`, and `addChild` for a shed;

@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - At `gas-order = 2`, a parcel whose material absorbs or is removed from holds, absorbs and loses mass in the geometry
   cell it is in. That cell followed the parcel only near the block boundaries: a parcel booked its whole interior
   traverse in the cell it came from (`exchange-absorb` at gas order 2 took 41 % of the offer, 15 of 25 rows of cells
-  nothing). Such a parcel now takes the geometry test at every step; its trajectory has a row at every geometry face.
+  nothing). Such a parcel now takes the geometry test at every step; those stops write no trajectory row, so its
+  rows are the same whether an offer is posted or not.
 
 ## [2.0.1] - 2026-12-10
 
