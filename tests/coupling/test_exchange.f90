@@ -13,16 +13,20 @@
 !            share is last sweep's held mass, which held none of the offer yet) and sweep 3 within 0.5 %, in all
 !            and in each (j, k) row of the band against the row's own 20 cells (every row's parcel crosses the
 !            band); A3 what was absorbed carries the offer's velocity and energy per kg, cell by cell; A4 the drops
-!            leave with the injected flow plus what they absorbed; A5 after clear_import_rates the run is sweep 1's
-!            again, bit for bit; A6 the refusals (a cell outside the block, a mass that is not positive).
+!            leave with the injected flow plus what they absorbed; A5a after clear_import_rates the run is sweep 1's
+!            again, bit for bit; A5b sweep 1 (offered, nothing held yet, so nothing absorbed) writes the trajectory
+!            rows of sweep 4 (cleared): the same zones, as many rows, at the same positions (the geometry cell a
+!            parcel follows for the offer changes no row); A6 the refusals (a cell outside the block, a mass that is
+!            not positive).
 !    remove  drag-stokes's deck (inert drops, ODE model 1). The same request (a mass taken off A) in cells 21-40
 !            for three sweeps, then none:
 !            R1 sweep 1 removes nothing (nothing was held before it); R2 sweep 2 removes the request within 4 %,
 !            sweep 3 within 0.5 %, in all and in each (j, k) row of the band; R3 the drops left are unchanged:
 !            every parcel leaves with sweep 1's velocity and temperature, bit for bit, and what left carries a
 !            velocity between the injection's and the gas's; R4 the drops leave with the injected flow less the
-!            mass removed; R5 after clear_import_rates the run is sweep 1's again, bit for bit; R6 the refusals (a
-!            cell outside the block, a mass that is not positive).
+!            mass removed; R5a after clear_import_rates the run is sweep 1's again, bit for bit; R5b sweep 1's
+!            trajectory rows are sweep 4's, as A5b; R6 the refusals (a cell outside the block, a mass that is not
+!            positive).
 !    absorb and remove also run at gas-order 2 (exchange-absorb-ord2, exchange-remove-ord2: the parcels start on
 !            faces of the dual cells; exchange-absorb-ord2-off: 0.3 of a cell off them), where the geometry cell a
 !            parcel books in must follow it as at gas order 1. RED with that cell refreshed only in a boundary
@@ -31,7 +35,9 @@
 !            absorb-ord2-off 3.71587E-04, 9 of 25 rows; remove-ord2 removes 3.87637E-04 of 1.0E-03, 10 of 25.
 !            Order 1: +3.13 % absorbed and -3.01 % removed in sweep 2, every row alike; -0.06 % in sweep 3.
 !            With the cell followed at gas order 2: +3.22 % absorbed (either deck) and -3.09 % removed in sweep 2,
-!            -0.06 % and -0.07 % in sweep 3, every row within its bound.
+!            -0.06 % and -0.07 % in sweep 3, every row within its bound. A5b and R5b, RED while the stops at the
+!            geometry faces of a followed parcel wrote rows: 3025 rows with the offer set against 2140 cleared
+!            (absorb-ord2-off: 3025 against 2081).
 !    births  zero-group-line's deck (A injected, B a 0-group line). Two births of B:
 !            B1 an injected material is refused, and a birth without a diameter; B2 the two births are integrated
 !            as two parcels of B, IDs 1 and 2; B3 each reaches the outlet with its mass flow (inert drops); B4 a
@@ -133,6 +139,7 @@ contains
     real(R8) :: p(5), offered, absorbed(3), flow(4), errU, errE, worst
     integer :: sweep, i, j, k, nOk, nRow
     logical :: ok
+    character(len=16) :: tags(4)
 
     call igloo%setup_static()
     p = absorption_packet(igloo, 1, MC, UG, TG)
@@ -142,6 +149,7 @@ contains
       if (sweep == 4) call clear_import_rates(igloo)
       call igloo%reset_state()
       call igloo%solve()
+      tags(sweep) = igloo%sweepTag()
       flow(sweep) = sum(igloo%material(1)%group(1)%particle(1:igloo%material(1)%group(1)%nparticles)%mdot)
       if (sweep > 3) cycle
       errU = 0._R8; errE = 0._R8
@@ -173,13 +181,76 @@ contains
       endif
     enddo
     write(line,'(a,es23.15,a,es23.15)') 'exit flow ', flow(4), ' vs sweep 1 ', flow(1)
-    call gate('A5', flow(4) == flow(1), trim(line))
+    call gate('A5a', flow(4) == flow(1), trim(line))
+    call rows_gate('A5b', tags(1), tags(4))
     call add_absorption_rate(igloo, 1, 1, 61, 1, 1, p, why)
     call gate('A6a', len(why) > 0, 'cell 61 of a 60-cell block refused: '//why)
     call add_absorption_rate(igloo, 1, 1, 30, 1, 1, [0._R8, 0._R8, 0._R8, 0._R8, 0._R8], why)
     call gate('A6b', len(why) > 0, 'a zero mass refused: '//why)
 
   end subroutine run_absorb
+
+
+  !> Material 1's trajectory rows of two sweeps (file tags t1, t2): the same zones, each with as many rows, every
+  !  row's position within TOLROW of its twin's (the positions are printed to 1e-6 m).
+  subroutine rows_gate(name, t1, t2)
+    character(len=*), intent(in) :: name, t1, t2
+    real(R8), parameter :: TOLROW = 1.e-6_R8
+    character(len=200) :: line
+    real(R8), allocatable :: a(:,:), b(:,:)
+    integer,  allocatable :: za(:), zb(:)
+    real(R8) :: worst
+    logical  :: same
+    call read_rows(t1, a, za)
+    call read_rows(t2, b, zb)
+    same = size(za) == size(zb) .and. size(a, 2) == size(b, 2)
+    if (same) same = all(za == zb)
+    worst = -1._R8
+    if (same .and. size(a, 2) > 0) worst = maxval(abs(a - b))
+    write(line,'(a,i0,a,i0,a,i0,a,i0,a,es9.2,a)') 'trajectory rows offered, nothing held: ', size(a, 2), ' in ', &
+      size(za), ' zones; cleared: ', size(b, 2), ' in ', size(zb), ' zones; worst position gap ', worst, ' m'
+    call gate(name, same .and. size(a, 2) > 0 .and. worst >= 0._R8 .and. worst <= TOLROW, trim(line))
+  end subroutine rows_gate
+
+
+  !> X, Y, Z of every row of material 1's trajectory file of the sweep tagged tag, and the rows of each zone.
+  subroutine read_rows(tag, xyz, nz)
+    character(len=*),      intent(in)  :: tag
+    real(R8), allocatable, intent(out) :: xyz(:,:)
+    integer,  allocatable, intent(out) :: nz(:)
+    character(len=512) :: ln
+    real(R8) :: v(3)
+    real(R8), allocatable :: tmp(:,:)
+    integer,  allocatable :: tz(:)
+    integer :: u, ios, n, z
+    allocate(xyz(3, 1024), nz(64)); n = 0; z = 0; nz = 0
+    open(newunit=u, file='OUTPUT/trajectories-'//trim(igloo%material(1)%matName)//trim(tag)//'.dat', &
+         status='old', action='read', iostat=ios)
+    if (ios /= 0) then
+      deallocate(xyz, nz); allocate(xyz(3, 0), nz(0)); return
+    endif
+    do
+      read(u, '(a)', iostat=ios) ln
+      if (ios /= 0) exit
+      ln = adjustl(ln)
+      if (ln(1:4) == 'ZONE' .or. ln(1:4) == 'Zone') then
+        z = z + 1
+        if (z > size(nz)) then
+          allocate(tz(2*size(nz))); tz = 0; tz(1:size(nz)) = nz; call move_alloc(tz, nz)
+        endif
+      elseif (z > 0 .and. len_trim(ln) > 0) then
+        read(ln, *, iostat=ios) v
+        if (ios /= 0) cycle
+        n = n + 1
+        if (n > size(xyz, 2)) then
+          allocate(tmp(3, 2*size(xyz, 2))); tmp(:, 1:size(xyz, 2)) = xyz; call move_alloc(tmp, xyz)
+        endif
+        xyz(:, n) = v; nz(z) = nz(z) + 1
+      endif
+    enddo
+    close(u)
+    xyz = xyz(:, 1:n); nz = nz(1:z)
+  end subroutine read_rows
 
 
   !> The band, cells 21-40 of block 1, where a mass MC per cell is offered or asked for: what was absorbed or
@@ -233,6 +304,7 @@ contains
     real(R8), allocatable :: exit1(:,:)
     integer :: sweep, i, j, k, n, nOk, nRow
     logical :: ok, same
+    character(len=16) :: tags(4)
 
     call igloo%setup_static()
     ok = .true.
@@ -245,6 +317,7 @@ contains
       if (sweep == 4) call clear_import_rates(igloo)
       call igloo%reset_state()
       call igloo%solve()
+      tags(sweep) = igloo%sweepTag()
       associate (pg => igloo%material(1)%group(1))
       n = pg%nparticles
       flow(sweep) = sum(pg%particle(1:n)%mdot)
@@ -291,7 +364,8 @@ contains
       endif
     enddo
     write(line,'(a,es23.15,a,es23.15)') 'exit flow ', flow(4), ' vs sweep 1 ', flow(1)
-    call gate('R5', flow(4) == flow(1), trim(line))
+    call gate('R5a', flow(4) == flow(1), trim(line))
+    call rows_gate('R5b', tags(1), tags(4))
     call add_removal_rate(igloo, 1, 1, 61, 1, 1, MC, why)
     call gate('R6a', len(why) > 0, 'cell 61 of a 60-cell block refused: '//why)
     call add_removal_rate(igloo, 1, 1, 30, 1, 1, 0._R8, why)
