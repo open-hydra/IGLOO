@@ -9,19 +9,27 @@
 !            gas_rate: the drops coast, so the only momentum they give the gas is the one of the mass they give it.
 !    absorb  drag-stokes's deck (inert drops, ODE model 1). The same offer (mass, at the gas velocity and
 !            temperature) in cells 21-40 of the box for three sweeps, then none:
-!            A1 sweep 1 absorbs nothing (nothing was held before it); A2 sweep 2 absorbs the offer within 4 % in
-!            the cells the drops cross (the share is last sweep's held mass, which held none of the offer yet) and
-!            sweep 3 within 0.5 %; A3 what was absorbed carries the offer's velocity and energy per kg, cell by
-!            cell; A4 the drops leave with the injected flow plus what they absorbed; A5 after clear_import_rates
-!            the run is sweep 1's again, bit for bit; A6 the refusals (a cell outside the block, a mass that is
-!            not positive).
+!            A1 sweep 1 absorbs nothing (nothing was held before it); A2 sweep 2 absorbs the offer within 4 % (the
+!            share is last sweep's held mass, which held none of the offer yet) and sweep 3 within 0.5 %, in all
+!            and in each (j, k) row of the band against the row's own 20 cells (every row's parcel crosses the
+!            band); A3 what was absorbed carries the offer's velocity and energy per kg, cell by cell; A4 the drops
+!            leave with the injected flow plus what they absorbed; A5 after clear_import_rates the run is sweep 1's
+!            again, bit for bit; A6 the refusals (a cell outside the block, a mass that is not positive).
 !    remove  drag-stokes's deck (inert drops, ODE model 1). The same request (a mass taken off A) in cells 21-40
 !            for three sweeps, then none:
-!            R1 sweep 1 removes nothing (nothing was held before it); R2 sweep 2 removes the request within 4 % in
-!            the cells the drops cross, sweep 3 within 0.5 %; R3 the drops left are unchanged: every parcel leaves
-!            with sweep 1's velocity and temperature, bit for bit, and what left carries a velocity between the
-!            injection's and the gas's; R4 the drops leave with the injected flow less the mass removed; R5 after clear_import_rates the run is sweep 1's again, bit for
-!            bit; R6 the refusals (a cell outside the block, a mass that is not positive).
+!            R1 sweep 1 removes nothing (nothing was held before it); R2 sweep 2 removes the request within 4 %,
+!            sweep 3 within 0.5 %, in all and in each (j, k) row of the band; R3 the drops left are unchanged:
+!            every parcel leaves with sweep 1's velocity and temperature, bit for bit, and what left carries a
+!            velocity between the injection's and the gas's; R4 the drops leave with the injected flow less the
+!            mass removed; R5 after clear_import_rates the run is sweep 1's again, bit for bit; R6 the refusals (a
+!            cell outside the block, a mass that is not positive).
+!    absorb and remove also run at gas-order 2 (exchange-absorb-ord2, exchange-remove-ord2: the parcels start on
+!            faces of the dual cells; exchange-absorb-ord2-off: 0.3 of a cell off them), where the geometry cell a
+!            parcel books in must follow it as at gas order 1. RED with that cell refreshed only in a boundary
+!            dual cell (one thread): absorb-ord2 sweep 2 absorbs 4.12875E-04 of the 1.0E-03 kg/s offered, 10 of
+!            25 rows within 4 % and 15 at -100 % (their parcels book the whole traverse in x-cell 1);
+!            absorb-ord2-off 3.71587E-04, 9 of 25 rows; remove-ord2 removes 3.87637E-04 of 1.0E-03, 10 of 25.
+!            Order 1: +3.13 % absorbed and -3.01 % removed in sweep 2, every row alike; -0.06 % in sweep 3.
 !    births  zero-group-line's deck (A injected, B a 0-group line). Two births of B:
 !            B1 an injected material is refused, and a birth without a diameter; B2 the two births are integrated
 !            as two parcels of B, IDs 1 and 2; B3 each reaches the outlet with its mass flow (inert drops); B4 a
@@ -118,10 +126,10 @@ contains
   subroutine run_absorb()
     real(R8), parameter :: MC = 2.e-6_R8, UG(3) = [10._R8, 0._R8, 0._R8], TG = 600._R8
     character(len=:), allocatable :: why
-    character(len=160) :: line
+    character(len=200) :: line
     type(exchange_t) :: x
-    real(R8) :: p(5), offered, absorbed(3), flow(4), errU, errE
-    integer :: sweep, i, j, k
+    real(R8) :: p(5), offered, absorbed(3), flow(4), errU, errE, worst
+    integer :: sweep, i, j, k, nOk, nRow
     logical :: ok
 
     call igloo%setup_static()
@@ -134,33 +142,32 @@ contains
       call igloo%solve()
       flow(sweep) = sum(igloo%material(1)%group(1)%particle(1:igloo%material(1)%group(1)%nparticles)%mdot)
       if (sweep > 3) cycle
-      absorbed(sweep) = 0._R8; offered = 0._R8; errU = 0._R8; errE = 0._R8
+      errU = 0._R8; errE = 0._R8
       do k = 1, igloo%geoblock(1)%Nz; do j = 1, igloo%geoblock(1)%Ny; do i = 21, 40
         x = exchange_rate(igloo, 1, 1, i, j, k)
-        absorbed(sweep) = absorbed(sweep) + x%absorbed(1)
-        if (allocated(igloo%source(1)%heldLast)) then
-          if (igloo%source(1)%heldLast(1, i, j, k) > 0._R8) offered = offered + MC
-        endif
         if (x%absorbed(1) > 0._R8) then
           errU = max(errU, norm2(x%absorbed(2:4)/x%absorbed(1) - p(2:4)/p(1))/norm2(UG))
           errE = max(errE, abs(x%absorbed(5)/x%absorbed(1) - p(5)/p(1))/(p(5)/p(1)))
         endif
       enddo; enddo; enddo
+      call band_rows('absorbed', MC, merge(0.04_R8, 0.005_R8, sweep < 3), absorbed(sweep), offered, nOk, nRow, worst)
       if (sweep == 1) then
         write(line,'(a,es10.3,a)') 'sweep 1 absorbed ', absorbed(1), ' kg/s'
         call gate('A1', absorbed(1) == 0._R8, trim(line))
       elseif (sweep == 2) then
-        write(line,'(a,es12.5,a,es12.5,a)') 'sweep 2 absorbed ', absorbed(2), ' kg/s of ', offered, &
-          ' kg/s offered where drops were'
-        call gate('A2a', offered > 0._R8 .and. abs(absorbed(2)/offered - 1._R8) <= 0.04_R8, trim(line))
+        write(line,'(a,es12.5,a,es12.5,a,i0,a,i0,a,sp,f7.2,a)') 'sweep 2 absorbed ', absorbed(2), ' kg/s of ', &
+          offered, ' kg/s offered in cells 21-40; ', nOk, ' of ', nRow, ' rows within 4 % of theirs (worst ', &
+          100._R8*worst, ' %)'
+        call gate('A2a', abs(absorbed(2)/offered - 1._R8) <= 0.04_R8 .and. nOk == nRow, trim(line))
         write(line,'(a,es10.3,a,es10.3)') 'per kg: worst velocity ', errU, ', worst energy ', errE
         call gate('A3', errU <= 1.e-10_R8 .and. errE <= 1.e-9_R8, trim(line))
         write(line,'(a,es12.5,a,es12.5,a)') 'exit flow gain ', flow(2) - flow(1), ' kg/s, absorbed ', absorbed(2), ' kg/s'
         call gate('A4', abs(flow(2) - flow(1) - absorbed(2)) <= 1.e-9_R8*absorbed(2), trim(line))
       else
-        write(line,'(a,es12.5,a,es12.5,a)') 'sweep 3 absorbed ', absorbed(3), ' kg/s of ', offered, &
-          ' kg/s offered where drops were'
-        call gate('A2b', offered > 0._R8 .and. abs(absorbed(3)/offered - 1._R8) <= 0.005_R8, trim(line))
+        write(line,'(a,es12.5,a,es12.5,a,i0,a,i0,a,sp,f7.2,a)') 'sweep 3 absorbed ', absorbed(3), ' kg/s of ', &
+          offered, ' kg/s offered in cells 21-40; ', nOk, ' of ', nRow, ' rows within 0.5 % of theirs (worst ', &
+          100._R8*worst, ' %)'
+        call gate('A2b', abs(absorbed(3)/offered - 1._R8) <= 0.005_R8 .and. nOk == nRow, trim(line))
       endif
     enddo
     write(line,'(a,es23.15,a,es23.15)') 'exit flow ', flow(4), ' vs sweep 1 ', flow(1)
@@ -171,6 +178,33 @@ contains
     call gate('A6b', len(why) > 0, 'a zero mass refused: '//why)
 
   end subroutine run_absorb
+
+
+  !> The band, cells 21-40 of block 1, where a mass MC per cell is offered or asked for: what was absorbed or
+  !  removed there in all (total) of the whole offer or request (asked: every (j, k) row of the box, as every row's
+  !  parcel crosses the band), and row by row against the row's own 20 MC: the rows within bound, and the
+  !  deviation of the worst (signed, a fraction of 20 MC).
+  subroutine band_rows(what, MC, bound, total, asked, nOk, nRow, worst)
+    character(len=*), intent(in)  :: what
+    real(R8),         intent(in)  :: MC, bound
+    real(R8),         intent(out) :: total, asked, worst
+    integer,          intent(out) :: nOk, nRow
+    type(exchange_t) :: x
+    real(R8) :: row, dev
+    integer :: i, j, k
+    total = 0._R8; asked = 0._R8; worst = 0._R8; nOk = 0; nRow = 0
+    do k = 1, igloo%geoblock(1)%Nz; do j = 1, igloo%geoblock(1)%Ny
+      row = 0._R8
+      do i = 21, 40
+        x = exchange_rate(igloo, 1, 1, i, j, k)
+        if (what == 'absorbed') then; row = row + x%absorbed(1); else; row = row + x%removed(1); endif
+      enddo
+      total = total + row; asked = asked + 20*MC; nRow = nRow + 1
+      dev = row/(20*MC) - 1._R8
+      if (abs(dev) <= bound) nOk = nOk + 1
+      if (abs(dev) > abs(worst)) worst = dev
+    enddo; enddo
+  end subroutine band_rows
 
 
   !> The offer p in cells 21-40 of block 1 (every j, k).
@@ -191,11 +225,11 @@ contains
   subroutine run_remove()
     real(R8), parameter :: MC = 2.e-6_R8
     character(len=:), allocatable :: why
-    character(len=160) :: line
+    character(len=200) :: line
     type(exchange_t) :: x
-    real(R8) :: asked, removed(3), flow(4), uKg, uLo, uHi
+    real(R8) :: asked, removed(3), flow(4), uKg, uLo, uHi, worst
     real(R8), allocatable :: exit1(:,:)
-    integer :: sweep, i, j, k, n
+    integer :: sweep, i, j, k, n, nOk, nRow
     logical :: ok, same
 
     call igloo%setup_static()
@@ -225,34 +259,33 @@ contains
       endif
       end associate
       if (sweep > 3) cycle
-      removed(sweep) = 0._R8; asked = 0._R8; uLo = huge(1._R8); uHi = -huge(1._R8)
+      uLo = huge(1._R8); uHi = -huge(1._R8)
       do k = 1, igloo%geoblock(1)%Nz; do j = 1, igloo%geoblock(1)%Ny; do i = 21, 40
         x = exchange_rate(igloo, 1, 1, i, j, k)
-        removed(sweep) = removed(sweep) + x%removed(1)
-        if (allocated(igloo%source(1)%heldLast)) then
-          if (igloo%source(1)%heldLast(1, i, j, k) > 0._R8) asked = asked + MC
-        endif
         if (x%removed(1) > 0._R8) then
           uKg = x%removed(2)/x%removed(1)
           uLo = min(uLo, uKg); uHi = max(uHi, uKg)
         endif
       enddo; enddo; enddo
+      call band_rows('removed', MC, merge(0.04_R8, 0.005_R8, sweep < 3), removed(sweep), asked, nOk, nRow, worst)
       if (sweep == 1) then
         write(line,'(a,es10.3,a)') 'sweep 1 removed ', removed(1), ' kg/s'
         call gate('R1', removed(1) == 0._R8, trim(line))
       elseif (sweep == 2) then
-        write(line,'(a,es12.5,a,es12.5,a)') 'sweep 2 removed ', removed(2), ' kg/s of ', asked, &
-          ' kg/s asked where drops were'
-        call gate('R2a', asked > 0._R8 .and. abs(removed(2)/asked - 1._R8) <= 0.04_R8, trim(line))
+        write(line,'(a,es12.5,a,es12.5,a,i0,a,i0,a,sp,f7.2,a)') 'sweep 2 removed ', removed(2), ' kg/s of ', &
+          asked, ' kg/s asked in cells 21-40; ', nOk, ' of ', nRow, ' rows within 4 % of theirs (worst ', &
+          100._R8*worst, ' %)'
+        call gate('R2a', abs(removed(2)/asked - 1._R8) <= 0.04_R8 .and. nOk == nRow, trim(line))
         write(line,'(a,l1,a,f8.4,a,f8.4,a)') 'exit states as sweep 1: ', same, ', what left at u in [', uLo, ', ', &
           uHi, '] m/s'
         call gate('R3', same .and. uLo >= 1._R8 - 1.e-9_R8 .and. uHi <= 10._R8 + 1.e-9_R8, trim(line))
         write(line,'(a,es12.5,a,es12.5,a)') 'exit flow loss ', flow(1) - flow(2), ' kg/s, removed ', removed(2), ' kg/s'
         call gate('R4', abs(flow(1) - flow(2) - removed(2)) <= 1.e-9_R8*removed(2), trim(line))
       else
-        write(line,'(a,es12.5,a,es12.5,a)') 'sweep 3 removed ', removed(3), ' kg/s of ', asked, &
-          ' kg/s asked where drops were'
-        call gate('R2b', asked > 0._R8 .and. abs(removed(3)/asked - 1._R8) <= 0.005_R8, trim(line))
+        write(line,'(a,es12.5,a,es12.5,a,i0,a,i0,a,sp,f7.2,a)') 'sweep 3 removed ', removed(3), ' kg/s of ', &
+          asked, ' kg/s asked in cells 21-40; ', nOk, ' of ', nRow, ' rows within 0.5 % of theirs (worst ', &
+          100._R8*worst, ' %)'
+        call gate('R2b', abs(removed(3)/asked - 1._R8) <= 0.005_R8 .and. nOk == nRow, trim(line))
       endif
     enddo
     write(line,'(a,es23.15,a,es23.15)') 'exit flow ', flow(4), ' vs sweep 1 ', flow(1)
