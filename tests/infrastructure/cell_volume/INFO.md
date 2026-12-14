@@ -2,7 +2,7 @@
 
 A cell's volume (`cellVol`, `precomputeMetric`) and its eight octant volumes at gas order 2 (`subVol`,
 `compute_geometry`) are the integral of det J of the trilinear map of the cell's nodes: the volume its bilinear faces
-bound, the one MOSE and ICE compute ([Geometry](../../../docs/theory/geometry.md#cell-volumes)). Two cells sharing a
+bound, the one MOSE and ICE compute ([Geometry](../../../docs/theory/numerics/tracking/index.md#cell-volumes)). Two cells sharing a
 face share its bilinear surface, so the volumes tile a mesh with twisted faces, and the octants, the images of the
 half-cubes under the cell's map, sum to the cell. A split of every cell into five tetrahedra is exact only on plane
 faces: neighbours cut a shared twisted face along different diagonals, so the cells neither tile the mesh nor equal

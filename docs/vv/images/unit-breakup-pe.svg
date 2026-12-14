@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="244.51235pt" version="1.1" viewBox="0 0 318.363711 244.51235" width="318.363711pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(134.386841 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -162,7 +160,6 @@ L 248.414469 59.6346
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{3}}$ -->
       <g transform="translate(241.064469 220.719537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -361,7 +358,6 @@ L 0 2
      </g>
     </g>
     <g id="text_3">
-     <!-- $We$ -->
      <g transform="translate(172.341855 234.985475)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.828125 -1.125 
@@ -478,7 +474,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{10^{14}}$ -->
       <g transform="translate(25.24 175.094388)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -526,7 +521,6 @@ L 311.163711 96.482079
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{10^{15}}$ -->
       <g transform="translate(25.24 99.962548)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.6875 11.375 
@@ -708,7 +702,6 @@ L -2 0
      </g>
     </g>
     <g id="text_6">
-     <!-- $\dot{n}_{p}\;[\mathrm{s^{-1}m^{-3}}]$ -->
      <g transform="translate(17.52 163.7966)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 8.40625 61.375 
@@ -1116,7 +1109,6 @@ z
     </g>
    </g>
    <g id="text_7">
-    <!-- $\mathrm{PE\ breakup\ rate\ vs\ We}$ -->
     <g transform="translate(120.081855 53.6346)scale(0.12 -0.12)">
      <defs>
       <path d="M 3.328125 0 
@@ -1579,7 +1571,6 @@ L 79.44 72.1346
     </g>
     <g id="line2d_46"/>
     <g id="text_8">
-     <!-- PE87 table oracle -->
      <g transform="translate(87.44 75.6346)scale(0.1 -0.1)">
       <defs>
        <path d="M 4.203125 15.1875 
@@ -1771,7 +1762,6 @@ z
      </g>
     </g>
     <g id="text_9">
-     <!-- production -->
      <g transform="translate(87.44 89.573663)scale(0.1 -0.1)">
       <defs>
        <path d="M 24.421875 -1.125 
@@ -1891,7 +1881,6 @@ z
    </g>
   </g>
   <g id="text_10">
-   <!-- breakup-pe unit family: production vs literature -->
    <g transform="translate(31.492461 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 1.125 18.5 

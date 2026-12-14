@@ -82,7 +82,7 @@ Aluminium combustion: Beckstead's $d^n$ burn law (model 5), the oxide cap on a b
 - **Setup** — `burn-box`'s stream of 30 µm aluminium parcels in the 600 K gas, with `T-ign` 2000 K and
   `d-burnout` 60 µm: every parcel is at its removal size from injection and none ignites.
 - **Reference** — a burning model removes a parcel only while it burns
-  ([theory](../theory/combustion.md#burnout)): no parcel is removed, each segment's mass in equals its mass out,
+  ([theory](../theory/physics/combustion/index.md#burnout)): no parcel is removed, each segment's mass in equals its mass out,
   and the material's mass source `wdot(A)` is 0 in every cell.
 - **Result** — `wdot(A)` is exactly 0 in all 1500 cells. A removal at the mass alone hands every parcel to the
   gas at its first step: `wdot(A)` sums to 1.545455e-02 kg/s over the 1500 cells, largest 2.293091e-04 kg/s.
@@ -98,7 +98,7 @@ Aluminium combustion: Beckstead's $d^n$ burn law (model 5), the oxide cap on a b
   case runs twice: with `common/properties.dat` (the temperature is the state) and, into `ref-varcp/`, with
   `temp-relax-varcp`'s table, $c_p = 1000 + (T - 250)$ J/(kg K) (the enthalpy is the state).
 - **Reference** — each drop heats to `T-burn` and burns there at a constant temperature
-  ([theory](../theory/combustion.md#direct-combustion)): $d^2 = d_a^2 - K\,(t - t_a)$ from its first burning row,
+  ([theory](../theory/physics/combustion/direct.md)): $d^2 = d_a^2 - K\,(t - t_a)$ from its first burning row,
   $K = 4\,k_g\,Nu\,\ln(1 + B)/(\rho_p\,c_{p,g})$, $Nu = 2$ (no slip), $B$ from the inputs (eqs. 4 and 5 of
   `[GG09]`); it is removed at `d-burnout` inside the box and its remnant handed to the gas, so the material's mass
   source sums to the injected flow.
@@ -115,7 +115,7 @@ Aluminium combustion: Beckstead's $d^n$ burn law (model 5), the oxide cap on a b
 `tests/combustion/burn-box-cap` · independent integration
 
 - **Setup** — `burn-box`'s parcels with `share = 0.2` and liquid alumina as the product
-  ([theory](../theory/combustion.md#a-drop-that-carries-what-it-forms)).
+  ([theory](../theory/physics/combustion/carried.md)).
 - **Reference** — an RK4 of the cap's burn law and the mixture heat balance, with the exposed-surface
   factor from Gallier's exact lobe (bisection in the lobe angle, never IGLOO's table) and the stretch
   $c = 1.397686$; the Eulerian mass; the mass source $(1 - \xi\nu)$ of the metal burned.
@@ -129,7 +129,7 @@ Aluminium combustion: Beckstead's $d^n$ burn law (model 5), the oxide cap on a b
 `tests/combustion/burn-box-residue` · closed form + audit
 
 - **Setup** — a faster law burns every capped parcel out in the box; each cap becomes a parcel of
-  the freezing product ([theory](../theory/combustion.md#the-burnout-residue)).
+  the freezing product ([theory](../theory/physics/combustion/residue.md)).
 - **Reference** — one residue per burnout, born at its parent's exit record with mass
   $\xi\nu(m_0 - m_b)$; the mass and energy books with the birth flux withdrawn; every freezing row
   against its closed form.
@@ -145,7 +145,7 @@ Aluminium combustion: Beckstead's $d^n$ burn law (model 5), the oxide cap on a b
 `tests/combustion/burn-box-ox0` · independent integration
 
 - **Setup** — `carried-0 = 0.1` with an inert product
-  ([theory](../theory/combustion.md#carried-material-at-injection)): each parcel is injected with a
+  ([theory](../theory/physics/combustion/carried.md#carried-material-at-injection)): each parcel is injected with a
   tenth of its mass as cap, and the stretch is re-evaluated from it ($c = 1.388383$).
 - **Reference** — the injection mass; an RK4 on Gallier's lobe from that cap; the burnout inside
   Beckstead's time; the residue $m_\mathrm{ox0} + \xi\nu(m_\mathrm{Al0} - m_b)$; the books.
@@ -160,7 +160,7 @@ Aluminium combustion: Beckstead's $d^n$ burn law (model 5), the oxide cap on a b
 `tests/combustion/burn-box-cap-gallier`, `burn-box-residue-gallier` · independent integration
 
 - **Setup** — `cap = Gallier21` in place of a constant fraction
-  ([theory](../theory/combustion.md#galliers-deposition-law)); for the residue, five sizes from 20 to
+  ([theory](../theory/physics/combustion/carried.md#galliers-deposition-law)); for the residue, five sizes from 20 to
   400 µm burned out.
 - **Reference** — the law built from the paper's Figs. 7 and 11, never from IGLOO, integrated by RK4
   for the metal, the cap and the temperature; each residue's mass on the law's path; each burnout

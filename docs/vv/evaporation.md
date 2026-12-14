@@ -233,7 +233,7 @@ before it evaporates, and $c_{p,\ell}(T)$ is a table, so the state is the enthal
 
 `liquid-conduction = P2T` gives the drop a parabolic temperature profile: its surface temperature
 $T_s$ differs from its mean $\bar T$. Three cases, no mass transfer
-([theory](../theory/evaporation.md#heat-conduction-inside-the-droplet)):
+([theory](../theory/physics/evaporation/internal-conduction.md)):
 
 | Case | Setup | Reference | Result |
 |---|---|---|---|
@@ -250,7 +250,7 @@ $T_s$ differs from its mean $\bar T$. Three cases, no mass transfer
 
 `tests/evaporation/boiling-zgr-*` · independent integration
 
-`boiling = ZGR` ([theory](../theory/evaporation.md#boiling-of-a-superheated-droplet)): a drop above
+`boiling = ZGR` ([theory](../theory/physics/evaporation/boiling.md)): a drop above
 its boiling temperature $T_B$ flashes, and boils on the heat the gas conducts through the blown
 film. The rate has no closed form; the reference integrates the branch's equations from the inputs
 with scipy (LSODA, rtol $10^{-12}$), independently of the Fortran.

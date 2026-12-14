@@ -15,4 +15,4 @@ or ETAB. A constant that the material's model does not read is reported by a war
 each breaking material.
 
 A breaking material needs its surface tension `sigma` and its viscosity `mu-liq`
-([Material Constants](constants.md#constants-of-the-properties)). Theory: [Breakup](../../theory/breakup.md).
+([Material Constants](constants.md#constants-of-the-properties)). Theory: [Breakup](../../theory/physics/breakup/index.md).

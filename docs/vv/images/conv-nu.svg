@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="286.501875pt" version="1.1" viewBox="0 0 490.715156 286.501875" width="490.715156pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -109,7 +108,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{0.00}$ -->
       <g transform="translate(37.02 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -174,7 +172,6 @@ L 104.266021 22.2
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{0.02}$ -->
       <g transform="translate(95.366021 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -237,7 +234,6 @@ L 162.612042 22.2
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{0.04}$ -->
       <g transform="translate(153.712042 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -285,7 +281,6 @@ L 220.958062 22.2
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{0.06}$ -->
       <g transform="translate(212.058062 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -363,7 +358,6 @@ L 279.304083 22.2
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{0.08}$ -->
       <g transform="translate(270.404083 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -438,7 +432,6 @@ L 337.650104 22.2
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{0.10}$ -->
       <g transform="translate(328.750104 261.362812)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -476,7 +469,6 @@ L 395.996125 22.2
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{0.12}$ -->
       <g transform="translate(387.096125 261.362812)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -497,7 +489,6 @@ L 454.342146 22.2
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{0.14}$ -->
       <g transform="translate(445.442146 261.362812)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -507,7 +498,6 @@ L 454.342146 22.2
      </g>
     </g>
     <g id="text_9">
-     <!-- $x$ [m] -->
      <g transform="translate(250.917578 276.301875)scale(0.12 -0.12)">
       <defs>
        <path d="M 7.8125 2.875 
@@ -671,7 +661,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{300}$ -->
       <g transform="translate(23.92 240.655838)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -750,7 +739,6 @@ L 483.515156 203.06003
       </g>
      </g>
      <g id="text_11">
-      <!-- $\mathdefault{350}$ -->
       <g transform="translate(23.92 206.529561)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.6875 11.375 
@@ -825,7 +813,6 @@ L 483.515156 168.933753
       </g>
      </g>
      <g id="text_12">
-      <!-- $\mathdefault{400}$ -->
       <g transform="translate(23.92 172.403285)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-52"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -845,7 +832,6 @@ L 483.515156 134.807477
       </g>
      </g>
      <g id="text_13">
-      <!-- $\mathdefault{450}$ -->
       <g transform="translate(23.92 138.277008)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-52"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-53"/>
@@ -865,7 +851,6 @@ L 483.515156 100.6812
       </g>
      </g>
      <g id="text_14">
-      <!-- $\mathdefault{500}$ -->
       <g transform="translate(23.92 104.150731)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-53"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -885,7 +870,6 @@ L 483.515156 66.554923
       </g>
      </g>
      <g id="text_15">
-      <!-- $\mathdefault{550}$ -->
       <g transform="translate(23.92 70.024455)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-53"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-53"/>
@@ -905,7 +889,6 @@ L 483.515156 32.428647
       </g>
      </g>
      <g id="text_16">
-      <!-- $\mathdefault{600}$ -->
       <g transform="translate(23.92 35.898178)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-54"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-48"/>
@@ -914,7 +897,6 @@ L 483.515156 32.428647
      </g>
     </g>
     <g id="text_17">
-     <!-- $T_p$ [K] -->
      <g transform="translate(16.2 150.831875)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 4.59375 1.3125 
@@ -1212,7 +1194,6 @@ z
     </g>
    </g>
    <g id="text_18">
-    <!-- conv-nu: Ranz-Marshall $\mathrm{Nu}(\mathrm{Re})$ at constant slip [RM52] -->
     <g transform="translate(116.457578 16.2)scale(0.12 -0.12)">
      <defs>
       <path d="M 24.90625 -1.125 
@@ -1959,7 +1940,6 @@ L 227.715156 194.064219
     </g>
     <g id="line2d_35"/>
     <g id="text_19">
-     <!-- Ranz-Marshall:  $\mathrm{Nu}=2+0.6\,\mathrm{Re}^{1/2}\,\mathrm{Pr}^{1/3}$ -->
      <g transform="translate(235.715156 186.765625)scale(0.1 -0.1)">
       <defs>
        <path d="M 7.515625 13.28125 
@@ -2104,7 +2084,6 @@ z
       <use transform="translate(1675.556861 38.5)scale(0.7)" xlink:href="#Cmmi10-61"/>
       <use transform="translate(1710.556861 38.5)scale(0.7)" xlink:href="#Cmr10-51"/>
      </g>
-     <!-- $T_p(x)=T_g+(T_a-T_g)\,e^{-(x-x_a)/L}$,  $L=u_g\tau_T$,  $\tau_T=\frac{\rho_p c_p d^2}{6\,\mathrm{Nu}\,k_g}$ -->
      <g transform="translate(235.715156 202.984687)scale(0.1 -0.1)">
       <defs>
        <path d="M 1.421875 -14.3125 
@@ -2620,7 +2599,6 @@ L 227.715156 218.484687
     </g>
     <g id="line2d_37"/>
     <g id="text_20">
-     <!-- $\mathrm{Nu}=2$ conduction (regression) -->
      <g transform="translate(235.715156 221.984687)scale(0.1 -0.1)">
       <defs>
        <path d="M 24.421875 -1.125 
@@ -2769,7 +2747,6 @@ z
      </g>
     </g>
     <g id="text_21">
-     <!-- IGLOO -->
      <g transform="translate(235.715156 236.484687)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.59375 0 

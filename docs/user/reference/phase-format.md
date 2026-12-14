@@ -63,7 +63,7 @@ that the latent heat is the slope of the saturation curve; zeros for a material 
 the material's single latent-heat value is `Lv` at 298.15 K.
 
 With a varying `Cp` the parcel's state is its enthalpy, read back to a temperature through the same table, so the
-table may start at any temperature ([Governing equations](../../theory/governing-equations.md#the-property-tables)). A
+table may start at any temperature ([Property Tables](../../theory/physics/governing-equations/properties.md)). A
 solidifying material keeps the temperature as its state and uses the table's chord as its liquid heat capacity.
 
 The setup log prints, per material, which columns it uses (`p_sat tabulated from properties.dat ...`,
@@ -81,7 +81,7 @@ For a constant $c_p$ IGLOO keeps the offset $h_\mathrm{off} = h(T_\mathrm{min}) 
 table) and credits the gas with mass at $c_p T + h_\mathrm{off}$. The datum matters only when mass goes to a gas solver
 whose energy is absolute (hydra): a relative table then leaves the coupler to fix the level. A carrying material
 needs an absolute table, since its parcel holds two materials, each on its own datum
-([Energy](../../theory/combustion.md#energy-the-absolute-datum-and-the-streams)). The log prints each material's datum.
+([Energy](../../theory/physics/combustion/energy.md)). The log prints each material's datum.
 
 ### Checks at setup
 

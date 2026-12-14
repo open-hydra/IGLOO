@@ -4,30 +4,21 @@
 
 ## Authors
 
-IGLOO was created and is maintained by:
-
-| Name | Role |
-|------|------|
-| Giacomo Passarani | Original author, present maintainer |
-| Marco Grossi | Original author, present maintainer |
-| Paolo Zolla | Original author |
-
-See [`AUTHORS.md`](https://github.com/open-hydra/IGLOO/blob/main/AUTHORS.md) at
-the repository root for the authoritative list.
+The contributors to IGLOO are listed in [`AUTHORS.md`](https://github.com/open-hydra/IGLOO/blob/main/AUTHORS.md),
+and the authors to cite in [`CITATION.cff`](https://github.com/open-hydra/IGLOO/blob/main/CITATION.cff).
 
 ---
 
 ## Dependencies
 
-IGLOO builds on three companion libraries, in standalone mode FiNeR as a Git submodule and
-ORION and OSlo as releases checked out by the configure, and shared with the hydra suite when
-built as a submodule:
+IGLOO builds on three open-source libraries. A standalone build takes FiNeR as a Git submodule, and ORION and OSLO as
+the releases its configure checks out; a Hydra build shares its own copies.
 
-| Library | Authors / maintainers | Role |
-|---------|-----------------------|------|
-| [ORION](https://github.com/MarcoGrossi92/ORION) | Marco Grossi | Multi-format I/O (Tecplot ASCII/binary) |
-| [OSlo](https://github.com/MarcoGrossi92/OSlo) | Marco Grossi | ODE solver library (DOPRI5, H-SDIRK4) |
-| [FiNeR](https://github.com/szaghi/FiNeR) | Stefano Zaghi | INI configuration file parser |
+| Library | Role |
+|---------|------|
+| [ORION](https://github.com/MarcoGrossi92/ORION) | Multi-format I/O (Tecplot ASCII/binary) |
+| [OSLO](https://github.com/MarcoGrossi92/OSLO) | ODE solver library (DOPRI5, H-SDIRK4) |
+| [FiNeR](https://github.com/szaghi/FiNeR) | INI configuration file parser |
 
 Optional dependency: **TecIO** (Tecplot binary output), pulled in transitively by
 ORION when `--use-tecio` is set.

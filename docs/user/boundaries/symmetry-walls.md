@@ -27,7 +27,7 @@ The parcel leaves the domain. Its exit position, speed, impact angle, cell face 
 
 !!! note "Walls that erode"
     With `[IGLOO-Erosion]` the parcels that leave through a **301**, **104** or partner-less **103** cell erode
-    it ([Wall erosion](../../theory/erosion.md)); no other code erodes. ATLAS writes a manifold (501) and every
+    it ([Wall Erosion](../../theory/physics/erosion.md)); no other code erodes. ATLAS writes a manifold (501) and every
     gas-surface interaction (502–506) as a symmetry (`300`) in a dispersed phase's file — the particle is
     reflected there and nothing erodes — and a solid-propellant grain (502) whose section gives the phase's inlet
     keys as a `401` inlet.

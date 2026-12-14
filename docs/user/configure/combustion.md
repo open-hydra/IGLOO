@@ -8,7 +8,7 @@
 - `direct`: the $d^2$ law of a drop that vaporises at its burning temperature and burns in the gas;
 - `none` (the default).
 
-Theory: [Metal Combustion](../../theory/combustion.md). The constants are in `[IGLOO-Combustion]`, or on the line:
+Theory: [Combustion](../../theory/physics/combustion/index.md). The constants are in `[IGLOO-Combustion]`, or on the line:
 
 | Constant | Meaning | Needed by |
 | :--- | :--- | :--- |
@@ -51,7 +51,7 @@ share of Gallier's deposition law). Its constants are in `[IGLOO-Combustion]`, o
 | `residue` | `on`: the carried material becomes a parcel of its own at burnout; `off`: it goes to the gas | none: `off` |
 | `d-residue` | the residue's diameter [m], with the mass flow kept; 0: one residue per drop | none: 0 |
 
-Theory: [A drop that carries what it forms](../../theory/combustion.md#a-drop-that-carries-what-it-forms).
+Theory: [A drop that carries what it forms](../../theory/physics/combustion/carried.md).
 
 The carried material has 0 groups, does not burn, evaporate or break up (give each material its own word if the
 others do), and may freeze. A burning material whose line gives `carried` while `carry` is `none` is reported by a

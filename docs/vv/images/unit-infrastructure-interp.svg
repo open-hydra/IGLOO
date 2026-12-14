@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="243.79235pt" version="1.1" viewBox="0 0 321.113641 243.79235" width="321.113641pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(185.848524 219.999537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -129,7 +127,6 @@ L 0 2
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{3\times10^{-2}}$ -->
       <g transform="translate(38.10434 218.399537)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -278,7 +275,6 @@ z
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{4\times10^{-2}}$ -->
       <g transform="translate(71.817948 218.399537)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -330,7 +326,6 @@ z
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{6\times10^{-2}}$ -->
       <g transform="translate(119.33461 218.399537)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -426,7 +421,6 @@ z
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{2\times10^{-1}}$ -->
       <g transform="translate(260.428794 218.399537)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-50"/>
        <use transform="translate(66.660156 0.223438)" xlink:href="#STIXGeneral-Regular-164"/>
@@ -438,7 +432,6 @@ z
      </g>
     </g>
     <g id="text_6">
-     <!-- $h$ -->
      <g transform="translate(176.403695 234.265475)scale(0.12 -0.12)">
       <defs>
        <path d="M 5.328125 1.8125 
@@ -513,7 +506,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{10^{-2}}$ -->
       <g transform="translate(21.85375 166.861189)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -534,7 +526,6 @@ L 313.913641 88.718373
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{10^{-1}}$ -->
       <g transform="translate(21.85375 92.198841)scale(0.1 -0.1)">
        <use transform="translate(0 0.223438)" xlink:href="#Cmr10-49"/>
        <use transform="translate(50 0.223438)" xlink:href="#Cmr10-48"/>
@@ -661,7 +652,6 @@ L -2 0
      </g>
     </g>
     <g id="text_9">
-     <!-- error -->
      <g transform="translate(15.526875 144.572225)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 24.90625 -1.125 
@@ -818,7 +808,6 @@ z
     </g>
    </g>
    <g id="text_10">
-    <!-- Trilinear interp error vs spacing -->
     <g transform="translate(95.646508 51.6996)scale(0.12 -0.12)">
      <defs>
       <path d="M 16.890625 0 
@@ -1272,7 +1261,6 @@ L 74.85375 71.6996
     </g>
     <g id="line2d_34"/>
     <g id="text_11">
-     <!-- $O(h^2)$ slope -->
      <g transform="translate(82.85375 75.1996)scale(0.1 -0.1)">
       <defs>
        <path d="M 30.421875 -2.203125 
@@ -1375,7 +1363,6 @@ z
      </g>
     </g>
     <g id="text_12">
-     <!-- interp2ndOrder -->
      <g transform="translate(82.85375 89.751162)scale(0.1 -0.1)">
       <defs>
        <path d="M 24.421875 -1.125 
@@ -1475,7 +1462,6 @@ z
    </g>
   </g>
   <g id="text_13">
-   <!-- infrastructure-interp unit family: production vs literature -->
    <g transform="translate(9.865516 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 3.21875 0 

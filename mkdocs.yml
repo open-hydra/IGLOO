@@ -148,19 +148,59 @@ nav:
 
   - Theoretical Guide:
     - theory/index.md
-    - Governing Equations: theory/governing-equations.md
-    - Drag: theory/drag.md
-    - Heat Transfer: theory/heat.md
-    - Evaporation: theory/evaporation.md
-    - Metal Combustion: theory/combustion.md
-    - Solidification: theory/solidification.md
-    - Breakup: theory/breakup.md
-    - Wall Erosion: theory/erosion.md
-    - Injection & Packing: theory/injection.md
-    - Eulerian Feedback: theory/eulerian-feedback.md
-    - Field Mollification: theory/mollification.md
-    - Time Integration: theory/time-integration.md
-    - Geometry & Cell Tracking: theory/geometry.md
+    - Physics:
+      - theory/physics/index.md
+      - Governing Equations:
+        - The Parcel: theory/physics/governing-equations/index.md
+        - The Equations of Each System: theory/physics/governing-equations/systems.md
+        - Property Tables: theory/physics/governing-equations/properties.md
+      - Exchange with the Gas:
+        - Notation: theory/physics/exchange/index.md
+        - Drag: theory/physics/exchange/drag.md
+        - Heat Transfer: theory/physics/exchange/heat.md
+        - Radiation: theory/physics/exchange/radiation.md
+      - Evaporation:
+        - The Surface State: theory/physics/evaporation/index.md
+        - Evaporation Models: theory/physics/evaporation/models.md
+        - Interface and Blowing: theory/physics/evaporation/interface.md
+        - Conduction Inside the Drop: theory/physics/evaporation/internal-conduction.md
+        - Boiling: theory/physics/evaporation/boiling.md
+        - The Drop's Energy: theory/physics/evaporation/energy.md
+      - Solidification:
+        - Phases and Events: theory/physics/solidification/index.md
+        - Enthalpy and Size: theory/physics/solidification/enthalpy.md
+        - Breakup on the Liquid: theory/physics/solidification/breakup.md
+      - Combustion:
+        - theory/physics/combustion/index.md
+        - Beckstead Law: theory/physics/combustion/beckstead.md
+        - Direct Law: theory/physics/combustion/direct.md
+        - Carried Material: theory/physics/combustion/carried.md
+        - Energy of a Carrying Drop: theory/physics/combustion/energy.md
+        - The Burnout Residue: theory/physics/combustion/residue.md
+      - Breakup:
+        - theory/physics/breakup/index.md
+        - Continuous-Rate Models: theory/physics/breakup/continuous.md
+        - Event-Based Models: theory/physics/breakup/events.md
+      - Wall Erosion: theory/physics/erosion.md
+      - What the Gas Receives: theory/physics/coupling.md
+    - Numerics:
+      - theory/numerics/index.md
+      - Gas-State Interpolation: theory/numerics/gas-interpolation.md
+      - Injection:
+        - Placing the Parcels: theory/numerics/injection/index.md
+        - Diameter Sampling: theory/numerics/injection/sampling.md
+      - Time Integration:
+        - The Integrators: theory/numerics/time/index.md
+        - A Segment: theory/numerics/time/segment.md
+        - Event Location: theory/numerics/time/events.md
+        - When a Parcel Ends: theory/numerics/time/end.md
+      - Cell Tracking:
+        - Containment and Volumes: theory/numerics/tracking/index.md
+        - Following a Parcel: theory/numerics/tracking/following.md
+      - Fields on the Gas Mesh:
+        - Deposits on the Gas Mesh: theory/numerics/fields/index.md
+        - Euler Fields: theory/numerics/fields/euler-fields.md
+        - Mollification: theory/numerics/fields/mollification.md
 
   - Verification & Validation:
     - vv/index.md

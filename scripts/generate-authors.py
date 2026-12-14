@@ -23,7 +23,7 @@ GENERATED_NOTICE = (
 )
 
 DEFAULT_INTRO = (
-    "Cumulative record of everyone who has contributed to MOSE. Names are never\n"
+    "Cumulative record of everyone who has contributed to IGLOO. Names are never\n"
     "removed from this file; per-release credit is recorded in `CITATION.cff`."
 )
 

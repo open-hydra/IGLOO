@@ -24,6 +24,9 @@ glyph-def ids from a random uuid, ~180 changed lines per figure) and the embedde
 `_patch_savefig`). Without both, every `tests/test.sh all` would dirty every tracked
 overlay and hide a real change in the noise.
 """
+import os
+import re
+
 import matplotlib as mpl
 
 STYLE = {
@@ -66,6 +69,20 @@ STYLE = {
 _savefig_patched = False
 
 
+def strip_svg_comments(path):
+    """Remove the XML comments of an SVG: matplotlib writes each label's source text in one, TeX included.
+
+    The docs inline the overlays into their Markdown pages, where the math extension reads a `$...$` inside a
+    comment and breaks the rest of the page (docs/vv/drag.md lost every section after its first figure).
+    """
+    with open(path) as f:
+        text = f.read()
+    stripped = re.sub(r"\n[ \t]*<!--.*?-->[ \t]*(?=\n)", "", text, flags=re.S)
+    if stripped != text:
+        with open(path, "w") as f:
+            f.write(stripped)
+
+
 def _patch_savefig():
     """Default `metadata={'Date': None}` on SVG saves -- kills the `<dc:date>` line.
 
@@ -80,9 +97,13 @@ def _patch_savefig():
     original = Figure.savefig
 
     def savefig(self, fname, *args, **kwargs):
-        if "metadata" not in kwargs and str(fname).lower().endswith(".svg"):
+        svg = isinstance(fname, (str, os.PathLike)) and str(fname).lower().endswith(".svg")
+        if "metadata" not in kwargs and svg:
             kwargs["metadata"] = {"Date": None}
-        return original(self, fname, *args, **kwargs)
+        result = original(self, fname, *args, **kwargs)
+        if svg:
+            strip_svg_comments(fname)
+        return result
 
     Figure.savefig = savefig
     _savefig_patched = True

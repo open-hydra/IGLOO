@@ -76,6 +76,33 @@ contains
 
     end function isPointInsideQuadrilateral
 
+    !> The first edge of a 2D dual cell c (quad vertices, getVertices order) that pt lies outside of -- the edges and
+    !  the rule of isPointInsideQuadrilateral, in its order -- with a dual cell beyond, hi the last cell index along
+    !  each direction; in the 3D face convention. 0 when pt lies outside through outer edges only (no cell beyond)
+    !  or inside.
+    pure integer function quadExitWithCell(pt, vertices, c, hi) result(face)
+      use IGLOO_VectorModule, only: normal2D
+      implicit none
+      real(R8), intent(in) :: pt(3), vertices(3,4)
+      integer,  intent(in) :: c(3), hi(3)
+      real(R8) :: edge(3), normal(3), diff(3)
+      integer  :: e, f, q
+
+      face = 0
+      do e = 1, 4
+        edge   = vertices(:,mod(e,4)+1) - vertices(:,e)
+        normal = normal2D(edge)
+        diff   = pt - vertices(:,e)
+        if (.not. dot_product(diff, normal) < 0._R8) cycle
+        f = faceMap2D(e); q = (f + 1)/2
+        if (mod(f,2) == 1 .and. c(q) <= 1) cycle
+        if (mod(f,2) == 0 .and. c(q) >= hi(q)) cycle
+        face = f
+        return
+      end do
+
+    end function quadExitWithCell
+
     !> Point-in-hexahedron test with one plane per face (planar faces).
     logical function isPointInsideHexahedron(pt, vertices)
       implicit none

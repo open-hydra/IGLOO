@@ -2,10 +2,21 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "IGLOO: Integration of a General Lagrangian One-way ODE set"
 abstract: >-
-  IGLOO is an open-source Lagrangian particle solver written in modern Fortran. It integrates each particle's ODE state — position, velocity, temperature, diameter — through a steady background gas field. Drag and heat transfer are always integrated; evaporation, secondary breakup.
+  An open-source Lagrangian solver for drops and particles, written in modern
+  Fortran. It follows parcels through a steady gas on multi-block structured
+  grids, integrating each parcel's state from its injection to its exit with
+  adaptive explicit or stiff implicit ODE solvers. Drag, convective heat and
+  grey-body radiation act on every parcel; evaporation (five models, with a
+  non-equilibrium interface, conduction inside the drop and boiling),
+  solidification, metal combustion (Beckstead and direct laws, with a carried
+  oxide cap and its burnout residue), secondary breakup (five models) and wall
+  erosion act when the material asks for them. The mass, momentum and energy
+  the parcels exchange are deposited on the gas mesh as source and averaged
+  fields, for a two-way coupling with a gas solver. It runs in parallel with
+  OpenMP and MPI.
 type: software
-version: 1.3.0
-date-released: 2026-12-03
+version: 2.0.1
+date-released: 2026-12-10
 authors:
   - family-names: Passarani
     given-names: Giacomo
@@ -18,17 +29,17 @@ contact:
   - family-names: Passarani
     given-names: Giacomo
 license: GPL-3.0-only
-repository-code: https://github.com/open-hydra/IGLOO/
+repository-code: https://github.com/open-hydra/IGLOO
 url: https://open-hydra.github.io/IGLOO/
 keywords:
   - Lagrangian particle tracking
-  - Lagrangian particle solver
-  - Computational fluid dynamics
-  - Multiphase flow
-  - Heat transfer
-  - Droplet evaporation
-  - Droplet combustion
-  - Secondary breakup
-  - Spray modelling
-  - Numerical simulation
+  - computational fluid dynamics
+  - dispersed multiphase flow
+  - heat transfer
+  - droplet evaporation
+  - solidification
+  - metal combustion
+  - secondary breakup
+  - wall erosion
+  - spray modelling
   - Fortran

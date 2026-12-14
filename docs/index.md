@@ -42,11 +42,11 @@ minutes.</p>
 
 <div class="igloo-tools" markdown>
 
-[:material-weather-windy: <b>Drag and heat</b> <i>Incompressible and compressible drag laws, Nusselt correlations and grey-body radiation.</i>](theory/drag.md){ .igloo-tool }
-[:material-water-percent: <b>Evaporation</b> <i>d²-law, Abramzon-Sirignano and more, with an equilibrium or a Langmuir-Knudsen interface.</i>](theory/evaporation.md){ .igloo-tool }
-[:material-fire: <b>Breakup and combustion</b> <i>Five secondary-breakup models with child parcels; aluminium burn with ignition and burnout.</i>](theory/breakup.md){ .igloo-tool }
-[:material-grid: <b>Injection and tracking</b> <i>Patch injection with size distributions; cell tracking through multi-block 2-D, axisymmetric and 3-D grids.</i>](theory/injection.md){ .igloo-tool }
-[:material-swap-horizontal: <b>Feedback to the gas</b> <i>Eulerian and source fields deposited on the gas mesh, smoothed by a mollifier.</i>](theory/eulerian-feedback.md){ .igloo-tool }
+[:material-weather-windy: <b>Drag and heat</b> <i>Incompressible and compressible drag laws, Nusselt correlations and grey-body radiation.</i>](theory/physics/exchange/drag.md){ .igloo-tool }
+[:material-water-percent: <b>Evaporation</b> <i>d²-law, Abramzon-Sirignano and more, with an equilibrium or a Langmuir-Knudsen interface.</i>](theory/physics/evaporation/index.md){ .igloo-tool }
+[:material-fire: <b>Breakup and combustion</b> <i>Five secondary-breakup models with child parcels; aluminium burn with ignition and burnout.</i>](theory/physics/breakup/index.md){ .igloo-tool }
+[:material-grid: <b>Injection and tracking</b> <i>Patch injection with size distributions; cell tracking through multi-block 2-D, axisymmetric and 3-D grids.</i>](theory/numerics/injection/index.md){ .igloo-tool }
+[:material-swap-horizontal: <b>Feedback to the gas</b> <i>Eulerian and source fields deposited on the gas mesh, smoothed by a mollifier.</i>](theory/physics/coupling.md){ .igloo-tool }
 [:material-chip: <b>Parallel runs</b> <i>OpenMP and MPI over particles; the answer does not depend on the number of ranks.</i>](development/parallelization.md){ .igloo-tool }
 
 </div>

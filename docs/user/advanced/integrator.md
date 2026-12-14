@@ -1,7 +1,7 @@
 # Integrator & Tolerances
 
 These keys of `[IGLOO-Numerics]` choose the integrator that advances each parcel and set its tolerances. How the
-integration works: [Time Integration](../../theory/time-integration.md).
+integration works: [Time Integration](../../theory/numerics/time/index.md).
 
 | Key | Default | Meaning |
 | :--- | :---: | :--- |
@@ -11,7 +11,7 @@ integration works: [Time Integration](../../theory/time-integration.md).
 | `mass-tol` | `burnout` | the absolute tolerance on the mass of an evaporating or burning drop ([below](#the-mass-tolerance)); `off` uses `absolute-tol`. Another word stops the run |
 | `max-steps-ode` | `100000` | the most steps of one integrator call |
 | `max-inner-iter` | `10` | the most integrator calls on one cell segment (the first, plus the refinements of its crossing); a parcel that needs more ends at its last accepted step. Below 1 stops the run |
-| `fail-after` | `0` | test hook: forces a solver failure of a drop that carries a material once its time reaches this value [s], to exercise [the burnout residue](../../theory/combustion.md#the-burnout-residue); 0 is off |
+| `fail-after` | `0` | test hook: forces a solver failure of a drop that carries a material once its time reaches this value [s], to exercise [the burnout residue](../../theory/physics/combustion/residue.md); 0 is off |
 
 **Which integrator.** Keep `H-sdirk4` whenever drops are small or evaporate: their drag and heat relax in times much
 shorter than a cell crossing, and an explicit method would crawl. `H-dopri5` is faster for large, inert particles.

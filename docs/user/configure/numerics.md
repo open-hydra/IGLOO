@@ -12,7 +12,7 @@ The keys are in `[IGLOO-Numerics]`. Those of the integrator and of the reflectio
 
 | Key | Default | Meaning |
 | :--- | :---: | :--- |
-| `gas-order` | `2` | how the gas is sampled at a parcel: `1` the value of the cell's centre, `2` a second-order reconstruction ([Gas-state interpolation](../../theory/governing-equations.md#gas-state-interpolation)) |
+| `gas-order` | `2` | how the gas is sampled at a parcel: `1` the value of the cell's centre, `2` a second-order reconstruction ([Gas-state interpolation](../../theory/numerics/gas-interpolation.md)) |
 
 With `gas-order = 2` the gas near a boundary also depends on the code of the face
 ([The gas ghost ring](../reference/connected-faces.md#the-gas-ghost-ring)).
@@ -21,5 +21,5 @@ With `gas-order = 2` the gas near a boundary also depends on the code of the fac
 
 | Key | Default | Meaning |
 | :--- | :---: | :--- |
-| `mollify` | `on` | smooth the source and Eulerian fields before writing them ([Field Mollification](../../theory/mollification.md)) |
+| `mollify` | `on` | smooth the source and Eulerian fields before writing them ([Mollification](../../theory/numerics/fields/mollification.md)) |
 | `mollify-passes` | `8` | the number of smoothing passes; the filter width is about $\sqrt{n/2}$ cells. `0` turns smoothing off |

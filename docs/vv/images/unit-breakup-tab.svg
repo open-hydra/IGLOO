@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="243.690225pt" version="1.1" viewBox="0 0 319.968943 243.690225" width="319.968943pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{0.0000}$ -->
       <g transform="translate(40.500349 218.551162)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -122,7 +120,6 @@ L 115.517497 60.25335
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{0.0002}$ -->
       <g transform="translate(101.617497 218.551162)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -187,7 +184,6 @@ L 176.634646 60.25335
       </g>
      </g>
      <g id="text_3">
-      <!-- $\mathdefault{0.0004}$ -->
       <g transform="translate(162.734646 218.551162)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -237,7 +233,6 @@ L 237.751795 60.25335
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{0.0006}$ -->
       <g transform="translate(223.851795 218.551162)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -317,7 +312,6 @@ L 298.868943 60.25335
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{0.0008}$ -->
       <g transform="translate(284.968943 218.551162)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -383,7 +377,6 @@ z
      </g>
     </g>
     <g id="text_6">
-     <!-- $t\;[\mathrm{s}]$ -->
      <g transform="translate(166.205096 233.490225)scale(0.12 -0.12)">
       <defs>
        <path d="M 6.203125 8.109375 
@@ -517,7 +510,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{0.20}$ -->
       <g transform="translate(21.85375 202.823982)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -538,7 +530,6 @@ L 304.476442 174.672355
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{0.25}$ -->
       <g transform="translate(21.85375 178.141886)scale(0.1 -0.1)">
        <defs>
         <path d="M 8.6875 11.375 
@@ -614,7 +605,6 @@ L 304.476442 149.990259
       </g>
      </g>
      <g id="text_9">
-      <!-- $\mathdefault{0.30}$ -->
       <g transform="translate(21.85375 153.45979)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.515625 7.71875 
@@ -694,7 +684,6 @@ L 304.476442 125.308163
       </g>
      </g>
      <g id="text_10">
-      <!-- $\mathdefault{0.35}$ -->
       <g transform="translate(21.85375 128.777694)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -715,7 +704,6 @@ L 304.476442 100.626067
       </g>
      </g>
      <g id="text_11">
-      <!-- $\mathdefault{0.40}$ -->
       <g transform="translate(21.85375 104.095598)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -736,7 +724,6 @@ L 304.476442 75.943971
       </g>
      </g>
      <g id="text_12">
-      <!-- $\mathdefault{0.45}$ -->
       <g transform="translate(21.85375 79.413502)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
        <use transform="translate(50 0.390625)" xlink:href="#Cmr10-46"/>
@@ -746,7 +733,6 @@ L 304.476442 75.943971
      </g>
     </g>
     <g id="text_13">
-     <!-- $y$ -->
      <g transform="translate(15.33375 135.432725)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 8.40625 -14.3125 
@@ -970,7 +956,6 @@ z
     </g>
    </g>
    <g id="text_14">
-    <!-- $\mathrm{TAB\ oscillator}\ y(t)$ -->
     <g transform="translate(125.585096 54.25335)scale(0.12 -0.12)">
      <defs>
       <path d="M 16.890625 0 
@@ -1377,7 +1362,6 @@ L 75.65375 124.437412
     </g>
     <g id="line2d_26"/>
     <g id="text_15">
-     <!-- analytic damped oscillator -->
      <g transform="translate(83.65375 127.937412)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.984375 0 
@@ -1654,7 +1638,6 @@ z
      </g>
     </g>
     <g id="text_16">
-     <!-- production -->
      <g transform="translate(83.65375 141.988975)scale(0.1 -0.1)">
       <defs>
        <path d="M 10.796875 11.921875 
@@ -1705,7 +1688,6 @@ z
    </g>
   </g>
   <g id="text_17">
-   <!-- breakup-tab unit family: production vs literature -->
    <g transform="translate(30.956333 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 10.40625 0 

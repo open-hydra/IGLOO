@@ -32,7 +32,7 @@ Per-cell injection properties stored in `bc.txt` columns (after the `bcdef` colu
 
 The line is split on blanks and tabs (a `normal,` direction token keeps its comma, which is accepted); a
 line of 512 characters or more and a token of 256 or more are refused. The laws and their CDFs are
-listed under [Injection](../../theory/injection.md#stochastic-diameter-sampling); every law is the
+listed under [Diameter Sampling](../../theory/numerics/injection/sampling.md); every law is the
 distribution of the injected **mass flow** over the diameter.
 
 ## Connection line

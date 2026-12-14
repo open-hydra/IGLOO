@@ -11,7 +11,7 @@ Le 1, Y_inf 0, an equilibrium interface) entering at half the gas speed (kV = 0.
 
 and the rate law is the model's, typed here (never read from the code):
   CEM    Sh = 2 + 0.6 Re^1/2 Sc^1/3, mdot = -pi d rho_g D_v Sh ln(1 + B_M), D_v = k_g/(rho_g c_p,g Le)
-  CEM-B  CEM with the gas properties of the film at T_f = T + (T_g - T)/3 (docs/theory/evaporation.md):
+  CEM-B  CEM with the gas properties of the film at T_f = T + (T_g - T)/3 (docs/theory/physics/evaporation/models.md):
          rho_f = rho_g T_g/T_f, mu_f = mu_g (T_f/T_g)^0.7, k_f = k_g (T_f/T_g)^0.7, c_p unchanged,
          D_f = k_f/(rho_f c_p,g Le), Sc_f = mu_f c_p,g Le/k_f, Re_f = Re (rho_f/rho_g)(mu_g/mu_f),
          Sh_f = 2 + 0.6 Re_f^1/2 Sc_f^1/3, mdot = -pi d rho_f D_f Sh_f ln(1 + B_M)

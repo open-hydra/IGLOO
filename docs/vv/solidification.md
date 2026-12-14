@@ -27,7 +27,7 @@ the phase. Every regime has a closed form of the inputs.
   models (SG10, SG11); the diameter at constant mass with `rho-solid` (SG12); the breakup state at a
   phase change (SG13); the table routines of a varying $c_p$ (SG14); the birth state of a burnout
   residue (SB1).
-- **Source** — `[JANAF98]` for the alumina data on the [theory page](../theory/solidification.md);
+- **Source** — `[JANAF98]` for the alumina data on the [theory page](../theory/physics/solidification/index.md);
   every gate is a closed form of its own inputs.
 
 <figure>

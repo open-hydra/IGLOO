@@ -70,7 +70,7 @@ Citation tags resolve in [../REFERENCES.md](../REFERENCES.md).
   gas where the parcel is consumed; a parcel that leaves the domain carries its cap out. `d-residue` sizes the
   residues, the mass flow kept.
 - **beta-part** (heat partition to the condensed phase) is weakly constrained in
-  the literature — exposed as an input, default 0 (see docs/theory/combustion.md
+  the literature — exposed as an input, default 0 (see docs/theory/physics/combustion/beckstead.md
   sensitivity note); the e2e uses 0.3 with a reduced q-comb for a tame ~140 K
   signal.
 - Combustion is mutually exclusive with evaporation (warned, evaporation disabled)

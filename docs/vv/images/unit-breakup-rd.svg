@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<!-- Created with matplotlib (https://matplotlib.org/) -->
 <svg height="242.4716pt" version="1.1" viewBox="0 0 317.56775 242.4716" width="317.56775pt" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
  <metadata>
   <rdf:RDF xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -55,7 +54,6 @@ L 0 3.5
       </g>
      </g>
      <g id="text_1">
-      <!-- $\mathdefault{10^{1}}$ -->
       <g transform="translate(66.934715 218.678787)scale(0.1 -0.1)">
        <defs>
         <path d="M 9.28125 0 
@@ -122,7 +120,6 @@ L 205.933971 59.6346
       </g>
      </g>
      <g id="text_2">
-      <!-- $\mathdefault{10^{2}}$ -->
       <g transform="translate(198.583971 218.678787)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.984375 0 
@@ -297,7 +294,6 @@ L 0 2
      </g>
     </g>
     <g id="text_3">
-     <!-- $We_r$ -->
      <g transform="translate(163.063875 232.944725)scale(0.12 -0.12)">
       <defs>
        <path d="M 17.828125 -1.125 
@@ -452,7 +448,6 @@ L -3.5 0
       </g>
      </g>
      <g id="text_4">
-      <!-- $\mathdefault{0}$ -->
       <g transform="translate(25.24 205.852201)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-48"/>
       </g>
@@ -470,7 +465,6 @@ L 310.36775 168.213399
       </g>
      </g>
      <g id="text_5">
-      <!-- $\mathdefault{2}$ -->
       <g transform="translate(25.24 171.68293)scale(0.1 -0.1)">
        <use transform="translate(0 0.390625)" xlink:href="#Cmr10-50"/>
       </g>
@@ -488,7 +482,6 @@ L 310.36775 134.044128
       </g>
      </g>
      <g id="text_6">
-      <!-- $\mathdefault{4}$ -->
       <g transform="translate(25.24 137.513659)scale(0.1 -0.1)">
        <defs>
         <path d="M 2.78125 16.5 
@@ -533,7 +526,6 @@ L 310.36775 99.874857
       </g>
      </g>
      <g id="text_7">
-      <!-- $\mathdefault{6}$ -->
       <g transform="translate(25.24 103.344388)scale(0.1 -0.1)">
        <defs>
         <path d="M 25 -2.203125 
@@ -608,7 +600,6 @@ L 310.36775 65.705585
       </g>
      </g>
      <g id="text_8">
-      <!-- $\mathdefault{8}$ -->
       <g transform="translate(25.24 69.175117)scale(0.1 -0.1)">
        <defs>
         <path d="M 4.203125 15.1875 
@@ -669,7 +660,6 @@ z
      </g>
     </g>
     <g id="text_9">
-     <!-- $\dot{n}_{p}\;[\mathrm{s^{-1}m^{-3}}]$ -->
      <g transform="translate(17.52 162.776225)rotate(-90)scale(0.12 -0.12)">
       <defs>
        <path d="M 8.40625 61.375 
@@ -993,7 +983,6 @@ z
      </g>
     </g>
     <g id="text_10">
-     <!-- $\times\mathdefault{10^{14}}\mathdefault{}$ -->
      <g transform="translate(37.24 56.6346)scale(0.1 -0.1)">
       <defs>
        <path d="M 14.703125 2.875 
@@ -1173,7 +1162,6 @@ z
     </g>
    </g>
    <g id="text_11">
-    <!-- $\mathrm{RD\ breakup\ rate\ vs\ We_r}$ -->
     <g transform="translate(109.963875 53.6346)scale(0.12 -0.12)">
      <defs>
       <path d="M 3.328125 0 
@@ -1649,7 +1637,6 @@ L 66.24 72.6346
     </g>
     <g id="line2d_35"/>
     <g id="text_12">
-     <!-- bag/stripping oracle -->
      <g transform="translate(74.24 76.1346)scale(0.1 -0.1)">
       <defs>
        <path d="M 2.78125 -7.8125 
@@ -1905,7 +1892,6 @@ z
      </g>
     </g>
     <g id="text_13">
-     <!-- production -->
      <g transform="translate(74.24 90.6346)scale(0.1 -0.1)">
       <defs>
        <path d="M 24.421875 -1.125 
@@ -1965,7 +1951,6 @@ z
    </g>
   </g>
   <g id="text_14">
-   <!-- breakup-rd unit family: production vs literature -->
    <g transform="translate(31.013375 15.661875)scale(0.12 -0.12)">
     <defs>
      <path d="M 1.125 18.5 

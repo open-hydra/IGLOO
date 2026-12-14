@@ -24,7 +24,7 @@ A parcel takes its loading, velocity and temperature columns from the cell it st
 
 For a burning material with an oxide fraction at injection (`carried-0`), the loading (column 1) and the size
 columns (6–8) describe the whole particle, metal and oxide, its diameter the equal-volume sphere of both
-([Carried material at injection](../../theory/combustion.md#carried-material-at-injection)).
+([Carried material at injection](../../theory/physics/combustion/carried.md#carried-material-at-injection)).
 
 ## Sizes
 

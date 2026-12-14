@@ -10,7 +10,7 @@ Re = 0 by `test_evaporation` (EV3); this case runs it end to end, with a convect
 the gas speed, so the slip starts at 5 m/s (Re 6.7) and relaxes under Stokes drag. `out-time = on`.
 
 **Oracle** (`check.py` → `film_check.py`, shared with `asm-box`). The surface state is the equilibrium one (Clausius-
-Clapeyron, p = ρ_g R_g T_g); the rate law is CEM-B as the theory page documents it (`docs/theory/evaporation.md`:
+Clapeyron, p = ρ_g R_g T_g); the rate law is CEM-B as the theory page documents it (`docs/theory/physics/evaporation/models.md`:
 film density by the ideal gas, viscosity and conductivity by a 0.7 power law, c_p unchanged, Re_f corrected for the
 film's density and viscosity, Sh_f = 2 + 0.6 Re_f^½ Sc_f^⅓, ṁ = −π d ρ_f D_f Sh_f ln(1 + B_M)). Hubbard, Denny and
 Mills' primary text is not in hand and the page follows the code, so this leg pins the documented film rule.

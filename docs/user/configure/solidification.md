@@ -15,7 +15,7 @@ ATLAS takes the first three from its thermodynamic database when it has both the
 
 The `Cp` and `Density` of `properties.dat` are the liquid's. A solidifying material may break up (while liquid) but
 not evaporate or burn; setup stops the run on either. Theory:
-[Solidification](../../theory/solidification.md).
+[Solidification](../../theory/physics/solidification/index.md).
 
 For alumina the NIST-JANAF tables give $T_m$ = 2327 K, $h_\mathrm{fus}$ = 1.09 MJ/kg, $c_l$ = 1.89 kJ/(kg K) and
 $c_s$ = 1.36 kJ/(kg K) at the melting point. The default `T-nuc` is a nominal undercooling: set it from data.

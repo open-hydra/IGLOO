@@ -33,12 +33,12 @@ takes a dry gas. The constant `vapour-mass-fraction` was removed and stops the r
 evaporation off.
 
 Evaporation also needs `latent-heat`, and `P2T` needs `k-liq` and `mu-liq`
-([Material Constants](constants.md#constants-of-the-properties)). Theory: [Evaporation](../../theory/evaporation.md).
+([Material Constants](constants.md#constants-of-the-properties)). Theory: [Evaporation](../../theory/physics/evaporation/index.md).
 
 ## Saturation pressure
 
 Without a `Psat` column the saturation pressure follows Clausius–Clapeyron through
 (`boiling-temperature`, `boiling-pressure`), using the latent heat and the vapour's molar mass. A boiling point given
 at another pressure than one atmosphere is moved once at setup to the boiling point at one atmosphere on the same
-line, and the log prints both ([Evaporation](../../theory/evaporation.md#saturation-pressure)). Setup stops the run when
+line, and the log prints both ([Evaporation](../../theory/physics/evaporation/index.md#saturation-pressure)). Setup stops the run when
 the line has no boiling point at one atmosphere.
