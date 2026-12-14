@@ -64,11 +64,10 @@ constants.
 ## The wall file
 
 `OUTPUT/wall.tec` has one zone per block face holding a wall cell, the values at the cell centres. First `g-<mat>` of every
-material `<mat>`, then `er-<mat>` of every material, then `g-ero` and `rdot`:
+material `<mat>`, then `g-ero` and `rdot`:
 
 | Variable | Meaning | Unit |
 | :--- | :--- | :---: |
 | `g-<mat>` | the incident mass flux | kg/(m² s) |
-| `er-<mat>` | the erosion ratio: eroded mass per unit mass of impacting particles, weighted by their flow (0 where none hit) | kg/kg |
-| `g-ero` | the eroded mass flux of the wall, all materials together: the sum of `g-<mat>` × `er-<mat>` | kg/(m² s) |
+| `g-ero` | the eroded mass flux of the wall, all materials together: the impacting flow times the erosion law's ratio, summed over the parcels that hit the cell, over its area | kg/(m² s) |
 | `rdot` | the recession rate of the wall, `g-ero` over `wall-density` | m/s |

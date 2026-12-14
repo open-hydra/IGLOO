@@ -1230,10 +1230,10 @@ igloo_e2e_case(varcp-tmin infrastructure/varcp-tmin "e2e;infrastructure;heat")
 igloo_unit_test(test_erosion_laws erosion/laws "unit;erosion")
 # wall-flux: a box whose outlet face is a dispersed-phase wall (301), five assigned NoDrag streams on straight lines,
 # material A in two groups and B in one, model none: wall.tec's zone and nodes, g-<mat> per wall cell from the
-# streams' lines and from the bc-301 exit records, er and rdot zero, no wall file without the section.
+# streams' lines and from the bc-301 exit records, g-ero and rdot zero, no wall file without the section.
 igloo_e2e_case(wall-flux erosion/wall-flux "e2e;erosion;io")
 # wall-laws: the same box, eight straight NoDrag streams hitting the wall at 10-90 deg; material A Oka (silica's
-# constants, n1 n2 k2 from their correlations), B Neilson-Gilchrist (Table I, k = 20 m/s): er-A, er-B, g, rdot per
+# constants, n1 n2 k2 from their correlations), B Neilson-Gilchrist (Table I, k = 20 m/s): g, g-ero, rdot per
 # cell against an independent oracle of the two laws; ref-direct/ gives n1, n2, k2 as values: the same wall.tec.
 igloo_e2e_case(wall-laws erosion/wall-laws "e2e;erosion;io")
 # [IGLOO-Erosion] refusals on wall-flux's case (INPUT symlinked, materials A and B), each RED on the reader without

@@ -1320,9 +1320,9 @@ contains
 
 
   !> Write OUTPUT/<prefix>wall<tag>.tec in MOSE's wall-file layout: one zone per block face holding a wall cell
-  !  (B<b>F<f>: the face's nodes, the values cell-centred), g-<mat> and er-<mat> of every material, then g-ero and
-  !  rdot. Per face cell: g-<mat> = sum(mdot)/A over the material's parcels that left through it, A the area of the
-  !  cell's face, er-<mat> = sum(mdot*E)/sum(mdot), g-ero = sum over the materials of g*er, rdot = g-ero/wall-density.
+  !  (B<b>F<f>: the face's nodes, the values cell-centred), g-<mat> of every material, then g-ero and rdot. Per face
+  !  cell: g-<mat> = sum(mdot)/A over the material's parcels that left through it, A the area of the cell's face,
+  !  g-ero = sum(mdot*E)/A over every material's parcels (E the erosion law's ratio), rdot = g-ero/wall-density.
   subroutine write_wallfield(material, geoblock, wall, tag)
     use IR_Precision
     use Lib_Tecplot
@@ -1376,7 +1376,7 @@ contains
         allocate(zb%mesh(1:3, 0:hi(1)-lo(1), 0:hi(2)-lo(2), 0:hi(3)-lo(3)))
         zb%mesh = blk%node(:, lo(1):hi(1), lo(2):hi(2), lo(3):hi(3))
         zb%Ni = hi(1) - lo(1); zb%Nj = hi(2) - lo(2); zb%Nk = hi(3) - lo(3)
-        allocate(zb%vars(1:2*nm+2, max(zb%Ni,1), max(zb%Nj,1), max(zb%Nk,1)))
+        allocate(zb%vars(1:nm+2, max(zb%Ni,1), max(zb%Nj,1), max(zb%Nk,1)))
         zb%vars = 0._R8
         do n = 1, blk%face(f)%Nn
           do m = 1, blk%face(f)%Nm
@@ -1392,11 +1392,10 @@ contains
             ermSum = 0._R8
             do mat = 1, nm
               zb%vars(mat, cell(1), cell(2), cell(3)) = acc(2,mat,m,n)/area
-              if (acc(2,mat,m,n) > 0._R8) zb%vars(nm+mat, cell(1), cell(2), cell(3)) = acc(1,mat,m,n)/acc(2,mat,m,n)
               ermSum = ermSum + acc(1,mat,m,n)
             enddo
-            zb%vars(2*nm+1, cell(1), cell(2), cell(3)) = ermSum/area
-            zb%vars(2*nm+2, cell(1), cell(2), cell(3)) = ermSum/(area*rhoWall)
+            zb%vars(nm+1, cell(1), cell(2), cell(3)) = ermSum/area
+            zb%vars(nm+2, cell(1), cell(2), cell(3)) = ermSum/(area*rhoWall)
           enddo
         enddo
         end associate
@@ -1406,9 +1405,6 @@ contains
     varnames = ''
     do mat = 1, nm
       varnames = varnames//'"g-'//trim(material(mat)%matName)//'"'
-    enddo
-    do mat = 1, nm
-      varnames = varnames//'"er-'//trim(material(mat)%matName)//'"'
     enddo
     varnames = varnames//'"g-ero""rdot"'
     write(*,*)

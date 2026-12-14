@@ -6,7 +6,7 @@ Neilson-Gilchrist (1968) for material B, on wall-flux's box (face 2, x = 0.15, c
 Eight assigned NoDrag streams hit face 2 on straight lines at their injection velocities. For each, this oracle
 computes the impact angle from the surface, alpha = asin(u/|v|), and the two laws as the papers write them:
   Oka   E = g(alpha) E90 [mm^3/kg], g = sin(alpha)^n1 (1 + Hv (1 - sin(alpha)))^n2,
-        E90 = K (a Hv)^(k1 b) (v/v')^k2 (D/D')^k3; er = 1e-9 rho_wall E [kg/kg]
+        E90 = K (a Hv)^(k1 b) (v/v')^k2 (D/D')^k3; the mass ratio is 1e-9 rho_wall E [kg/kg]
         (Part 1 eqs. 1-2, Part 2 eq. 4; n1, n2, k2 = s Hv^q from the deck's s and q)
   N-G   E = V^2 cos^2(alpha) sin(n alpha)/(2 phi) below alpha0 = pi/(2n), V^2 cos^2(alpha)/(2 phi) above it,
         plus (V sin(alpha) - k)^2/(2 epsilon) where V sin(alpha) > k (eqs. 3-5; the deck's k is the paper's K)
@@ -14,8 +14,9 @@ computes the impact angle from the surface, alpha = asin(u/|v|), and the two law
 Gates
   L0  the run ends normally; the log names A: Oka and B: Neilson-Gilchrist with the constants it uses, n1, n2 and
       k2 the correlations s Hv^q (ES12.5 prints)
-  L1  er-A and er-B per cell = sum(mdot E)/sum(mdot) over the streams that hit it (the groups cancel), 0 elsewhere
-  L2  g-A, g-B per cell = groups x sum(mdot)/(dy dz); g-ero = g-A er-A + g-B er-B, rdot = g-ero/rho_wall
+  L1  g-ero per cell = sum over the streams that hit it of groups x mdot E of each material, over dy dz, and
+      rdot = g-ero/rho_wall; 0 elsewhere
+  L2  g-A, g-B per cell = groups x sum(mdot)/(dy dz)
   L3  the deck covers both branches of Neilson-Gilchrist and its threshold: a stream with alpha < alpha0 and
       V sin(alpha) <= k, one with alpha > alpha0 and V sin(alpha) > k; the two streams of cell (1,1) differ in angle
   L4  ref-direct/: this deck with n1, n2 and k2 given as values (the correlations, 17 digits): the same wall.tec
@@ -117,8 +118,8 @@ def expected(cfg):
     exp = {}
     for cell, (mA, mB, m) in sums.items():
         gA, gB = GROUPS["A"] * m / (DY * DZ), GROUPS["B"] * m / (DY * DZ)
-        exp[cell] = {"er-A": mA / m, "er-B": mB / m, "g-A": gA, "g-B": gB,
-                     "g-ero": gA * mA / m + gB * mB / m, "rdot": (gA * mA / m + gB * mB / m) / rho}
+        gero = (GROUPS["A"] * mA + GROUPS["B"] * mB) / (DY * DZ)
+        exp[cell] = {"g-A": gA, "g-B": gB, "g-ero": gero, "rdot": gero / rho}
     return exp, A, B
 
 
@@ -130,7 +131,7 @@ def cell_values(zone, name):
 def compare(zone, exp, label):
     """Worst relative difference of every variable against the oracle; exact zero where no stream hits."""
     rc, worst = 0, {}
-    for name in ("er-A", "er-B", "g-A", "g-B", "g-ero", "rdot"):
+    for name in ("g-A", "g-B", "g-ero", "rdot"):
         got = cell_values(zone, name)
         w = 0.0
         for c, val in got.items():
@@ -210,13 +211,13 @@ def main():
     zone = wall["zones"][0]
     r, worst = compare(zone, exp, "L1")
     rc |= r
-    for name in ("er-A", "er-B"):
+    for name in ("g-ero", "rdot"):
         if worst[name] > REL:
             rc |= fail(f"L1 {name}: worst {worst[name]:.2e} relative")
         else:
-            print(f"L1 {name} in the {len(exp)} hit cells = sum(mdot E)/sum(mdot) of the oracle: worst "
+            print(f"L1 {name} in the {len(exp)} hit cells = the two laws of the oracle on every stream: worst "
                   f"{worst[name]:.1e} <= {REL:.0e}, 0 elsewhere PASS")
-    for name in ("g-A", "g-B", "g-ero", "rdot"):
+    for name in ("g-A", "g-B"):
         if worst[name] > REL:
             rc |= fail(f"L2 {name}: worst {worst[name]:.2e} relative")
         else:
@@ -240,7 +241,7 @@ def main():
         return rc | fail(f"L4 the run with n1, n2, k2 as values ended with {code}")
     zd = walltec.read(os.path.join(ref, "OUTPUT", "wall.tec"))["zones"][0]
     w = 0.0
-    for name in ("er-A", "er-B", "rdot"):
+    for name in ("g-ero", "rdot"):
         a, b = cell_values(zone, name), cell_values(zd, name)
         for c in a:
             if a[c] != 0.0 or b[c] != 0.0:
@@ -248,7 +249,7 @@ def main():
     if w > 1.0e-13:
         rc |= fail(f"L4 ref-direct/ differs from the correlations' run: worst {w:.2e} relative")
     else:
-        print(f"L4 n1, n2, k2 as values (ref-direct/) give the same er-A, er-B, rdot: worst {w:.1e} <= 1e-13 PASS")
+        print(f"L4 n1, n2, k2 as values (ref-direct/) give the same g-ero, rdot: worst {w:.1e} <= 1e-13 PASS")
 
     if rc:
         print("[FAIL] wall-laws violation(s) -- see above.")

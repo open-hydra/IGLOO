@@ -240,7 +240,7 @@ At the end of a sweep IGLOO writes its fields on the mesh:
 |------|---------|
 | `source.tec` | Gas-coupling source terms: mass, momentum, energy deposition per cell |
 | `euler<fam>.tec` | Equivalent Eulerian fields per particle family: density, velocity, temperature, number density (`rho_p u_p v_p w_p T_p n_p`) |
-| `wall.tec` | With `[IGLOO-Erosion]`: one zone `B<b>F<f>` per block face holding a wall cell, on the face's nodes; per cell the incident mass flux `g-<mat>` [kg/(m² s)] and the erosion ratio `er-<mat>` [kg/kg] of every material, then the eroded mass flux `g-ero` [kg/(m² s)] and the recession rate `rdot` [m/s] ([Wall erosion](../configure/erosion.md#the-wall-file)); not mollified |
+| `wall.tec` | With `[IGLOO-Erosion]`: one zone `B<b>F<f>` per block face holding a wall cell, on the face's nodes; per cell the incident mass flux `g-<mat>` [kg/(m² s)] of every material, then the eroded mass flux `g-ero` [kg/(m² s)] and the recession rate `rdot` [m/s] ([Wall erosion](../configure/erosion.md#the-wall-file)); not mollified |
 
 `source.tec` and `euler<fam>.tec` are mollified by a local binomial smoother (controlled by `mollify` and `mollify-passes` in `[IGLOO-Numerics]`) to reduce deposition noise.
 

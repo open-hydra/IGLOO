@@ -188,11 +188,11 @@ contains
     call reg%add('IGLOO-Erosion','model',d_s(26),'-', &
       'Wall erosion model, one token per material of the phase file (any case): Oka (Oka et al. 2005), '// &
       'Neilson-Gilchrist (Neilson and Gilchrist 1968) or none; the section present writes OUTPUT/wall.tec '// &
-      '(per wall face cell: er-<mat> and g-<mat> of every material, rdot), absent = no erosion', &
+      '(per wall face cell: g-<mat> of every material, g-ero, rdot), absent = no erosion', &
       'Oka, Neilson-Gilchrist, none',.false.)
     call reg%add('IGLOO-Erosion','wall-density',d_r(28),'0', &
-      'Density of the wall material [kg/m^3], the same for every wall: rdot = sum over the materials of '// &
-      'g-<mat>*er-<mat>/wall-density; required (> 0) with the section','',.false.)
+      'Density of the wall material [kg/m^3], the same for every wall: rdot = g-ero/wall-density; '// &
+      'required (> 0) with the section','',.false.)
     call reg%add('IGLOO-Erosion','Hv',d_r(29),'0', &
       'Oka: Vickers hardness of the wall [GPa], one value for every wall; required (> 0) with an Oka material','',.false.)
     call reg%add('IGLOO-Erosion','a',d_r(30),'0', &

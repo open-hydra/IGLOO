@@ -16,8 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **Breaking.** `wall.tec` holds `g-<mat>` of every material, then `er-<mat>`, then the new eroded mass flux `g-ero`
-  and `rdot` (it held `er`, `g`, `rdot`).
+- **Breaking.** `wall.tec` holds `g-<mat>` of every material, then the new eroded mass flux `g-ero` and `rdot`: no
+  non-dimensional column (it held `er`, `g`, `rdot`).
 - **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; IGLOO alone takes a dry gas, X = 1.
 - Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
 - **Breaking.** The sections have ICE's names: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become
