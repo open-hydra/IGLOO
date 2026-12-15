@@ -111,13 +111,23 @@ module IGLOO_variables
   real(R8), parameter :: threshold = 1.0e29_R8
 
   !> Output files units
-  integer :: unitTraj, unitScat, unitExit, unitSnap, unitPlane
+  integer :: unitTraj, unitScat, unitExit, unitSnap, unitPlane, unitInj
 
   !> [IGLOO-IO] out-traj / out-scatter output switches (default on); dNscat is the
   !  per-material scatter quantum (a parcel writes npRef/dNscat markers per second), auto-sized.
   logical  :: trajOn=.true., scatOn=.true.
+  !> [IGLOO-IO] out-injection: injection-<mat>.dat, each injected parcel's state at injection (default on).
+  logical  :: injOn=.true.
   !> snapshot-<mat>.dat: each parcel's state at time-end (on when time-end is set).
   logical  :: snapOn=.false.
+  !> [IGLOO-IO] traj-variables: the column groups of the trajectory, scatter and snapshot rows (mech: U V W; thermo: T;
+  !  adim: St, Re_p, Ma_p, Nu with thermo, We and Oh for a material that breaks up). Default mech thermo.
+  logical  :: rowMech=.true., rowThermo=.true., rowAdim=.false.
+  !> The current material breaks up (adim adds We and Oh); the adim columns of its rows.
+  logical  :: adimBrk=.false.
+  integer  :: nAdim=0
+  !> [IGLOO-IO] stokes-length [m]: the length of St = tau_p |u_g|/L; <= 0: the parcel's cell's shortest edge.
+  real(R8) :: stokesLen=0._R8
   !> The current material's particle files end with the frozen fraction f (a group of it solidifies).
   logical  :: frozenOn=.false.
   real(R8) :: dNscat=0._R8

@@ -39,22 +39,22 @@ and 7 hit below α0 and with V sin α ≤ k (cutting alone); streams 1 and 8 sha
 | id | gate | tolerance | measured |
 |---|---|---|---|
 | L0 | the run ends normally; the log names A: Oka and B: Neilson-Gilchrist with the constants it uses, n1, n2, k2 the correlations s·Hv^q | 6e-6 (ES12.5) | within |
-| L1 | `er-A`, `er-B` in the 7 hit cells = Σ ṁ E / Σ ṁ of the oracle (the groups cancel); exactly 0 in the 18 others | 1e-12 relative | 3.9e-15, 1.8e-15 |
-| L2 | `g-A`, `g-B` = groups × Σ ṁ / (dy dz); `rdot` = (g-A er-A + g-B er-B)/ρ_wall | 1e-12 relative | 1.5e-16; 1.9e-15 |
+| L1 | `g-ero` in the 7 hit cells = Σ over the streams of groups × ṁ E of each material, by the oracle's two laws, over dy dz; `rdot` = g-ero/ρ_wall; exactly 0 in the 18 others | 1e-12 relative | 1.9e-15 |
+| L2 | `g-A`, `g-B` = groups × Σ ṁ / (dy dz) | 1e-12 relative | 1.5e-16 |
 | L3 | the deck covers both branches of Neilson-Gilchrist and its threshold (streams 6, 7 below α0 and k; the others above), and cell (1,1)'s two impacts differ in angle | exact | — |
-| L4 | `ref-direct/`: the deck with `n1`, `n2`, `k2` as values (the correlations, 17 digits): `er-A`, `er-B`, `rdot` the same | 1e-13 relative | 0 |
+| L4 | `ref-direct/`: the deck with `n1`, `n2`, `k2` as values (the correlations, 17 digits): `g-ero`, `rdot` the same | 1e-13 relative | 0 |
 
 ## RED (measured: each mutation built, this case and `wall-flux` run)
 
 | mutation | what fails |
 |---|---|
-| the angle from the normal: acos for asin in `depositErosion` | L1 (er-A 0.61, er-B 1.55 relative), L2 (rdot 1.09) |
-| every parcel's law of material 1 | L1 (er-B 0.88), L2 (rdot 0.71) |
-| the correlations as q·Hv^s | L0 (n1 0.180, n2 −2.22, k2 0.087), L1 (er-A 0.86), L2, L4 |
-| `rdot` from the incident flow instead of the eroded one | L2 (rdot 7.2e3 relative); `wall-flux` W5 |
+| the angle from the normal: acos for asin in `depositErosion` | L1 (rdot 1.09 relative) |
+| every parcel's law of material 1 | L1 (rdot 0.71) |
+| the correlations as q·Hv^s | L0 (n1 0.180, n2 −2.22, k2 0.087), L1, L4 |
+| `rdot` from the incident flow instead of the eroded one | L1 (rdot 7.2e3 relative); `wall-flux` W5 |
 | the tokens Oka and Neilson-Gilchrist swapped | the setup stops (A's `phi` 0 out of range): L0 |
-| a fixed 10 µm for the parcel's diameter | L1 (er-A 0.38), L2 (rdot 0.097) |
-| B's threshold read from Oka's `K` (B's value 0) instead of `k` | L0 (k 0 for 20), L1 (er-B 0.50), L2 (rdot 0.33) |
+| a fixed 10 µm for the parcel's diameter | L1 (rdot 0.097) |
+| B's threshold read from Oka's `K` (B's value 0) instead of `k` | L0 (k 0 for 20), L1 (rdot 0.33) |
 
 The impact speed is the parcel's at the crossing point (`vImp`); with `NoDrag` it equals the injection speed, so
 this case cannot tell it from the end-of-step speed.
