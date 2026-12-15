@@ -15,7 +15,8 @@
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
-#                       offer,begin,zero-time,events-e1,events-e2,events-e2s,restart}; ta-refuse-* (18 refusals)
+#                       offer,begin,sequence,stages,pop-cells,offer-gas,pop-binary,radiation,zero-time,events-e1,
+#                       events-e2,events-e2s,restart}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 14 two-sweep cases
 #
@@ -994,6 +995,7 @@ igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGL
 igloo_refusal_case(ta-refuse-wedge     coupling/ta-refuse-wedge     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-partbin   coupling/ta-refuse-partbin   "IGLOO: [IGLOO-Numerics] time-accurate = true writes text exit records" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-erosion   coupling/ta-refuse-erosion   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Erosion]" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-time-end  coupling/ta-refuse-time-end  "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end" "unit;coupling;refusal")
 # The time-accurate population (src/lib/IGLOO_Mod_Population.f90; driver support/stepdrive.f90)
 igloo_step_case(step-pop coupling/step-pop "e2e;coupling;time-accurate")
 igloo_refusal_case(ta-refuse-outside coupling/ta-refuse-outside "the parcel lies outside the domain" "unit;coupling;refusal")

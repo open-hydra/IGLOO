@@ -42,4 +42,4 @@ cases have their own decks.
 | `step-events-e1/`, `step-events-e2/` | end of step: 101 connection, 201 periodic, exit with its record, mirror at a 300 plane | ballistic positions |
 | `step-events-e2s/` | a stage state past a symmetry plane is looked up in its mirror image | the same rows in Python (`step_tools.mirror_leg`) |
 | `step-restart/` | 10 + 10 steps through a binary population file = 20 steps, exit records included | byte comparison at one thread |
-| `ta-refuse-*/` (18) | what a time-accurate run refuses at set-up (keys, models, meshes, a bad population file) and `solve` | `tools/check_refusal.py` |
+| `ta-refuse-*/` (19) | what a time-accurate run refuses at set-up (keys, models, meshes, a bad population file) and `solve` | `tools/check_refusal.py` |
