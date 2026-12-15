@@ -32,6 +32,7 @@ cases have their own decks.
 | `step-books/`, `step-books-ord2/` | gas + parcels conserve momentum and energy at every stage, gas order 1 and 2; the deposit's sign and value | the driver's gas books with the same rows, to 1e-12; $M v/\tau$ per cell |
 | `step-offer/` | `next_step`'s offer, its invariance, `relaxation_time`, `give_step`'s answers | the cell rate bound with Ranz-Marshall at the parcel's Reynolds number |
 | `step-begin/` | a step begun without `give_step` stops | `tools/check_refusal.py` |
+| `step-sequence/` | after a completed step, `Shared_Step_Stage`, `Shared_Step_Events` and `Shared_Step_End` without `Shared_Step_Begin` each stop | `tools/check_refusal.py` per call |
 | `step-zero-time/` | a parcel at time 0 is live (text and binary) | $1 - \Delta t/\tau$ after one step |
 | `step-events-e1/`, `step-events-e2/` | end of step: 101 connection, 201 periodic, exit with its record, mirror at a 300 plane | ballistic positions |
 | `step-events-e2s/` | a stage state past a symmetry plane is looked up in its mirror image | the same rows in Python (`step_tools.mirror_leg`) |

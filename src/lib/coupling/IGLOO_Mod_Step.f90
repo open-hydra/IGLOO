@@ -185,6 +185,7 @@ contains
     integer  :: m, g, ip, b
     real(R8) :: c
 
+    if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Stage: no step has begun (Shared_Step_Begin first)'
     if (k /= igloo%taStage + 1 .or. k > igloo%taStages) error stop 'IGLOO: Shared_Step_Stage: stages out of order'
     c = RKC(igloo%taStages, k)
     !> the gas of this stage: the ghost ring from the interior the coupler wrote
@@ -242,6 +243,7 @@ contains
     integer :: m, g, ip, u
     logical :: fresh, there, newFile
 
+    if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Events: no step has begun (Shared_Step_Begin first)'
     if (igloo%taStage /= igloo%taStages .or. igloo%taEvents) &
       error stop 'IGLOO: Shared_Step_Events: after the last stage, once a step'
     call rec_setup()
@@ -289,12 +291,15 @@ contains
   end subroutine Shared_Step_Events
 
 
-  !> End the step: the offer and the accepted step are spent; igloo%source keeps the last stage's rates.
+  !> End the step: the offer and the accepted step are spent, no step is begun; igloo%source keeps the last stage's
+  !  rates.
   subroutine Shared_Step_End(igloo)
     type(obj_IGLOO), intent(inout) :: igloo
+    if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_End: no step has begun (Shared_Step_Begin first)'
     if (igloo%taStage /= igloo%taStages .or. .not. igloo%taEvents) &
       error stop 'IGLOO: Shared_Step_End: before the events of the step (Shared_Step_Events)'
     igloo%taStage = 0
+    igloo%taStages = 0
     igloo%taEvents = .false.
   end subroutine Shared_Step_End
 
