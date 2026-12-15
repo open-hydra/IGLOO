@@ -22,6 +22,18 @@
 !                                              stops
 !    gas <what>                                the first parcel's cell given a NaN temperature (nan-t), a temperature
 !                                              of -1 K (neg-t) or a NaN conductivity (nan-k), then next_step(1) (stops)
+!    out <n> <dt>[,<dt2>] <steps> <every> <rule> <last> <s0> <k0> <out.bin> [<in.bin>|- [<t0>]]
+!                                              steps with n stages (in.bin read first, then set_time(t0)) of dt, or
+!                                              dt at odd and dt2 at even global steps, and a coupler's outputs:
+!                                              after each step whose global index s0 + s is a multiple of every, tag
+!                                              -<k> (k counts on from k0), and at the end (last 1: the run's last
+!                                              write, untagged, in place of a write due at the last step; last 2: after
+!                                              it; last 0: none); rule keep (set_output, tag ''), number (set_output,
+!                                              the tag), off (set_output(.false., tag)), none (no call), reset (no
+!                                              call, reset_state before each step); each output: writeout, then the
+!                                              population to OUTPUT/popout<tag>.bin; out.bin after the last output;
+!                                              the times are run_time's
+!    midout                                    one step of 1 stage begun, its stage taken, then writeout (stops)
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 program stepdrive
@@ -52,8 +64,10 @@ program stepdrive
   case ('gas');   call run_gas()
   case ('lost');  call run_lost()
   case ('clockref'); call run_clockref()
+  case ('out');   call run_out()
+  case ('midout'); call run_midout()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref|out|midout ...'
     error stop 1
   end select
   close(lg)
@@ -366,5 +380,103 @@ contains
     off = next_step(igloo, 1)
     write(lg, '(a,es24.16e3)') 'OFFERED ', off
   end subroutine run_gas
+
+
+  !> One step of n stages and dt: next_step, give_step, Shared_Step_Begin, the stages (Shared_Step_Events after the
+  !  last), Shared_Step_End; a refused step stops the driver.
+  subroutine oneStep(n, dt)
+    integer,  intent(in) :: n
+    real(R8), intent(in) :: dt
+    character(len=:), allocatable :: why
+    real(R8) :: off
+    integer  :: k
+    off = next_step(igloo, n)
+    call give_step(igloo, dt, why)
+    if (len(why) > 0) then
+      write(*,'(a,es24.16e3,a,es24.16e3)') ' [FAIL] step refused: '//why//', dt ', dt, ', offer ', off
+      error stop 1
+    endif
+    call Shared_Step_Begin(igloo, n)
+    do k = 1, n
+      call Shared_Step_Stage(igloo, k)
+      if (k == n) call Shared_Step_Events(igloo)
+    enddo
+    call Shared_Step_End(igloo)
+  end subroutine oneStep
+
+
+  !> One output after global step sg at time t: set_output by the rule, writeout, the population to
+  !  OUTPUT/popout<tag>.bin; the line OUT <sg> <t> |<tag>|.
+  subroutine outputAt(rule, numbered, sg, t)
+    character(len=*), intent(in) :: rule, numbered
+    integer,          intent(in) :: sg
+    real(R8),         intent(in) :: t
+    character(len=:), allocatable :: tag
+    tag = numbered
+    if (rule == 'keep' .or. rule == 'none' .or. rule == 'reset') tag = ''
+    select case (rule)
+    case ('keep', 'number'); call igloo%set_output(.true., tag)
+    case ('off');            call igloo%set_output(.false., tag)
+    case ('none', 'reset')
+    case default;            error stop 'stepdrive: out: the rule is keep, number, off, none or reset'
+    end select
+    call igloo%writeout()
+    call write_population(igloo, 'OUTPUT/popout'//tag//'.bin', t)
+    write(lg, '(a,i0,1x,es24.16e3,a)') 'OUT ', sg, t, ' |'//tag//'|'
+  end subroutine outputAt
+
+
+  subroutine run_out()
+    character(len=:), allocatable :: why, rule
+    character(len=16) :: buf
+    real(R8) :: dts(2), t
+    integer  :: n, nSteps, every, last, s0, k, s, ios
+    n = iarg(2); nSteps = iarg(4); every = iarg(5); rule = trim(sarg(6)); last = iarg(7)
+    s0 = iarg(8); k = iarg(9)
+    !> one step length, or two: dt at odd global steps, dt2 at even ones
+    call get_command_argument(3, arg)
+    read(arg, *, iostat=ios) dts
+    if (ios /= 0) then
+      read(arg, *) dts(1)
+      dts(2) = dts(1)
+    endif
+    if (every < 1) error stop 'stepdrive: out: every must be 1 or more'
+    call igloo%setup()
+    if (command_argument_count() >= 11 .and. trim(sarg(11)) /= '-') then
+      call read_population(igloo, trim(sarg(11)), t, why)
+      if (len(why) > 0) then
+        write(*,'(a)') ' [FAIL] '//why
+        error stop 1
+      endif
+    endif
+    if (command_argument_count() >= 12) call set_time(igloo, rarg(12))
+    if (.not. time_accurate(igloo)) error stop 'stepdrive: input.ini sets no [IGLOO-Numerics] time-accurate = true'
+    t = run_time(igloo)
+    do s = 1, nSteps
+      if (rule == 'reset') call igloo%reset_state()
+      call oneStep(n, dts(2 - mod(s0 + s, 2)))
+      t = run_time(igloo)
+      if (mod(s0 + s, every) /= 0 .or. (s == nSteps .and. last == 1)) cycle
+      k = k + 1
+      write(buf, '(a,i0)') '-', k
+      call outputAt(rule, trim(buf), s0 + s, t)
+    enddo
+    if (last > 0) call outputAt(rule, '', s0 + nSteps, t)
+    call write_population(igloo, trim(sarg(10)), t)
+  end subroutine run_out
+
+
+  subroutine run_midout()
+    character(len=:), allocatable :: why
+    real(R8) :: off
+    call igloo%setup()
+    off = next_step(igloo, 1)
+    call give_step(igloo, off, why)
+    call Shared_Step_Begin(igloo, 1)
+    call Shared_Step_Stage(igloo, 1)
+    write(lg, '(a)') 'STAGE 1 taken'
+    call igloo%writeout()
+    write(lg, '(a)') 'RETURNED writeout'
+  end subroutine run_midout
 
 end program stepdrive

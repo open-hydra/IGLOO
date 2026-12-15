@@ -48,7 +48,8 @@ module IGLOO_module
     !> The run's clock [s] (every live parcel's time); fixed: by a binary population's time; set: given by set_time
     real(R8) :: taClock = 0._R8
     logical  :: taClockFixed = .false., taTimeSet = .false.
-    !> set_output called; the parent's write choice and file tag, in force from the next solve until the next call
+    !> set_output called; the parent's write choice and file tag, in force from the next solve (time-accurate: the
+    !  next writeout) until the next call
     logical :: outSet   = .false.
     logical :: outWrite = .true.
     character(len=:), allocatable :: outTag
@@ -1310,11 +1311,9 @@ contains
     class(obj_IGLOO), intent(inout) :: self
     character(len=:), allocatable :: ftag
 
-    !> Time-accurate: the last stage's source (the exit records are written at every step's events). No solve runs,
-    !  so set_output's choice and tag reach none of it: the file is untagged (source.tec, or .szplt by field-format).
+    !> Time-accurate: the outputs at the parent's clock, under set_output's choice and tag
     if (timeAccurate) then
-      if (mpi_is_root .and. allocated(self%source(1)%sourceMom)) &
-        call write_outfield(self%material, self%geoblock, self%source, self%euler, .true., .false.)
+      call writeTimeAccurate(self)
       return
     endif
     !> A solve that wrote no particle file: no grid file, no merge, no report (set_output; the same on every rank)
@@ -1343,6 +1342,30 @@ contains
     call tm_report(self%sweep)
 
   end subroutine writeout
+
+
+  !> A time-accurate run's outputs (one rank), never inside a step: after set_output(.false., ...) none; else the
+  !  last stage's source, under the tag of the last set_output ('' before any call).
+  subroutine writeTimeAccurate(self)
+    use IGLOO_IO,      only: write_outfield
+    use IGLOO_Mod_MPI, only: mpi_is_root
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    character(len=:), allocatable :: tag
+
+    if (self%taStages /= 0) error stop 'IGLOO: writeout: inside a time-accurate step (Shared_Step_End first)'
+    if (self%outSet .and. .not. self%outWrite) then
+      if (mpi_is_root) write(*,'(A)') ' [IGLOO] writeout: set_output asks for no file'
+      return
+    endif
+    if (self%outSet) then
+      tag = self%outTag
+    else
+      tag = ''
+    endif
+    if (mpi_is_root .and. allocated(self%source(1)%sourceMom)) &
+      call write_outfield(self%material, self%geoblock, self%source, self%euler, .true., .false., tag=tag)
+  end subroutine writeTimeAccurate
 
 
   !> After a parcel loop: count the parcels whose LK fixed point was not bracketed, and clear their flags.

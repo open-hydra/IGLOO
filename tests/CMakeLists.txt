@@ -1047,6 +1047,9 @@ igloo_step_case(step-events-e2   coupling/step-events-e2   "e2e;coupling;time-ac
 igloo_step_case(step-events-e2s  coupling/step-events-e2s  "e2e;coupling;time-accurate")
 # Restart identity: 10 + 10 steps through a binary population file = 20 steps in one go (one thread)
 igloo_step_case(step-restart     coupling/step-restart     "e2e;coupling;time-accurate")
+# The outputs of a time-accurate run: set_output's choice and tag (stepdrive out); a writeout inside a step stops
+igloo_step_case(step-out-tag     coupling/step-out-tag     "e2e;coupling;time-accurate")
+igloo_step_case(step-out-midstep coupling/step-out-midstep "unit;coupling;refusal")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")
