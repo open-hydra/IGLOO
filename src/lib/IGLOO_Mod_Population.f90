@@ -112,6 +112,7 @@ contains
     character(len=:), allocatable :: why
     real(R8) :: t
     integer  :: m, g
+    logical  :: binary
 
     do m = 1, size(material)
       do g = 1, material(m)%ngroups
@@ -126,9 +127,16 @@ contains
       if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: no [IGLOO-Parameters] population, the run starts empty'
       return
     endif
-    call readPopulation(material, geoblock, trim(populationFile), t, why)
+    call readPopulation(material, geoblock, trim(populationFile), t, why, binary)
     if (len(why) > 0) call stop_text(why)
-    if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: population read from '//trim(populationFile)
+    if (.not. mpi_is_root) return
+    if (binary) then
+      !> a new run from the file's parcels: its clock is not used, its exit records start anew
+      write(*,'(A)') ' [IGLOO] time-accurate: population read from '//trim(populationFile)//' (binary): a new run '// &
+                     'from its parcels, its exit records replaced (read_population continues a run)'
+    else
+      write(*,'(A)') ' [IGLOO] time-accurate: population read from '//trim(populationFile)
+    endif
   end subroutine loadPopulation
 
 

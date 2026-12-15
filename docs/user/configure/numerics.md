@@ -50,8 +50,13 @@ the diameter and $N$, the number of particles of the parcel ($T$, $d$ and $N$ po
 name of the phase file. `group` is the material's group, 1 to the count its line of the phase file gives (a group is
 one injection family); without the column every parcel joins group 1, and a material of several groups gets one
 notice: ` [IGLOO] <n> parcels of <material> read without a group: assigned to group 1 of <count>`. A parcel must lie
-inside the domain. The binary population file is what the step interface writes; it holds every slot of every group
-with its conserved state and continues a run where it stopped.
+inside the domain. The binary population file is what the step interface writes (`write_population`): every slot of
+every group with its conserved state, each parcel in flight in a cell of the mesh it was written on (a file of another
+mesh is refused). Named here, it starts a new run from those parcels: the exit records are replaced at the first step
+and the file's clock is not used (` [IGLOO] time-accurate: population read from <file> (binary): a new run from its
+parcels, its exit records replaced (read_population continues a run)`). A parent continues a run with
+`read_population` ([The step interface](../../development/coupling.md#the-step-interface)), which appends to the exit
+records.
 
 A time-accurate run takes drag and heat only (no evaporation, burning, solidification or breakup), writes the source
 only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuses at set-up:
