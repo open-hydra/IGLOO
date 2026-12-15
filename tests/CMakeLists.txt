@@ -16,8 +16,8 @@
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
 #                       offer,offer-ord2,offer-drag,offer-cap,begin,sequence,stages,pop-cells,offer-gas,pop-binary,
-#                       radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,restart}; ta-refuse-*
-#                       (19 refusals)
+#                       radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,restart,out-tag,
+#                       out-midstep,exit-binary,snapshot,wall,wall-restart}; ta-refuse-* (17 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases

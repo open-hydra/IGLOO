@@ -62,9 +62,16 @@ which appends to the exit records.
 A time-accurate run takes drag and heat only (no evaporation, burning, solidification or breakup), writes the source
 only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuses at set-up:
 
-- `[IGLOO-IO] out-file = E`, `E+S` or `ALL`, and `particle-format = binary` (its exit records are text);
-- `[IGLOO-Physics] body-accel`, `[IGLOO-Parameters] probe-ids` and `time-end`, an `[IGLOO-Erosion]` section;
+- `[IGLOO-IO] out-file = E`, `E+S` or `ALL`;
+- `[IGLOO-Physics] body-accel`, `[IGLOO-Parameters] probe-ids` and `time-end`;
 - more than one MPI rank, chimera faces (102) and an axisymmetric wedge mesh.
+
+Its files: the exit records, one file per material for the whole run (`outloc-<mat>.dat`, `.bin` with
+`particle-format = binary`), written at each step's events; and at each output the coupler asks for (`writeout`) the
+last stage's source, the snapshot of the parcels in flight (`snapshot-<mat>.dat` or `.bin`) and, with
+`[IGLOO-Erosion]`, the wall file as rates averaged over the time since the previous output
+([The wall file](erosion.md#the-wall-file)). The names of an output carry the coupler's tag
+([The step interface](../../development/coupling.md#the-step-interface)).
 
 The keys of the steady sweep that a time-accurate run reads and ignores are named in one notice at set-up, those of
 the list that `input.ini` sets: ` [IGLOO] time-accurate: keys of the steady sweep, without effect here:

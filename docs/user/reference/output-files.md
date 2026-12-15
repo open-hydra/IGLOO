@@ -188,6 +188,20 @@ With [`time-end`](../configure/run-control.md#when-a-parcel-stops), a particle s
 A particle that leaves earlier writes its exit record as usual. The sources and the Eulerian fields then cover the
 interval from injection to `time-end`.
 
+## Files of a time-accurate run
+
+With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/numerics.md#time-accurate-runs)):
+
+- `outloc-<mat>.dat` (`.bin`): the exit records of the whole run, `X Y Z T |u_p| alpha M Af ID time bc d_p` (`M` the
+  parcel's mass, `time` the simulation time of the step it ended in), under one zone `Zone T="Mat <mat> exits"`, in
+  the order the parcels leave; a run continued from a binary population file appends to it (a binary file keeps its
+  one header);
+- `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
+  number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
+  order.
+
+`igloo_particles.py --to-tec` of a binary exit file writes its one zone and its rows in file order.
+
 ## Plane crossings
 
 `plane-x = x1 x2 …` [m] in `[IGLOO-IO]` lists planes normal to x (the axis of a wedge mesh). `OUTPUT/planes-<mat>.dat` then holds one record per crossing of a listed plane by a parcel, one zone per injection group:
@@ -253,7 +267,7 @@ fixed size, in the order of the text file (by group, then parcel ID; a trajector
 | 24 | int64 | $R$, a row's size, $8C$ |
 | 32 | int32 | $C$, the columns |
 | 36 | int32 | $G$, the material's groups |
-| 40, 44, 48 | int32 | the lengths of the material name, of the text file's `variables=` line and of the scatter file's zone line (0 for the other files) |
+| 40, 44, 48 | int32 | the lengths of the material name, of the text file's `variables=` line and of the zone line of a file with one zone (the scatter file, a time-accurate run's exit records; 0 for the other files) |
 | 52 | int32 | 0 |
 | 56 | $C$ × 32 characters | per column: its name (16), its type, `<i8` or `<f8` (8), its edit descriptor in the text file (8; `-` for a column the text file holds in its zone lines) |
 | $56 + 32C$ | characters | the material name, the `variables=` line, the zone line; zero bytes up to $H$ |

@@ -71,3 +71,13 @@ material `<mat>`, then `g-ero` and `rdot`:
 | `g-<mat>` | the incident mass flux | kg/(m² s) |
 | `g-ero` | the eroded mass flux of the wall, all materials together: the impacting flow times the erosion law's ratio, summed over the parcels that hit the cell, over its area | kg/(m² s) |
 | `rdot` | the recession rate of the wall, `g-ero` over `wall-density` | m/s |
+
+In a time-accurate run ([Time-accurate runs](numerics.md#time-accurate-runs)) a parcel that leaves through a wall cell
+at a step's end adds its mass $M$ and $M E$ to that cell, and each output writes `OUTPUT/wall<tag>.tec` with the
+same columns as the sums since the previous output over that time, the sum of the steps since then, and the cell's
+area: `g-<mat>` = $\sum M/(A\,\Delta t)$, `g-ero` = $\sum M E/(A\,\Delta t)$, means over the interval
+$(t_{k-1}, t_k]$ between two outputs, not values at $t_k$. An output with no step since the previous one writes the
+previous output's rates again (zeros before the first step). The sums do not depend on the thread count. A restart
+from the binary population file continues the window (the file holds it). The speed and the angle of an impact are
+those of the step's chord at the crossing; after a reflection on a symmetry plane in the same step they mix the
+step's start velocity with the mirrored end one, so such an impact's angle is not the crossing's.

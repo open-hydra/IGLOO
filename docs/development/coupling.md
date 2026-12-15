@@ -281,8 +281,7 @@ untagged and the later ones tagged `-sweep<N>`. After a call the solver prints o
 ` [IGLOO] this sweep writes its files, tag "<tag>"` or ` [IGLOO] this sweep writes no particle or grid file`, and a
 `writeout` after a sweep without files prints ` [IGLOO] writeout: the last sweep wrote no file`. A tag holds any
 characters but `/`. Under MPI the parent passes the same arguments on every rank. A time-accurate run
-([The step interface](#the-step-interface)) has no sweep: `set_output` reaches none of its files, and `writeout`
-writes the last stage's source, untagged.
+([The step interface](#the-step-interface)) has no sweep: its outputs are those of its `writeout` calls, below.
 
 hydra-MI2 calls it before every sweep. In loosely coupled steady cycles a sweep writes at every `[HYDRA-IO]
 sol-dcoupling`-th coupling step counted over the run (MOSE and ICE write then too), at the end of every cycle and at
@@ -380,15 +379,37 @@ rates on the geometry cells (deposited with the volume partition, not mollified)
 stage allocates them anew. The deposits are atomic updates of shared arrays: one thread repeats them bit for bit,
 more threads can change the last bits of a cell's sum from run to run.
 
-The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat`, are written at each step's events:
-the columns of the steady exit row with `M`, the parcel's mass, and `time`, the simulation time of the step's end. A new run replaces the file at its
-first step; a run continued with `read_population` appends to it. A parcel whose end-of-step position no cell holds
+The outputs of a time-accurate run, at the parent's clock: after the last `set_output(.true., tag)` (or none),
+`writeout` writes the last stage's source, the snapshot of the parcels in flight and, with `[IGLOO-Erosion]`, the wall
+file of the impacts since the previous `writeout` over the sum of the steps since then
+([The wall file](../user/configure/erosion.md#the-wall-file)), every name tagged with `tag` (`''` before any call);
+after `set_output(.false., tag)` it writes nothing and the wall window goes on. A `writeout` inside a step (after
+`Shared_Step_Begin`, before `Shared_Step_End`) stops: `IGLOO: writeout: inside a time-accurate step (Shared_Step_End
+first)`. hydra-MI2 calls `set_output(.true., tag)` and `writeout` at each common write and at the end of the run, the
+tag `''` with MOSE's `sol-overwrite = true` and on the run's last write, else `-` and MOSE's output number. When an
+output and `write_population` fall on the same step, `writeout` comes first: the population file holds the open wall
+window, and one written after `writeout` holds the empty one that follows (the other order would count the window
+again after a restart).
+
+```fortran
+call igloo%set_output(.true., tag)
+call igloo%writeout()
+call write_population(igloo, path, run_time(igloo))   ! when the restart field is written at this step
+```
+
+The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat` (`.bin` with `particle-format =
+binary`), are written at each step's events: the columns of the steady exit row with `M`, the parcel's mass, and
+`time`, the simulation time of the step's end. A new run replaces the file at its first step; a run continued with
+`read_population` appends to it (a binary file keeps its one header; a binary file of other columns stops the
+continued run: `IGLOO: <file> holds no exit records of this run's columns: a continued run appends to it`). A parcel
+whose end-of-step position no cell holds
 ends there with bc 0, and the events warn once for the step: ` [WARNING] step <n>: <k> parcel(s) whose end position
 no cell holds: ended, bc 0 in the exit records`. A binary population file named by
 `[IGLOO-Parameters] population` starts a new run (its records are replaced). `write_population` writes exactly `path`: a
 coupler that needs an atomic file writes `<file>.part` and renames it. The file is written in the machine's native
 byte order and carries no marker of it: it is read back on a machine of the same order (on another, its layout
-version reads as a different number and the file is refused). The binary layout (version 1, stream access):
+version reads as a different number and the file is refused). The binary layout (version 1; version 2 with
+`[IGLOO-Erosion]`, the same with the version field 2 and the wall window after the slots; stream access):
 
 | Field | Type |
 | :--- | :--- |
@@ -400,3 +421,16 @@ version reads as a different number and the file is refused). The binary layout 
 
 A free slot has a negative time; a live slot's time is the run's clock (`run_time`). A live slot's $N$, $M$, $m$ and
 $d$ are positive and finite: the reader refuses a file with one that is not.
+
+The wall window of version 2, after the last slot:
+
+| Field | Type |
+| :--- | :--- |
+| `IGLOOWIN` | 8 characters |
+| the open window's duration (the sum of its steps), the last closed one's [s], the number of wall faces | real64, real64, int32 |
+| per wall face (by block, faces 1 to 6): block, face, the shape of its sums (2, materials, $N_m$, $N_n$) | int32, int32, 4 × int32 |
+| then its sums of the open window and of the last closed one: per cell and material the eroded mass $\sum ME$ and the mass $\sum M$ [kg] | real64 each, column-major |
+
+A run without `[IGLOO-Erosion]` writes version 1. Read by `read_population` with `[IGLOO-Erosion]`, a version-2 file
+gives back both windows (its wall faces must be the run's); a version-1 file opens an empty window and says so:
+` [IGLOO] time-accurate: <file> holds no wall window: the first one starts at this restart`.
