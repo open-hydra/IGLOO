@@ -34,6 +34,11 @@ module IGLOO_Mod_Step
   real(R8), parameter :: RE_FLOOR = 1.e-6_R8
   !> Mirror rounds of a stage lookup or an end-of-step relocation
   integer, parameter :: MAX_ROUNDS = 3
+  !> The drag factor's table: nodes Re_i = 10**(RE_LG0 + (i - 0.5)/RE_NPD), i = 1 .. RE_NN
+  integer,  parameter :: RE_NPD = 200, RE_NN = 2800
+  real(R8), parameter :: RE_LG0 = -6._R8
+  !> At node i the largest 1 + dln(Cd Re)/dln Re of the drag law over the nodes up to i, at least 1 (first offer)
+  real(R8), allocatable :: dragTab(:)
 
   !> Per geometry cell of a block (dual cell at gas order 2): the largest parcel rate and the sum of the gas-side rates
   type :: cellRates
@@ -111,7 +116,7 @@ contains
     real(R8), allocatable :: rt(:,:)
     type(cellRates), allocatable :: cr(:)
     integer,  allocatable :: dl(:,:)
-    real(R8) :: r1, rate, q(2)
+    real(R8) :: r1, rate, q(2), reMax, fd
     integer  :: m, g, ip, b, i, j, k, n(3)
     logical  :: fresh
 
@@ -130,13 +135,14 @@ contains
     enddo
     !> no step in progress: the parcels are at the start of the step this offer is for
     fresh = igloo%taStage == 0
+    reMax = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g), mat => igloo%material(m))
         if (gr%nactive == 0) cycle
         if (allocated(rt)) deallocate(rt)
         if (allocated(dl)) deallocate(dl)
-        allocate(rt(4, gr%nactive))
+        allocate(rt(5, gr%nactive))
         allocate(dl(3, gr%nactive))
         !$OMP PARALLEL DO SCHEDULE(STATIC)
         do ip = 1, gr%nactive
@@ -159,24 +165,27 @@ contains
           cr(b)%mx(2, i, j, k) = max(cr(b)%mx(2, i, j, k), rt(3, ip))
           cr(b)%sm(1, i, j, k) = cr(b)%sm(1, i, j, k) + rt(2, ip)
           cr(b)%sm(2, i, j, k) = cr(b)%sm(2, i, j, k) + rt(4, ip)
+          reMax = max(reMax, rt(5, ip))
         enddo
         end associate
       enddo
     enddo
     if (ord2) call dualSums(igloo, cr)
+    !> the slip channel's factor, the drag law's upper limit up to the largest Reynolds number of the parcels
+    fd = dragFactor(reMax)
     !> one loop nest per gas order: a branch on it inside the nest is miscompiled by ifx 2023.1 at -O3
     if (ord2) then
       do b = 1, nb
         do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
           q = cellBound(igloo%gasblock(b), igloo%geoblock(b), cr(b), i, j, k)
-          rate = max(q(1), q(2))
+          rate = max(fd*q(1), q(2))
           if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
         enddo; enddo; enddo
       enddo
     else
       do b = 1, nb
         do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
-          rate = max(cr(b)%mx(1, i, j, k) + cr(b)%sm(1, i, j, k), cr(b)%mx(2, i, j, k) + cr(b)%sm(2, i, j, k))
+          rate = max(fd*(cr(b)%mx(1, i, j, k) + cr(b)%sm(1, i, j, k)), cr(b)%mx(2, i, j, k) + cr(b)%sm(2, i, j, k))
           if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
         enddo; enddo; enddo
       enddo
@@ -480,7 +489,7 @@ contains
   real(R8) function relaxation_time(igloo) result(tau)
     use IGLOO_Mod_MPI, only: region_fail_check
     type(obj_IGLOO), intent(in) :: igloo
-    real(R8) :: rt(4)
+    real(R8) :: rt(5)
     integer  :: m, g, ip
     tau = 0._R8
     do m = 1, size(igloo%material)
@@ -753,7 +762,8 @@ contains
 
 
   !> A parcel's drag and heat rates on the gas of its cell (the cell value): 1/tau, phi/tau, 1/tau_T, phi_T/tau_T,
-  !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g) (gas order 2: M/tau, M c_p/tau_T); radiation at max(T_g, T_p)^3.
+  !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g) (gas order 2: M/tau, M c_p/tau_T); radiation at max(T_g, T_p)^3;
+  !  the drag's Reynolds number.
   function parcelRates(part, geoblock, gasblock, cpTab, epsTab) result(rt)
     use IGLOO_particles,       only: obj_particle
     use IGLOO_data_block,      only: obj_block, obj_flowblock
@@ -768,7 +778,7 @@ contains
     type(obj_flowblock), intent(in) :: gasblock(:)
     real(R8),            intent(in) :: cpTab(:)
     real(R8), intent(in), optional  :: epsTab(:)
-    real(R8) :: rt(4)
+    real(R8) :: rt(5)
     real(R8) :: rhog, ug(3), Tg, mug, gam, Rg, kg, slip, Re, ReE, Ma, Pr, Nu, Cd, hc, cpj, eps, phi, phiT, V
     real(R8), parameter :: piOver8 = 0.39269908169872415_R8
     integer  :: b, i, j, k
@@ -813,6 +823,7 @@ contains
       rt(2) = phi*rt(1)
       rt(4) = phiT*rt(3)
     endif
+    rt(5) = ReE
     if (.not. all(ieee_is_finite(rt))) then
       write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
         ' has a drag or heat rate that is not finite in cell', part%i
@@ -913,6 +924,38 @@ contains
     if (gm > 0._R8) q(1) = q(1) + sm(1)/gm
     if (gm*cv > 0._R8) q(2) = q(2) + sm(2)/(gm*cv)
   end function cellBound
+
+
+  !> The drag factor at the parcels' largest Reynolds number (1: Stokes, NoDrag); table built at the first call, at Mach 0
+  real(R8) function dragFactor(reMax) result(f)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use IGLOO_variables, only: dragSelect, drag_word
+    use IGLOO_Lib_Drag,  only: drag
+    use IGLOO_Mod_MPI,   only: mpi_is_root
+    real(R8), intent(in) :: reMax
+    real(R8), parameter :: H = 1.e-6_R8
+    real(R8) :: re, s, run, den
+    integer  :: i
+
+    f = 1._R8
+    if (dragSelect == 2 .or. dragSelect == 14) return
+    if (.not. allocated(dragTab)) then
+      allocate(dragTab(RE_NN))
+      den = log(1._R8 + H) - log(1._R8 - H)
+      run = 1._R8
+      do i = 1, RE_NN
+        re = 10._R8**(RE_LG0 + (real(i, R8) - 0.5_R8)/real(RE_NPD, R8))
+        s = (log(drag(re*(1._R8 + H), 0._R8, 1.4_R8, 1._R8, dragSelect)*re*(1._R8 + H)) &
+             - log(drag(re*(1._R8 - H), 0._R8, 1.4_R8, 1._R8, dragSelect)*re*(1._R8 - H)))/den
+        if (ieee_is_finite(s)) run = max(run, 1._R8 + s)
+        dragTab(i) = run
+      enddo
+      if (mpi_is_root .and. dragSelect >= 10 .and. dragSelect <= 13) write(*,'(A)') ' [IGLOO] time-accurate: '// &
+        'the step bound''s drag factor of '//trim(drag_word)//' is taken at Mach 0 (its Mach dependence is not bounded)'
+    endif
+    i = ceiling((log10(max(reMax, RE_FLOOR)) - RE_LG0)*real(RE_NPD, R8) + 0.5_R8)
+    f = dragTab(min(max(i, 1), RE_NN))
+  end function dragFactor
 
 
   pure integer function factorial(n)
