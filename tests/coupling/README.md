@@ -54,4 +54,5 @@ cases have their own decks.
 | `step-snapshot/` | the parcels in flight at each output, text and binary (deck: `erosion/wall-flux`'s box, ballistic parcels of known fates) | the population file of the same output; the straight lines |
 | `step-wall/` | the wall file as window-averaged rates of `[IGLOO-Erosion]`, its conservation, one window against four, a window without a step, threads | the two erosion laws on the straight lines (1e-12); the exit records (1e-13); bytes |
 | `step-wall-restart/` | the wall window through the population file (version 2): a restart inside a window and at its end, a version-1 file | bytes; the window decoded; the laws |
+| `step-wall-faces/` | wall impacts on two faces of two blocks (a side face, a rotated block) and on a planar 2-D deck; a window naming a face twice | the straight lines through the laws, cells placed by the wall file's nodes (1e-12); the exit records (1e-13) |
 | `ta-refuse-*/` (17) | what a time-accurate run refuses at set-up (keys, models, meshes, a bad population file) and `solve` | `tools/check_refusal.py` |

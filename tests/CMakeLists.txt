@@ -1057,6 +1057,9 @@ igloo_step_case(step-snapshot    coupling/step-snapshot    "e2e;coupling;time-ac
 igloo_step_case(step-wall        coupling/step-wall        "e2e;coupling;time-accurate")
 # The wall window through a binary population file: a restart inside a window and at a window's end, a version-1 file
 igloo_step_case(step-wall-restart coupling/step-wall-restart "e2e;coupling;time-accurate")
+# Wall impacts on two faces of two blocks (a side face, a rotated block) and on a planar 2-D deck; a window naming a
+# face twice
+igloo_step_case(step-wall-faces  coupling/step-wall-faces  "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")
