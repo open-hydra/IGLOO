@@ -51,7 +51,7 @@ contains
 
 
   !> The largest step [s] IGLOO takes with a gas solver of nStages stages, on the gas handed last: r1 / rate_c,
-  !  smallest over the cells holding parcels, rate_c the larger of the slip and the heat rate (brief A3);
+  !  smallest over the cells holding parcels, rate_c the larger of the slip and the heat rate;
   !  huge(1._R8) when no parcel bounds it. Writes only the offer record.
   real(R8) function next_step(igloo, nStages) result(dt)
     use IGLOO_variables, only: timeAccurate, stepTol, nb
@@ -499,7 +499,7 @@ contains
   end function dualCellOf
 
 
-  !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes (brief 4.3): xs inside the
+  !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes: xs inside the
   !  domain; past a connection (101, 103) or a periodic face (201) its place in the partner cell; past a symmetry
   !  plane (300, a 200 that is not a wedge face) its mirror image, the plane normals in nrm(:, 1:nMir); past any other
   !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and position x0.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """step-offer: the step IGLOO offers (next_step) and what give_step accepts, on a frozen gas at rest.
 
-Gate b's three parcels at T = T_g (slip 1 m/s), Stokes drag, Ranz-Marshall heat (the offer evaluates the heat law at the
+step-books' three parcels at T = T_g (slip 1 m/s), Stokes drag, Ranz-Marshall heat (the offer evaluates the heat law at the
 parcel's Reynolds number: cell X is heat-bound). `stepdrive offer p`, p = 1, 2, 3:
   F  both offers equal each other and r1 / 337.886 (the section's oracle, derive_gates.py) to 1e-12
   P  OUTPUT/pre.bin == OUTPUT/post.bin byte for byte: two next_step calls changed no parcel
