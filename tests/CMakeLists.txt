@@ -995,7 +995,6 @@ igloo_refusal_case(ta-refuse-probe     coupling/ta-refuse-probe     "IGLOO: [IGL
 igloo_refusal_case(ta-refuse-steadypop coupling/ta-refuse-steadypop "IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-wedge     coupling/ta-refuse-wedge     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh" "unit;coupling;refusal")
-igloo_refusal_case(ta-refuse-erosion   coupling/ta-refuse-erosion   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Erosion]" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-time-end  coupling/ta-refuse-time-end  "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end" "unit;coupling;refusal")
 # The time-accurate population (src/lib/IGLOO_Mod_Population.f90; driver support/stepdrive.f90)
 igloo_step_case(step-pop coupling/step-pop "e2e;coupling;time-accurate")
@@ -1053,6 +1052,9 @@ igloo_step_case(step-out-midstep coupling/step-out-midstep "unit;coupling;refusa
 igloo_step_case(step-exit-binary coupling/step-exit-binary "e2e;coupling;time-accurate")
 # The parcels in flight at every output (snapshot files), text and binary, against the population and a closed form
 igloo_step_case(step-snapshot    coupling/step-snapshot    "e2e;coupling;time-accurate")
+# The wall file of a time-accurate run: window-averaged rates of [IGLOO-Erosion], conserved, thread-independent, over
+# windows of unequal steps
+igloo_step_case(step-wall        coupling/step-wall        "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")

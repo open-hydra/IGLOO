@@ -170,3 +170,102 @@ def compare_text(groups, ref, label, rel_extra=1.0e-12):
                     fails.append("%s group %d ID %s: %s %s, expected %.17g" % (label, g, toks[9].strip(), name,
                                                                               tok.strip(), val))
     return fails
+
+
+def erosion_constants(ini):
+    """[IGLOO-Erosion] of an input.ini written as tests/erosion/wall-laws/input.ini: the model of each material (in
+    the phase file's order), material 1's Oka constants, material 2's Neilson-Gilchrist ones, the wall density."""
+    import configparser
+    cfg = configparser.ConfigParser(inline_comment_prefixes=(";",))
+    cfg.optionxform = str
+    cfg.read(ini)
+    E = "IGLOO-Erosion"
+
+    def f(k):
+        return [float(x) for x in cfg.get(E, k).split()]
+
+    def form(k):
+        return f(k)[0] if cfg.has_option(E, k) else f(k + "-s")[0] * f("Hv")[0] ** f(k + "-q")[0]
+
+    oka = dict(hv=f("Hv")[0], a=f("a")[0], b=f("b")[0], K=f("K")[0], k1=f("k1")[0], k2=form("k2"), k3=f("k3")[0],
+               n1=form("n1"), n2=form("n2"), vref=f("v-ref")[0], dref=f("D-ref")[0])
+    ng = dict(phi=f("phi")[1], eps=f("epsilon")[1], k=f("k")[1], n=f("n")[1])
+    return cfg.get(E, "model").split(), oka, ng, float(cfg.get(E, "wall-density"))
+
+
+def erosion_ratio(model, v, alpha, d, oka, ng, rhow):
+    """The wall mass eroded per unit mass of particles [kg/kg]: Oka et al. (2005), Neilson and Gilchrist (1968), as
+    tests/erosion/wall-laws/check.py writes them."""
+    if model.lower() == "oka":
+        s = math.sin(alpha)
+        if not (s > 0.0 and v > 0.0):
+            return 0.0
+        g = s ** oka["n1"] * (1.0 + oka["hv"] * (1.0 - s)) ** oka["n2"]
+        e90 = oka["K"] * (oka["a"] * oka["hv"]) ** (oka["k1"] * oka["b"]) * (v / oka["vref"]) ** oka["k2"] * \
+            (d / oka["dref"]) ** oka["k3"]
+        return 1.0e-9 * rhow * g * e90
+    if model.lower() == "neilson-gilchrist":
+        a0 = math.pi / (2.0 * ng["n"])
+        cut = v * v * math.cos(alpha) ** 2 * (math.sin(ng["n"] * alpha) if alpha < a0 else 1.0) / (2.0 * ng["phi"])
+        vn = v * math.sin(alpha) - ng["k"]
+        return cut + (vn * vn / (2.0 * ng["eps"]) if vn > 0.0 else 0.0)
+    return 0.0
+
+
+def parcel_mass(p, rho):
+    return p["N"] * (math.pi / 6.0 * rho[p["mat"]] * p["d"] ** 3)
+
+
+def window_span(dt, n):
+    """The duration of a window of n steps of dt as the run sums it (from 0, one dt a step); dt a list: its steps."""
+    s = 0.0
+    for x in (dt if isinstance(dt, (list, tuple)) else [dt] * n):
+        s += x
+    return s
+
+
+def expected_wall(parcels, first, last, dt, mats, models, rho, consts, area, span=None):
+    """The wall file of the window of steps first..last (fates of step()): {(j, k): {g-<mat>, g-ero, rdot}} over the
+    cells some parcel hits in it, and the window's duration (span: given, or the sum of its steps: last - first + 1
+    steps of dt, or steps first..last of the list dt)."""
+    oka, ng, rhow = consts
+    if span is None:
+        span = window_span(dt[first - 1:last] if isinstance(dt, (list, tuple)) else dt, last - first + 1)
+    sums = {}
+    for p in parcels:
+        if p["fate"] == "flight" or p["fate"][0] != "wall" or not first <= p["fate"][1] <= last:
+            continue
+        vm = math.sqrt(sum(c * c for c in p["v"]))
+        alpha = math.asin(min(1.0, abs(p["v"][0]) / vm))
+        M = parcel_mass(p, rho)
+        E = erosion_ratio(models[mats.index(p["mat"])], vm, alpha, p["d"], oka, ng, rhow)
+        acc = sums.setdefault(p["fate"][3], {m: [0.0, 0.0] for m in mats})
+        acc[p["mat"]][0] += M * E
+        acc[p["mat"]][1] += M
+    exp = {}
+    for cell, acc in sums.items():
+        e = {"g-" + m: (acc[m][1] / span) / area for m in mats}
+        ero = sum(acc[m][0] / span for m in mats)
+        e["g-ero"] = ero / area
+        e["rdot"] = ero / (area * rhow)
+        exp[cell] = e
+    return exp, span
+
+
+def compare_wall(zone, exp, names, ny, nz, label, rel=1.0e-12):
+    """The cell values of a wall.tec zone (tests/tools/walltec.read) against exp: relative rel where a parcel hits,
+    exactly 0 elsewhere. Returns failure strings."""
+    fails = []
+    for name in names:
+        vals = zone["cells"][name]
+        for k in range(nz):
+            for j in range(ny):
+                got, cell = vals[j + ny * k], (j + 1, k + 1)
+                want = exp.get(cell, {}).get(name, 0.0)
+                if want == 0.0:
+                    if got != 0.0:
+                        fails.append("%s %s cell %r: %r, expected 0" % (label, name, cell, got))
+                elif abs(got - want) > rel * abs(want):
+                    fails.append("%s %s cell %r: %r, expected %r (%.2e relative)" % (label, name, cell, got, want,
+                                                                                    abs(got - want) / abs(want)))
+    return fails

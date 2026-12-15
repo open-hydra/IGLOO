@@ -341,9 +341,13 @@ contains
     use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root, stop_text
     use IGLOO_records,   only: rec_setup, ps_open, ps_head, ps_layout, ps_head_fits, ps_text, ps_begin, ps_end, &
                                ps_close, partIndex, STR_EXIT, L_EXIT_T
+    use IGLOO_Lib_Erosion, only: erosionOn
     type(obj_IGLOO), intent(inout) :: igloo
     type(partIndex) :: idx
     logical, allocatable :: skip(:)
+    !> per slot: the wall cell its parcel left through (block, face, m, n; 0: none), its eroded mass and mass [kg]
+    integer,  allocatable :: hit(:,:)
+    real(R8), allocatable :: dep(:,:)
     character(len=:), allocatable :: fname, zone
     character, parameter :: LF = achar(10)
     integer :: m, g, ip, u, nLost
@@ -384,8 +388,9 @@ contains
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         if (gr%nactive == 0) cycle
-        if (allocated(skip)) deallocate(skip)
-        allocate(skip(gr%nactive))
+        if (allocated(skip)) deallocate(skip, hit, dep)
+        allocate(skip(gr%nactive), hit(4, gr%nactive), dep(2, gr%nactive))
+        hit = 0; dep = 0._R8
         do ip = 1, gr%nactive
           skip(ip) = gr%particle(ip)%time < 0._R8
         enddo
@@ -394,11 +399,17 @@ contains
         do ip = 1, gr%nactive
           if (skip(ip)) cycle
           call eventsParcel(gr%particle(ip), ip, igloo%taDt, igloo%geoblock, igloo%material(m)%hTab, &
-                            igloo%material(m)%rhoTab, nLost)
+                            igloo%material(m)%rhoTab, nLost, hit(:, ip), dep(:, ip))
         enddo
         !$OMP END PARALLEL DO
         call region_fail_check()
         call ps_end()
+        !> the wall impacts into the open window in slot order: the same sums at every thread count
+        if (erosionOn) then
+          do ip = 1, gr%nactive
+            if (hit(1, ip) > 0) call addImpact(igloo%wall, m, hit(:, ip), dep(:, ip))
+          enddo
+        endif
         gr%nparticles = count(gr%particle(1:gr%nactive)%time >= 0._R8)
         end associate
       enddo
@@ -410,8 +421,8 @@ contains
   end subroutine Shared_Step_Events
 
 
-  !> End the step: the offer and the accepted step are spent, no step is begun; igloo%source keeps the last stage's
-  !  rates.
+  !> End the step: the offer and the accepted step are spent, no step is begun, the wall window is dt longer;
+  !  igloo%source keeps the last stage's rates.
   subroutine Shared_Step_End(igloo)
     type(obj_IGLOO), intent(inout) :: igloo
     if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_End: no step has begun (Shared_Step_Begin first)'
@@ -422,6 +433,8 @@ contains
     igloo%taEvents = .false.
     !> the same sum as each parcel's time (timeOld + dt in the events)
     igloo%taClock = igloo%taClock + igloo%taDt
+    !> the wall window's duration: the steps' own sum (a clock difference would lose the clock's leading digits)
+    igloo%winSpan = igloo%winSpan + igloo%taDt
   end subroutine Shared_Step_End
 
 
@@ -729,25 +742,30 @@ contains
 
   !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
   !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state; an
-  !  exit writes the record and frees the slot; a parcel no cell holds adds 1 to nLost.
-  subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost)
+  !  exit writes the record and frees the slot, an exit through a wall cell gives hit and dep ([IGLOO-Erosion],
+  !  wallHit); a parcel no cell holds adds 1 to nLost.
+  subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost, hit, dep)
     use IGLOO_particles,             only: obj_particle
     use IGLOO_data_block,            only: obj_block
     use IGLOO_variables,             only: mesh2D
     use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
     use IGLOO_Mod_Population,        only: primFromCons
     use IGLOO_records,               only: recList, rec_push, rec_emit, STR_EXIT, L_EXIT_T
+    use IGLOO_Lib_Erosion,           only: erosionOn
     type(obj_particle), intent(inout) :: part
     integer,            intent(in)    :: slot
     real(R8),           intent(in)    :: dt
     type(obj_block),    intent(in)    :: geoblock(:)
     real(R8),           intent(in)    :: hTab(:), rhoTab(:)
     integer,            intent(inout) :: nLost
+    integer,            intent(out)   :: hit(4)
+    real(R8),           intent(out)   :: dep(2)
     type(recList) :: lExit
     real(R8) :: vert(3,8)
     integer  :: round, b
     logical  :: refl, wrp, anyRefl, resolved
 
+    hit = 0; dep = 0._R8
     part%time = part%timeOld + dt
     part%iold = part%i
     part%exitFace = 0
@@ -779,6 +797,7 @@ contains
       nLost = nLost + 1
     endif
     if (part%gone) then
+      if (erosionOn .and. part%exitCode /= 0) call wallHit(part, geoblock, hit, dep)
       call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, part%mdot, part%Af, &
                             real(part%ID, R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
       part%time = -1._R8
@@ -789,6 +808,45 @@ contains
     endif
     call rec_emit(lExit, STR_EXIT, slot, part%ID)
   end subroutine eventsParcel
+
+
+  !> A parcel that left through a wall cell (Lib_Erosion isWallCode): the cell (block, face, m, n) and what the parcel
+  !  brings it, its eroded mass M E (E the material's law at the crossing velocity and its angle from the face) and its
+  !  mass M [kg]; cell 0 for another exit.
+  subroutine wallHit(part, geoblock, cell, dep)
+    use IGLOO_particles,   only: obj_particle
+    use IGLOO_data_block,  only: obj_block
+    use IGLOO_Lib_Erosion, only: isWallCode, erosionRatio
+    type(obj_particle), intent(in)  :: part
+    type(obj_block),    intent(in)  :: geoblock(:)
+    integer,            intent(out) :: cell(4)
+    real(R8),           intent(out) :: dep(2)
+    real(R8) :: vmag, nmag, sinA, nrm(3)
+    integer  :: b, f, i, j
+
+    cell = 0; dep = 0._R8
+    b = part%exitCell(1); f = part%exitCell(2); i = part%exitCell(3); j = part%exitCell(4)
+    if (b < 1 .or. f < 1) return
+    if (.not. isWallCode(geoblock(b)%face(f)%cell(i, j))) return
+    nrm  = geoblock(b)%face(f)%cell(i, j)%normal
+    vmag = norm2(part%vImp)
+    nmag = norm2(nrm)
+    sinA = 0._R8
+    if (vmag > 0._R8 .and. nmag > 0._R8) sinA = min(1._R8, abs(dot_product(part%vImp, nrm))/(vmag*nmag))
+    cell = [b, f, i, j]
+    dep  = [part%mdot*erosionRatio(part%mID, vmag, asin(sinA), part%d, part%rho), part%mdot]
+  end subroutine wallHit
+
+
+  !> One wall impact into the open window's sums of material m: cell (block, face, m, n), dep (eroded mass, mass).
+  subroutine addImpact(wall, m, cell, dep)
+    use IGLOO_data_block, only: obj_wallblock
+    type(obj_wallblock), intent(inout) :: wall(:)
+    integer,             intent(in)    :: m, cell(4)
+    real(R8),            intent(in)    :: dep(2)
+    wall(cell(1))%face(cell(2))%acc(:, m, cell(3), cell(4)) = wall(cell(1))%face(cell(2))%acc(:, m, cell(3), cell(4)) &
+                                                              + dep
+  end subroutine addImpact
 
 
   !> A parcel's drag and heat rates on the gas of its cell (the cell value): 1/tau, phi/tau, 1/tau_T, phi_T/tau_T,

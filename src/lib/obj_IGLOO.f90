@@ -30,8 +30,11 @@ module IGLOO_module
     !> Valid only between a solve and the next reset_state (which deallocates them).
     type(obj_sourceblock), allocatable :: source(:)
     type(obj_eulerblock),  allocatable :: euler(:,:)
-    !> [IGLOO-Erosion]: the wall-impact sums per block, zeroed by every solve, valid like source.
-    type(obj_wallblock),   allocatable :: wall(:)
+    !> [IGLOO-Erosion]: the wall-impact sums per block, zeroed by every solve, valid like source; time-accurate: the
+    !  open window's sums (eroded mass, mass [kg]), wallLast the last closed window's, winSpan and lastSpan their
+    !  durations [s] (the sums of their steps).
+    type(obj_wallblock),   allocatable :: wall(:), wallLast(:)
+    real(R8) :: winSpan = 0._R8, lastSpan = 0._R8
     type(obj_material),    allocatable :: material(:)
     logical :: eulSwitch, srcSwitch
     !> Sweep bookkeeping: setup_static ran; reset_state ran since the last solve.
@@ -1345,11 +1348,13 @@ contains
 
 
   !> A time-accurate run's outputs (one rank), never inside a step: after set_output(.false., ...) none; else the
-  !  last stage's source and the parcels in flight, under the tag of the last set_output ('' before any call).
+  !  last stage's source, the wall window's rates ([IGLOO-Erosion]) and the parcels in flight, under the tag of the
+  !  last set_output ('' before any call).
   subroutine writeTimeAccurate(self)
-    use IGLOO_IO,      only: write_outfield
-    use IGLOO_Mod_MPI, only: mpi_is_root
-    use IGLOO_records, only: rec_setup
+    use IGLOO_IO,          only: write_outfield
+    use IGLOO_Mod_MPI,     only: mpi_is_root
+    use IGLOO_records,     only: rec_setup
+    use IGLOO_Lib_Erosion, only: erosionOn
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=:), allocatable :: tag
@@ -1366,6 +1371,7 @@ contains
     endif
     if (mpi_is_root .and. allocated(self%source(1)%sourceMom)) &
       call write_outfield(self%material, self%geoblock, self%source, self%euler, .true., .false., tag=tag)
+    if (erosionOn) call closeWallWindow(self, tag)
     call rec_setup()
     call writeSnapshots(self, tag)
   end subroutine writeTimeAccurate
@@ -1418,6 +1424,40 @@ contains
       end associate
     enddo
   end subroutine writeSnapshots
+
+
+  !> The wall window closes: OUTPUT/<prefix>wall<tag>.tec holds its sums over its duration (window-averaged rates); a
+  !  window without a step repeats the last closed one (zero before the first). The next window opens empty.
+  subroutine closeWallWindow(self, tag)
+    use IGLOO_IO,          only: write_wallfield
+    use IGLOO_Lib_Erosion, only: zeroWall
+    use IGLOO_Mod_MPI,     only: mpi_is_root
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    character(len=*), intent(in)    :: tag
+    type(obj_wallblock), allocatable :: rate(:)
+    integer :: b, f
+
+    if (.not. allocated(self%wallLast)) then
+      self%wallLast = self%wall
+      call zeroWall(self%wallLast)
+    endif
+    if (self%winSpan > 0._R8) then
+      self%wallLast = self%wall
+      self%lastSpan = self%winSpan
+      call zeroWall(self%wall)
+      self%winSpan = 0._R8
+    elseif (mpi_is_root) then
+      write(*,'(A)') ' [IGLOO] wall window without a step: wall'//tag//' repeats the last window'
+    endif
+    rate = self%wallLast
+    do b = 1, size(rate)
+      do f = 1, 6
+        if (rate(b)%on(f) .and. self%lastSpan > 0._R8) rate(b)%face(f)%acc = rate(b)%face(f)%acc/self%lastSpan
+      enddo
+    enddo
+    if (mpi_is_root) call write_wallfield(self%material, self%geoblock, rate, tag=tag)
+  end subroutine closeWallWindow
 
 
   !> After a parcel loop: count the parcels whose LK fixed point was not bracketed, and clear their flags.
