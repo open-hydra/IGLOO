@@ -69,7 +69,8 @@ ref-shift3
 ref-shift3-ord2
 # etab-e2e-dopri5 runs its H-sdirk4 sibling into ref-sdirk4/ (tests/breakup/etab-e2e-dopri5/check.py)
 ref-sdirk4
-# out-exit-row runs its gas-order and cadence siblings into ref-o1-*/ and ref-o2-*/ (tests/standard/out-exit-row/check.py)
+# out-exit-row runs its gas-order and cadence siblings into ref-o1-*/ and ref-o2-*/ (tests/standard/out-exit-row/check.py);
+# periodic-y its print-dcell siblings into ref-o1-dcell*/ and ref-o2-dcell*/ (tests/infrastructure/periodic-y/check.py)
 ref-o1-*
 ref-o2-*
 # the replay of the parcel rule (tests/tools/replay.py) reads a sibling that writes every segment end, in ref-ends/
@@ -87,7 +88,8 @@ ref-fail
 ref-g
 # inner-loop-cap runs its evaporating sibling into ref-consumed/ (tests/infrastructure/inner-loop-cap/check.py)
 ref-consumed
-# tab-wedge-slip runs its gas-order-2 control into ref-ord2/ (tests/breakup/tab-wedge-slip/check.py)
+# tab-wedge-slip runs its gas-order-2 control into ref-ord2/ (tests/breakup/tab-wedge-slip/check.py), solid-box-dcell
+# its gas-order-2 run (tests/solidification/solid-box-dcell/check.py)
 ref-ord2
 # burnout-ord2-slab runs its default mass-tol sibling into ref-burnout/ (tests/evaporation/burnout-ord2-slab/check.py)
 ref-burnout

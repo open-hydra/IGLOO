@@ -37,6 +37,19 @@ which writes the 3D connection lines `block i j k face + 4 weights`).
    there each image ends on its exit row on a y face and the next begins on the
    partner face, Ly away, at the same time, every other column alike (70
    boundaries).
+7. **G4, `print-dcell`'s cadence across the wraps**: between the injection and
+   the stop, this run's rows are the analytic crossings of the geometry faces
+   (x = m dx, y = n dy, each wrap one of them) in order, the count exact and
+   each row within 5e-6 m (measured 5.1e-7; crossings closer than 1e-5 m are
+   matched in either order: none here). At gas order 2 (`ref-o2-dcell1/`) the
+   crossings are the dual faces, the wraps and the geometry faces met in a
+   boundary dual cell (x faces within dy/2 of a y face, y faces in the inlet's
+   and outlet's half cells); the parcels at z = 5 and 45 mm sit on a dual face
+   (which dual cell is a round-off tie) and are left out: 15 of 25 held. With
+   `print-dcell` 2 and 3 (`ref-o1-dcell2/3/`, `ref-o2-dcell2/3/`) each parcel's
+   rows are the injection, every 2nd (3rd) row of print-dcell 1 and the stop,
+   every column and image alike. The box is read from `INPUT/solfile.tec`, so
+   `periodic-2d` runs the same gate on its 60 x 25 x 1 box.
 
 **RED (S-P).** With zero flux at the 201 faces the case's own source differs
 from the periodic smoothing by 2.5e-8 of the scale (2.5e4 tolerances) and the
@@ -44,6 +57,10 @@ first-row run's by 0.36.
 
 **RED (G3).** One trajectory zone per group: no parcel title. Without the image
 split: 25 zones with 70 wraps inside them, in the run and in `ref-ds/`.
+
+**RED (G4).** A wrap at gas order 1 that does not advance the crossing count:
+print-dcell 2 and 3 fail on 25 of 25 parcels (the rows fall one crossing off
+from the first wrap on); gas order 2 and print-dcell 1 pass.
 
 **Notes.** The `[BCB-*]`/`[per]` ini patches are ATLAS-side only — the solver
 reads the 201 codes from `bc.txt`. MOSE's translational-periodic convention

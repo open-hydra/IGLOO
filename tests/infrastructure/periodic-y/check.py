@@ -26,6 +26,12 @@ VELOCITY UNCHANGED, then relocate it in the block. Gates:
      boundary and none inside an image -- in this run (the crossing cadence) and in a sibling with print-ds = 2e-3
      and out-time = on (ref-ds/), where each image ends on its exit row on a y face and the next starts on the
      partner face, Ly away, at the same time with the same state.
+  7. (G4) print-dcell's cadence across the wraps, a wrap one crossing at either gas order: this run's rows are the
+     injection, every analytic crossing of a geometry face in order -- x = m dx and y = n dy, each wrap (y = -k Ly
+     unwrapped) one of them -- and the stop; at gas order 2 (ref-o2-dcell1/) the crossings are the dual faces
+     x = (m - 1/2) dx and y = (n - 1/2) dy, the wraps, and the geometry x faces crossed while the dual cell is a
+     boundary one in y. With print-dcell 2 and 3 (ref-o1-dcell2/3/, ref-o2-dcell2/3/) a parcel's rows are its
+     print-dcell 1 rows' injection, every 2nd (3rd) crossing row and stop, every column alike.
 """
 import math
 import os
@@ -77,6 +83,7 @@ MOLLIFY_LINE = "Field mollification ON: 8 binomial pass(es)"
 DS_SIBLING = "print-ds = 2.0e-3\nout-time = on"   # G3's sibling: the parcel rule, the time on every row
 FACE_TOL  = 0.5e-6      # a row on a y face: half the F12.6 quantum
 WRAP_TOL  = 1.0e-6      # |dy| = Ly within the F12.6 quantum
+TOL_CROSS = 5.0e-6      # a crossing row's x and unwrapped y against the analytic crossing [m]: measured 5.1e-7
 
 
 def zone_images(lab, path, faces):
@@ -194,8 +201,8 @@ def row_bc(src, dst):
 
 
 def sibling(name, extra_ini, row_only, drop=(), section="[IGLOO-Numerics]"):
-    """This case run again into <name>/ with extra_ini in section and the keys in drop removed; with row_only
-    only face 1's first row injects. Returns (dir, exit code)."""
+    """This case run again into <name>/ with extra_ini in section (or extra_ini a {section: text} dict) and the
+    keys in drop removed; with row_only only face 1's first row injects. Returns (dir, exit code)."""
     case = os.getcwd()
     d = os.path.join(case, name)
     shutil.rmtree(d, ignore_errors=True)
@@ -210,8 +217,9 @@ def sibling(name, extra_ini, row_only, drop=(), section="[IGLOO-Numerics]"):
         os.symlink(os.path.join(case, "INPUT"), os.path.join(d, "INPUT"))
     ini = open(os.path.join(case, "input.ini")).read()
     ini = "\n".join(ln for ln in ini.split("\n") if ln.split("=")[0].strip() not in drop)
-    if extra_ini:
-        ini = ini.replace(section + "\n", section + "\n" + extra_ini + "\n", 1)
+    adds = extra_ini if isinstance(extra_ini, dict) else ({section: extra_ini} if extra_ini else {})
+    for sec, text in adds.items():
+        ini = ini.replace(sec + "\n", sec + "\n" + text + "\n", 1)
     open(os.path.join(d, "input.ini"), "w").write(ini)
     with open(os.path.join(d, "run_out.txt"), "w") as out, open(os.path.join(d, "run_err.txt"), "w") as err:
         code = subprocess.run([IGLOO], cwd=d, stdout=out, stderr=err).returncode
@@ -269,6 +277,161 @@ def smoothing_gate():
         print(f"[FAIL] S-P the first-row runs exited {code}, {code2}")
         return 1
     rc |= compare_smoothed("first row", row, rowraw, True)
+    return rc
+
+
+def unwrapped_y(x, x0, y0, va):
+    """The closed form's y at x, unwrapped (gates 1-2: u = u_g, Stokes relaxation to v_inf from v_a at x0)."""
+    dt = (x - x0) / U_G
+    return y0 + V_INF * dt + (va - V_INF) * TAU * (1.0 - math.exp(-dt / TAU))
+
+
+def gas_box(path="INPUT/solfile.tec"):
+    """The gas file's box: cells (nx, ny, nz) from its zone line, extents (lx, ly, lz) from its X, Y, Z node blocks."""
+    txt = open(path).read()
+    ni, nj, nk = (int(v) for v in re.search(r"\bI\s*=\s*(\d+)\s*,\s*J\s*=\s*(\d+)\s*,\s*K\s*=\s*(\d+)", txt).groups())
+    n = ni * nj * nk
+    vals = [float(v) for v in txt[txt.index("CELLCENTERED"):].split("\n", 1)[1].split(None, 3 * n)[:3 * n]]
+    ext = [max(vals[c * n:(c + 1) * n]) - min(vals[c * n:(c + 1) * n]) for c in range(3)]
+    return (ni - 1, nj - 1, nk - 1), ext
+
+
+def crossings(order, box, x0, y0, va):
+    """A parcel's crossings in time order, [(x, unwrapped y)]: y falls monotonically (v from v_a = 0 to v_inf < 0),
+    so bisection gives a y face's x. Order 1: the geometry faces x = m dx, y = n dy (a wrap, y = -k Ly, one of
+    them). Order 2: the dual faces x = (m - 1/2) dx, y = (n - 1/2) dy, the wraps, and the geometry faces crossed
+    while the dual cell is a boundary one (the geometry containment runs there): an x face within dy/2 of a y face,
+    a y face within dx/2 of the inlet or the outlet."""
+    (nx, ny, _), (lx, ly, _) = box
+    dx, dy = lx / nx, ly / ny
+    yend = unwrapped_y(LX, x0, y0, va)
+
+    def x_at(yf):
+        lo, hi = x0, LX
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if unwrapped_y(mid, x0, y0, va) > yf else (lo, mid)
+        return 0.5 * (lo + hi)
+
+    geo_y = [n * dy for n in range(math.ceil(yend / dy), math.floor(y0 / dy) + 1) if yend < n * dy < y0 - 1e-12]
+    if order == 1:
+        ev = [(m * dx, unwrapped_y(m * dx, x0, y0, va)) for m in range(1, nx)]
+        ev += [(x_at(yf), yf) for yf in geo_y]
+    else:
+        ev = [((m - 0.5) * dx, unwrapped_y((m - 0.5) * dx, x0, y0, va)) for m in range(1, nx + 1)]
+        dual_y = [(n - 0.5) * dy for n in range(math.ceil(yend / dy + 0.5), math.floor(y0 / dy + 0.5) + 1)]
+        ev += [(x_at(yf), yf) for yf in dual_y if yend < yf < y0 - 1e-12]
+        for yf in geo_y:
+            x, wrap = x_at(yf), abs(yf / LY - round(yf / LY)) < 1e-9
+            if wrap or x < 0.5 * dx or x > lx - 0.5 * dx:
+                ev.append((x, yf))
+        for m in range(1, nx):
+            y = unwrapped_y(m * dx, x0, y0, va)
+            if min(y % LY, LY - y % LY) < 0.5 * dy:
+                ev.append((m * dx, y))
+    return sorted(ev)
+
+
+def match_rows(inner, ev):
+    """The rows against the crossings in order, (ok, worst offset, near pairs): count equal, each row's x and
+    unwrapped y within TOL_CROSS of its crossing; crossings closer than 2 TOL_CROSS are a group, matched in any
+    order (the solver may meet them either way round)."""
+    if len(inner) != len(ev):
+        return False, 0.0, 0
+    worst, near, k = 0.0, 0, 0
+    while k < len(ev):
+        j = k + 1
+        while j < len(ev) and ev[j][0] - ev[j - 1][0] < 2 * TOL_CROSS:
+            j += 1
+        near += j - k - 1
+        for img, r in inner[k:j]:
+            off = min(max(abs(r["X"] - xc), abs(r["Y"] - img * LY - yc)) for xc, yc in ev[k:j])
+            worst = max(worst, off)
+            if off > TOL_CROSS:
+                return False, worst, near
+        k = j
+    return True, worst, near
+
+
+def parcel_rows(path):
+    """{ID: [(image, row), ...]}, a parcel's images concatenated in order."""
+    out = {}
+    for z in datcols.parcel_zones(path):
+        out.setdefault(z["id"], []).extend((z["image"], r) for r in z["rows"])
+    return out
+
+
+def cadence_gate():
+    """G4: print-dcell's cadence across the wraps at gas order 1 (this run when it is gas order 1 at print-dcell 1,
+    ref-o1-dcell2/3) and 2 (ref-o2-dcell1/2/3), on the case's own box (its gas file). The print-dcell 1 rows against
+    the analytic crossings (count exact, x and unwrapped y within TOL_CROSS; crossings closer than 2 TOL_CROSS
+    matched in either order, match_rows). At gas order 2 on a box several cells deep in z,
+    the parcels of the first and last z rows are left out: they lie on a dual face, and which dual cell they get (a
+    boundary one or not) is a round-off tie (a one-layer box ignores z); every injection point lies on a dual y face,
+    so a crossing row at the injection is taken either way. With print-dcell N a parcel's rows are its print-dcell 1
+    rows' first, every N-th interior row and last, every column and image alike."""
+    rc = 0
+    box = gas_box()
+    (nx, ny, nz), (lx, ly, lz) = box
+    if abs(lx - LX) > 1e-12 or abs(ly - LY) > 1e-12:
+        print(f"[FAIL] G4 the gas file's box is {lx} x {ly} m, the closed form's {LX} x {LY} m")
+        return 1
+    dx, dz = lx / nx, lz / nz
+    ini = {ln.split("=")[0].strip(): ln.split("=", 1)[1].strip() for ln in open("input.ini") if "=" in ln}
+    own = ini.get("gas-order") == "1" and ini.get("print-dcell") == "1"
+    for order in (1, 2):
+        runs = {}
+        for n in (1, 2, 3):
+            if order == 1 and n == 1 and own:
+                runs[n] = parcel_rows(TRAJ)
+                continue
+            d, code = sibling(f"ref-o{order}-dcell{n}",
+                              {"[IGLOO-IO]": f"print-dcell = {n}", "[IGLOO-Numerics]": f"gas-order    = {order}"},
+                              False, ("print-dcell", "gas-order"))
+            if code != 0:
+                print(f"[FAIL] G4 gas order {order} print-dcell {n}: the run exited {code}")
+                return 1
+            runs[n] = parcel_rows(os.path.join(d, TRAJ))
+        one = runs[1]
+        wraps = sum(max(i for i, _ in rows) for rows in one.values())
+        held = good = ties = near = 0
+        worst = 0.0
+        for pid, rows in sorted(one.items()):
+            x0, y0, z0, va = (rows[0][1][k] for k in ("X", "Y", "Z", "V"))
+            if order == 2 and nz > 1 and not dz < z0 < lz - dz:
+                continue
+            held += 1
+            ev = crossings(order, box, x0, y0, va)
+            inner = rows[1:-1]
+            if (order == 2 and inner and inner[0][1]["X"] - x0 < 0.25 * dx
+                    and not (ev and ev[0][0] - x0 < 0.25 * dx)):
+                inner, ties = inner[1:], ties + 1
+            ok, off, nr = match_rows(inner, ev)
+            worst, near = max(worst, off), near + nr
+            good += ok
+            if not ok:
+                print(f"  G4 gas order {order} ID {pid}: {len(inner)} crossing rows, {len(ev)} analytic crossings")
+        ok = good == held > 0 and wraps > 0
+        tie = f"; {ties} with a crossing row at the injection" if order == 2 else ""
+        print(f"G4 gas order {order} print-dcell 1: {wraps} wraps; {good} of {held} parcels' rows between the "
+              f"injection and the stop are the analytic crossings, a wrap one of them (worst offset {worst:.2e} m "
+              f"<= {TOL_CROSS:.0e}; {near} pairs closer than {2 * TOL_CROSS:.0e} m){tie}  {'PASS' if ok else 'FAIL'}")
+        rc |= not ok
+        for n, nth in ((2, "2nd"), (3, "3rd")):
+            bad = []
+            for pid, rows in sorted(one.items()):
+                exp, got = [rows[0]] + rows[1:-1][n - 1::n] + [rows[-1]], runs[n].get(pid, [])
+                if exp != got:
+                    k = next((i for i, (a, b) in enumerate(zip(exp, got)) if a != b), min(len(exp), len(got)))
+                    bad.append((pid, len(exp), len(got), k, exp[k:k + 1], got[k:k + 1]))
+            print(f"G4 gas order {order} print-dcell {n}: {len(one) - len(bad)} of {len(one)} parcels' rows are "
+                  f"the injection, every {nth} crossing row and the stop of print-dcell 1  "
+                  f"{'PASS' if not bad else 'FAIL'}")
+            if bad:
+                pid, ne, ng, k, a, b = bad[0]
+                at = lambda r: " ".join(f"x {q['X']:.6f} y {q['Y']:.6f} image {i}" for i, q in r) or "none"
+                print(f"  first: ID {pid}, {ne} rows expected, {ng} written; row {k} expected {at(a)}, written {at(b)}")
+            rc |= bool(bad)
     return rc
 
 
@@ -368,10 +531,11 @@ def main():
         zi = 1
     else:
         zi |= zone_images("ref-ds (print-ds 2e-3)", os.path.join(ds, TRAJ), True)
-    ok = (nviol == 0 and verified >= N_GOOD and exits == len(parts) and sp == 0 and zi == 0)
+    cg = cadence_gate()
+    ok = (nviol == 0 and verified >= N_GOOD and exits == len(parts) and sp == 0 and zi == 0 and cg == 0)
     print(("\n[PASS] 201 periodic transport verified: velocity untouched, "
            "position exact modulo Ly, all particles exit; the source smoothed across the periodic faces; "
-           "one trajectory zone per parcel image.") if ok
+           "one trajectory zone per parcel image; print-dcell's cadence counts a wrap as one crossing.") if ok
           else "\n[FAIL] periodic-transport or smoothing violation(s) -- see above.")
     return 0 if ok else 1
 

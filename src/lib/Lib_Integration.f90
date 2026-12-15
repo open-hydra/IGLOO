@@ -107,6 +107,8 @@ contains
     logical  :: procOn            !   this residence accumulates them
     logical  :: absOn             ! this residence absorbs its share of an offer
     logical  :: remOn             ! this residence loses its share of a removal
+    logical  :: geoTrack          ! gas order 2: the geometry cell followed at every step (absorption, removal)
+    logical  :: geoSilent         ! a stop at a geometry face that only geoTrack makes: no crossing, no residency, no row
     integer  :: ic, jc, kc        ! the deposit cell (the geo cell, or the gas dual cell at gas order 2)
     integer  :: s
     real(R8) :: wAcc          ! scatter-cloud accumulator: npRef*h per step, a marker per dNscat (host-associated)
@@ -128,6 +130,7 @@ contains
     logical  :: sectorOut  !> wedge: the segment ended on a k-plane
     logical  :: foldOnly   !> sector fold with no cell crossing
     logical  :: capEnd     !> the segment ended at a retry's end, short of its own: not residency
+    logical  :: crossedSeg !> the segment ended crossing a cell: print-dcell counts it
     real(R8) :: t2Seg      !> the segment's own end
     integer  :: nSect
     logical  :: consumed   !> droplet ended INSIDE the domain with mass still on it
@@ -275,6 +278,18 @@ contains
       if (injOn) call rec_push(lInj, [part%stateVar(1:6), part%tp, part%d, part%m, part%mdot, part%npdot, &
                                       real(part%ID, R8)], L_INJ)
     endif
+    !> Gas order 2 follows the geometry cell only in a boundary dual cell, unless the parcel's material absorbs or a
+    !  coupler removes from it: then at every step, so that each segment lies in one geometry cell, the one its held
+    !  mass is booked in and its share read from. A newborn then starts in the geometry cell that holds it, its record's
+    !  when none does (a residue carries its parent's last cell, which a parent that did not follow it left behind).
+    geoTrack = ord2 .and. absColumns
+    if (geoTrack) geoTrack = absorbs(part%mID) .or. removes(part%mID)
+    geoSilent = .false.
+    if (geoTrack .and. part%newborn) then
+      if (.not. part%findParticle(geoblock)) then
+        !> no cell holds its point: the record's cell stays
+      endif
+    endif
     !> Block index and cell-entry state for every entry (children enter with time /= 0).
     b = part%i(1)
     call refreshCellEntry()
@@ -337,6 +352,8 @@ contains
       t2     = min(tStart + segSteps * deltat, tEnd)
       t2Seg  = t2
       capEnd = .false.
+      crossedSeg = .false.
+      wrp = .false.
       doLoop = .true.
       consumed = .false.
       shedM = 0._R8; shedV = 0._R8
@@ -514,6 +531,10 @@ contains
       endif
 
       reflSeg = .false.
+      !> A geometry face met inside an interior dual cell is a stop only geoTrack makes: the geometry cell follows the
+      !  parcel there, and the crossing count, the residency count and the rows do not see it -- they are those of a
+      !  parcel that is not followed.
+      geoSilent = ord2 .and. geoTrack .and. IamOut .and. .not.(newGas .or. atGasBoundary)
       if (ord2) then
         !> Gas crossing: advance igas on the dual mesh (gas-primary tracking).
         if (newGas) then
@@ -546,13 +567,18 @@ contains
             call relocate(); call handleGeoEvent()
           endif
         endif
-        !> Geo domain exit / BC handling.
-        if (IamOut) then
+        !> Geo domain exit / BC handling. A silent stop only moves the geometry cell: block, wall and periodic faces lie in
+        !  the outermost dual cells, so it changes no block, wraps or reflects nothing, and the dual cell stays.
+        if (geoSilent) then
+          call relocate()
+          call geoblock(b)%getVertices(part%i(2:4),vert, norms=geoHexNorms, centroids=geoHexCentroids, degen=geoHexDegen, &
+              tol=geoHexTol)
+        elseif (IamOut) then
           call relocate(); call handleGeoEvent()
         endif
-        !> Residency count on the gas cell; a pure sector fold is neither a crossing nor residency.
-        if (newGas .or. IamOut) then; nCross = nCross + 1; part%Ncell = 0
-        elseif (.not.(foldOnly .or. capEnd)) then;  part%Ncell = part%Ncell + 1; endif
+        !> Residency count on the gas cell; a pure sector fold and a silent stop are neither a crossing nor residency.
+        if (newGas .or. (IamOut .and. .not.geoSilent)) then; nCross = nCross + 1; part%Ncell = 0; crossedSeg = .true.
+        elseif (.not.(foldOnly .or. capEnd .or. geoSilent)) then;  part%Ncell = part%Ncell + 1; endif
       else
         !> ord1: geo-driven.
         if (IamOut) then
@@ -564,9 +590,11 @@ contains
           part%igas = part%i(2:4)
           call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
-        if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
+        !> A periodic (201) wrap is one crossing, although the transport leaves the partner cell as both cell and old cell
+        if (IamOut .and. wrp) then; nCross = nCross + 1; part%Ncell = 0; nRefl = 0; crossedSeg = .true.
+        elseif (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
-        elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; endif
+        elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; crossedSeg = .true.; endif
       endif
 
       !> Wedge safety net: fold a segment that ended past a k-plane together with an x-y crossing.
@@ -619,18 +647,23 @@ contains
 
       !> MPI: end every parcel in flight after a failure, before the row decision writes its last row
       if (region_failed()) part%gone = .true.
-      !> Rows: the parcel rule (print-ds, else print-dtime, from the last row; a last row at a stop) or print-dcell's cadence
+      !> Rows: the parcel rule (print-ds, else print-dtime, from the last row; a last row at a stop) or print-dcell's cadence:
+      !  a row at a segment end that crossed a cell (a capped segment ends inside one), every print-dcell-th crossing
       if (.not.dcellSet) then
         if (rowsNew) then
           if (part%gone .or. part%time>=tEnd) then
             call writeLastRow()
+          elseif (geoSilent) then
+            !> no row at a silent stop
           elseif (dsprint>0._R8) then
             if (norm2(part%stateVar(1:3) - xL) >= dsprint) call writeRuleRow()
           elseif (dtprint>0._R8) then
             if (part%time - tL >= dtprint) call writeRuleRow()
           endif
         endif
-      elseif ((dtprint>0._R8.and.part%time>=tprint).or.(mod(nCross,iprint)==0.and.part%Ncell==0.and..not.foldOnly) &
+      elseif (geoSilent .and. .not.(part%gone .or. part%time>=tEnd)) then
+        !> no row at a silent stop
+      elseif ((dtprint>0._R8.and.part%time>=tprint).or.(mod(nCross,iprint)==0.and.crossedSeg) &
           .or.part%time>=tEnd) then
         if (trajOn) call writeTrajRow()
         tprint = tprint + dtprint
@@ -1360,8 +1393,8 @@ contains
       !> Scatter cloud: accumulate this step's marker weight at the parcel's constant rate.
       if (scatOn .and. dNscat>0._R8) wAcc = wAcc + part%npRef*(x - xold)
 
-      !> Geo containment only when the gas cell is on a boundary  (ord2==true)
-      if (.not.ord2 .or. atGasBoundary) then
+      !> Geo containment at gas order 2 only when the gas cell is on a boundary, or the geometry cell is followed
+      if (.not.ord2 .or. atGasBoundary .or. geoTrack) then
             IamOut = .not. isPointInsideCell(y(1:3),vert,mesh2D,geoHexNorms,geoHexCentroids,geoHexDegen,part%exitFace,sectorOut, &
                                             geoHexTol)
       else; IamOut = .false.
@@ -1548,10 +1581,11 @@ contains
     end subroutine outerFacesOnly
 
     !> The step estimate at the second gas order: the residence in the gas dual cell, and in the geometry cell when the
-    !  dual cell is an outermost one. Outside such a cell -- past its outer faces (edges in 2D), where outerFacesOnly
-    !  keeps the parcel -- the geometry cell's alone: a ray leaving the dual cell meets none of its faces, and the dual
-    !  estimate is no residence (in 2D eps over the speed: steps of 20 eps, "stuck in cell" after nMaxCell of them; in
-    !  3D computeDs's miss value, 1 m or the distance back to the last face's plane). Outside by solout's test of the cell.
+    !  dual cell is an outermost one or the geometry cell is followed (geoTrack). Outside an outermost dual cell -- past
+    !  its outer faces (edges in 2D), where outerFacesOnly keeps the parcel -- the geometry cell's alone: a ray leaving
+    !  the dual cell meets none of its faces, and the dual estimate is no residence (in 2D eps over the speed: steps of
+    !  20 eps, "stuck in cell" after nMaxCell of them; in 3D computeDs's miss value, 1 m or the distance back to the last
+    !  face's plane). Outside by solout's test of the cell.
     real(R8) function ord2Deltat()
       use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
       if (atGasBoundary) then
@@ -1562,7 +1596,7 @@ contains
         endif
       endif
       ord2Deltat = part%computeDeltat(gasVert)
-      if (atGasBoundary) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
+      if (atGasBoundary .or. geoTrack) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
     end function ord2Deltat
 
     !> True when the gas dual cell sits on a block boundary

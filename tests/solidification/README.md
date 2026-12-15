@@ -37,6 +37,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`scatter-weight-solid/`](scatter-weight-solid/INFO.md) | The scatter cloud's marker count per parcel, solidifying drops |
 | [`solid-box/`](solid-box/INFO.md) | Supercooling, recalescence, plateau, solid cooling |
 | [`solid-box-2mat/`](solid-box-2mat/INFO.md) | A model-6 material followed by a model-1 one |
+| [`solid-box-dcell/`](solid-box-dcell/INFO.md) | `print-dcell` rows at crossings only, a nucleation ending a segment inside a cell |
 | [`solid-box-euler/`](solid-box-euler/INFO.md) | Equivalent-Eulerian field of ODE model 6 |
 | [`solid-box-rad/`](solid-box-rad/INFO.md) | Supercooling, recalescence, plateau, solid cooling under radiation alone |
 | [`solid-box-rhos/`](solid-box-rhos/INFO.md) | The density change on freezing at constant mass |

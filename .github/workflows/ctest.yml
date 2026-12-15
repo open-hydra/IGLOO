@@ -62,6 +62,7 @@ jobs:
         # numpy, scipy and matplotlib: the checkers of some tests import them, where those tests exist (the scipy
         # oracle of the boiling-zgr cases, the V&V figures that vv-order draws with numpy and matplotlib).
         run: |
+          sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d | xargs -0r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y gfortran python3-numpy python3-scipy python3-matplotlib
 
@@ -117,6 +118,7 @@ jobs:
 
       - name: Install system dependencies
         run: |
+          sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d | xargs -0r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y gfortran libopenmpi-dev openmpi-bin
 

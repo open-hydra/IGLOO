@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- With `print-dcell`, a segment that a refined retry ends inside a cell (since 2.0.0) wrote a trajectory row although it
+  crossed no cell: after a breakup event, at a nucleation just before a face, after a reflection at gas order 1. The
+  rows are again those the key documents: every `print-dcell`-th crossing (a periodic wrap is one), `time-end` and a
+  boundary exit.
+- With `print-dcell` of 2 or more at `gas-order = 1`, a periodic (201) wrap did not advance the crossing count: the wrap
+  wrote a row when the count before it was a multiple of `print-dcell`, and the parcel's later rows fell one crossing
+  off. A wrap is now one crossing at either gas order.
+- At `gas-order = 2`, a parcel whose material absorbs or is removed from holds, absorbs and loses mass in the geometry
+  cell it is in. That cell followed the parcel only near the block boundaries: a parcel booked its whole interior
+  traverse in the cell it came from (`exchange-absorb` at gas order 2 took 41 % of the offer, 15 of 25 rows of cells
+  nothing). Such a parcel now takes the geometry test at every step; those stops write no trajectory row, so its
+  rows are the same whether an offer is posted or not.
+
 ## [2.0.1] - 2026-12-10
 
 ### Changed
