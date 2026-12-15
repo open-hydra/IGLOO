@@ -37,6 +37,13 @@ over the same `OUTPUT/`.
 | `burn-box-residue` | `combustion/burn-box-residue` | the combustion product's group, filled by the solve (the burnout residues) and emptied by `reset_state` with the residue lists. RED with the product's group skipped by `reset_state`: sweep 1's product exit file holds 50 records against 25 (sweep 0's residues beside its own) |
 | `chimera-shift` | `infrastructure/chimera-2blk-shift-mollify` | the records of the chimera cells cut by the other block's boundary (the part of each deposit made inside the other block), filled by the solve and zeroed every sweep with the accumulators. RED with them zeroed on the first sweep only: sweep 1's mirror adds sweep 0's cut parts again, `euler1.tec` max\|rel\| 2.6e-2, `euler2.tec` 1.8e-2, `source.tec` 9.4e-5 |
 
+`out-sweep` (parent `breakup/tab-e2e`) and `out-sweep-wall` (parent `erosion/wall-flux`, `[IGLOO-Erosion]` on; their
+own driver [../support/outsweep.f90](../support/outsweep.f90) and oracle
+[../tools/check_outsweep.py](../tools/check_outsweep.py), one thread) run three sweeps through `set_output`: written,
+not written, written, and a reference run with every sweep written. The non-writing sweep's source, euler and wall
+arrays and every line it prints must be the same sweep's of the reference, it must write no file, and the written
+sweeps' files must be the reference's bytes ([out-sweep/INFO.md](out-sweep/INFO.md)).
+
 ## The RNG stream
 
 Every parcel carries its own RNG stream, seeded from `(rng_seed, famID, ID)`

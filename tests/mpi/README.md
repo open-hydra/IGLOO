@@ -29,6 +29,7 @@ For an output-heavy run by hand, put `OUTPUT/` on tmpfs: `mkdir -p /dev/shm/$USE
 |---|---|
 | `drag-stokes`, `conv-nu`, `khrt`, `khrt-plane`, `bc-center-2grp`, `two-mat`, `psd-table`, `timing-report` | the serial case's own oracle under `mpiexec`, with the rank witness |
 | `consistency`, `consistency-*`, `determinism` | the 4-rank run against the 1-rank run: the merged particle files byte for byte, the grid fields within $10^{-12}$ of their scale |
+| `particle-binary` | the same with `particle-format = binary`: every merged `.bin` file byte for byte, no shard left |
 | `two-fam-bc-2blk-ord2-dual-np3` | the gas-order-2 dual across a 101 face, 3 ranks against 1 |
 | `repeat-*` | the two-sweep gates of [`../repeatability/`](../repeatability/README.md) at two ranks |
 

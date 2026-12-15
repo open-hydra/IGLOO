@@ -262,6 +262,30 @@ enddo
 
 `reset_state` restores every pinned particle to its injection state (same stochastic diameter draw every sweep) and re-imports the gas; it is not optional — `solve` refuses to run on a stale state. The source and eulerian blocks (`particles%source`, `particles%euler`) are valid between a `solve` and the next `reset_state`, which deallocates them. Output files of sweep $N > 0$ carry a `-sweep<N>` suffix; sweep 0 is untagged, so single-sweep runs keep the plain names. Under MPI the parent owns `MPI_Init`/`MPI_Finalize` and must pass `external_gas` identically on every rank (see [Parallelization](parallelization.md)).
 
+### Which sweeps write
+
+```fortran
+call particles%set_output(write, tag)   ! before solve; in force for every later sweep until the next call
+```
+
+`write = .false.`: the next sweeps open no particle file and push no row, and `writeout` after them writes nothing;
+the source, Eulerian and wall arrays, the exchange books and every line a sweep prints (its counters and warnings)
+are those of the same sweep written (byte for byte at one thread): the rows' values and the scatter quantum are still
+computed. `write = .true.`: the sweep writes its particle
+files and `writeout` its grid files, every name tagged with `tag` in place of `-sweep<N>` (`''` = untagged, so the
+untagged files are then those of the last writing sweep, not of sweep 0). Without a call every sweep writes, sweep 0
+untagged and the later ones tagged `-sweep<N>`. After a call the solver prints one line per sweep:
+` [IGLOO] this sweep writes its files, tag "<tag>"` or ` [IGLOO] this sweep writes no particle or grid file`, and a
+`writeout` after a sweep without files prints ` [IGLOO] writeout: the last sweep wrote no file`. A tag holds any
+characters but `/`. Under MPI the parent passes the same arguments on every rank.
+
+hydra-MI2 calls it before every sweep. In loosely coupled steady cycles a sweep writes at every `[HYDRA-IO]
+sol-dcoupling`-th coupling step counted over the run (MOSE and ICE write then too), at the end of every cycle and at
+the end of the run; the tag is `''` with MOSE's `sol-overwrite = true` and on the run's last sweep, else `-` and
+MOSE's output number for a write MOSE shares and a tag of hydra's choice for a write IGLOO alone makes. `writeout`
+follows each writing sweep, before the next `solve`: the solver keeps the last sweep's choice only, so a writing sweep
+followed by another `solve` before its `writeout` loses its grid files (under MPI, its `.rank<r>` shards stay).
+
 After `solve`, hydra can also retrieve the instantaneous gas-coupling terms via `obj_IGLOO%getSourceTerms`, a pure function that evaluates drag force and heat transfer for a given local gas/particle state.
 
 Under `gas-order = 2` the gas is interpolated on a dual mesh whose boundary cells reach one node past every

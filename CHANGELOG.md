@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `set_output(write, tag)`: the parent chooses, sweep by sweep, whether a sweep writes its particle and grid files, and
+  the tag of their names. A sweep that writes nothing computes the same sources, eulerian fields and wall sums.
+- `[IGLOO-IO] particle-format = ascii | binary`: `binary` writes `<kind>-<mat>.bin`, a header then rows of one fixed
+  size (integers int64, reals float64, little-endian); `scripts/igloo_particles.py` reads them and writes the text file.
+- `[IGLOO-IO] field-format = ascii | szplt`: the grid files as Tecplot SZL through TecIO (a build with `USE_TECIO=ON`).
+
 ### Fixed
 
 - With `print-dcell`, a segment that a refined retry ends inside a cell (since 2.0.0) wrote a trajectory row although it
