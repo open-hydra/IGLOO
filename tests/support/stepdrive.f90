@@ -29,7 +29,8 @@
 !                                              -<k> (k counts on from k0), and at the end (last 1: the run's last
 !                                              write, untagged, in place of a write due at the last step; last 2: after
 !                                              it; last 0: none); rule keep (set_output, tag ''), number (set_output,
-!                                              the tag), off (set_output(.false., tag)), none (no call), reset (no
+!                                              the tag), off (set_output(.false., tag)), gap (off at the first
+!                                              numbered output, number after it), none (no call), reset (no
 !                                              call, reset_state before each step); each output: writeout, then the
 !                                              population to OUTPUT/popout<tag>.bin; out.bin after the last output;
 !                                              the times are run_time's
@@ -418,7 +419,7 @@ contains
     case ('keep', 'number'); call igloo%set_output(.true., tag)
     case ('off');            call igloo%set_output(.false., tag)
     case ('none', 'reset')
-    case default;            error stop 'stepdrive: out: the rule is keep, number, off, none or reset'
+    case default;            error stop 'stepdrive: out: the rule is keep, number, off, gap, none or reset'
     end select
     call igloo%writeout()
     call write_population(igloo, 'OUTPUT/popout'//tag//'.bin', t)
@@ -426,13 +427,26 @@ contains
   end subroutine outputAt
 
 
+  !> The rule of one output: gap is off at the first numbered output and number after it.
+  function ruleAt(rule, first) result(r)
+    character(len=*), intent(in) :: rule
+    logical,          intent(in) :: first
+    character(len=:), allocatable :: r
+    r = rule
+    if (rule == 'gap') then
+      r = 'number'
+      if (first) r = 'off'
+    endif
+  end function ruleAt
+
+
   subroutine run_out()
     character(len=:), allocatable :: why, rule
     character(len=16) :: buf
     real(R8) :: dts(2), t
-    integer  :: n, nSteps, every, last, s0, k, s, ios
+    integer  :: n, nSteps, every, last, s0, k, k0, s, ios
     n = iarg(2); nSteps = iarg(4); every = iarg(5); rule = trim(sarg(6)); last = iarg(7)
-    s0 = iarg(8); k = iarg(9)
+    s0 = iarg(8); k = iarg(9); k0 = k
     !> one step length, or two: dt at odd global steps, dt2 at even ones
     call get_command_argument(3, arg)
     read(arg, *, iostat=ios) dts
@@ -459,9 +473,9 @@ contains
       if (mod(s0 + s, every) /= 0 .or. (s == nSteps .and. last == 1)) cycle
       k = k + 1
       write(buf, '(a,i0)') '-', k
-      call outputAt(rule, trim(buf), s0 + s, t)
+      call outputAt(ruleAt(rule, k == k0 + 1), trim(buf), s0 + s, t)
     enddo
-    if (last > 0) call outputAt(rule, '', s0 + nSteps, t)
+    if (last > 0) call outputAt(ruleAt(rule, .false.), '', s0 + nSteps, t)
     call write_population(igloo, trim(sarg(10)), t)
   end subroutine run_out
 

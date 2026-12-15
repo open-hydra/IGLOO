@@ -23,13 +23,17 @@ impacts cover both branches of Neilson-Gilchrist (15° and 12° below α0 = 18°
 | W5 | an output before the first step: every cell 0, one notice | | exact |
 | W6 | three runs at 5 threads: the same wall files, binary exit files and population files | bytes | |
 | W7 | steps of `1e-4` and `8e-5` in turn, the clock from 0.37 s (`set_time`): W1 and W2 on its windows (4.6e-4, 4.4e-4, 4.6e-4, 4.4e-4 s); the population after each output holds the closed window's duration | the same oracle on those steps; the sum of the window's steps | 1e-12, 1e-13; 1e-14 relative |
+| W8 | the closed window's raw mass sums kept by the population file after each output, per cell and material, in W1 and in W6's runs | the left fold of the `M` of the binary exit records of that window and cell, step by step, group by group, in file order within a group (the deposit order) | bit for bit |
+| W9 | outputs off after step 5 (`set_output(.false.)`), the run's last write after step 10: no `wall-1.tec`, one notice; `wall.tec` = one window of steps 1-10 | W1's `wall-1` and `wall-2`: per cell `g Δt` summed | 1e-13 relative |
 
 RED: the set-up refusing `[IGLOO-Erosion]` in a time-accurate run (every leg); the window not emptied at an output
 (W1 from window 2 on); the rate over the run's time instead of the window's (W1 from window 2 on); the duration taken
 as the number of steps times one step (W7: 9 % off in every window); the duration from the clock at 0 instead of the
 window's first step (W7 window 1); `N` in place of `M` (W1, W2); the file of an output without a step written as
 zeros (W4); the tag dropped (W1: no `wall-1.tec`); the deposits added inside the parallel loop in the order the threads
-reach them (W6, when the threads reorder the three deposits of step 12: likely, not certain). Not RED: the steady
+reach them (W6 when the threads reorder the three deposits of step 12, not certain; W8 whenever the order is not the
+deposit order); the deposits in a fixed wrong order, slots reversed (W8; W6 cannot see an order that does not change
+with the threads); the window emptied at an output that `set_output(.false.)` turned off (W9). Not RED: the steady
 `npdot*m` in place of `M` (the same number in a time-accurate parcel, `M = N m`).
 
 Not seen here: the impact speed at the crossing against the end-of-step speed (`NoDrag`: they are equal); an impact

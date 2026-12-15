@@ -23,6 +23,13 @@ group 1, that reach the wall cell (1, 1) in one step after an earlier impact the
   W7  steps of 1e-4 at odd and 8e-5 at even global steps, the run's clock from 0.37 s (set_time): W1 and W2 on its
       windows (durations 4.6e-4, 4.4e-4, 4.6e-4, 4.4e-4 s, not 5 times a step); the population written after each
       output holds the closed window's duration, the sum of its steps (1e-14 relative)
+  W8  per window, cell and material, the mass sum the population file after that output keeps of the closed window
+      (its raw sum, before the division by the duration) = the left fold of the M of the binary exit records of that
+      window and cell, step by step, group by group, in the file's order within a group (the deposit order), bit for
+      bit, in W1 and in the three runs at 5 threads: an order the threads or the code change gives other bits
+  W9  outputs off (set_output(.false.)) after step 5, then the run's last write after step 10: no wall-1.tec, one
+      notice, and wall.tec holds one window of steps 1-10: per cell g x duration = W1's wall-1 and wall-2 summed
+      (1e-13 relative)
 
 Usage: check.py <stepdrive> [--no-run]   (--no-run: judge the directories already in OUTPUT/)
 """
@@ -124,6 +131,69 @@ def windows(d, label, dts, t0, models, consts, fails):
     return integ
 
 
+def fold_order(fails):
+    """W8: the closed window's raw mass sums of each population file against the deposit-order fold of the M of the
+    binary exit records in that window and cell; returns the number of sums compared."""
+    n = 0
+    for d in ("W1",) + THREAD_RUNS:
+        rows = {}
+        for m in MATS:
+            p = os.path.join("OUTPUT", d, "outloc-%s.bin" % m)
+            rows[m] = ipf.read(p)[1] if os.path.isfile(p) else []
+        log = os.path.join("OUTPUT", d, d + ".log")
+        outs = ta.out_times(log) if os.path.isfile(log) else []
+        if len(outs) != len(WINDOWS):
+            fails.append("W8 %s: %d outputs in the step log" % (d, len(outs)))
+            continue
+        tk = [0.0] + [o[1] for o in outs]
+        for k, (a, b, tag) in enumerate(WINDOWS):
+            p = os.path.join("OUTPUT", d, "popout%s.bin" % tag)
+            w = st.decode_window(p) if os.path.isfile(p) else None
+            if w is None or len(w["faces"]) != 1 or (w["faces"][0]["block"], w["faces"][0]["face"]) != (1, 2):
+                fails.append("W8 %s popout%s.bin: no wall window of block 1, face 2" % (d, tag))
+                continue
+            face = w["faces"][0]
+            for mi, m in enumerate(MATS, 1):
+                sel = [(float(r["time"]), int(r["group"]), i, r) for i, r in enumerate(rows[m])
+                       if int(r["bc"]) == 301 and tk[k] < r["time"] <= tk[k + 1]]
+                fold = {}
+                for _, _, _, r in sorted(sel, key=lambda x: x[:3]):
+                    c = (int(r["Y"] // H) + 1, int(r["Z"] // H) + 1)
+                    fold[c] = fold.get(c, 0.0) + float(r["M"])
+                for kk in range(1, NZ + 1):
+                    for j in range(1, NY + 1):
+                        got = face["last"][st.acc_at(face, 2, mi, j, kk)]
+                        want = fold.get((j, kk), 0.0)
+                        n += 1
+                        if got != want:
+                            fails.append("W8 %s popout%s.bin %s cell (%d, %d): sum %r, the fold of the exit records "
+                                         "%r" % (d, tag, m, j, kk, got, want))
+    return n
+
+
+def gap_window(fails):
+    """W9: no file at the output set_output turned off, its window carried into the next output's."""
+    d = os.path.join("OUTPUT", "W9")
+    if os.path.isfile(os.path.join(d, "wall-1.tec")):
+        fails.append("W9 wall-1.tec written after set_output(.false.)")
+    n = text(os.path.join(d, "W9.out")).splitlines().count(" [IGLOO] writeout: set_output asks for no file")
+    if n != 1:
+        fails.append("W9 %d notices of an output turned off, expected 1" % n)
+    z9 = zone(os.path.join(d, "wall.tec"))
+    z1, z2 = zone(os.path.join("OUTPUT", "W1", "wall-1.tec")), zone(os.path.join("OUTPUT", "W1", "wall-2.tec"))
+    if z9 is None or z1 is None or z2 is None:
+        fails.append("W9 wall.tec, or W1's wall-1.tec or wall-2.tec: no zone B1F2")
+        return
+    span5, span10 = ta.window_span(DT, 5), ta.window_span(DT, 10)
+    for m in MATS:
+        for c in range(NY * NZ):
+            got = z9["cells"]["g-" + m][c] * span10
+            want = (z1["cells"]["g-" + m][c] + z2["cells"]["g-" + m][c]) * span5
+            if abs(got - want) > 1.0e-13 * abs(want) or (want == 0.0 and got != 0.0):
+                fails.append("W9 %s cell (%d, %d): g x duration %r, W1's two windows %r" % (
+                    m, c % NY + 1, c // NY + 1, got, want))
+
+
 def main():
     fails = []
     drv = sys.argv[1]
@@ -136,6 +206,7 @@ def main():
             leg(drv, ["out", 1, DT, 20, 5, "number", 1, 0, 0, "OUTPUT/full.bin"], run, 5, fails)
         leg(drv, ["out", 1, "%r,%r" % (DT, DT2), 20, 5, "number", 1, 0, 0, "OUTPUT/alt.bin", "-", T0], "W7", 1,
             fails)
+        leg(drv, ["out", 1, DT, 10, 5, "gap", 1, 0, 0, "OUTPUT/gap.bin"], "W9", 1, fails)
     models, oka, ng, rhow = ta.erosion_constants(os.path.join(HERE, "input.ini"))
     consts = (oka, ng, rhow)
     integ = windows("W1", "W1", [DT] * 20, 0.0, models, consts, fails)
@@ -180,6 +251,9 @@ def main():
         elif w["span"] != 0.0 or abs(w["last_span"] - want) > 1.0e-14 * want:
             fails.append("W7 popout%s.bin: open window %r s, closed one %r s, expected 0 and %r" % (
                 tag, w["span"], w["last_span"], want))
+    nfold = fold_order(fails)
+    print("  W8 %d (run, window, cell, material) sums equal to the fold of their exit records, bit for bit" % nfold)
+    gap_window(fails)
     if fails:
         for f in fails[:40]:
             print("[FAIL] " + f)
