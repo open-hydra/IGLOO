@@ -195,7 +195,8 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
 - `outloc-<mat>.dat` (`.bin`): the exit records of the whole run, `X Y Z T |u_p| alpha M Af ID time bc d_p` (`M` the
   parcel's mass, `time` the simulation time of the step it ended in), under one zone `Zone T="Mat <mat> exits"`, in
   the order the parcels leave; a run continued from a binary population file appends to it (a binary file keeps its
-  one header);
+  one header) and stops on a file of other columns, or when the file of the other particle format holds this run's
+  records: a continued run keeps the format of the run before it;
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
   order.

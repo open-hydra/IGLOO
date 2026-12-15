@@ -400,8 +400,13 @@ call write_population(igloo, path, run_time(igloo))   ! when the restart field i
 The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat` (`.bin` with `particle-format =
 binary`), are written at each step's events: the columns of the steady exit row with `M`, the parcel's mass, and
 `time`, the simulation time of the step's end. A new run replaces the file at its first step; a run continued with
-`read_population` appends to it (a binary file keeps its one header; a binary file of other columns stops the
-continued run: `IGLOO: <file> holds no exit records of this run's columns: a continued run appends to it`). A parcel
+`read_population` appends to it (a binary file keeps its one header). At its first step the continued run checks
+the file it appends to begins with this run's header, the whole of it: the material, the column names and, in a
+binary file, the stream, groups, layout and zone; another stops the run: `IGLOO: <file> holds no exit records of this
+run's columns: a continued run appends to it`. It also stops when the file of the other particle format holds this
+run's exit records (a continuation in another format would leave them there): `IGLOO: <other> holds exit records of
+this run in the other particle-format: a continued run appends to <file> (continue in that format, or move <other>
+aside)`. So a format can change only at a new run, or once the other format's file is moved aside. A parcel
 whose end-of-step position no cell holds
 ends there with bc 0, and the events warn once for the step: ` [WARNING] step <n>: <k> parcel(s) whose end position
 no cell holds: ended, bc 0 in the exit records`. A binary population file named by

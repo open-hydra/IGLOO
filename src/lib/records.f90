@@ -12,7 +12,7 @@ module IGLOO_records
   implicit none
   private
   public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
-            ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits
+            ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
 
   !> The streams (one file each per material)
   integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5, STR_INJ = 6
@@ -626,18 +626,29 @@ contains
   subroutine ps_head(k, text, matName, ngroups, lay, zone)
     integer, intent(in) :: k, ngroups, lay
     character(len=*), intent(in) :: text, matName, zone
-    character(len=6), parameter :: LEAD(3) = [character(len=6) :: 'group', 'parent', 'image']
-    character(len=16), allocatable :: nm(:)
-    character(len=:), allocatable :: line, hb
-    character(len=16) :: name
-    character(len=8) :: w8, ty, ds
-    character(len=4) :: w4
-    integer :: nlead, nc, c, h, p
     if (.not. recOn) return
     if (.not. partBin) then
       call ps_out(ps(k), text, 0, 0)
       return
     endif
+    call ps_layout(k, lay)
+    call ps_out(ps(k), ps_head_bin(k, text, matName, ngroups, lay, zone), 0, 0)
+  end subroutine ps_head
+
+
+  !> The header of stream k's binary particle file (ps_head's bytes; after rec_setup): magic, version, stream,
+  !  header and row sizes, the columns (name, type, descriptor), the material, the variables text and the zone.
+  function ps_head_bin(k, text, matName, ngroups, lay, zone) result(hb)
+    integer, intent(in) :: k, ngroups, lay
+    character(len=*), intent(in) :: text, matName, zone
+    character(len=:), allocatable :: hb
+    character(len=6), parameter :: LEAD(3) = [character(len=6) :: 'group', 'parent', 'image']
+    character(len=16), allocatable :: nm(:)
+    character(len=:), allocatable :: line
+    character(len=16) :: name
+    character(len=8) :: w8, ty, ds
+    character(len=4) :: w4
+    integer :: nlead, nc, c, h, p
     line = text
     if (len(line) > 0) then
       if (line(len(line):) == LF) line = line(:len(line)-1)
@@ -647,7 +658,6 @@ contains
     if (k == STR_TRAJ) nlead = 3
     nc = nlead + spec(lay)%nf
     if (size(nm) /= spec(lay)%nf) call mpi_abort_all('IGLOO: the names and the layout of a binary particle file disagree')
-    ps(k)%lay = lay; ps(k)%ncol = nc; ps(k)%nlead = nlead
     h = 8*((56 + 32*nc + len_trim(matName) + len(line) + len(zone) + 7)/8)
     allocate(character(len=h) :: hb)
     hb = repeat(achar(0), h)
@@ -676,8 +686,7 @@ contains
     hb(p+1:p+len_trim(matName)) = trim(matName); p = p + len_trim(matName)
     hb(p+1:p+len(line)) = line; p = p + len(line)
     hb(p+1:p+len(zone)) = zone
-    call ps_out(ps(k), hb, 0, 0)
-  end subroutine ps_head
+  end function ps_head_bin
 
 
   !> Stream k's binary rows take layout lay in a file whose header is already written (a file appended to; master,
@@ -690,22 +699,22 @@ contains
   end subroutine ps_layout
 
 
-  !> The binary particle file at path holds stream k's rows of layout lay: its magic, version, stream and row size
-  !  (after rec_setup).
-  logical function ps_head_fits(path, k, lay) result(ok)
-    character(len=*), intent(in) :: path
-    integer, intent(in) :: k, lay
-    character(len=8) :: magic
-    integer(I4) :: ver, str
-    integer(I8) :: h, r
+  !> The file at path begins with head (a particle file's header: ps_head_bin's bytes, or a text file's first lines).
+  logical function ps_head_fits(path, head) result(ok)
+    character(len=*), intent(in) :: path, head
+    character(len=:), allocatable :: got
+    integer(I8) :: n
     integer :: u, ios
     ok = .false.
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
     if (ios /= 0) return
-    read(u, iostat=ios) magic, ver, str, h, r
+    inquire(unit=u, size=n)
+    if (n >= len(head, kind=I8)) then
+      allocate(character(len=len(head)) :: got)
+      read(u, iostat=ios) got
+      ok = ios == 0 .and. got == head
+    endif
     close(u)
-    ok = ios == 0 .and. magic == 'IGLOOPRT' .and. ver == 1_I4 .and. str == int(k, I4) .and. &
-         r == int(8*(merge(3, 1, k == STR_TRAJ) + spec(lay)%nf), I8)
   end function ps_head_fits
 
 

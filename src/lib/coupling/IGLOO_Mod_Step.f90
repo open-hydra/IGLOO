@@ -339,8 +339,8 @@ contains
   subroutine Shared_Step_Events(igloo)
     use IGLOO_variables, only: IGLOO_phase_prefix, partBin
     use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root, stop_text
-    use IGLOO_records,   only: rec_setup, ps_open, ps_head, ps_layout, ps_head_fits, ps_text, ps_begin, ps_end, &
-                               ps_close, partIndex, STR_EXIT, L_EXIT_T
+    use IGLOO_records,   only: rec_setup, ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, ps_begin, &
+                               ps_end, ps_close, partIndex, STR_EXIT, L_EXIT_T
     use IGLOO_Lib_Erosion, only: erosionOn
     type(obj_IGLOO), intent(inout) :: igloo
     type(partIndex) :: idx
@@ -348,28 +348,52 @@ contains
     !> per slot: the wall cell its parcel left through (block, face, m, n; 0: none), its eroded mass and mass [kg]
     integer,  allocatable :: hit(:,:)
     real(R8), allocatable :: dep(:,:)
-    character(len=:), allocatable :: fname, zone
+    character(len=:), allocatable :: fname, twin, zone, vars, binHead, txtHead
     character, parameter :: LF = achar(10)
     integer :: m, g, ip, u, nLost
-    logical :: fresh, there, newFile
+    logical :: fresh, there, newFile, twinThere, fits
 
     if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Events: no step has begun (Shared_Step_Begin first)'
     if (igloo%taStage /= igloo%taStages .or. igloo%taEvents) &
       error stop 'IGLOO: Shared_Step_Events: after the last stage, once a step'
     call rec_setup()
     nLost = 0
-    !> a new run replaces the files at its first step; a continued one (binary population read) appends, to a binary
-    !  file only rows: its header is checked once, at the run's first step
+    !> a new run replaces the files at its first step; a continued one (binary population read) appends rows. At its
+    !  first step the file must begin with this run's header, and the other particle-format's file must not hold
+    !  this run's exit records (a continuation in another format would leave them behind)
     fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
+    vars = ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","M","Af","ID","time","bc","d<sub>p</sub>"'//LF
     do m = 1, size(igloo%material)
       fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(igloo%material(m)%matName)// &
               merge('.bin', '.dat', partBin)
+      twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(igloo%material(m)%matName)// &
+              merge('.dat', '.bin', partBin)
       zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' exits"'
       inquire(file=fname, exist=there)
       newFile = fresh .or. .not. there
-      if (.not. newFile .and. partBin .and. igloo%taStep == 1) then
-        if (.not. ps_head_fits(fname, STR_EXIT, L_EXIT_T)) call stop_text('IGLOO: '//fname// &
-          ' holds no exit records of this run''s columns: a continued run appends to it')
+      if (igloo%taStep == 1 .and. igloo%taContinued) then
+        binHead = ps_head_bin(STR_EXIT, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, L_EXIT_T, zone)
+        txtHead = vars//zone//LF
+        if (there) then
+          if (partBin) then
+            fits = ps_head_fits(fname, binHead)
+          else
+            fits = ps_head_fits(fname, txtHead)
+          endif
+          if (.not. fits) call stop_text('IGLOO: '//fname//' holds no exit records of this run''s columns: '// &
+                                         'a continued run appends to it')
+        endif
+        inquire(file=twin, exist=twinThere)
+        if (twinThere) then
+          if (partBin) then
+            fits = ps_head_fits(twin, txtHead)
+          else
+            fits = ps_head_fits(twin, binHead)
+          endif
+          if (fits) call stop_text('IGLOO: '//twin//' holds exit records of this run in the other particle-format: '// &
+                                   'a continued run appends to '//fname//' (continue in that format, or move '//twin// &
+                                   ' aside)')
+        endif
       endif
       if (newFile) then
         open(newunit=u, file=fname, access='stream', form='unformatted', status='replace')
@@ -378,9 +402,7 @@ contains
       endif
       call ps_open(STR_EXIT, u)
       if (newFile) then
-        call ps_head(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","M","Af",'// &
-                     '"ID","time","bc","d<sub>p</sub>"'//LF, igloo%material(m)%matName, igloo%material(m)%ngroups, &
-                     L_EXIT_T, zone)
+        call ps_head(STR_EXIT, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, L_EXIT_T, zone)
         call ps_text(STR_EXIT, zone//LF, 0, 0)
       elseif (partBin) then
         call ps_layout(STR_EXIT, L_EXIT_T)
