@@ -17,8 +17,9 @@
 !    lost                                      one 1-stage step at the offer, the first parcel marked lost before the
 !                                              events; then a second step without a lost parcel
 !    clockref <what> [<in.bin>]                set_time(-1) (negative), set_time after a step (late), set_time off a
-!                                              binary file's time (binary, in.bin), write_population off the clock
-!                                              (write): each stops
+!                                              binary file's time (binary, in.bin), a binary file off set_time's
+!                                              time (setbin, in.bin), write_population off the clock (write): each
+!                                              stops
 !    gas <what>                                the first parcel's cell given a NaN temperature (nan-t), a temperature
 !                                              of -1 K (neg-t) or a NaN conductivity (nan-k), then next_step(1) (stops)
 !
@@ -337,6 +338,10 @@ contains
       call read_population(igloo, trim(sarg(3)), t, why)
       write(lg, '(a,es24.16e3,a)') 'READ ', t, ' |'//why//'|'
       call set_time(igloo, t + 1.e-3_R8)
+    case ('setbin')
+      call set_time(igloo, 0.25_R8)
+      call read_population(igloo, trim(sarg(3)), t, why)
+      write(lg, '(a,es24.16e3,a)') 'READ ', t, ' |'//why//'|'
     case ('write')
       call set_time(igloo, 0.25_R8)
       call write_population(igloo, 'OUTPUT/w.bin', 0._R8)

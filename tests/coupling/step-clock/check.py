@@ -13,7 +13,8 @@ every run at one thread. t0 = 0.37 s.
   D  half.bin named by [IGLOO-Parameters] population (OUTPUT/key): the clock starts at the file's time; 5 steps:
      every parcel's time = run_time; k.bin == full.bin
   R  the refusals, each a stop with its message and no return: set_time(-1); set_time after a step; set_time off a
-     binary file's time; write_population at a time other than the clock
+     binary file's time; a binary file read after set_time, off its time; write_population at a time other than the
+     clock
 
 Usage: check.py <stepdrive>
 """
@@ -29,6 +30,7 @@ STOP_RC = int(os.environ.get("IGLOO_ERROR_STOP_RC", "128"))
 REFUSE = {"negative": "IGLOO: set_time: the time must be finite and >= 0",
           "late": "IGLOO: set_time: a step has begun (the clock advances with the steps)",
           "binary": "s is not the binary population's time",
+          "setbin": "s is not set_time's",
           "write": "s is not the run's clock"}
 fails = []
 drv = os.path.abspath(sys.argv[1])
@@ -110,7 +112,7 @@ if t_half is not None:
 
 # R
 for what, payload in REFUSE.items():
-    args = ["clockref", what] + (["OUTPUT/half.bin"] if what == "binary" else [])
+    args = ["clockref", what] + (["OUTPUT/half.bin"] if what in ("binary", "setbin") else [])
     rc, out, err, log = st.run(drv, args, "ref-" + what, threads=1, expect_rc=None)
     returned = any(ln.startswith("RETURNED") for ln in log)
     print("  R %s: exit %d, %s" % (what, rc, (err.strip().splitlines() or ["(no stderr)"])[-1][:110]))

@@ -73,6 +73,7 @@ contains
     if (.not. timeAccurate) error stop 'IGLOO: set_time: [IGLOO-Numerics] time-accurate is false'
     if (.not. (ieee_is_finite(time) .and. time >= 0._R8)) error stop 'IGLOO: set_time: the time must be finite and >= 0'
     if (igloo%taStep > 0) error stop 'IGLOO: set_time: a step has begun (the clock advances with the steps)'
+    igloo%taTimeSet = .true.
     if (igloo%taClockFixed) then
       if (.not. sameTime(time, igloo%taClock)) then
         write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: set_time: ', time, ' s is not the binary population''s time ', &
@@ -432,13 +433,15 @@ contains
 
   !> The population from path, text or binary by its first bytes, replacing the parcels; time: the binary file's
   !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
-  !  time is the clock; a text file's parcels take the clock.
+  !  time is the clock (set_time's, if given before, to 1e-12); a text file's parcels take the clock.
   subroutine read_population(igloo, path, time, why)
     use IGLOO_Mod_Population, only: readPopulation
+    use IGLOO_Mod_MPI,        only: stop_text
     type(obj_IGLOO),  intent(inout) :: igloo
     character(len=*), intent(in)    :: path
     real(R8),         intent(out)   :: time
     character(len=:), allocatable, intent(out) :: why
+    character(len=160) :: msg
     logical :: binary
     integer :: m, g, ip
     call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary)
@@ -447,6 +450,11 @@ contains
     !> a binary file's parcels keep their times and its time is the clock; a text file's take the clock
     igloo%taClockFixed = binary
     if (binary) then
+      if (igloo%taTimeSet .and. .not. sameTime(time, igloo%taClock)) then
+        write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: read_population: the binary population''s time ', time, &
+          ' s is not set_time''s ', igloo%taClock, ' s'
+        call stop_text(trim(msg))
+      endif
       igloo%taClock = time
       return
     endif

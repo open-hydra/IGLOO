@@ -9,8 +9,8 @@ through `stepdrive run ... - 0.37`:
 - B, 5 + 5 steps through a binary file, the second run without `set_time` (the clock is the file's): the file and the
   exit records equal A's byte for byte. C: the same with `set_time` at the file's time as printed (taken).
 - D, the binary file named by `[IGLOO-Parameters] population`: the clock starts at its time; 5 steps equal A's file.
-- The stops: `set_time(-1)`, `set_time` after a step, `set_time` off a binary file's time, `write_population` at a
-  time other than the clock.
+- The stops: `set_time(-1)`, `set_time` after a step, `set_time` off a binary file's time, a binary file read after
+  `set_time` off its time (`read_population`), `write_population` at a time other than the clock.
 
 RED: `set_time` not giving the text parcels the time: their times stay n dt (A, B, D fail). The clock not advanced in
 `Shared_Step_End`: `run_time` stays 0.37 (A, B, D fail). The population key ignoring the file's time: D's clock starts
