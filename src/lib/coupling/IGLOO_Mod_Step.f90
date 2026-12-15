@@ -105,8 +105,9 @@ contains
         if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
       enddo; enddo; enddo
     enddo
-    igloo%offerDt   = dt
-    igloo%offerStep = igloo%taStep + 1
+    igloo%offerDt     = dt
+    igloo%offerStep   = igloo%taStep + 1
+    igloo%offerStages = nStages
   end function next_step
 
 
@@ -137,14 +138,21 @@ contains
   !> Start the step give_step accepted: its index, its stages, each parcel's U_0 and step-start state.
   subroutine Shared_Step_Begin(igloo, nStages)
     use IGLOO_variables, only: timeAccurate, absColumns, sourceSwitch, eulerSwitch
+    use IGLOO_Mod_MPI,   only: stop_text
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     integer :: m, g, ip
+    character(len=120) :: msg
 
     if (.not. timeAccurate) error stop 'IGLOO: Shared_Step_Begin: [IGLOO-Numerics] time-accurate is false'
     if (igloo%givenStep /= igloo%taStep + 1) &
       error stop 'IGLOO: Shared_Step_Begin: give_step has not accepted a step for this step (next_step, give_step first)'
     if (nStages < 1 .or. nStages > 3) error stop 'IGLOO: Shared_Step_Begin: the stages must be 1, 2 or 3'
+    if (nStages /= igloo%offerStages) then
+      write(msg, '(A,I0,A,I0)') 'IGLOO: Shared_Step_Begin: the step was offered for ', igloo%offerStages, &
+        ' stages (next_step), begun with ', nStages
+      call stop_text(trim(msg))
+    endif
     if (igloo%taStage /= 0) error stop 'IGLOO: Shared_Step_Begin: the previous step has not ended (Shared_Step_End)'
     if (absColumns) error stop 'IGLOO: a time-accurate run takes no absorption or removal'
     igloo%taStep   = igloo%taStep + 1

@@ -10,6 +10,7 @@
 !    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
 !                                              Shared_Step_Begin (stops)
+!    stages                                    next_step(3), give_step of the offer, Shared_Step_Begin(1) (stops)
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 program stepdrive
@@ -35,8 +36,9 @@ program stepdrive
   case ('offer'); call run_offer()
   case ('begin'); call run_begin()
   case ('seq');   call run_seq()
+  case ('stages'); call run_stages()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages ...'
     error stop 1
   end select
   close(lg)
@@ -260,5 +262,17 @@ contains
     end select
     write(lg, '(a)') 'RETURNED '//trim(sarg(2))
   end subroutine run_seq
+
+
+  subroutine run_stages()
+    character(len=:), allocatable :: why
+    real(R8) :: off
+    call igloo%setup()
+    off = next_step(igloo, 3)
+    call give_step(igloo, off, why)
+    write(lg, '(a,es24.16e3,a)') 'OFFERED ', off, ' |'//why//'|'
+    call Shared_Step_Begin(igloo, 1)
+    write(lg, '(a)') 'RETURNED begin'
+  end subroutine run_stages
 
 end program stepdrive

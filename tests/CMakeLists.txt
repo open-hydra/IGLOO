@@ -1014,6 +1014,8 @@ igloo_step_case(step-offer       coupling/step-offer       "e2e;coupling;time-ac
 igloo_step_case(step-begin       coupling/step-begin       "unit;coupling;refusal")
 # The call sequence: Stage, Events and End each stop when no step has begun (after a completed one)
 igloo_step_case(step-sequence    coupling/step-sequence    "unit;coupling;refusal")
+# The offer and the step share the stage count: a step offered for 3 stages and begun with 1 stops
+igloo_step_case(step-stages      coupling/step-stages      "unit;coupling;refusal")
 igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
 # End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
 igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")

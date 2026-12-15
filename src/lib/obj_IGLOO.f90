@@ -39,10 +39,10 @@ module IGLOO_module
     logical :: stateIsFresh  = .false.
     !> Output generation: -1 before the first reset_state, 0 on the first sweep (untagged files).
     integer :: sweep = -1
-    !> Time-accurate step (IGLOO_Mod_Step): the step index, the offer and the step it is for, the step give_step
-    !  accepted and the step it is for, the step taken, its stages and the last one done, its events done; a run
-    !  continued from a binary population file (read_population) appends its exit records.
-    integer  :: taStep = 0, offerStep = -1, givenStep = -1, taStages = 0, taStage = 0
+    !> Time-accurate step (IGLOO_Mod_Step): the step index, the offer, the step and the stages it is for, the step
+    !  give_step accepted and the step it is for, the step taken, its stages and the last one done, its events done;
+    !  a run continued from a binary population file (read_population) appends its exit records.
+    integer  :: taStep = 0, offerStep = -1, offerStages = 0, givenStep = -1, taStages = 0, taStage = 0
     real(R8) :: offerDt = 0._R8, givenDt = 0._R8, taDt = 0._R8
     logical  :: taEvents = .false., taContinued = .false.
     !> set_output called; the parent's write choice and file tag, in force from the next solve until the next call
