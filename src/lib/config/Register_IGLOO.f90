@@ -78,6 +78,9 @@ contains
       'Format of the particle files (trajectories, outloc, planes, snapshot, scatter, injection): ascii = '// &
       '<kind>-<mat>.dat, Tecplot text; binary = <kind>-<mat>.bin, a header then rows of one fixed size, read by '// &
       'scripts/igloo_particles.py (--to-tec writes the text file)','ascii, binary',.false.)
+    call reg%add('IGLOO-IO','field-format',d_s(18),'ascii', &
+      'Format of the grid files (source, euler<fam>, wall): ascii = .tec, Tecplot text; szplt = .szplt through '// &
+      'ORION''s TecIO writer, in a build with TecIO only (refused otherwise)','ascii, szplt',.false.)
 
     ! --- [IGLOO-Numerics] ---
     call reg%add('IGLOO-Numerics','gas-order',d_i(1),'2', &

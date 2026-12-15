@@ -247,6 +247,23 @@ contains
         error stop 'IGLOO: [IGLOO-IO] particle-format must be ascii or binary'
       end select
     endif
+    !> field-format: ascii (absent) or szplt, the grid files through ORION's TecIO writer (a build with TecIO only)
+    fieldSzplt = .false.
+    if (inSection('IGLOO-IO','field-format')) then
+      word = ''
+      call fini%get(section_name='IGLOO-IO', option_name='field-format', val=word, error=error)
+      select case (lowercase(trim(adjustl(word))))
+      case ('ascii')
+      case ('szplt')
+#ifdef IGLOO_TECIO
+        fieldSzplt = .true.
+#else
+        error stop 'IGLOO: [IGLOO-IO] field-format = szplt needs a build with TecIO (USE_TECIO=ON)'
+#endif
+      case default
+        error stop 'IGLOO: [IGLOO-IO] field-format must be ascii or szplt'
+      end select
+    endif
     !> traj-variables: the column groups of the trajectory, scatter and snapshot rows (absent = mech thermo). Tokens
     !  mech, thermo, adim, any case.
     rowMech = .true.; rowThermo = .true.; rowAdim = .false.

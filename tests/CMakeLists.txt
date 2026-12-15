@@ -1830,6 +1830,17 @@ igloo_refusal_case(refuse-traj-variables-token infrastructure/traj-variables-tok
 # A particle-format value that names no format stops the run.
 igloo_refusal_case(refuse-particle-format-token infrastructure/refusals/particle-format-token
                    "IGLOO: [IGLOO-IO] particle-format must be ascii or binary" "e2e;refusal;infrastructure;io")
+# A field-format value that names no format stops the run; field-format = szplt stops a build without TecIO at the
+# input read, and in a build with TecIO writes source.szplt (field-format-szplt).
+igloo_refusal_case(refuse-field-format-token infrastructure/refusals/field-format-token
+                   "IGLOO: [IGLOO-IO] field-format must be ascii or szplt" "e2e;refusal;infrastructure;io")
+if(USE_TECIO)
+    igloo_e2e_case(field-format-szplt infrastructure/refusals/field-format-szplt "e2e;infrastructure;io")
+else()
+    igloo_refusal_case(refuse-field-format-szplt infrastructure/refusals/field-format-szplt
+                       "IGLOO: [IGLOO-IO] field-format = szplt needs a build with TecIO (USE_TECIO=ON)"
+                       "e2e;refusal;infrastructure;io")
+endif()
 # injection-records: wall-flux's box and streams: injection-<mat>.dat, one zone per group, every record its stream's
 # [IGLOO-BC] state, m_p, npdot and ID; ref-off/ (out-injection = off): no injection file, the same exit records.
 igloo_e2e_case(injection-records infrastructure/injection-records "e2e;infrastructure;io")

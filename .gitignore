@@ -48,6 +48,8 @@ ref-off
 # particle-format runs its binary siblings into ref-binary/ and ref-binary-omp1/ (tests/infrastructure/particle-format/check.py)
 ref-binary
 ref-binary-omp1
+# field-format-szplt runs its ascii sibling into ref-ascii/ (tests/infrastructure/refusals/field-format-szplt/check.py)
+ref-ascii
 # wall-laws runs its deck with n1, n2, k2 as values into ref-direct/ (tests/erosion/wall-laws/check.py)
 ref-direct
 # out-dcell3, out-off and rad-foreign-key run the plain drag-stokes case into ref-plain/ (their check.py);

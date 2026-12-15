@@ -1069,7 +1069,7 @@ contains
     use Lib_Tecplot
     use Lib_ORION_data
     use IGLOO_Mod_TecASCII, only: tec_fast_enabled
-    use IGLOO_variables, only: llen, nm, nfam, IGLOO_phase_prefix
+    use IGLOO_variables, only: llen, nm, nfam, IGLOO_phase_prefix, fieldSzplt
     use IGLOO_data_block, only: obj_block, obj_sourceblock, obj_eulerblock
     use IGLOO_data_phases, only: obj_material
     implicit none
@@ -1082,10 +1082,12 @@ contains
     type(orion_data)    :: orion
     integer(I4P)        :: E_IO, i, fam
     character(len=llen) :: file, varnames
-    character(len=:), allocatable :: sfx, fname
+    character(len=:), allocatable :: sfx, fname, fext
 
     sfx = ''
     if (present(tag)) sfx = tag
+    fext = '.tec'
+    if (fieldSzplt) fext = '.szplt'
 
     if (srcSwitch) then
       file = 'source'
@@ -1097,15 +1099,16 @@ contains
       write(*,*)
       write(*,*)' Writing tec-fomat file: ',trim(file),'.tec'
       write(*,*)
-      fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//'.tec'
+      fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//fext
       E_IO = 1
-      if (tec_fast_enabled()) then
+      if (tec_fast_enabled() .and. .not. fieldSzplt) then
         E_IO = source_fast(geoblock, sourceblock, varnames, fname)
         ! "written by ORION's writer" is test_tec_write's FAIL_REGULAR_EXPRESSION: keep the text
         if (E_IO /= 0) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer failed'
       endif
       if (E_IO /= 0) then
         call source_orion(geoblock, sourceblock, orion)
+        if (fieldSzplt) orion%tec%format = 'binary'
         E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname)
       endif
     endif
@@ -1119,15 +1122,16 @@ contains
         file = 'euler'//trim(adjustl(str(.true.,fam)))
         varnames = ''
         varnames = trim(varnames)//trim('"rho<sub>p" "u<sub>p" "v<sub>p" "w<sub>p" "T<sub>p" "n<sub>p"')
-        fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//'.tec'
+        fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//fext
         E_IO = 1
-        if (tec_fast_enabled()) then
+        if (tec_fast_enabled() .and. .not. fieldSzplt) then
           E_IO = euler_fast(geoblock, eulerblock(:,fam), varnames, fname)
           ! "written by ORION's writer" is test_tec_write's FAIL_REGULAR_EXPRESSION: keep the text
           if (E_IO /= 0) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer failed'
         endif
         if (E_IO /= 0) then
           call euler_orion(geoblock, eulerblock(:,fam), orion)
+          if (fieldSzplt) orion%tec%format = 'binary'
           E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname)
         endif
       enddo
@@ -1327,7 +1331,7 @@ contains
     use IR_Precision
     use Lib_Tecplot
     use Lib_ORION_data
-    use IGLOO_variables,             only: nm, IGLOO_phase_prefix
+    use IGLOO_variables,             only: nm, IGLOO_phase_prefix, fieldSzplt
     use IGLOO_data_block,            only: obj_block, obj_wallblock
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_RayFaceIntersection3D, only: computeArea
@@ -1354,6 +1358,7 @@ contains
     orion%tec%node     = .false.
     orion%tec%bc       = .false.
     orion%tec%format   = 'ascii'
+    if (fieldSzplt) orion%tec%format = 'binary'
     orion%solutiontime = -10.d0
     allocate(orion%block(1:z))
     z = 0
@@ -1411,7 +1416,8 @@ contains
     write(*,*)' Writing tec-format file: wall.tec'
     write(*,*)
     E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames, &
-                                           filename='OUTPUT/'//trim(IGLOO_phase_prefix)//'wall'//sfx//'.tec')
+                                           filename='OUTPUT/'//trim(IGLOO_phase_prefix)//'wall'//sfx// &
+                                           trim(merge('.szplt', '.tec  ', fieldSzplt)))
 
   end subroutine write_wallfield
 

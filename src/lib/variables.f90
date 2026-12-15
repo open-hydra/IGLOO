@@ -120,6 +120,8 @@ module IGLOO_variables
   logical  :: injOn=.true.
   !> [IGLOO-IO] particle-format = binary: the particle files are <kind>-<mat><tag>.bin, fixed-size binary rows
   logical  :: partBin=.false.
+  !> [IGLOO-IO] field-format = szplt: the grid files are .szplt through ORION's TecIO writer
+  logical  :: fieldSzplt=.false.
   !> snapshot-<mat>.dat: each parcel's state at time-end (on when time-end is set).
   logical  :: snapOn=.false.
   !> [IGLOO-IO] traj-variables: the column groups of the trajectory, scatter and snapshot rows (mech: U V W; thermo: T;
