@@ -398,4 +398,5 @@ version reads as a different number and the file is refused). The binary layout 
 | per group: last ID given, number of slots | int32, int32 |
 | per slot (free slots too, in slot order): ID, block and cell, RNG state; time, $N$, $M$, $m$, $d$, the conserved state $(x, Mv, M(h + \lvert v\rvert^2/2))$ | int32, 4 × int32, int64; 12 × real64 |
 
-A free slot has a negative age; a slot of age 0 is a parcel before its first step.
+A free slot has a negative time; a live slot's time is the run's clock (`run_time`). A live slot's $N$, $M$, $m$ and
+$d$ are positive and finite: the reader refuses a file with one that is not.

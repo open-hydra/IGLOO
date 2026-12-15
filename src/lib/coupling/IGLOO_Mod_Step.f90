@@ -147,7 +147,7 @@ contains
     enddo
     !> no step in progress: the parcels are at the start of the step this offer is for
     fresh = igloo%taStage == 0
-    reMax = 0._R8
+    reMax = -1._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g), mat => igloo%material(m))
@@ -945,7 +945,7 @@ contains
   end function cellBound
 
 
-  !> The drag factor at the parcels' largest Reynolds number (1: Stokes, NoDrag); table built at the first call, at Mach 0
+  !> The drag factor at the parcels' largest Reynolds number (1: Stokes, NoDrag, no parcel, reMax < 0); table at Mach 0
   real(R8) function dragFactor(reMax) result(f)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use IGLOO_variables, only: dragSelect, drag_word
@@ -957,7 +957,7 @@ contains
     integer  :: i
 
     f = 1._R8
-    if (dragSelect == 2 .or. dragSelect == 14) return
+    if (dragSelect == 2 .or. dragSelect == 14 .or. reMax < 0._R8) return
     if (.not. allocated(dragTab)) then
       allocate(dragTab(RE_NN))
       den = log(1._R8 + H) - log(1._R8 - H)

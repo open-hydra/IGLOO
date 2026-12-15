@@ -417,6 +417,12 @@ contains
                   ' '//bad//' (a file of another mesh?)'
             close(u); return
           endif
+          !> a parcel in flight has N, M, m and d positive and finite, as the text reader requires of N and d
+          if (r(1) >= 0._R8 .and. .not. all(r(2:5) > 0._R8 .and. r(2:5) < huge(1._R8))) then
+            why = 'IGLOO: the population file '//path//': parcel '//itoa(int(id))//' of '//trim(material(m)%matName)// &
+                  ' has an N, M, m or d that is not positive and finite'
+            close(u); return
+          endif
           associate(part => gr%particle(ip))
           part%ID = int(id); part%i = int(loc); part%rngState = rng
           part%time = r(1); part%npdot = r(2); part%mdot = r(3); part%m = r(4); part%d = r(5)

@@ -14,6 +14,7 @@ table (the running maximum of 1 + dln(Cd Re)/dln Re, 200 nodes per decade) and t
      (Schiller-Naumann at Re 10 and 1000, Newton at 1000, Carlson-Hoglund at 933: 0.31 to 0.76; Stokes 0.93 to 0.99)
   K  Morsi-Alexander at Re 1e5: F = 2.1514, the running maximum, not the local 1 + s = 2.0309
   N  Carlson-Hoglund and Henderson: the notice that the factor is taken at Mach 0, once in the run
+  Z  Carlson-Hoglund without a parcel (pop.txt of its header only): the offer is huge, no table, no notice
 Usage: check.py <stepdrive>"""
 import math
 import os
@@ -109,6 +110,23 @@ for tag, law, d, U, order, kl, heat in LEGS:
         if not err_ <= 1.0:
             fails.append("E %s p=%d: one step at the offer misses the slip by %.4f eps" % (tag, p, err_))
     os.chdir(here)
+# Z: no parcel to rate, no table and no notice
+here = os.getcwd()
+dd = os.path.join(HERE, "OUTPUT", "empty")
+os.makedirs(os.path.join(dd, "OUTPUT"), exist_ok=True)
+ini = ini0.replace("gas-order      = 2", "gas-order      = 1")
+ini = ini.replace("drag          = Stokes", "drag          = Carlson-Hoglund")
+open(os.path.join(dd, "input.ini"), "w").write(ini.replace("heat-transfer = Stokes", "heat-transfer = NoHeat"))
+open(os.path.join(dd, "pop.txt"), "w").write("material x y z u v w T d N\n")
+os.symlink(os.path.abspath(decks[(14.0, None)]), os.path.join(dd, "INPUT"))
+os.chdir(dd)
+rc, out, err, log = st.run(drv, ["offer", 1], "offer-p1", fails=fails)
+os.chdir(here)
+if rc == 0:
+    off, n = st.parse_log(log)["OFFERED"][0], out.count("is taken at Mach 0")
+    print("  empty: offer %.6e, %d notice(s)" % (off, n))
+    if not off > 1e300 or n != 0:
+        fails.append("Z empty: offer %r, %d notices of the Mach-0 factor (expected a huge offer, none)" % (off, n))
 print("  offer against its closed form: largest relative difference %.2e (Stokes), %.2e (with the factor), "
       "%.2e (heat)" % (worst["Stokes"], worst["factor"], worst["heat"]))
 
