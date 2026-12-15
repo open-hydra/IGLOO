@@ -168,6 +168,15 @@ def cd(law, Re, Ma=0.0, G=1.4, Tr=1.0):
     if law == 'Carlson-Hoglund':
         return cd('Wen-Yu', Re) * (1.0 + math.exp(-0.427 / (Ma ** 4.63 + TOLL) - 3.0 / (Re ** 0.88 + TOLL))) / \
             (1.0 + Ma / (Re + TOLL) * (3.82 + 1.28 * math.exp(-1.25 * Re / (Ma + TOLL))))
+    if law == 'Henderson':
+        if Ma > 1.0:
+            raise ValueError('Henderson: the subsonic branch only')
+        s = math.sqrt(0.5 * G)
+        q = 0.03 * Re + 0.48 * Re ** 0.5
+        return (24.0 / (Re + Ma * s * (4.33 + (3.65 - 1.53 * Tr) / (1.0 + 0.353 * Tr)
+                                       * math.exp(-0.247 * Re / (Ma * s + TOLL))) + TOLL)
+                + math.exp(-0.5 * Ma / (Re ** 0.5 + TOLL)) * ((4.5 + 0.38 * q) / (1.0 + q) + 0.1 * Ma ** 2 + 0.2 * Ma ** 8)
+                + 0.6 * Ma * s * (1.0 - math.exp(-Ma / (Re + TOLL))))
     raise ValueError(law)
 
 
