@@ -1,0 +1,21 @@
+# step-exit-binary
+
+The exit records of a time-accurate run with `[IGLOO-IO] particle-format = binary`: `OUTPUT/outloc-A.bin`, one
+header (with the text file's zone line `Zone T="Mat A exits"`), its rows appended at each step's events. Deck R
+(`../step-restart`'s `INPUT` and `pop.txt`; this case's `input.ini` adds `particle-format = binary`): parcels 3 and 5
+leave through `x = 0.15` (bc 400) at steps 7 and 13.
+
+| id | gate | oracle |
+| :--- | :--- | :--- |
+| X1 | `scripts/igloo_particles.py --to-tec` of the binary file is the text file of the same run (`OUTPUT/ascii/`) | byte equality |
+| X2 | one header, its zone line, 2 rows | the file size `H + 2R`, the magic once |
+| X3 | 10 + 10 steps through a binary population (`read_population`) append to the file: the one-go file | byte equality |
+| X4 | a continuation onto a binary file of another stream stops: `holds no exit records of this run's columns` | exit code, payload, the file untouched |
+
+RED: the set-up refusing `particle-format = binary` in a time-accurate run (every leg); the header written again on a
+continuation (X3: a second magic, rows misaligned); the continuation's layout not set (X3: `a parcel's rows do not
+match the layout of its binary particle file`); the zone line left out of the header (X1: one zone per group in the
+converted file); the header check dropped (X4: the run appends).
+
+Not seen here: the values of the records (`step-restart`, `step-events-*` gate the text file, which X1 ties to the
+binary one); a format changed between the runs (the name changes with it, so the continuation starts a new file).

@@ -108,11 +108,10 @@ contains
 
 
   !> What a time-accurate run does not take: a body force, several MPI ranks, probe-ids, time-end, the
-  !  equivalent eulerian field (out-file E, E+S, ALL; out-file absent is S), binary particle files (the step's exit
-  !  records are text) and [IGLOO-Erosion] (the step records no wall impact). One notice lists the keys of the
-  !  steady sweep it reads and ignores.
+  !  equivalent eulerian field (out-file E, E+S, ALL; out-file absent is S) and [IGLOO-Erosion] (the step records no
+  !  wall impact). One notice lists the keys of the steady sweep it reads and ignores.
   subroutine check_time_accurate()
-    use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch, partBin
+    use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch
     use IGLOO_Mod_MPI,     only: mpi_size_, mpi_is_root
     use IGLOO_Lib_Erosion, only: erosionOn
     implicit none
@@ -123,8 +122,6 @@ contains
     if (mpi_size_ > 1) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true runs on one MPI rank'
     if (probeOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids'
     if (snapOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end'
-    if (partBin) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true writes text exit records: '// &
-                            'set [IGLOO-IO] particle-format = ascii'
     if (erosionOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Erosion]'
     txt = keysSet('IGLOO-Numerics', [character(len=16) :: 'ode-solver', 'max-steps-ode', 'relative-tol', &
                   'absolute-tol', 'fail-after', 'max-inner-iter', 'mass-tol', 'mdot-max', 'max-reflections', &

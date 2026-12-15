@@ -17,8 +17,8 @@ Layout, little-endian (offsets in bytes):
     24  int64     R, a row's size, 8 x C
     32  int32     C, columns
     36  int32     G, the material's groups (the text file's zones: one per group; trajectories one per parcel image)
-    40  int32     Lm, Lt, Lz: the lengths of the material name, of the text file's variables= line, of the scatter
-                  file's zone line (0 for the other streams)
+    40  int32     Lm, Lt, Lz: the lengths of the material name, of the text file's variables= line, of the zone
+                  line of a file with one zone (the scatter file, a time-accurate run's exit records; 0 for the others)
     52  int32     0
     56  C x 32    per column: char[16] name, char[8] numpy type (<i8 or <f8), char[8] the text file's edit descriptor
                   (Fw.d, Ew.dEe, ESw.dEe, Iw; '-' for a column the text file has in its zone lines)
@@ -137,7 +137,7 @@ def to_tec(head, rows, out):
 
     with open(out, "w") as fh:
         fh.write(head["variables"] + "\n")
-        if kind == "scatter":
+        if kind == "scatter" or head["zone"]:
             fh.write(head["zone"] + "\n")
             for r in rows:
                 fh.write(line(r))

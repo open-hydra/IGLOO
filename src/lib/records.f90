@@ -12,7 +12,7 @@ module IGLOO_records
   implicit none
   private
   public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
-            ps_begin, ps_end, ps_head, rec_layout
+            ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits
 
   !> The streams (one file each per material)
   integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5, STR_INJ = 6
@@ -621,7 +621,8 @@ contains
 
   !> Stream k's header (master, outside the parcel loops; text: the `variables=` line, LF included). Text files: the
   !  line. Binary files: magic, version, stream, sizes, per column a name, a numpy type and the text descriptor, the
-  !  material, the line and the scatter's zone line; the columns are group[, parent, image] then layout lay's fields.
+  !  material, the line and the zone line of a file with one zone (the scatter file, a time-accurate run's exit
+  !  records; '' for the others); the columns are group[, parent, image] then layout lay's fields.
   subroutine ps_head(k, text, matName, ngroups, lay, zone)
     integer, intent(in) :: k, ngroups, lay
     character(len=*), intent(in) :: text, matName, zone
@@ -677,6 +678,35 @@ contains
     hb(p+1:p+len(zone)) = zone
     call ps_out(ps(k), hb, 0, 0)
   end subroutine ps_head
+
+
+  !> Stream k's binary rows take layout lay in a file whose header is already written (a file appended to; master,
+  !  outside the parcel loops).
+  subroutine ps_layout(k, lay)
+    integer, intent(in) :: k, lay
+    ps(k)%nlead = merge(3, 1, k == STR_TRAJ)
+    ps(k)%lay   = lay
+    ps(k)%ncol  = ps(k)%nlead + spec(lay)%nf
+  end subroutine ps_layout
+
+
+  !> The binary particle file at path holds stream k's rows of layout lay: its magic, version, stream and row size
+  !  (after rec_setup).
+  logical function ps_head_fits(path, k, lay) result(ok)
+    character(len=*), intent(in) :: path
+    integer, intent(in) :: k, lay
+    character(len=8) :: magic
+    integer(I4) :: ver, str
+    integer(I8) :: h, r
+    integer :: u, ios
+    ok = .false.
+    open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+    if (ios /= 0) return
+    read(u, iostat=ios) magic, ver, str, h, r
+    close(u)
+    ok = ios == 0 .and. magic == 'IGLOOPRT' .and. ver == 1_I4 .and. str == int(k, I4) .and. &
+         r == int(8*(merge(3, 1, k == STR_TRAJ) + spec(lay)%nf), I8)
+  end function ps_head_fits
 
 
   !> The text descriptor of field j of a layout: Fw.d, Ew.dEe, ESw.dEe or Iw.
