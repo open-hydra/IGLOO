@@ -51,6 +51,8 @@ module IGLOO_records
     integer :: nbrk = 0
     !> the rows reached MAXBLK: the rows after are dropped and the parcel's block fails the run
     logical :: full = .false.
+    !> a sweep without files: its rows and trajectory images counted, not stored, for the same MAXBLK guard
+    integer :: cnt = 0, cbrk = 0, cbrkAt = 0
   end type recList
 
   !> A window slot: no block yet, nothing (left) to write, a block held in memory, a block in the spill file
@@ -160,8 +162,16 @@ contains
     real(R8), intent(in) :: row(:)
     integer, intent(in) :: lay
     real(R8), allocatable :: tmp(:,:)
-    if (.not. recOn) return
     if (list%full) return
+    if (.not. recOn) then
+      if (int(list%cnt + 1, I8)*(spec(lay)%maxlen + 1) > MAXBLK) then
+        list%full = .true.
+      else
+        list%cnt = list%cnt + 1
+        list%lay = lay
+      endif
+      return
+    endif
     if (int(list%n + 1, I8)*(spec(lay)%maxlen + 1) > MAXBLK) then
       list%full = .true.
       return
@@ -183,6 +193,13 @@ contains
     type(recList), intent(inout) :: list
     integer, intent(in) :: k
     integer, allocatable :: tmp(:,:)
+    if (.not. recOn) then
+      if (list%cbrkAt /= list%cnt + 1) then
+        list%cbrk = list%cbrk + 1
+        list%cbrkAt = list%cnt + 1
+      endif
+      return
+    endif
     if (list%nbrk > 0) then
       if (list%brk(1, list%nbrk) == list%n + 1) then
         list%brk(2, list%nbrk) = k
@@ -209,7 +226,10 @@ contains
     character(len=:), allocatable :: buf
     integer :: k, n, b, r0, r1, img
     integer(I8) :: nbuf
-    if (.not. recOn) return
+    if (.not. recOn) then
+      call countEmit(list, STR_TRAJ, id)
+      return
+    endif
     if (partBin) then
       call rec_emit_bin(list, STR_TRAJ, slot, id, parent)
       return
@@ -272,7 +292,10 @@ contains
     integer, intent(in) :: stream, slot, id
     character(len=:), allocatable :: buf
     integer :: k, n
-    if (.not. recOn) return
+    if (.not. recOn) then
+      call countEmit(list, stream, id)
+      return
+    endif
     if (partBin) then
       call rec_emit_bin(list, stream, slot, id, 0)
       return
@@ -294,6 +317,23 @@ contains
     call ps_hand(stream, slot, id, buf(1:n))
     list%n = 0
   end subroutine rec_emit
+
+
+  !> A sweep without files: the MAXBLK guard of the block the parcel would hand (rec_emit, rec_emit_traj, rec_emit_bin)
+  !  on the counted rows, so it stops on the parcel and the row a writing sweep stops on; the counters are reset.
+  subroutine countEmit(list, stream, id)
+    type(recList), intent(inout) :: list
+    integer, intent(in) :: stream, id
+    integer(I8) :: nb
+    nb = 0
+    if (list%cnt > 0 .and. partBin) then
+      nb = int(8*(merge(3, 1, stream == STR_TRAJ) + spec(list%lay)%nf), I8)*list%cnt
+    elseif (list%cnt > 0 .and. stream == STR_TRAJ) then
+      nb = int(list%cnt, I8)*(spec(list%lay)%maxlen + 1) + int(list%cbrk + 1, I8)*(len(ps(STR_TRAJ)%zone) + 128)
+    endif
+    if (list%full .or. nb > MAXBLK) call tooLarge(stream, id)
+    list%cnt = 0; list%cbrk = 0; list%cbrkAt = 0; list%full = .false.
+  end subroutine countEmit
 
 
   !> A parcel whose records of one stream passed MAXBLK: the loop fails, and the run stops after it with the reason.

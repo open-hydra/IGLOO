@@ -1,7 +1,8 @@
 !> The non-writing sweep (obj_IGLOO%set_output): three sweeps of one pinned population through a steady gas,
 !  sweep 0 written untagged, sweep 1 not written (tag -n), sweep 2 written (tag -s2); with the argument `all` (the
-!  reference run) every sweep written under the same tags. After each solve the source, euler and wall arrays are
-!  dumped raw to OUTPUT/mem-<sweep>.bin; tools/check_outsweep.py compares them, the files and the printed lines.
+!  reference run) every sweep written under the same tags, with `first` sweep 0 not written and sweeps 1 and 2 written.
+!  After each solve the source, euler and wall arrays are dumped raw to OUTPUT/mem-<sweep>.bin; tools/check_outsweep.py
+!  compares them, the files and the printed lines.
 program outsweep
   use IGLOO_module,  only: obj_IGLOO
   use IGLOO_Mod_MPI, only: mpi_init_env, mpi_finalize_env
@@ -9,7 +10,8 @@ program outsweep
   type(obj_IGLOO) :: s
   character(len=3), parameter :: TAGS(0:2) = [character(len=3) :: '', '-n', '-s2']
   character(len=1) :: c
-  character(len=8) :: mode   !> 'all': the reference run, every sweep written
+  character(len=8) :: mode   !> 'all': the reference run, every sweep written; 'first': sweep 0 not written
+  logical :: wr
   integer :: sweep, u, nArr
   integer(8) :: nVal, nNonZero
 
@@ -19,7 +21,9 @@ program outsweep
   call s%setup_static()
   do sweep = 0, 2
     write(*,'(/A,I0,A/)') ' ======== outsweep: SWEEP ', sweep, ' ========'
-    call s%set_output(sweep /= 1 .or. mode == 'all', trim(TAGS(sweep)))
+    wr = sweep /= 1 .or. mode == 'all'
+    if (mode == 'first') wr = sweep /= 0
+    call s%set_output(wr, trim(TAGS(sweep)))
     call s%reset_state()
     call s%solve()
     write(c,'(I1)') sweep

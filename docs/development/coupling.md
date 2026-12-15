@@ -268,10 +268,13 @@ enddo
 call particles%set_output(write, tag)   ! before solve; in force for every later sweep until the next call
 ```
 
-`write = .false.`: the next sweeps open no particle file and push no row, and `writeout` after them writes nothing;
+`write = .false.`: the next sweeps open no particle file and store no row, and `writeout` after them writes nothing;
 the source, Eulerian and wall arrays, the exchange books and every line a sweep prints (its counters and warnings)
 are those of the same sweep written (byte for byte at one thread): the rows' values and the scatter quantum are still
-computed. `write = .true.`: the sweep writes its particle
+computed, and the rows are counted, so a parcel whose records of one file would pass 1 GiB stops the run as in a
+sweep that writes ([Run control](../user/configure/run-control.md)). The checks of the particle files' own
+bookkeeping run in a written sweep only, and so does the `[IGLOO-timing]` report (`[IGLOO-IO] timers = on`): the solves
+without files are timed in the next written sweep's report. `write = .true.`: the sweep writes its particle
 files and `writeout` its grid files, every name tagged with `tag` in place of `-sweep<N>` (`''` = untagged, so the
 untagged files are then those of the last writing sweep, not of sweep 0). Without a call every sweep writes, sweep 0
 untagged and the later ones tagged `-sweep<N>`. After a call the solver prints one line per sweep:

@@ -42,7 +42,9 @@ own driver [../support/outsweep.f90](../support/outsweep.f90) and oracle
 [../tools/check_outsweep.py](../tools/check_outsweep.py), one thread) run three sweeps through `set_output`: written,
 not written, written, and a reference run with every sweep written. The non-writing sweep's source, euler and wall
 arrays and every line it prints must be the same sweep's of the reference, it must write no file, and the written
-sweeps' files must be the reference's bytes ([out-sweep/INFO.md](out-sweep/INFO.md)).
+sweeps' files must be the reference's bytes ([out-sweep/INFO.md](out-sweep/INFO.md)). `out-sweep-stop` runs the same
+driver with sweep 0 not written on a parcel that never leaves: the size stop must end the run in that sweep, on the
+parcel and stream of the written reference ([out-sweep-stop/INFO.md](out-sweep-stop/INFO.md)).
 
 ## The RNG stream
 
