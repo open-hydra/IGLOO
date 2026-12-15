@@ -20,7 +20,7 @@ impacts cover both branches of Neilson-Gilchrist (15° and 12° below α0 = 18°
 | W2 | per window and cell, `g-<mat> A Δt` = Σ `M` of the binary exit records with bc 301 in that cell and window (the window's ends: the outputs' times in the step log) | the run's own exit records | 1e-13 relative |
 | W3 | one window of 20 steps: per cell `g Δt` = the sum over W1's four windows | W1 | 1e-13 relative |
 | W4 | a write due at the last step and the run's last write: `wall.tec` = `wall-4.tec`, one notice | bytes | |
-| W5 | an output before the first step: every cell 0, one notice | | exact |
+| W5 | an output before the first step: every cell 0, one notice `wall holds zeros (no window has closed yet)` | | exact |
 | W6 | three runs at 5 threads: the same wall files, binary exit files and population files | bytes | |
 | W7 | steps of `1e-4` and `8e-5` in turn, the clock from 0.37 s (`set_time`): W1 and W2 on its windows (4.6e-4, 4.4e-4, 4.6e-4, 4.4e-4 s); the population after each output holds the closed window's duration | the same oracle on those steps; the sum of the window's steps | 1e-12, 1e-13; 1e-14 relative |
 | W8 | the closed window's raw mass sums kept by the population file after each output, per cell and material, in W1 and in W6's runs | the left fold of the `M` of the binary exit records of that window and cell, step by step, group by group, in file order within a group (the deposit order) | bit for bit |
@@ -30,7 +30,7 @@ RED: the set-up refusing `[IGLOO-Erosion]` in a time-accurate run (every leg); t
 (W1 from window 2 on); the rate over the run's time instead of the window's (W1 from window 2 on); the duration taken
 as the number of steps times one step (W7: 9 % off in every window); the duration from the clock at 0 instead of the
 window's first step (W7 window 1); `N` in place of `M` (W1, W2); the file of an output without a step written as
-zeros (W4); the tag dropped (W1: no `wall-1.tec`); the deposits added inside the parallel loop in the order the threads
+zeros (W4); the notice before the first step saying the last window is repeated (W5); the tag dropped (W1: no `wall-1.tec`); the deposits added inside the parallel loop in the order the threads
 reach them (W6 when the threads reorder the three deposits of step 12, not certain; W8 whenever the order is not the
 deposit order); the deposits in a fixed wrong order, slots reversed (W8; W6 cannot see an order that does not change
 with the threads); the window emptied at an output that `set_output(.false.)` turned off (W9). Not RED: the steady

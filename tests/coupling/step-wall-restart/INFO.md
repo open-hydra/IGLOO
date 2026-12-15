@@ -19,11 +19,13 @@ reads `dt` with the Fortran runtime's list-directed `READ`, so a stored duration
 | R8 | R2's population with its wall face's last extent set to 2^30: the continuation is refused before any allocation of the file's shape | `does not fit this run's wall faces`, exit 1 |
 | R9 | R2's population read by the same deck without `[IGLOO-Erosion]` (`OUTPUT/noero/`), 2 steps: its window is read past with one notice, no wall file is written, the population it writes is version 1 | `holds a wall window: read past`; decode |
 | R10 | R2's population with 8 bytes appended: refused | `holds bytes past its wall window`, exit 1 |
+| R11 | the text `pop.txt` read by `read_population`, 5 steps, an output after step 5: one notice `holds no wall window: the wall window opens empty here`, `wall-1` = R1's | bytes |
 
 RED: the population file without the window (R2's file has none, R3 misses window 3's first impacts in `wall-3`);
 the window written and not read (R3); the shape of a face allocated from the file before it is compared with the run's
 (R8: the allocation aborts or the read ends early, with another message); a window read past without a word (R9); the
-end check's text of a version-1 file (R10); the last closed window not read back (R7: zeros); the population written before
+end check's text of a version-1 file (R10); a text population read without a word while it empties the
+window (R11); the last closed window not read back (R7: zeros); the population written before
 the writeout at a shared step (R4's population holds window 2 open, R5's `wall-3` counts it again: a coupler writes
 the population after `writeout`).
 

@@ -16,7 +16,8 @@ group 1, that reach the wall cell (1, 1) in one step after an earlier impact the
   W3  one window of 20 steps: per cell and material, g x duration = the sum over W1's four windows (1e-13 relative)
   W4  a write due at the last step, then the run's last write: wall.tec = wall-4.tec byte for byte, one notice
       ' [IGLOO] wall window without a step: wall repeats the last window'; wall-1..3 = W1's
-  W5  an output before the first step: wall.tec holds 0 in every cell, the notice once
+  W5  an output before the first step: wall.tec holds 0 in every cell, the notice
+      ' [IGLOO] wall window without a step: wall holds zeros (no window has closed yet)' once
   W6  W1 three times at 5 threads: every wall file, both binary exit files and every population file byte for byte
       W1's (one thread); the three parcels in cell (1, 1) make every order of their deposits other than slot order
       a sum of other bits
@@ -52,6 +53,7 @@ MATS, RHO = ["A", "B"], {"A": 2950.0, "B": 1000.0}
 NAMES = ["g-A", "g-B", "g-ero", "rdot"]
 WINDOWS = [(1, 5, "-1"), (6, 10, "-2"), (11, 15, "-3"), (16, 20, "")]
 NOTICE = " [IGLOO] wall window without a step: wall%s repeats the last window"
+NOTICE0 = " [IGLOO] wall window without a step: wall%s holds zeros (no window has closed yet)"
 THREAD_RUNS = ("W6-1", "W6-2", "W6-3")
 
 
@@ -231,7 +233,7 @@ def main():
     z5 = zone(os.path.join("OUTPUT", "W5", "wall.tec"))
     if z5 is None or any(v != 0.0 for n in NAMES for v in z5["cells"][n]):
         fails.append("W5 the wall file of an output before the first step is not 0 everywhere")
-    if text(os.path.join("OUTPUT", "W5", "W5.out")).splitlines().count(NOTICE % "") != 1:
+    if text(os.path.join("OUTPUT", "W5", "W5.out")).splitlines().count(NOTICE0 % "") != 1:
         fails.append("W5 the notice of a window without a step is not printed once")
     for f in sorted(os.listdir(os.path.join("OUTPUT", "W1"))):
         if f.startswith("wall") or f.startswith("outloc-") or f.startswith("popout") or f == "full.bin":

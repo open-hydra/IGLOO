@@ -496,8 +496,8 @@ contains
         call zeroWall(igloo%wall)
         call zeroWall(igloo%wallLast)
         igloo%winSpan = 0._R8; igloo%lastSpan = 0._R8
-        if (binary .and. mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: '//path//' holds no wall window: '// &
-                                                     'the first one starts at this restart'
+        if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: '//path//' holds no wall window: '// &
+                                        'the wall window opens empty here'
       endif
     endif
     igloo%taContinued = len(why) == 0 .and. binary

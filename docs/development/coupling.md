@@ -433,7 +433,7 @@ The wall window of version 2, after the last slot:
 
 A run without `[IGLOO-Erosion]` writes version 1. Read by `read_population` with `[IGLOO-Erosion]`, a version-2 file
 gives back both windows (its wall faces must be the run's, each once and of the run's shape; the file is refused
-otherwise, the run's window untouched); a version-1 file opens an empty window and says so:
-` [IGLOO] time-accurate: <file> holds no wall window: the first one starts at this restart`. A version-2 file read
+otherwise, the run's window untouched); a version-1 or text file opens an empty window (an open one is dropped)
+and says so: ` [IGLOO] time-accurate: <file> holds no wall window: the wall window opens empty here`. A version-2 file read
 without `[IGLOO-Erosion]`, or named by `[IGLOO-Parameters] population`, starts no window: its window is read past,
 ` [IGLOO] the population file <file> holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])`.

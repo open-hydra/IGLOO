@@ -23,6 +23,8 @@ READ, so the durations stored in a population file are compared to 1e-14 relativ
   R9  half12.bin read by the same deck without [IGLOO-Erosion] (OUTPUT/noero/), 2 steps: the notice 'holds a wall
       window: read past' once, no wall file, its population version 1
   R10 half12.bin with 8 bytes appended: the continuation refused ('holds bytes past its wall window', exit 1)
+  R11 the text pop.txt read by read_population (a run from a text population, 5 steps, output after step 5): the
+      notice 'holds no wall window: the wall window opens empty here' once, wall-1.tec = R1's byte for byte
 
 Usage: check.py <stepdrive> [--no-run]   (--no-run: judge the directories already in OUTPUT/)
 """
@@ -166,6 +168,7 @@ def main():
         leg(drv, ["out", 1, DT, 1, 5, "number", 0, 12, 2, "OUTPUT/x10.bin", "OUTPUT/half12tail.bin"], "R10", fails,
             [("R2", "half12tail.bin")], expect_rc=None)
         no_erosion_twin(drv, fails)
+        leg(drv, ["out", 1, DT, 5, 5, "number", 0, 0, 0, "OUTPUT/t11.bin", "pop.txt"], "R11", fails)
     parcels = ta.step(ta.read_pop(os.path.join(HERE, "pop.txt")), DT, 20, BOX, H)
     models, oka, ng, rhow = ta.erosion_constants(os.path.join(HERE, "input.ini"))
     consts = (oka, ng, rhow)
@@ -200,7 +203,7 @@ def main():
             fails.append("R5 %s differs from R1's" % f)
     p6 = os.path.join("OUTPUT", "R6", "R6.out")
     out6 = open(p6).read() if os.path.isfile(p6) else ""
-    n6 = out6.count("holds no wall window: the first one starts at this restart")
+    n6 = out6.count("holds no wall window: the wall window opens empty here")
     if n6 != 1:
         fails.append("R6 %d notices of a population without a wall window, expected 1" % n6)
     exp, span = ta.expected_wall(parcels, 13, 15, DT, MATS, models, RHO, consts, AREA)
@@ -226,6 +229,13 @@ def main():
         if rc != 1 or why not in out:
             fails.append("%s: exit %r, '%s' %s (expected exit 1 and the refusal)" % (
                 r, rc, why, "printed" if why in out else "not printed"))
+    p11 = os.path.join("OUTPUT", "R11", "R11.out")
+    n11 = (open(p11).read() if os.path.isfile(p11) else "").count("holds no wall window: the wall window opens empty here")
+    print("  R11 %d notice(s) of a read without a window" % n11)
+    if n11 != 1:
+        fails.append("R11 %d notices of a text population read without a wall window, expected 1" % n11)
+    if not same(("R11", "wall-1.tec"), ("R1", "wall-1.tec")):
+        fails.append("R11 wall-1.tec differs from R1's")
     d9 = os.path.join("OUTPUT", "noero", "OUTPUT")
     out9 = open(os.path.join(d9, "R9.out")).read() if os.path.isfile(os.path.join(d9, "R9.out")) else ""
     n9 = out9.count("holds a wall window: read past")

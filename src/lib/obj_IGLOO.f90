@@ -1448,7 +1448,11 @@ contains
       call zeroWall(self%wall)
       self%winSpan = 0._R8
     elseif (mpi_is_root) then
-      write(*,'(A)') ' [IGLOO] wall window without a step: wall'//tag//' repeats the last window'
+      if (self%lastSpan > 0._R8) then
+        write(*,'(A)') ' [IGLOO] wall window without a step: wall'//tag//' repeats the last window'
+      else
+        write(*,'(A)') ' [IGLOO] wall window without a step: wall'//tag//' holds zeros (no window has closed yet)'
+      endif
     endif
     rate = self%wallLast
     do b = 1, size(rate)
