@@ -5,8 +5,8 @@ Each parcel relaxes as exp(-t/tau) (velocity) and exp(-t/tau_T) (T - T_g), tau a
 `stepdrive run p dt N` for p = 1, 2, 3 and (dt, N) = (1e-4, 10), (5e-5, 20), (2.5e-5, 40), t = 1e-3 s.
   E  the exact discrete factor A_p(dt/tau)^N, A_p the order-p Taylor polynomial of exp(-z) (the Shu-Osher rows on a
      linear system), relative 1e-12: the velocity of every leg with slip, T of the zero-slip leg
-  O  the error against exp(-t/tau) at successive halvings of dt: ratios in [1.9, 2.1], [3.8, 4.2], [7, 9] for p = 1, 2,
-     3 (T of the leg with slip too: its kinetic energy rides in E, so T has no exact discrete factor there)
+  O  the error against exp(-t/tau) at successive halvings of dt: ratios in [1.95, 2.05], [3.8, 4.2], [7, 9] for p = 1,
+     2, 3 (T of the leg with slip too: its kinetic energy rides in E, so T has no exact discrete factor there)
 
 Usage: check.py <stepdrive>
 """
@@ -23,7 +23,7 @@ LEGS = {"step-order-slip": [(1, "a1", "v", True)],
         "step-order-heat": [(1, "a2", "T", True), (2, "a3", "v", True), (2, "a3", "T", False)]}[CASE]
 X0 = {"step-order-slip": {1: (1.0, 600.0)}, "step-order-heat": {1: (0.0, 300.0), 2: (5.0, 300.0)}}[CASE]
 D = 2.0e-5
-WIN = {1: (1.9, 2.1), 2: (3.8, 4.2), 3: (7.0, 9.0)}
+WIN = {1: (1.95, 2.05), 2: (3.8, 4.2), 3: (7.0, 9.0)}
 RUNS = ((1.0e-4, 10), (5.0e-5, 20), (2.5e-5, 40))
 
 fails = []
