@@ -332,7 +332,7 @@ loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `
 | `subroutine Shared_Step_Events(igloo)` | inout | after the last stage: each parcel's end-of-step cell, or its exit |
 | `subroutine Shared_Step_End(igloo)` | inout | ends the step |
 | `subroutine write_population(igloo, path, time)` | in, in, in | the population to exactly `path` (binary); `time` the gas clock |
-| `subroutine read_population(igloo, path, time, why)` | inout, in, out, out | replaces the population from a text or binary file; `time` the binary file's clock (0 for text) |
+| `subroutine read_population(igloo, path, time, why)` | inout, in, out, out | replaces the population from a text or binary file; `time` the binary file's clock (0 for text); a binary file whose parcel names a cell outside the mesh or lies outside its cell is refused |
 | `subroutine take_removed(igloo, m, b, i, j, k, x)` | inout, in ×5, `type(removed_t)` out | what the parcels of material `m` that ended whole in a geometry cell took away: zero (no parcel loses mass) |
 | `real(R8) function relaxation_time(igloo)` | in | the largest drag time of the parcels in flight, on the gas handed last; 0 without parcels |
 | `subroutine parcel_totals(igloo, m, mass, momentum, energy)` | in, in, out, out(3), out | the parcels in flight of material `m`: $\sum M$, $\sum M v$, $\sum M(h + \lvert v\rvert^2/2)$ on IGLOO's enthalpy datum, summed in slot order |
@@ -353,14 +353,21 @@ call Shared_Step_End(igloo)
 ```
 
 In a time-accurate run `reset_state` re-imports the gas and drops the faces `set_ghost_face` provided, and keeps the
-population; `solve` stops. Every routine is called outside a parallel region and opens its own.
+population; `solve` stops. A parent that owns the gas arrays takes the other route, hydra's coupler's: `setup` once,
+never `reset_state`, the gas written into the interior cells of `igloo%gasblock` (the fields `import_gas` sets) before
+`next_step` and before each stage $k > 1$. Each stage fills the ghost ring from the interior at `gas-order = 2`; on
+this route the faces `set_ghost_face` provided stay in force, with the values last given, until the parent gives
+them again, since only `reset_state` drops them. Every routine is called outside a parallel region and opens its
+own.
 
 `give_step` refuses a step that `next_step` has not offered for this step (`next_step has not given the step IGLOO
 can take`), one longer than the offer by more than $10^{-12}$ of it (`the step is longer than IGLOO can take
 (next_step)`) and one that is not a positive finite number; an offer is void once its step has begun.
-`Shared_Step_Begin` stops on a step `give_step` has not accepted, on a previous step not ended and on a run with
-an offer through `add_absorption_rate` or `add_removal_rate` (the exchange channels of a steady run); the stages
-must come in order and `Shared_Step_Events` once, after the last. After each stage `igloo%source` holds that stage's
+`Shared_Step_Begin` stops on a step `give_step` has not accepted, on a stage count other than the one `next_step`
+was offered for, on a previous step not ended and on a run with an offer through `add_absorption_rate` or
+`add_removal_rate` (the exchange channels of a steady run); the stages must come in order and `Shared_Step_Events`
+once, after the last, and a stage, the events or the end of a step not begun stop. The offer stops on a parcel's
+cell whose gas is not finite or not above 0 K. After each stage `igloo%source` holds that stage's
 rates on the geometry cells (deposited with the volume partition, not mollified), which `gas_rate` returns; each
 stage allocates them anew. The deposits are atomic updates of shared arrays: one thread repeats them bit for bit,
 more threads can change the last bits of a cell's sum from run to run.
@@ -369,8 +376,9 @@ The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat`,
 the columns of the steady exit row with `M`, the parcel's mass, and `time`, its age. A new run replaces the file at its
 first step; a run continued with `read_population` appends to it. A binary population file named by
 `[IGLOO-Parameters] population` starts a new run (its records are replaced). `write_population` writes exactly `path`: a
-coupler that needs an atomic file writes `<file>.part` and renames it. The binary layout (version 1, stream access,
-native byte order):
+coupler that needs an atomic file writes `<file>.part` and renames it. The file is written in the machine's native
+byte order and carries no marker of it: it is read back on a machine of the same order (on another, its layout
+version reads as a different number and the file is refused). The binary layout (version 1, stream access):
 
 | Field | Type |
 | :--- | :--- |
