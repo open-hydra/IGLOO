@@ -19,6 +19,9 @@ module IGLOO_particles
     real(R8), allocatable :: stateVar(:) !> ODE state vector (IC for solver), size neq
     real(R8), allocatable :: oldstate(:) !> checkpoint at each accepted step, size neq
     real(R8)     :: timeOld = 0._R8 !> time of oldstate [s]
+    !> Time-accurate: the conserved state (x, M v, M (h + |v|^2/2)) and the step's start; npdot is then the number of
+    !  particles of the parcel, mdot its mass M [kg], time its age (< 0: a free slot)
+    real(R8)     :: taU(7) = 0._R8, taU0(7) = 0._R8
     real(R8), allocatable :: intE(:)     !> self velocity&temperature integral
     real(R8)     :: m         !> mass of the single self
     real(R8)     :: m0        !> initial mass (before mass sheddig due to breakup)

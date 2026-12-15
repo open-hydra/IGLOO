@@ -354,6 +354,31 @@ if(USE_OPENMP)
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
+# stepdrive plays a gas solver's coupler against IGLOO's time-accurate population and step interface
+# (src/lib/coupling/IGLOO_Mod_Step.f90) on a frozen gas; its cases are tests/coupling/step-*.
+add_executable(stepdrive support/stepdrive.f90)
+target_link_libraries(stepdrive PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(stepdrive PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(stepdrive PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(stepdrive PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+# A stepdrive case: the driver run(s) and the oracle are the case's check.py (it gets the driver's path).
+function(igloo_step_case name casedir labels)
+    add_test(NAME ${name}
+        COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; python3 -B check.py ${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
+    set_tests_properties(${name} PROPERTIES
+        LABELS "${labels}"
+        ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M;IGLOO_ERROR_STOP_RC=${IGLOO_ERROR_STOP_RC}"
+        TIMEOUT 600)
+endfunction()
 
 # Repeatability case: run the harness in an ISOLATED case dir, then the shared oracle.
 # The dirs under repeatability/ symlink INPUT to their parent e2e case (as khrt-e2e-euler
@@ -967,6 +992,17 @@ igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGL
 igloo_refusal_case(ta-refuse-wedge     coupling/ta-refuse-wedge     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-partbin   coupling/ta-refuse-partbin   "IGLOO: [IGLOO-Numerics] time-accurate = true writes text exit records" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-erosion   coupling/ta-refuse-erosion   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Erosion]" "unit;coupling;refusal")
+# The time-accurate population (src/lib/IGLOO_Mod_Population.f90; driver support/stepdrive.f90)
+igloo_step_case(step-pop coupling/step-pop "e2e;coupling;time-accurate")
+igloo_refusal_case(ta-refuse-outside coupling/ta-refuse-outside "the parcel lies outside the domain" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-model   coupling/ta-refuse-model   "IGLOO: [IGLOO-Numerics] time-accurate = true takes drag and heat only (ODE model 1)" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-solve   coupling/ta-refuse-solve   "IGLOO: [IGLOO-Numerics] time-accurate = true: solve is the steady sweep" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-group   coupling/ta-refuse-group   "is not a group of material A" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-group-word coupling/ta-refuse-group-word "is not a group of material A" "unit;coupling;refusal")
+igloo_step_case(step-pop-nogroup coupling/step-pop-nogroup "e2e;coupling;time-accurate")
+igloo_refusal_case(ta-refuse-header  coupling/ta-refuse-header  "the header line must be 'material x y z u v w T d N' or 'material group x y z u v w T d N'" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-tokens  coupling/ta-refuse-tokens  "10 tokens (material x y z u v w T d N), found 11" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-comma   coupling/ta-refuse-comma   "blank-separated tokens only" "unit;coupling;refusal")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")

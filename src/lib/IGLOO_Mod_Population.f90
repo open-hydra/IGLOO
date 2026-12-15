@@ -1,0 +1,485 @@
+!> The parcel population of a time-accurate run: its slots, the conserved state of a parcel and the population file
+!  (text for an initial condition, binary for a restart; one reader for both).
+module IGLOO_Mod_Population
+  use, intrinsic :: iso_fortran_env, only: R8 => real64, I4 => int32, I8 => int64
+  implicit none
+  private
+  public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation
+
+  !> The binary file's first bytes and its layout version
+  character(len=8), parameter :: POP_MAGIC = 'IGLOOPOP'
+  integer(I4),      parameter :: POP_VERSION = 1_I4
+
+contains
+
+  !> The first free slot of group gr (time < 0), else a new slot after the last; sized and set up for the group.
+  !  Serial (setup_particleODE sets the right-hand side's module state).
+  subroutine takeSlot(gr, ip)
+    use IGLOO_data_phases, only: obj_group
+    use IGLOO_particles,   only: obj_particle
+    type(obj_group), intent(inout) :: gr
+    integer,         intent(out)   :: ip
+    type(obj_particle), allocatable :: tmp(:)
+    integer :: n
+
+    do ip = 1, gr%nactive
+      if (gr%particle(ip)%time < 0._R8) exit
+    enddo
+    if (ip > gr%nactive) then
+      ip = gr%nactive + 1
+      if (.not. allocated(gr%particle)) allocate(gr%particle(0))
+      if (ip > size(gr%particle)) then
+        n = max(2*size(gr%particle), ip, 16)
+        allocate(tmp(n))
+        tmp(1:gr%nactive) = gr%particle(1:gr%nactive)
+        call move_alloc(tmp, gr%particle)
+        gr%particle(gr%nactive+1:)%time = -1._R8   !> grown slots are free (the type's default time 0 is live)
+      endif
+      gr%nactive = ip
+    endif
+    call gr%setup_particleODE(ip, ip)
+    call gr%assign_group2particle(ip, ip)
+  end subroutine takeSlot
+
+
+  !> The conserved state of a parcel at x, v, T: position, momentum M v, total energy M (h(T) + |v|^2/2), M = mdot.
+  subroutine consFromPrim(part, x, v, T, hTab)
+    use IGLOO_particles,      only: obj_particle
+    use IGLOO_Lib_Properties, only: lookupTab
+    type(obj_particle), intent(inout) :: part
+    real(R8),           intent(in)    :: x(3), v(3), T, hTab(:)
+    real(R8) :: h
+    if (part%varCp) then
+      h = lookupTab(hTab, T)
+    else
+      h = part%cp*T + part%hOff
+    endif
+    part%taU(1:3) = x
+    part%taU(4:6) = part%mdot*v
+    part%taU(7)   = part%mdot*(h + 0.5_R8*dot_product(v, v))
+  end subroutine consFromPrim
+
+
+  !> The primitive state of a parcel from its conserved one (model 1): position, velocity, enthalpy or temperature
+  !  slot, temperature, and the density and diameter of a varying density.
+  subroutine primFromCons(part, hTab, rhoTab)
+    use IGLOO_particles,      only: obj_particle
+    use IGLOO_Lib_Properties, only: tableValue, Tmin, Tmax
+    use IGLOO_variables,      only: sixOverPi, oneThird
+    type(obj_particle), intent(inout) :: part
+    real(R8),           intent(in)    :: hTab(:), rhoTab(:)
+    real(R8) :: v(3), h
+
+    v = part%taU(4:6)/part%mdot
+    h = part%taU(7)/part%mdot - 0.5_R8*dot_product(v, v)
+    part%stateVar(1:3) = part%taU(1:3)
+    part%stateVar(4:6) = v
+    call parcelTemperature(part, h, hTab)
+    if (part%varRho) then
+      part%rho = tableValue(rhoTab, Tmin, Tmax, part%tp)
+      part%d   = (sixOverPi*part%m/part%rho)**oneThird
+    endif
+  end subroutine primFromCons
+
+
+  !> A parcel's thermal state at specific enthalpy h (cp, or the table's inversion); rhsStandard inverts its Z(7) itself.
+  subroutine parcelTemperature(part, h, hTab)
+    use IGLOO_particles,      only: obj_particle
+    use IGLOO_Lib_Properties, only: comp_TfromTab
+    type(obj_particle), intent(inout) :: part
+    real(R8),           intent(in)    :: h, hTab(:)
+
+    if (part%varCp) then
+      part%hp = h
+      part%tp = comp_TfromTab(hTab, h)
+      part%stateVar(7) = h
+    else
+      part%tp = (h - part%hOff)/part%cp
+      part%stateVar(7) = part%tp
+    endif
+  end subroutine parcelTemperature
+
+
+  !> Setup of a time-accurate run: every group must be ODE model 1 without breakup (tranche A), then the initial
+  !  population of [IGLOO-Parameters] population, an empty one without the key.
+  subroutine loadPopulation(material, geoblock)
+    use IGLOO_data_phases, only: obj_material
+    use IGLOO_data_block,  only: obj_block
+    use IGLOO_variables,   only: populationFile
+    use IGLOO_Mod_MPI,     only: stop_text, mpi_is_root
+    type(obj_material), intent(inout) :: material(:)
+    type(obj_block),    intent(in)    :: geoblock(:)
+    character(len=:), allocatable :: why
+    real(R8) :: t
+    integer  :: m, g
+
+    do m = 1, size(material)
+      do g = 1, material(m)%ngroups
+        associate(gr => material(m)%group(g))
+        if (gr%evapSelect > 0 .or. gr%combSelect > 0 .or. gr%solidSelect > 0 .or. gr%brkupSelect > 0) &
+          call stop_text('IGLOO: [IGLOO-Numerics] time-accurate = true takes drag and heat only (ODE model 1): '// &
+                         'material '//trim(material(m)%matName)//' evaporates, burns, solidifies or breaks up')
+        end associate
+      enddo
+    enddo
+    if (len_trim(populationFile) == 0) then
+      if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: no [IGLOO-Parameters] population, the run starts empty'
+      return
+    endif
+    call readPopulation(material, geoblock, trim(populationFile), t, why)
+    if (len(why) > 0) call stop_text(why)
+    if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: population read from '//trim(populationFile)
+  end subroutine loadPopulation
+
+
+  !> Read a population file into the groups, replacing their parcels: binary (it begins with POP_MAGIC), else text.
+  !  time: the binary file's time [s], 0 for a text file. why = '' when read, else the reason and nothing replaced
+  !  is guaranteed only up to the line or slot named.
+  subroutine readPopulation(material, geoblock, path, time, why, binary)
+    use IGLOO_data_phases, only: obj_material
+    use IGLOO_data_block,  only: obj_block
+    type(obj_material), intent(inout) :: material(:)
+    type(obj_block),    intent(in)    :: geoblock(:)
+    character(len=*),   intent(in)    :: path
+    real(R8),           intent(out)   :: time
+    character(len=:), allocatable, intent(out) :: why
+    logical, optional,  intent(out)   :: binary    !> the file is a binary population file
+    character(len=8) :: head
+    integer :: u, ios
+
+    why = ''; time = 0._R8
+    if (present(binary)) binary = .false.
+    open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+    if (ios /= 0) then
+      why = 'IGLOO: the population file '//path//' cannot be opened'
+      return
+    endif
+    head = ''
+    read(u, iostat=ios) head
+    close(u)
+    if (ios == 0 .and. head == POP_MAGIC) then
+      if (present(binary)) binary = .true.
+      call readBinary(material, path, time, why)
+    else
+      call readText(material, geoblock, path, why)
+    endif
+  end subroutine readPopulation
+
+
+  !> The text population: the header `material x y z u v w T d N` (each parcel joins group 1 of its material) or
+  !  `material group x y z u v w T d N` (group: the material's group, 1 to its count), then one parcel per line (SI;
+  !  N the number of particles). IDs in file order from 1 within each group.
+  subroutine readText(material, geoblock, path, why)
+    use IGLOO_data_phases,    only: obj_material
+    use IGLOO_data_block,     only: obj_block
+    use IGLOO_particles,      only: obj_particle
+    use IGLOO_Lib_Statistics, only: rngSeedFor
+    use IGLOO_Mod_MPI,        only: mpi_is_root
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    type(obj_material), intent(inout) :: material(:)
+    type(obj_block),    intent(in)    :: geoblock(:)
+    character(len=*),   intent(in)    :: path
+    character(len=:), allocatable, intent(inout) :: why
+    character(len=*), parameter :: HEAD = 'material x y z u v w T d N', HEADG = 'material group x y z u v w T d N'
+    character,        parameter :: Q = achar(39)
+    character(len=1024) :: line
+    character(len=64)   :: name, gtok
+    character(len=:), allocatable :: hdr
+    real(R8) :: x(3), v(3), T, d, N
+    integer  :: u, ios, nl, nt, nTok, m, g, gi, ip
+    integer, allocatable :: noGroup(:)
+    logical  :: hasGroup
+    type(obj_particle) :: probe
+
+    do m = 1, size(material)
+      do g = 1, material(m)%ngroups
+        material(m)%group(g)%nactive = 0
+        material(m)%group(g)%nparticles = 0
+        material(m)%group(g)%lastID = 0
+      enddo
+    enddo
+    allocate(probe%stateVar(7), probe%oldstate(7))
+    open(newunit=u, file=path, status='old', action='read', form='formatted', iostat=ios)
+    read(u, '(A)', iostat=ios) line
+    if (ios /= 0) then
+      why = 'IGLOO: the population file '//path//' holds no header line'
+      close(u); return
+    endif
+    !> the header picks the form: without the group column, or with it
+    hdr = oneBlank(line)
+    if (hdr == HEAD) then
+      hasGroup = .false.; nTok = 10
+    elseif (hdr == HEADG) then
+      hasGroup = .true.; nTok = 11
+    else
+      why = 'IGLOO: population file '//path//': the header line must be '//Q//HEAD//Q//' or '//Q//HEADG//Q
+      close(u); return
+    endif
+    allocate(noGroup(size(material)))
+    noGroup = 0
+    nl = 1
+    do
+      read(u, '(A)', iostat=ios) line
+      if (ios < 0) exit
+      nl = nl + 1
+      if (ios > 0) then
+        why = 'IGLOO: the population file '//path//' cannot be read at line '//itoa(nl)
+        exit
+      endif
+      if (len_trim(line) == 0) cycle
+      !> list-directed READ takes ',' and '/' as separators ('/' ends it): whole blank-separated tokens only
+      if (scan(line, ',/') > 0) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': blank-separated tokens only (no , or /)'
+        exit
+      endif
+      nt = countTokens(line)
+      if (nt /= nTok) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': '//itoa(nTok)//' tokens ('//hdr//'), found '// &
+              itoa(nt)
+        exit
+      endif
+      gtok = '1'
+      if (hasGroup) then
+        read(line, *, iostat=ios) name, gtok, x, v, T, d, N
+      else
+        read(line, *, iostat=ios) name, x, v, T, d, N
+      endif
+      if (ios /= 0) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': a number cannot be read'
+        exit
+      endif
+      if (.not. (all(ieee_is_finite(x)) .and. all(ieee_is_finite(v)) .and. ieee_is_finite(T) .and. &
+                 ieee_is_finite(d) .and. ieee_is_finite(N) .and. T > 0._R8 .and. d > 0._R8 .and. N > 0._R8)) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': x, u finite, T, d and N positive and finite'
+        exit
+      endif
+      m = 0
+      do g = 1, size(material)
+        if (trim(material(g)%matName) == trim(name)) m = g
+      enddo
+      if (m == 0) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': no material '//trim(name)
+        exit
+      endif
+      if (material(m)%bornOnly) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': material '//trim(name)// &
+              ' has no group (a born-only line)'
+        exit
+      endif
+      !> the group: digits only (a list-directed read of 1.5 gives 1 under ifx), 1 to the material's count
+      gi = 0
+      if (len_trim(gtok) <= 9 .and. verify(trim(gtok), '0123456789') == 0) then
+        read(gtok, *, iostat=ios) gi
+        if (ios /= 0) gi = 0
+      endif
+      if (gi < 1 .or. gi > material(m)%ngroups) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': group '//trim(gtok)//' is not a group of '// &
+              'material '//trim(name)//' (1 to '//itoa(material(m)%ngroups)//')'
+        exit
+      endif
+      if (.not. hasGroup) noGroup(m) = noGroup(m) + 1
+      probe%stateVar(1:3) = x; probe%oldstate(1:3) = x; probe%oldstate(4:6) = v
+      probe%i = 0; probe%exitFace = 0
+      if (.not. probe%findParticle(geoblock)) then
+        why = 'IGLOO: population file '//path//', line '//itoa(nl)//': the parcel lies outside the domain'
+        exit
+      endif
+      associate(gr => material(m)%group(gi))
+      call takeSlot(gr, ip)
+      associate(part => gr%particle(ip))
+      gr%lastID = gr%lastID + 1
+      part%ID = gr%lastID; part%parentID = 0; part%newborn = .false.
+      part%rngState = rngSeedFor(gr%famID, part%ID)
+      part%i = probe%i; part%iold = probe%i; part%igas = 0; part%exitFace = 0; part%gasExitFace = 0
+      part%gone = .false.; part%wasin = .true.; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
+      part%time = 0._R8; part%timeOld = 0._R8; part%angle = 0._R8; part%Af = 0._R8
+      part%tp = T; part%d = d
+      call part%computeMass(material(m)%rhoTab)
+      part%npdot = N
+      part%mdot  = N*part%m
+      call consFromPrim(part, x, v, T, material(m)%hTab)
+      part%taU0 = part%taU
+      call primFromCons(part, material(m)%hTab, material(m)%rhoTab)
+      part%oldstate = part%stateVar
+      end associate
+      gr%nparticles = gr%nparticles + 1
+      end associate
+    enddo
+    close(u)
+    !> without the column, one notice per material of several groups
+    if (len(why) > 0 .or. .not. mpi_is_root) return
+    do m = 1, size(material)
+      if (noGroup(m) > 0 .and. material(m)%ngroups > 1) &
+        write(*,'(A)') ' [IGLOO] '//itoa(noGroup(m))//' parcels of '//trim(material(m)%matName)// &
+                       ' read without a group: assigned to group 1 of '//itoa(material(m)%ngroups)
+    enddo
+  end subroutine readText
+
+
+  !> The binary population (layout in writePopulation): every slot of every group back in its place.
+  subroutine readBinary(material, path, time, why)
+    use IGLOO_data_phases, only: obj_material
+    use IGLOO_particles,   only: obj_particle
+    type(obj_material), intent(inout) :: material(:)
+    character(len=*),   intent(in)    :: path
+    real(R8),           intent(out)   :: time
+    character(len=:), allocatable, intent(inout) :: why
+    character(len=8) :: head
+    character(len=:), allocatable :: name
+    integer(I4) :: ver, nmat, nlen, ng, lastID, nslot, id, loc(4)
+    integer(I8) :: rng
+    real(R8)    :: r(12)
+    character   :: extra
+    type(obj_particle), allocatable :: tmp(:)
+    integer :: u, ios, m, g, ip
+
+    open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+    read(u, iostat=ios) head, ver
+    if (ios /= 0) goto 900
+    if (ver /= POP_VERSION) then
+      why = 'IGLOO: the population file '//path//' has layout version '//itoa(int(ver))//', this IGLOO reads '// &
+            itoa(int(POP_VERSION))
+      close(u); return
+    endif
+    read(u, iostat=ios) time, nmat
+    if (ios /= 0) goto 900
+    if (nmat /= size(material)) then
+      why = 'IGLOO: the population file '//path//' holds '//itoa(int(nmat))//' materials, the run '// &
+            itoa(size(material))
+      close(u); return
+    endif
+    do m = 1, size(material)
+      read(u, iostat=ios) nlen
+      if (ios /= 0 .or. nlen < 0) goto 900
+      if (allocated(name)) deallocate(name)
+      allocate(character(len=nlen) :: name)
+      read(u, iostat=ios) name, ng
+      if (ios /= 0) goto 900
+      if (name /= trim(material(m)%matName) .or. ng /= material(m)%ngroups) then
+        why = 'IGLOO: the population file '//path//': material '//itoa(m)//' is '//name//' with '// &
+              itoa(int(ng))//' group(s), the run''s '//trim(material(m)%matName)//' has '//itoa(material(m)%ngroups)
+        close(u); return
+      endif
+      do g = 1, material(m)%ngroups
+        associate(gr => material(m)%group(g))
+        read(u, iostat=ios) lastID, nslot
+        if (ios /= 0 .or. nslot < 0) goto 900
+        if (.not. allocated(gr%particle)) allocate(gr%particle(0))
+        if (size(gr%particle) < nslot) then
+          allocate(tmp(nslot))
+          call move_alloc(tmp, gr%particle)
+        endif
+        gr%nactive = int(nslot); gr%nparticles = 0; gr%lastID = int(lastID)
+        if (nslot > 0) then
+          call gr%setup_particleODE(1, int(nslot))
+          call gr%assign_group2particle(1, int(nslot))
+        endif
+        do ip = 1, int(nslot)
+          read(u, iostat=ios) id, loc, rng, r
+          if (ios /= 0) goto 900
+          associate(part => gr%particle(ip))
+          part%ID = int(id); part%i = int(loc); part%rngState = rng
+          part%time = r(1); part%npdot = r(2); part%mdot = r(3); part%m = r(4); part%d = r(5)
+          part%taU = r(6:12); part%taU0 = part%taU
+          part%parentID = 0; part%newborn = .false.; part%iold = part%i; part%igas = 0
+          part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
+          part%gone = part%time < 0._R8; part%wasin = .not. part%gone
+          if (.not. part%gone) then
+            call primFromCons(part, material(m)%hTab, material(m)%rhoTab)
+            part%oldstate = part%stateVar; part%timeOld = part%time
+            gr%nparticles = gr%nparticles + 1
+          endif
+          end associate
+        enddo
+        end associate
+      enddo
+    enddo
+    read(u, iostat=ios) extra
+    close(u)
+    if (ios == 0) why = 'IGLOO: the population file '//path//' holds bytes past its last slot'
+    return
+900 continue
+    close(u)
+    why = 'IGLOO: the population file '//path//' ends before its last slot'
+  end subroutine readBinary
+
+
+  !> Write the population to path (exactly that file). Layout, stream access, native byte order:
+  !    'IGLOOPOP' (8 bytes) | version int32 = 1 | time real64 | nmat int32
+  !    per material: nameLen int32 | name (nameLen bytes) | ngroups int32
+  !      per group: lastID int32 | nslot int32
+  !        per slot 1..nslot (free slots too, time < 0): ID int32 | i(1:4) int32 | rngState int64 |
+  !          time, N, M, m, d, U(1:7) real64 (U = x(3), P(3), E)      -> 124 bytes a slot
+  subroutine writePopulation(material, path, time)
+    use IGLOO_data_phases, only: obj_material
+    use IGLOO_Mod_MPI,     only: stop_text
+    type(obj_material), intent(in) :: material(:)
+    character(len=*),   intent(in) :: path
+    real(R8),           intent(in) :: time
+    integer :: u, ios, m, g, ip
+
+    open(newunit=u, file=path, status='replace', access='stream', form='unformatted', action='write', iostat=ios)
+    if (ios /= 0) call stop_text('IGLOO: cannot write the population file '//path)
+    write(u) POP_MAGIC, POP_VERSION, time, int(size(material), I4)
+    do m = 1, size(material)
+      write(u) int(len_trim(material(m)%matName), I4), trim(material(m)%matName), int(material(m)%ngroups, I4)
+      do g = 1, material(m)%ngroups
+        associate(gr => material(m)%group(g))
+        write(u) int(gr%lastID, I4), int(gr%nactive, I4)
+        do ip = 1, gr%nactive
+          associate(part => gr%particle(ip))
+          write(u) int(part%ID, I4), int(part%i, I4), part%rngState, part%time, part%npdot, part%mdot, part%m, &
+                   part%d, part%taU
+          end associate
+        enddo
+        end associate
+      enddo
+    enddo
+    close(u)
+  end subroutine writePopulation
+
+
+  !> The blank-separated tokens of a line, joined by one blank.
+  pure function oneBlank(line) result(s)
+    character(len=*), intent(in)  :: line
+    character(len=:), allocatable :: s
+    logical :: inTok
+    integer :: k
+    s = ''; inTok = .false.
+    do k = 1, len_trim(line)
+      if (line(k:k) == ' ' .or. line(k:k) == achar(9)) then
+        inTok = .false.
+      else
+        if (.not. inTok .and. len(s) > 0) s = s//' '
+        inTok = .true.; s = s//line(k:k)
+      endif
+    enddo
+  end function oneBlank
+
+
+  !> The blank-separated tokens of a line.
+  pure integer function countTokens(line) result(n)
+    character(len=*), intent(in) :: line
+    logical :: inTok
+    integer :: k
+    n = 0; inTok = .false.
+    do k = 1, len_trim(line)
+      if (line(k:k) == ' ' .or. line(k:k) == achar(9)) then
+        inTok = .false.
+      elseif (.not. inTok) then
+        inTok = .true.; n = n + 1
+      endif
+    enddo
+  end function countTokens
+
+
+  !> An integer as text.
+  pure function itoa(i) result(s)
+    integer, intent(in) :: i
+    character(len=:), allocatable :: s
+    character(len=16) :: buf
+    write(buf, '(I0)') i
+    s = trim(buf)
+  end function itoa
+
+end module IGLOO_Mod_Population

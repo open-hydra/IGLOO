@@ -90,6 +90,7 @@ contains
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
     use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
+    use IGLOO_Mod_Population, only: loadPopulation
     use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion
     use Lib_ORION_data
     implicit none
@@ -236,6 +237,12 @@ contains
         associate(gr => self%material(m)%group(g))
         gr%gID   = g
         gr%famID = fam
+        if (timeAccurate) then
+          !> Time-accurate: no pinned population; the parcels come from the population file
+          gr%nparticles = 0
+          gr%nactive    = 0
+          allocate(gr%particle(0))
+        else
         call pin_particles(gr, self%geoblock, self%gasblock, method, pos0,vel0,temp0,mdot,diam, fam, gr%nparticles)
         !> A boundary parcel of a cell that injects nothing for this family -- a 401 of field 1 zero (ATLAS's 401 of
         !  krho 0, a phase without inlet keys at an inflow grain), a 402/403 of gp zero -- would carry zero mass from
@@ -244,6 +251,7 @@ contains
         call dropZeroFlow(gr, self%geoblock, fam, nDrop)
         if (mpi_is_root .and. nDrop > 0) write(*,'(A,I0,A,I0,A)') ' [IGLOO] family ', fam, ': ', nDrop, &
           ' parcel(s) of inlet cells with a zero loading (field 1 = 0) not injected'
+        endif
         !> Pin-time census, never overwritten.
         gr%nInjected = gr%nparticles
         gr%lastID    = gr%nInjected
@@ -283,6 +291,8 @@ contains
     do m = 1, nm
       self%material(m)%birthBase = resCount(m)
     enddo
+    !> Time-accurate: model 1 only (tranche A), then the initial population
+    if (timeAccurate) call loadPopulation(self%material, self%geoblock)
     call tm_phase(TM_IDLE)
     self%staticDone = .true.
 
@@ -292,7 +302,7 @@ contains
   !> Per-sweep state restore: puts the pinned population back to its injection state and
   !  re-imports the gas when `external_gas` is given. Must run before every `solve`.
   subroutine reset_state(self, external_gas)
-    use IGLOO_variables,      only: nm, nb
+    use IGLOO_variables,      only: nm, nb, timeAccurate
     use IGLOO_allocation,     only: import_gas
     use IGLOO_Lib_Statistics, only: rngSeedFor
     use Lib_ORION_data
@@ -315,6 +325,8 @@ contains
     do b = 1, nb
       self%gasblock(b)%ghostExternal = .false.
     enddo
+    !> Time-accurate: the population persists; the step interface advances it (IGLOO_Mod_Step).
+    if (timeAccurate) return
 
     !> Absorption and removal: the mass each material held per cell last sweep, the shares of this sweep's.
     call keepHeldMass(self%source)
@@ -1284,10 +1296,18 @@ contains
     use IGLOO_Mod_MPI,     only: mpi_is_root, mpi_barrier_env
     use IGLOO_Mod_Timing,  only: tm_phase, tm_report, TM_WRITE
     use IGLOO_Lib_Erosion, only: erosionOn
+    use IGLOO_variables,   only: timeAccurate
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=:), allocatable :: ftag
 
+    !> Time-accurate: the last stage's source (the exit records are written at every step's events). No solve runs,
+    !  so set_output's choice and tag reach none of it: the file is untagged (source.tec, or .szplt by field-format).
+    if (timeAccurate) then
+      if (mpi_is_root .and. allocated(self%source(1)%sourceMom)) &
+        call write_outfield(self%material, self%geoblock, self%source, self%euler, .true., .false.)
+      return
+    endif
     !> A solve that wrote no particle file: no grid file, no merge, no report (set_output; the same on every rank)
     if (.not. self%wroteLast) then
       if (mpi_is_root) write(*,'(A)') ' [IGLOO] writeout: the last sweep wrote no file'
