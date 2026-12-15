@@ -39,6 +39,7 @@ cases have their own decks.
 | `step-pop-binary/` | a binary population named by `[IGLOO-Parameters] population` starts a new run: exit records replaced, the same run as from the text | the notice; the sentinel gone; final population bytes equal |
 | `step-radiation/` | a radiating material: the offer's linearised radiation, the stage's exact one, the books | closed-form offer and one-step temperatures; books 1e-12 |
 | `step-lost/` | a parcel no cell holds at the end of a step (planted by the driver): bc 0 and one warning for the step | the warning lines; the exit records; live counts |
+| `step-stage-gas/` | which gas a stage reads on a non-uniform gas: past a 101 and a 201 face, in the next cell; the order at gas order 2 | a replica of the rows at gas order 1 (1e-12); the exact solution at gas order 2 |
 | `step-zero-time/` | a parcel at time 0 is live (text and binary) | $1 - \Delta t/\tau$ after one step |
 | `step-events-e1/`, `step-events-e2/` | end of step: 101 connection, 201 periodic, exit with its record, mirror at a 300 plane | ballistic positions |
 | `step-events-e2s/` | a stage state past a symmetry plane is looked up in its mirror image | the same rows in Python (`step_tools.mirror_leg`) |

@@ -64,6 +64,86 @@ def mirror_leg(p, dt, ns, x0, v0, d, n, ly, mirror_lookup=True):
     return U, G, P0
 
 
+def read_solfile(path):
+    """The blocks of a BLOCK-packed Tecplot solfile (tests/tools/make_box_case.py): per block its node counts
+    (I, J, K), the node coordinates along each axis of an axis-aligned box (xs, ys, zs) and the cell-centred
+    variables by name, flat with i fastest."""
+    names, blocks, vals, dims = None, [], [], None
+
+    def flush():
+        if dims is None:
+            return
+        I, J, K = dims
+        nn, nc = I * J * K, (I - 1) * (J - 1) * (K - 1)
+        it = iter(vals)
+        b = {"dims": dims}
+        for n in names:
+            b[n] = [next(it) for _ in range(nn if n in ("X", "Y", "Z") else nc)]
+        b["xs"] = b["X"][0:I]
+        b["ys"] = [b["Y"][I * j] for j in range(J)]
+        b["zs"] = [b["Z"][I * J * k] for k in range(K)]
+        blocks.append(b)
+
+    for ln in open(path).read().split("\n"):
+        t = ln.strip()
+        if t.upper().startswith("VARIABLES"):
+            names = [w.strip().strip('"') for w in t.split("=", 1)[1].split(",")]
+        elif t.upper().startswith("ZONE"):
+            flush()
+            vals = []
+            kv = dict(w.split("=", 1) for w in t.replace(" ", "").split(",") if "=" in w)
+            kv = {k.upper(): v for k, v in kv.items()}
+            dims = (int(kv["I"]), int(kv["J"]), int(kv["K"]))
+        elif t and (t[0].isdigit() or t[0] in "-+."):
+            vals.extend(float(w) for w in t.split())
+    flush()
+    return blocks
+
+
+def box_cell(blocks, x):
+    """(block index from 0, i, j, k from 0) of the axis-aligned block cell holding x, y taken modulo the box's height
+    (periodic y faces); None outside every block."""
+    ly = blocks[0]["ys"][-1] - blocks[0]["ys"][0]
+    y = blocks[0]["ys"][0] + (x[1] - blocks[0]["ys"][0]) % ly
+    for ib, b in enumerate(blocks):
+        idx = []
+        for q, ax in zip((x[0], y, x[2]), (b["xs"], b["ys"], b["zs"])):
+            if not ax[0] <= q < ax[-1]:
+                break
+            idx.append(max(i for i in range(len(ax) - 1) if ax[i] <= q))
+        if len(idx) == 3:
+            return (ib,) + tuple(idx)
+    return None
+
+
+def stage_gas_leg(blocks, p, dt, ns, x0, v0, T0, d, n, frozen=False):
+    """One parcel on a frozen gas of cell values (gas order 1), Stokes drag and Nu = 2 heat, stepped with the p-stage
+    rows: each stage takes the gas of the cell that holds its input state (y modulo the height; frozen: the cell of
+    the step's start state), and the end of each step wraps y into the box. Returns the final position, velocity and
+    temperature."""
+    m = mass(d, 1.0)
+    M = n * m
+    ly = blocks[0]["ys"][-1] - blocks[0]["ys"][0]
+    U = list(x0) + [M * q for q in v0] + [M * (CP * T0 + 0.5 * sum(q * q for q in v0))]
+    for _ in range(ns):
+        U0 = list(U)
+        for c in RK[p]:
+            v = [U[3 + i] / M for i in range(3)]
+            T = (U[6] / M - 0.5 * sum(q * q for q in v)) / CP
+            ib, i, j, k = box_cell(blocks, U0[0:3] if frozen else U[0:3])
+            b = blocks[ib]
+            nx, ny = b["dims"][0] - 1, b["dims"][1] - 1
+            q = i + nx * (j + ny * k)
+            ug = (b["U"][q], b["V"][q], b["W"][q])
+            a = [18.0 * b["MIL"][q] / (RHO * d * d) * (ug[s] - v[s]) for s in range(3)]
+            hdot = 2.0 * b["KL"][q] * PI * d * (b["T"][q] - T) / m
+            rate = v + [M * a[s] for s in range(3)] + [M * (hdot + sum(v[s] * a[s] for s in range(3)))]
+            U = [U0[s] + c * (U[s] - U0[s] + dt * rate[s]) for s in range(7)]
+        U[1] = blocks[0]["ys"][0] + (U[1] - blocks[0]["ys"][0]) % ly
+    v = [U[3 + i] / M for i in range(3)]
+    return U[0:3], v, (U[6] / M - 0.5 * sum(q * q for q in v)) / CP
+
+
 def run(drv, args, tag, threads=None, expect_rc=0, fails=None):
     """Run the driver in the case directory; keep its stdout, stderr and step log as OUTPUT/<tag>.{out,err,log}."""
     env = dict(os.environ)

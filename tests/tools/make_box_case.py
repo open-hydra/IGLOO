@@ -30,7 +30,7 @@ Geometry / BCs:
   - --stretch R: the right half of the cells along x (block 2 with --blocks 2) R times as long as
     the left half, Lx unchanged; --gradient G: the gas temperature varies linearly along x,
     T = T_g + G*x at each cell centre (G in K/m); --zgradient G adds G*z, --wave-y A adds
-    A*cos(2*pi*y/Ly), both at the cell centres.
+    A*cos(2*pi*y/Ly + PHASE) (--wave-phase PHASE, default 0), both at the cell centres.
   - --blocks 2 --rotate2 y: block 2 rotated 180 degrees about the y axis -- its node (i, j, k) at
     (Lx - i*dx, j*dy, Lz - k*dz), its nodes and cell values written in its own index order; its
     face 1 (x = Lx) is the outlet and its face 2 (x = Lx/2) the 101 connection, block 1's face-2 cell
@@ -63,7 +63,7 @@ gas vars are set to SI constants, particle vars to 0.
 Usage:
     make_box_case.py <out_dir> [--kv KV] [--kt KT] [--rp RP] [--alpha A [--beta B]] [--blocks 2] [--tg TG]
                      [--nx NX] [--ny NY] [--nz NZ] [--overlap N [--shift S] [--rim]] [--families F]
-                     [--stretch R] [--gradient G] [--zgradient G] [--wave-y A] [--rotate2 y]
+                     [--stretch R] [--gradient G] [--zgradient G] [--wave-y A [--wave-phase P]] [--rotate2 y]
                      [--outlet-code C] [--ug U] [--u2 U2] [--ygrade G] [--mesh-only] [--sym-face F]
                      [--no-inlet] [--family-kt KT1,KT2,...] [--family-rp RP1,RP2,...] [--periods P]
                      [--rp-sweep R1,R2,...] [--rho R] [--kl K] [--gam G] [--polar R1,R2,THETA]
@@ -92,6 +92,7 @@ Usage:
         --gradient : gas temperature gradient along x [K/m] (default 0: uniform)
         --zgradient : gas temperature gradient along z [K/m] (default 0)
         --wave-y : amplitude of a cos(2*pi*y/Ly) wave added to the gas temperature [K] (default 0)
+        --wave-phase : the wave's phase [rad], cos(2*pi*y/Ly + PHASE) (default 0)
         --rotate2 : y -- with --blocks 2, block 2 rotated 180 degrees about y (default: not rotated)
         --outlet-code : the code of the outlet face's records, header only (default 400)
         --ug : gas x-velocity [m/s] (default 10)
@@ -244,7 +245,7 @@ def block_nodes(b, i0, ncx, ncy, sh, nx, ny, nz, stretch, rotated, ygrade, perio
 
 def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift=0.0, rim=False,
                   stretch=1.0, gradient=None, zgradient=0.0, wave_y=0.0, rotate2=None, ug=None, ygrade=1.0, xnodes=None,
-                  u2=None, periods=1, rho=None, kl=None, gam=None, polar=None):
+                  u2=None, periods=1, rho=None, kl=None, gam=None, polar=None, wave_phase=0.0):
     """xnodes: the x of every node along x of a one-block box (nx + 1 values), in place of the uniform ones;
     periods: the ny rows span that many periods of LY; polar: (R1, R2, THETA), the nodes' (y, z) mapped to
     (r cos theta, r sin theta) with r = R1 + (R2 - R1) y/LY, theta = THETA z/LZ."""
@@ -305,7 +306,10 @@ def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift
                                 if zgradient:
                                     t = t + zgradient * 0.5 * (zs[k] + zs[k + 1])
                                 if wave_y:
-                                    t = t + wave_y * math.cos(2.0 * math.pi * 0.5 * (ys[j] + ys[j + 1]) / LY)
+                                    arg = 2.0 * math.pi * 0.5 * (ys[j] + ys[j + 1]) / LY
+                                    if wave_phase:
+                                        arg = arg + wave_phase
+                                    t = t + wave_y * math.cos(arg)
                                 buf.append(f"  {t:.15E}\n")
                     f.writelines(buf)
                     continue
@@ -458,6 +462,8 @@ def main():
     p.add_argument("--zgradient", type=float, default=0.0, help="gas temperature gradient along z [K/m]")
     p.add_argument("--wave-y", type=float, default=0.0,
                    help="amplitude of a cos(2*pi*y/Ly) wave added to the gas temperature [K]")
+    p.add_argument("--wave-phase", type=float, default=0.0,
+                   help="phase of the --wave-y wave [rad]: cos(2*pi*y/Ly + PHASE)")
     p.add_argument("--rotate2", choices=("y",), default=None,
                    help="with --blocks 2: block 2 rotated 180 degrees about the y axis")
     p.add_argument("--outlet-code", type=int, default=BCDEF_WALL,
@@ -560,7 +566,7 @@ def main():
                                           rim=a.rim, stretch=a.stretch, gradient=a.gradient,
                                           zgradient=a.zgradient, wave_y=a.wave_y, rotate2=a.rotate2,
                                           ug=a.ug, ygrade=a.ygrade, u2=a.u2, periods=a.periods,
-                                          rho=a.rho, kl=a.kl, gam=a.gam, polar=polar)
+                                          rho=a.rho, kl=a.kl, gam=a.gam, polar=polar, wave_phase=a.wave_phase)
     n_inlet = write_bc(os.path.join(a.out_dir, "bc.txt"), a.kv, a.kt, a.rp, a.alpha,
                        periodic_y=a.periodic_y, blocks=a.blocks, nx=a.nx, ny=nyt, nz=a.nz,
                        overlap=a.overlap, shift=a.shift, rim=a.rim, families=a.families,

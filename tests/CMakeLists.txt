@@ -15,8 +15,8 @@
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
-#                       offer,begin,sequence,stages,pop-cells,offer-gas,pop-binary,radiation,lost,zero-time,events-e1,
-#                       events-e2,events-e2s,restart}; ta-refuse-* (19 refusals)
+#                       offer,begin,sequence,stages,pop-cells,offer-gas,pop-binary,radiation,lost,stage-gas,zero-time,
+#                       events-e1,events-e2,events-e2s,restart}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 14 two-sweep cases
 #
@@ -1028,6 +1028,8 @@ igloo_step_case(step-pop-binary  coupling/step-pop-binary  "e2e;coupling;time-ac
 igloo_step_case(step-radiation   coupling/step-radiation   "e2e;coupling;time-accurate")
 # A parcel no cell holds at the end of a step: bc 0 in the exit records and one warning for the step
 igloo_step_case(step-lost        coupling/step-lost        "e2e;coupling;time-accurate")
+# Which gas a stage reads: past a 101 and a 201 face (a replica at gas order 1), the order at gas order 2
+igloo_step_case(step-stage-gas   coupling/step-stage-gas   "e2e;coupling;time-accurate")
 igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
 # End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
 igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")
