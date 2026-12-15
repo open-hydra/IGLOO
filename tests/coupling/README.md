@@ -16,3 +16,24 @@ when one fails.
 | `exchange-remove-ord2/` | `standard/drag-stokes` | `exchange-remove` at gas-order 2 |
 
 Run: `./tests/test.sh coupling`. What they show: [Coupling & Outputs](../../docs/vv/coupling.md#exchange-channels).
+
+## The time-accurate population and the step interface
+
+`../support/stepdrive.f90` plays a gas solver's coupler against `src/lib/coupling/IGLOO_Mod_Step.f90` on the frozen
+gas of a case's `INPUT/solfile.tec`: `stepdrive pop|run|offer|begin ...`, its numbers in `OUTPUT/step-log.txt`. Each
+`step-*` case is the driver run(s) of its `check.py`, which holds the oracle (`../tools/step_tools.py`: the step log,
+the binary population decoder, the closed forms). Deck A (`step-deck-a/`) is a box at rest at 600 K; the events
+cases have their own decks.
+
+| Case | Gates | Oracle |
+| :--- | :--- | :--- |
+| `step-pop/`, `step-pop-nogroup/` | the population file: text with and without the group column, written, read back, written again | the bytes of the binary file decoded against the text; write-read-write a fixed point |
+| `step-order-slip/`, `step-order-heat/` | the shared step's order for 1, 2, 3 stages: slip, heat at zero slip, both | the exact discrete factor (Taylor polynomial of $e^{-z}$) to 1e-12; error ratios at halved steps |
+| `step-books/`, `step-books-ord2/` | gas + parcels conserve momentum and energy at every stage, gas order 1 and 2; the deposit's sign and value | the driver's gas books with the same rows, to 1e-12; $M v/\tau$ per cell |
+| `step-offer/` | `next_step`'s offer, its invariance, `relaxation_time`, `give_step`'s answers | the cell rate bound with Ranz-Marshall at the parcel's Reynolds number |
+| `step-begin/` | a step begun without `give_step` stops | `tools/check_refusal.py` |
+| `step-zero-time/` | a parcel at time 0 is live (text and binary) | $1 - \Delta t/\tau$ after one step |
+| `step-events-e1/`, `step-events-e2/` | end of step: 101 connection, 201 periodic, exit with its record, mirror at a 300 plane | ballistic positions |
+| `step-events-e2s/` | a stage state past a symmetry plane is looked up in its mirror image | the same rows in Python (`step_tools.mirror_leg`) |
+| `step-restart/` | 10 + 10 steps through a binary population file = 20 steps, exit records included | byte comparison at one thread |
+| `ta-refuse-*/` (18) | what a time-accurate run refuses at set-up (keys, models, meshes, a bad population file) and `solve` | `tools/check_refusal.py` |
