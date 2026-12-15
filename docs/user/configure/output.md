@@ -10,11 +10,45 @@ in [Output Files](../reference/output-files.md).
 | `out-file` | `E+S` | which fields: `E` the Eulerian fields of the particles, `S` the source fields of the gas, `E+S` both (also `S+E`, `ES`, `SE`, `ALL`, `both`, any case). Another word stops the run |
 | `out-traj` | `on` | the trajectory files |
 | `out-scatter` | `on` | the scatter cloud |
+| `out-injection` | `on` | the injection records, `injection-<mat>.dat`: the state of every injected parcel as it enters ([Injection records](../reference/output-files.md#injection-records)) |
+| `traj-variables` | `mech thermo` | the column groups of the trajectory, scatter and snapshot rows, any of `mech`, `thermo`, `adim`; `all` for the three, `none` for none ([Row variables](#row-variables)). Another word stops the run |
+| `stokes-length` | — | the length $L$ [m] of the Stokes number of `adim`; absent or ≤ 0: the shortest edge of the parcel's cell |
 | `out-time` | `off` | `on` adds the parcel's time [s], after the column `ID`, to every trajectory and exit row |
 | `plane-x` | — | planes normal to $x$ at the listed positions [m], e.g. `plane-x = 0.001 0.18`: one record per crossing in `planes-<mat>.dat` ([Plane crossings](../reference/output-files.md#plane-crossings)). An empty value or a word that is not a number stops the run |
 | `timers` | `off` | `on` prints the wall time of each phase, the parcel counts and the load balance after each write ([Parallelization](../../development/parallelization.md#per-phase-timers)) |
 
 The exit records (`outloc-<mat>.dat`) are always written.
+
+## Row variables
+
+`traj-variables` chooses what a row of `trajectories-<mat>.dat`, `scatter-<mat>.dat` and `snapshot-<mat>.dat` holds,
+by groups, the way `wall-variables` does for MOSE's wall file. Every row holds `X Y Z`, the diameter `d_p`, the particle mass `m_p`
+and the `ID`. The groups add their columns in this order, whatever the order of the words:
+
+```ini
+[IGLOO-IO]
+traj-variables = mech thermo adim
+```
+
+| Group | Columns | Where |
+| :--- | :--- | :--- |
+| `mech` | `U V W`, the velocity [m/s] | after `X Y Z` |
+| `thermo` | `T`, the temperature [K]; `T_s`, the surface temperature of a `P2T` material | `T` before `d_p`; `T_s` after the time and `f` |
+| `adim` | `St`, `Re_p`, `Ma_p`; `Nu` with `thermo`; `We`, `Oh` for a material that breaks up | at the end of the row (before the scatter cloud's `weight`) |
+
+The default, `mech thermo`, is the row described in [Output Files](../reference/output-files.md#the-rows). The numbers
+of `adim` take the gas where the parcel is, $s = |\mathbf u_g - \mathbf u_p|$ the slip:
+
+| Column | Number | Written |
+| :--- | :--- | :--- |
+| `St` | Stokes, $\rho_p d^2 |\mathbf u_g|/(18 \mu_g L)$, $L$ = `stokes-length` or the shortest edge of the parcel's cell | always |
+| `Re_p` | Reynolds, $\rho_g s d/\mu_g$ | always |
+| `Ma_p` | Mach, $s/\sqrt{\gamma R T_g}$ | always |
+| `Nu` | Nusselt, of the heat-transfer law in force (0 with `NoHeat`) | with `thermo` |
+| `We` | Weber, $\rho_g s^2 d/\sigma$ | a material with a breakup model |
+| `Oh` | Ohnesorge, $\mu_p/\sqrt{\rho_p \sigma d}$ | a material with a breakup model |
+
+The exit, plane and injection records keep their columns.
 
 ## Trajectory rows
 

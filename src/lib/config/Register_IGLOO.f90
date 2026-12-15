@@ -12,7 +12,7 @@ module IGLOO_Register
   integer,           target :: d_i(20)
   real(R8),          target :: d_r(64)
   real(R8),          target :: d_a(48,3)
-  character(len=64), target :: d_s(30)
+  character(len=64), target :: d_s(32)
 
 contains
 
@@ -56,6 +56,18 @@ contains
       'Write per-material trajectories-*.dat','on, off',.false.)
     call reg%add('IGLOO-IO','out-scatter',d_s(4),'on', &
       'Write per-material scatter-*.dat number-density point cloud','on, off',.false.)
+    call reg%add('IGLOO-IO','out-injection',d_s(31),'on', &
+      'Write per-material injection-*.dat: one record per injected parcel, its state at injection (position, '// &
+      'velocity, temperature, diameter, particle mass, mass flow, number rate, ID)','on, off',.false.)
+    call reg%add('IGLOO-IO','traj-variables',d_s(32),'mech thermo', &
+      'Column groups of the trajectory, scatter and snapshot rows, space-separated, after X Y Z (d_p, m_p and ID '// &
+      'always follow): mech = U V W; thermo = T (and a P2T material''s surface temperature); adim, at the row''s '// &
+      'end = the Stokes number, the Reynolds and Mach numbers of the slip, the Nusselt number with thermo, the '// &
+      'Weber and Ohnesorge numbers for a material that breaks up; all = the three; none = no group', &
+      'mech, thermo, adim, all, none',.false.)
+    call reg%add('IGLOO-IO','stokes-length',d_r(41),'-1', &
+      'Length L [m] of the Stokes number rho_p d^2 |u_g|/(18 mu_g L) of traj-variables = adim; <= 0 or absent = the '// &
+      'shortest edge of the parcel''s cell','',.false.)
     call reg%add('IGLOO-IO','timers',d_s(24),'off', &
       'Print [IGLOO-timing] lines after each output write: wall time per phase, parcel count and '// &
       'integration time per thread and per rank, rank imbalance, allocated array sizes','on, off',.false.)
@@ -176,11 +188,11 @@ contains
     call reg%add('IGLOO-Erosion','model',d_s(26),'-', &
       'Wall erosion model, one token per material of the phase file (any case): Oka (Oka et al. 2005), '// &
       'Neilson-Gilchrist (Neilson and Gilchrist 1968) or none; the section present writes OUTPUT/wall.tec '// &
-      '(per wall face cell: er-<mat> and g-<mat> of every material, rdot), absent = no erosion', &
+      '(per wall face cell: g-<mat> of every material, g-ero, rdot), absent = no erosion', &
       'Oka, Neilson-Gilchrist, none',.false.)
     call reg%add('IGLOO-Erosion','wall-density',d_r(28),'0', &
-      'Density of the wall material [kg/m^3], the same for every wall: rdot = sum over the materials of '// &
-      'g-<mat>*er-<mat>/wall-density; required (> 0) with the section','',.false.)
+      'Density of the wall material [kg/m^3], the same for every wall: rdot = g-ero/wall-density; '// &
+      'required (> 0) with the section','',.false.)
     call reg%add('IGLOO-Erosion','Hv',d_r(29),'0', &
       'Oka: Vickers hardness of the wall [GPa], one value for every wall; required (> 0) with an Oka material','',.false.)
     call reg%add('IGLOO-Erosion','a',d_r(30),'0', &

@@ -35,13 +35,13 @@ $\dot m_p = \dot n_p\, m_p$, its eroded flow $\dot m_p E$.
 Per wall face cell and material, over the material's parcels $p$ that hit it:
 
 $$
-er = \frac{\sum_p \dot m_p E_p}{\sum_p \dot m_p}, \qquad
 g = \frac{\sum_p \dot m_p}{A}, \qquad
-\dot r = \frac{1}{\rho_w}\sum_\mathrm{materials} g\,er,
+g_\mathrm{ero} = \frac{1}{A}\sum_\mathrm{materials}\sum_p \dot m_p E_p, \qquad
+\dot r = \frac{g_\mathrm{ero}}{\rho_w},
 $$
 
-the mass-weighted erosion ratio, the incident mass flux ($A$ the face area of the cell) and the recession rate of the
-wall, $\rho_w$ the wall density.
+the incident mass flux of the material ($A$ the face area of the cell), the eroded mass flux of the wall and its
+recession rate, $\rho_w$ the wall density.
 
 ## Oka et al. (2005)
 

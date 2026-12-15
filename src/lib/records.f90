@@ -10,24 +10,24 @@ module IGLOO_records
   use IGLOO_Mod_MPI, only: mpi_size_, mpi_gather_i8, mpi_abort_all, region_fail
   implicit none
   private
-  public :: recList, rec_setup, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
+  public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
             ps_begin, ps_end
 
   !> The streams (one file each per material)
-  integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5
+  integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5, STR_INJ = 6
   !> The record layouts: trajectory and snapshot rows (t: time, f: frozen fraction, s: surface temperature), exit
-  !  records, plane crossings, scatter rows (their weight last)
+  !  records, plane crossings, scatter rows (their weight last), injection records
   integer, parameter, public :: L_ROW = 1, L_ROW_T = 2, L_ROW_F = 3, L_ROW_TF = 4, L_ROW_S = 5, L_ROW_TS = 6, &
                                 L_EXIT = 7, L_EXIT_T = 8, L_EXIT_F = 9, L_EXIT_TF = 10, L_PLANE = 11, &
-                                L_SCAT = 12, L_SCAT_F = 13
-  integer, parameter :: NLAY = 13
-  character(len=56), parameter :: LAYFMT(NLAY) = [character(len=56) :: &
+                                L_SCAT = 12, L_SCAT_F = 13, L_INJ = 14
+  integer, parameter :: NLAY = 14
+  character(len=72) :: LAYFMT(NLAY) = [character(len=72) :: &
     '(7F12.6,2E13.6E2,I8)', '(7F12.6,2E13.6E2,I8,ES16.8E2)', '(7F12.6,2E13.6E2,I8,F10.6)', &
     '(7F12.6,2E13.6E2,I8,ES16.8E2,F10.6)', '(7F12.6,2E13.6E2,I8,F12.6)', '(7F12.6,2E13.6E2,I8,ES16.8E2,F12.6)', &
     '(6F12.6,2E13.6E2,I8,I5,E13.6E2)', '(6F12.6,2E13.6E2,I8,ES16.8E2,I5,E13.6E2)', &
     '(6F12.6,2E13.6E2,I8,I5,E13.6E2,F10.6)', '(6F12.6,2E13.6E2,I8,ES16.8E2,I5,E13.6E2,F10.6)', &
     '(I3,7F12.6,2E13.6E2,2ES16.8E2,F10.6,2I10,ES16.8E2,I3)', '(7F12.6,2E13.6E2,I8,E13.6E2)', &
-    '(7F12.6,2E13.6E2,I8,F10.6,E13.6E2)']
+    '(7F12.6,2E13.6E2,I8,F10.6,E13.6E2)', '(7F12.6,2E13.6E2,2ES16.8E2,I8)']
   character, parameter :: LF = achar(10)
   !> The largest block of one parcel and stream [characters], 1 GiB: a default integer indexes it with room to spare
   integer(I8), parameter :: MAXBLK = 1073741824_I8
@@ -85,7 +85,7 @@ module IGLOO_records
     integer, allocatable :: cnt(:)
   end type partIndex
 
-  type(partStream) :: ps(5)
+  type(partStream) :: ps(6)
   !> The files are indexed (decomposed runs)
   logical :: indexOn = .false.
   !> The bytes the windows may hold in memory over every stream (IGLOO_IOBUF_BYTES, a test hook; default 64 MiB)
@@ -112,6 +112,41 @@ contains
     endif
     ready = .true.
   end subroutine rec_setup
+
+
+  !> The trajectory, snapshot and scatter layouts of the material at hand (serial, outside the parcel loops): X Y Z,
+  !  U V W (mech), T (thermo), d_p, m_p, ID, then the layout's tail, then nad non-dimensional columns (before the
+  !  scatter weight).
+  subroutine rec_row_layout(mech, thermo, nad)
+    logical, intent(in) :: mech, thermo
+    integer, intent(in) :: nad
+    character(len=:), allocatable :: base, ad
+    character(len=2) :: c
+    integer :: k
+    base = '(3F12.6'
+    if (mech) base = base//',3F12.6'
+    if (thermo) base = base//',F12.6'
+    base = base//',2E13.6E2,I8'
+    ad = ''
+    if (nad > 0) then
+      write(c, '(I2)') nad
+      ad = ','//trim(adjustl(c))//'E13.6E2'
+    endif
+    LAYFMT(L_ROW)    = base//ad//')'
+    LAYFMT(L_ROW_T)  = base//',ES16.8E2'//ad//')'
+    LAYFMT(L_ROW_F)  = base//',F10.6'//ad//')'
+    LAYFMT(L_ROW_TF) = base//',ES16.8E2,F10.6'//ad//')'
+    LAYFMT(L_ROW_S)  = base//',F12.6'//ad//')'
+    LAYFMT(L_ROW_TS) = base//',ES16.8E2,F12.6'//ad//')'
+    LAYFMT(L_SCAT)   = base//ad//',E13.6E2)'
+    LAYFMT(L_SCAT_F) = base//',F10.6'//ad//',E13.6E2)'
+    do k = 1, NLAY
+      select case (k)
+      case (L_ROW, L_ROW_T, L_ROW_F, L_ROW_TF, L_ROW_S, L_ROW_TS, L_SCAT, L_SCAT_F)
+        call fmt_compile(spec(k), trim(LAYFMT(k)))
+      end select
+    enddo
+  end subroutine rec_row_layout
 
 
   !> Append one row of layout lay (a type(recList) dummy: a class one costs each entry of the caller a set-up).
@@ -280,6 +315,10 @@ contains
       !$OMP CRITICAL (igloo_rec_scat)
       call ps_put(ps(STR_SCAT), slot, id, blk)
       !$OMP END CRITICAL (igloo_rec_scat)
+    case (STR_INJ)
+      !$OMP CRITICAL (igloo_rec_inj)
+      call ps_put(ps(STR_INJ), slot, id, blk)
+      !$OMP END CRITICAL (igloo_rec_inj)
     end select
   end subroutine ps_hand
 
