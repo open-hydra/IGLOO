@@ -1051,6 +1051,8 @@ igloo_step_case(step-out-tag     coupling/step-out-tag     "e2e;coupling;time-ac
 igloo_step_case(step-out-midstep coupling/step-out-midstep "unit;coupling;refusal")
 # Binary exit records: one header, rows appended on a continuation, the text file through igloo_particles.py
 igloo_step_case(step-exit-binary coupling/step-exit-binary "e2e;coupling;time-accurate")
+# The parcels in flight at every output (snapshot files), text and binary, against the population and a closed form
+igloo_step_case(step-snapshot    coupling/step-snapshot    "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")

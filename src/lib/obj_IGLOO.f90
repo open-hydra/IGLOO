@@ -1345,10 +1345,11 @@ contains
 
 
   !> A time-accurate run's outputs (one rank), never inside a step: after set_output(.false., ...) none; else the
-  !  last stage's source, under the tag of the last set_output ('' before any call).
+  !  last stage's source and the parcels in flight, under the tag of the last set_output ('' before any call).
   subroutine writeTimeAccurate(self)
     use IGLOO_IO,      only: write_outfield
     use IGLOO_Mod_MPI, only: mpi_is_root
+    use IGLOO_records, only: rec_setup
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=:), allocatable :: tag
@@ -1365,7 +1366,58 @@ contains
     endif
     if (mpi_is_root .and. allocated(self%source(1)%sourceMom)) &
       call write_outfield(self%material, self%geoblock, self%source, self%euler, .true., .false., tag=tag)
+    call rec_setup()
+    call writeSnapshots(self, tag)
   end subroutine writeTimeAccurate
+
+
+  !> The parcels in flight, one file per material: OUTPUT/<prefix>snapshot-<material><tag>.dat|.bin (particle-format),
+  !  X Y Z U V W T d_p N ID time; a zone per group (text) or the group column (binary), in slot order.
+  subroutine writeSnapshots(self, tag)
+    use IGLOO_variables, only: partBin
+    use IGLOO_records,   only: recList, rec_push, rec_emit, ps_open, ps_head, ps_text, ps_begin, ps_end, ps_close, &
+                               STR_SNAP, L_POP
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    character(len=*), intent(in)    :: tag
+    type(recList)   :: rows
+    type(partIndex) :: idx
+    logical, allocatable :: skip(:)
+    character(len=3) :: g3
+    character, parameter :: LF = achar(10)
+    integer :: m, g, ip, u
+
+    do m = 1, size(self%material)
+      associate(mat => self%material(m))
+      open(newunit=u, file=partFileName('snapshot-', mat%matName, tag, merge('.bin', '.dat', partBin)), &
+           access='stream', form='unformatted', status='replace')
+      call ps_open(STR_SNAP, u)
+      call ps_head(STR_SNAP, ' variables="X","Y","Z","U","V","W","T","d<sub>p","N","ID","time"'//LF, mat%matName, &
+                   mat%ngroups, L_POP, '')
+      do g = 1, mat%ngroups
+        associate(gr => mat%group(g))
+        write(g3, '(I3)') g
+        call ps_text(STR_SNAP, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
+        if (gr%nactive == 0) cycle
+        if (allocated(skip)) deallocate(skip)
+        allocate(skip(gr%nactive))
+        do ip = 1, gr%nactive
+          skip(ip) = gr%particle(ip)%time < 0._R8
+        enddo
+        call ps_begin(1, gr%nactive, skip, g)
+        do ip = 1, gr%nactive
+          if (skip(ip)) cycle
+          call rec_push(rows, [gr%particle(ip)%stateVar(1:6), gr%particle(ip)%tp, gr%particle(ip)%d, &
+                               gr%particle(ip)%npdot, real(gr%particle(ip)%ID, R8), gr%particle(ip)%time], L_POP)
+          call rec_emit(rows, STR_SNAP, ip, gr%particle(ip)%ID)
+        enddo
+        call ps_end()
+        end associate
+      enddo
+      call ps_close(STR_SNAP, idx)
+      end associate
+    enddo
+  end subroutine writeSnapshots
 
 
   !> After a parcel loop: count the parcels whose LK fixed point was not bracketed, and clear their flags.

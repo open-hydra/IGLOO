@@ -11,7 +11,8 @@ in OUTPUT/<leg>/:
   G5  number, a write due at the last step and then the run's last write: tags -1, -2, '' ; -2's files the bytes of
       the untagged ones (no step between)
   G6  reset (no set_output call, reset_state before each step: the documented route): tag '' only, G1's bytes
-Every kind of KINDS is checked for the same tags; the log's OUT lines give the tags in the order written.
+Every kind of KINDS (the source and the snapshot files) is checked for the same tags; the log's OUT lines give the
+tags in the order written.
 
 Usage: check.py <stepdrive> [--no-run]   (--no-run: judge the OUTPUT/<leg>/ directories already there)
 """
@@ -24,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import step_tools as st
 
-KINDS = [("source", ".tec")]
+KINDS = [("source", ".tec"), ("snapshot-A", ".dat")]
 # leg, rule, last, the tags of the log's OUT lines in order, the tags of the files written
 LEGS = [("G1", "number", 1, ["-1", ""], {"-1", ""}), ("G2", "keep", 1, ["", ""], {""}),
         ("G3", "none", 1, ["", ""], {""}), ("G4", "off", 1, ["-1", ""], set()),
