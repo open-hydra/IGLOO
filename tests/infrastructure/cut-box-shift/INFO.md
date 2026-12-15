@@ -20,6 +20,7 @@ v(x0) = 0.1 u_g at the injection point x0 = 1e-8 m.
 | S1 | target | every owner cell's share against the closed form to 8.7e-7 (100 x the floor below); H's share printed |
 | S2 | target | G's retired cells 0 in every field; the group's other member (cell 21) 0 in `source.tec` and its holder's values in `euler1.tec` |
 | S3 | target | the deposited composite: raw = final (no smoothing) |
+| R1 | target | `print-dcell = 1`: each parcel's rows are its injection row, one row at every crossing and its exit row, nothing else, to half the F12.6 quantum: G's faces x = k dx (k = 1-20), the owner entry x = 20.3 dx (the step from the cut cell into H is a crossing), H's faces x = (20.3 + i) dx (i = 1-10), G's faces x = 31-59 dx, the outlet: 62 rows |
 | C1, C2 | control | 25 exits at x = 0.15; no stuck, no-progress or maxIter line |
 
 **Floor.** The same oracle on the box as one block (`make_cut_case.twin`, this `input.ini`) run by a binary
@@ -28,4 +29,6 @@ the face it crosses). The cut run measures 8.667e-9 too, H's share 0.006810387 a
 
 **RED.** The in-flight test off (the parcel enters H only at G's retired cell 22): S1 4.06e-5, H's share 0.005794446
 (14.9 % short), H's cell 1 at 0.2796 of its value, the group's share +44 %. The owner rule off: the parcels stop at
-the piece's plane in cell 21 (25 stuck lines), K1 (0, 0, 0, 0), H's share 0.
+the piece's plane in cell 21 (25 stuck lines), K1 (0, 0, 0, 0), H's share 0. The owner entry counted as a crossing
+without its row (the row flag left to the face exits): R1 61 rows on each of the 25 parcels, x = 20.3 dx missing; every
+other gate passes.

@@ -20,12 +20,17 @@ Targets
   S2  G's retired cells (22-30) 0 in every field; the group's other member (cell 21) 0 in source.tec, and its
       euler1.tec fields equal to its holder's (cell 20)
   S3  the deposited composite: raw = final (no smoothing)
+  R1  print-dcell = 1: every parcel's trajectory rows are its injection row, a row at each cell it leaves and its exit
+      row, nothing else, within half the F12.6 quantum: G's faces x = k dx (k = 1..20), the owner entry x = 20.3 dx
+      (the step from the cut cell 21 into H, a crossing), H's faces x = (20.3 + i) dx (i = 1..10, the last its 105
+      face 2), G's faces x = 31..59 dx and the outlet: 62 rows per parcel
 Controls: 25 exits at x = 0.15; no stuck, no-progress or maxIter line.
 
 TOL_SHARE is 100 times the floor the same oracle has on the box as one block (make_cut_case.twin, this input.ini)
 run by the binary without the tracking on a cut-overlap mesh (ifx 2023.1.0) at gas order 1: 8.667e-9 (check.py
 --floor <run dir>; a segment ends up to 1e-8 m past the face it crosses). The cut run measured 8.667e-9 too. The
-in-flight test off leaves H's share 14.9 % short and H's cell 1 at 0.28 of its value.
+in-flight test off leaves H's share 14.9 % short and H's cell 1 at 0.28 of its value. R1 is RED when the owner entry
+counts a crossing without its row: 61 rows on each of the 25 parcels, x = 20.3 dx missing.
 """
 import math
 import os
@@ -34,6 +39,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 import cut_case_check as cc  # noqa: E402
+import datcols  # noqa: E402
 
 SETUP = (" [IGLOO] cut-overlap: 1 pair(s), 50 owner facelets (105), 0 cut-block facelets (106), 50 cut cells "
          "(25 groups), 225 retired cells")
@@ -43,6 +49,10 @@ X0, V0 = 1.0e-8, KV * U_G
 DX, LX = 0.0025, 0.15
 N_ROWS = 25
 TOL_SHARE = 8.7e-7
+HALF_ULP = 0.5e-6        # F12.6 on X
+#> The crossings of every parcel, in order: G's faces, the owner entry on the piece's plane, H's faces, G's faces
+FACES = ([k * DX for k in range(1, 21)] + [20.3 * DX] + [(20.3 + i) * DX for i in range(1, 11)]
+         + [k * DX for k in range(31, 60)])
 EULER = ("rho<sub>p", "u<sub>p", "v<sub>p", "w<sub>p", "T<sub>p", "n<sub>p")
 
 
@@ -109,6 +119,23 @@ def fail(msg):
     return 1
 
 
+def rows_at_crossings(path):
+    """R1: (parcels whose rows are not the injection row, FACES and the exit row; parcels; the faces missing)."""
+    zones = datcols.parcel_zones(path)
+    want = [0.0] + FACES + [LX]
+    bad, missing = 0, {}
+    for z in zones:
+        xs = [r["X"] for r in z["rows"]]
+        if len(xs) == len(want) and all(abs(a - b) <= HALF_ULP for a, b in zip(xs, want)):
+            continue
+        bad += 1
+        for w in want:
+            if not any(abs(x - w) <= HALF_ULP for x in xs):
+                key = f"{w / DX:.1f} dx"
+                missing[key] = missing.get(key, 0) + 1
+    return bad, len(zones), missing
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--floor":
         _, zs = cc.zones(os.path.join(sys.argv[2], "OUTPUT", "source.tec"))
@@ -164,6 +191,14 @@ def main():
         rc |= fail(f"S3 composite raw and final {comp}")
     else:
         print("S3 the deposited composite: raw = final PASS")
+
+    bad, n, missing = rows_at_crossings(os.path.join("OUTPUT", "trajectories-A.dat"))
+    if n != N_ROWS or bad:
+        rc |= fail(f"R1 {bad} of {n} parcels with rows off their crossings (expected {N_ROWS} parcels, "
+                   f"{len(FACES) + 2} rows each); missing rows (face: parcels) {missing}")
+    else:
+        print(f"R1 print-dcell = 1: {n} parcels, {len(FACES) + 2} rows each, at the injection, every crossing (the owner "
+              f"entry x = 20.3 dx included) and the exit PASS")
     if rc == 0:
         print("\n[PASS] cut-box-shift")
     return rc

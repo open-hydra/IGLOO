@@ -1305,7 +1305,9 @@ igloo_e2e_case(cut-box-cross infrastructure/cut-box-cross "e2e;infrastructure;bc
 # of refusals/cut-shift): a parcel enters H inside the cut cell 21 (the in-flight test ends the step at the piece) and
 # leaves it into the cut cell 31. Every owner cell's share of the composite x-momentum on the closed form of Stokes
 # relaxation to 100 x the floor the same oracle has on the box as one block (8.7e-7); retired
-# cells 0, the groups' other member 0 in source.tec. RED with the in-flight test off: H's share 14.9 % short.
+# cells 0, the groups' other member 0 in source.tec; print-dcell = 1 rows at every crossing, the owner entry
+# included (62 per parcel). RED with the in-flight test off: H's share 14.9 % short; with the owner entry counted
+# without its row: 61 rows per parcel.
 igloo_e2e_case(cut-box-shift infrastructure/cut-box-shift "e2e;infrastructure;bc;cut")
 # cut-box-shift-mollify: cut-box-shift with the field mollifier at its default (8 passes): the composite kept across
 # the smoothing to 1.1e-13, H's x-momentum equal to the unsmoothed run's (ref-nomollify/), retired cells 0. RED with
