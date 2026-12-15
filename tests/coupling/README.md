@@ -29,7 +29,7 @@ cases have their own decks.
 | :--- | :--- | :--- |
 | `step-pop/`, `step-pop-nogroup/` | the population file: text with and without the group column, written, read back, written again | the bytes of the binary file decoded against the text; write-read-write a fixed point |
 | `step-order-slip/`, `step-order-heat/` | the shared step's order for 1, 2, 3 stages: slip, heat at zero slip, both | the exact discrete factor (Taylor polynomial of $e^{-z}$) to 1e-12; error ratios at halved steps |
-| `step-books/`, `step-books-ord2/` | gas + parcels conserve momentum and energy at every stage, gas order 1 and 2; the deposit's sign and value | the driver's gas books with the same rows, to 1e-12; $M v/\tau$ per cell |
+| `step-books/`, `step-books-ord2/` | gas + parcels conserve momentum and energy at every stage, gas order 1 and 2 (two blocks, a dual cell across the 101 face); where the deposits land, their sign and value | the driver's gas books with the same rows, to 1e-12; $M v/\tau$ per cell, an eighth per geometry cell at gas order 2 |
 | `step-offer/` | `next_step`'s offer, its invariance, `relaxation_time`, `give_step`'s answers | the cell rate bound with Ranz-Marshall at the parcel's Reynolds number |
 | `step-begin/` | a step begun without `give_step` stops | `tools/check_refusal.py` |
 | `step-sequence/` | after a completed step, `Shared_Step_Stage`, `Shared_Step_Events` and `Shared_Step_End` without `Shared_Step_Begin` each stop | `tools/check_refusal.py` per call |

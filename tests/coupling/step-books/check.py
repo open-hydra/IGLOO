@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """step-books / step-books-ord2: the books of gas + parcels over shared steps on a frozen gas at rest.
 
-Three parcels (cell X = (10,3,3): 20 um N 2000 and 40 um N 500; cell Y = (40,3,3): 20 um N 100), u = 1 m/s, T = 300 K,
-Stokes drag, Nu = 2 heat; `stepdrive run p 1e-4 10` for p = 1, 2, 3. The driver keeps the gas's books G with the same
-Shu-Osher rows from gas_rate's totals, so parcels + gas are conserved iff each stage deposits minus the parcels' own
-rates at the stage's input state.
+step-books, gas order 1 on deck A: three parcels (cell X = (1,10,3,3): 20 um N 2000 and 40 um N 500; cell Y =
+(1,40,3,3): 20 um N 100). step-books-ord2, gas order 2 on deck E1 (two blocks joined by 101 at x = 0.075): two 20 um
+parcels a quarter cell off the centres, so that each deposit's dual cell covers eight geometry cells: D (N 2000) at
+x = 0.029 in block 1, cells (1, 12-13, 3-4, 3-4); I (N 500) at x = 0.074, whose dual cell straddles the 101 face,
+cells (1, 30, 3-4, 3-4) and (2, 1, 3-4, 3-4). Both: u = 1 m/s, T = 300 K, Stokes drag, Nu = 2 heat;
+`stepdrive run p 1e-4 10` for p = 1, 2, 3. The driver keeps the gas's books G with the same Shu-Osher rows from
+gas_rate's totals, so parcels + gas are conserved iff each stage deposits minus the parcels' own rates at the stage's
+input state.
   B  |P + G_P - P_0| / |P_0| and |E + G_E - E_0| / |E_0| <= 1e-12 at every step (parcel_totals for the parcels)
   M  the parcels' mass = sum N pi/6 rho d^3 to 1e-14 at START, the same bits at every step
-  Z  (order 1) every cell but X and Y holds exactly 0 in the last stage's source
-  S  (order 1) the sign: q_x > 0 in X and Y, equal to M v / tau summed over the cell's parcels at the last stage's
-     input state (v = A_p^9 S_p, S_p the row's last input factor) to 1e-12; q_y = q_z = 0; q_E < 0; G_x > 0 every step
+  Z  every cell but the parcels' holds exactly 0 in the last stage's source
+  S  the sign: q_x > 0 in each of the parcels' cells, equal to M v / tau summed over the parcels at the last stage's
+     input state (v = A_p^9 S_p, S_p the row's last input factor), an eighth of it per cell at gas order 2 (the
+     volume partition of a dual cell over eight equal octants), to 1e-12; q_y = q_z = 0; q_E < 0; G_x > 0 every step
 
 Usage: check.py <stepdrive>
 """
@@ -20,8 +25,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import step_tools as st
 
 ORD1 = os.path.basename(os.getcwd()) == "step-books"
-PARCELS = ((2.0e-5, 2000.0, "X"), (4.0e-5, 500.0, "X"), (2.0e-5, 100.0, "Y"))
-CELLS = {"X": (1, 10, 3, 3), "Y": (1, 40, 3, 3)}
+if ORD1:
+    PARCELS = ((2.0e-5, 2000.0, "X"), (4.0e-5, 500.0, "X"), (2.0e-5, 100.0, "Y"))
+    CELLS = {"X": [(1, 10, 3, 3)], "Y": [(1, 40, 3, 3)]}
+    SHARE = 1.0
+else:
+    PARCELS = ((2.0e-5, 2000.0, "D"), (2.0e-5, 500.0, "I"))
+    CELLS = {"D": [(1, i, j, k) for i in (12, 13) for j in (3, 4) for k in (3, 4)],
+             "I": [(b, i, j, k) for b, i in ((1, 30), (2, 1)) for j in (3, 4) for k in (3, 4)]}
+    SHARE = 0.125
+OURS = [c for cs in CELLS.values() for c in cs]
 DT, NS = 1.0e-4, 10
 
 
@@ -57,35 +70,37 @@ for p in (1, 2, 3):
         eP = sum((P[i] + G[i] - P0[i]) ** 2 for i in range(3)) ** 0.5 / nP0
         eE = abs(E + G[3] - E0) / abs(E0)
         worst = [max(worst[0], eP), max(worst[1], eE)]
-        if ORD1 and not G[0] > 0.0:
+        if not G[0] > 0.0:
             fails.append("S p=%d step %d: G_x = %r, not > 0" % (p, s, G[0]))
     print("  p=%d: books of P %.3e, of E %.3e (largest over %d steps)" % (p, worst[0], worst[1], len(lg["STEP"])))
     if len(lg["STEP"]) != NS:
         fails.append("B p=%d: %d steps logged" % (p, len(lg["STEP"])))
     if worst[0] > 1e-12 or worst[1] > 1e-12:
         fails.append("B p=%d: books of P %.3e, of E %.3e above 1e-12" % (p, worst[0], worst[1]))
-    if not ORD1:
-        continue
     src = {c: q for c, q in lg["SRC"]}
     for c, q in src.items():
-        if c not in CELLS.values() and any(x != 0.0 for x in q):
+        if c not in OURS and any(x != 0.0 for x in q):
             fails.append("Z p=%d: cell %s holds %r" % (p, c, q))
-    for name, cell in CELLS.items():
-        q = src.get(cell)
+    for name, cells in CELLS.items():
         want = 0.0
         for d, n, cn in PARCELS:
             if cn == name:
                 z = DT / st.tau(d)
-                want += st.mass(d, n) * st.amp(p, z) ** (NS - 1) * last_input(p, z) / st.tau(d)
-        if q is None:
-            fails.append("S p=%d: no SRC line for %s" % (p, name))
-            continue
-        print("  p=%d %s: q_x %.12e (oracle %.12e), q_E %.6e" % (p, name, q[0], want, q[3]))
-        if not (q[0] > 0.0 and st.rel(q[0], want) <= 1e-12):
-            fails.append("S p=%d %s: q_x %.16e, expected %.16e > 0 (rel %.2e)" % (p, name, q[0], want,
-                                                                                 st.rel(q[0], want)))
-        if q[1] != 0.0 or q[2] != 0.0 or not q[3] < 0.0:
-            fails.append("S p=%d %s: q_y %r, q_z %r (expected 0), q_E %r (expected < 0)" % (p, name, q[1], q[2], q[3]))
+                want += SHARE * st.mass(d, n) * st.amp(p, z) ** (NS - 1) * last_input(p, z) / st.tau(d)
+        worst = 0.0
+        for cell in cells:
+            q = src.get(cell)
+            if q is None:
+                fails.append("S p=%d: no SRC line for %s %s" % (p, name, cell))
+                continue
+            worst = max(worst, st.rel(q[0], want))
+            if not (q[0] > 0.0 and st.rel(q[0], want) <= 1e-12):
+                fails.append("S p=%d %s %s: q_x %.16e, expected %.16e > 0 (rel %.2e)" % (p, name, cell, q[0], want,
+                                                                                    st.rel(q[0], want)))
+            if q[1] != 0.0 or q[2] != 0.0 or not q[3] < 0.0:
+                fails.append("S p=%d %s %s: q_y %r, q_z %r (expected 0), q_E %r (expected < 0)"
+                             % (p, name, cell, q[1], q[2], q[3]))
+        print("  p=%d %s: q_x per cell %.12e over %d cells (largest rel %.1e)" % (p, name, want, len(cells), worst))
 
 if fails:
     for f in fails:
