@@ -844,7 +844,7 @@ contains
   end function parcelRates
 
 
-  !> Gas order 2: vertex classes take their members' sums and largest rates; sums x2 per axis of interior-filled ghosts
+  !> Gas order 2: sums x2 per axis of interior-filled ghosts first, then vertex classes take their members' sums and maxima
   subroutine dualSums(igloo, cr)
     use IGLOO_variables, only: mesh2D
     type(obj_IGLOO), intent(in)    :: igloo
@@ -852,6 +852,13 @@ contains
     real(R8) :: s(2), x(2)
     integer  :: c, n, b, i, j, k, ni, nj, nk
 
+    do b = 1, size(cr)
+      ni = size(cr(b)%sm, 2); nj = size(cr(b)%sm, 3); nk = size(cr(b)%sm, 4)
+      do k = 1, nk; do j = 1, nj; do i = 1, ni
+        if (i > 1 .and. i < ni .and. j > 1 .and. j < nj .and. (mesh2D .or. (k > 1 .and. k < nk))) cycle
+        cr(b)%sm(:, i, j, k) = ringFactor(igloo%geoblock(b), i, j, k)*cr(b)%sm(:, i, j, k)
+      enddo; enddo; enddo
+    enddo
     if (allocated(igloo%classes)) then
       do c = 1, size(igloo%classes)
         associate(cm => igloo%classes(c)%m)
@@ -867,13 +874,6 @@ contains
         end associate
       enddo
     endif
-    do b = 1, size(cr)
-      ni = size(cr(b)%sm, 2); nj = size(cr(b)%sm, 3); nk = size(cr(b)%sm, 4)
-      do k = 1, nk; do j = 1, nj; do i = 1, ni
-        if (i > 1 .and. i < ni .and. j > 1 .and. j < nj .and. (mesh2D .or. (k > 1 .and. k < nk))) cycle
-        cr(b)%sm(:, i, j, k) = ringFactor(igloo%geoblock(b), i, j, k)*cr(b)%sm(:, i, j, k)
-      enddo; enddo; enddo
-    enddo
   end subroutine dualSums
 
 

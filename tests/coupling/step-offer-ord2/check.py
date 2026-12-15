@@ -14,6 +14,10 @@ offer's bound is B = r1 / offer.
       the class sum and the factor 2 of the wall together; B = the closed form; spectral radius <= B (0.7439 B)
   LI-s, LIR-s  LI and LIR with NoHeat: the slip system alone (1.0000 B, 0.7502 B); every other fixed leg is bound by
       the heat system
+  LM  deck E1 with walls (301) on block 1's y faces, block 2 periodic in y: the vertex class at the 101 face's y = 0
+      edge holds members of factor 2 (block 1) and 1 (block 2); four parcels in it (one in block 1), NoHeat: B =
+      a + sum_j L_j M_j a / (8 rho V), each parcel's load with its own member's factor, the class shared by eight
+      equal cells (closed form only)
   LR  deck A, one parcel (N 1e5) in a dual cell with ghost nodes, at an x face and at a corner: B = the closed form
       with the ring factor 2 per such axis; spectral radius <= B (0.7732 B, 0.3689 B)
   LO  L2's and L3's parcels at gas order 1: B = the closed form of the parcels' own cells to 1e-12
@@ -65,7 +69,24 @@ assert sum(1 for ln in bc if ln.endswith(" 301")) == 600 and not any(ln.endswith
 open(os.path.join(e1w, "bc.txt"), "w").write("\n".join(bc) + "\n")
 for f in ("solfile.tec", "phase.txt", "properties.dat"):
     os.symlink(os.path.abspath(os.path.join(e1, f)), os.path.join(e1w, f))
-DECKS = {"A": os.path.join(HERE, "..", "step-deck-a", "INPUT"), "P2D": a2, "E1": e1, "E1W": e1w}
+# deck E1 with walls on block 1's y faces only: block 2 keeps its periodic y faces
+e1m = os.path.join(HERE, "OUTPUT", "deck-e1m")
+os.makedirs(e1m, exist_ok=True)
+bc, skip = [], False
+for ln in open(os.path.join(e1, "bc.txt")).read().splitlines():
+    if skip:
+        skip = False
+        continue
+    if len(ln.split()) == 6 and ln.split()[0] == "1" and ln.split()[5] == "201":
+        bc.append(ln[:ln.rindex("201")] + "301")
+        skip = True
+    else:
+        bc.append(ln)
+assert sum(1 for ln in bc if ln.endswith(" 301")) == 300 and sum(1 for ln in bc if ln.endswith(" 201")) == 300
+open(os.path.join(e1m, "bc.txt"), "w").write("\n".join(bc) + "\n")
+for f in ("solfile.tec", "phase.txt", "properties.dat"):
+    os.symlink(os.path.abspath(os.path.join(e1, f)), os.path.join(e1m, f))
+DECKS = {"A": os.path.join(HERE, "..", "step-deck-a", "INPUT"), "P2D": a2, "E1": e1, "E1W": e1w, "E1M": e1m}
 BLK = {k: st.read_solfile(os.path.join(v, "solfile.tec")) for k, v in DECKS.items()}
 BOX = {k: sb.box_of(v) for k, v in BLK.items()}
 GAS = {k: sb.gas_of(v) for k, v in BLK.items()}
@@ -131,6 +152,19 @@ judge("LI", "E1", LI, NP, ratio=1.0)
 judge("LIR", "E1W", LIR, NP, ratio=0.7439)
 judge("LI-s", "E1", LI, NP, ratio=1.0, heat=False)
 judge("LIR-s", "E1W", LIR, NP, ratio=0.7502, heat=False)
+# LM: a class of members with factors 2 (block 1) and 1 (block 2); each parcel's load takes its own member's factor
+LM = [(0.0748, 0.0003, 0.0255), (0.0752, 0.0003, 0.0255), (0.0753, 0.0004, 0.0262), (0.0754, 0.0002, 0.0258)]
+xs, ys, zs = BLK["E1"][0]["xs"], BLK["E1"][0]["ys"], BLK["E1"][0]["zs"]
+VE1 = (xs[1] - xs[0]) * (ys[1] - ys[0]) * (zs[1] - zs[0])
+pm = [sb.parcel(BOX["E1"], x, D, NP, GAS["E1"]) for x in LM]
+BM = pm[0]["a"] + sum((2.0 if x[0] < 0.075 else 1.0) * q["M"] * q["a"] for x, q in zip(LM, pm)) / (
+    8.0 * GAS["E1"]["rho"] * VE1)
+for p, (off, _) in leg("LM", "E1M", LM, NP, heat=False).items():
+    Bi = sb.r1(p) / off
+    worst[0] = max(worst[0], st.rel(Bi, BM))
+    if st.rel(Bi, BM) > 1e-12:
+        fails.append("LM p=%d: r1/offer %.16e, the closed form %.16e (rel %.2e)" % (p, Bi, BM, st.rel(Bi, BM)))
+print("  LM: closed form %.10e" % BM)
 judge("LR-face", "A", [(0.0002, 0.0255, 0.0255)], NP, ratio=0.7732)
 judge("LR-corner", "A", [(0.0002, 0.0008, 0.0008)], NP, ratio=0.3689)
 judge("LO-2", "P2D", L2, NP, order=1)
