@@ -481,6 +481,36 @@ igloo_twosweep_case(repeat-burn-box-residue repeatability/burn-box-residue
 # only: sweep 1's euler1 2.6e-2, source 9.4e-5 of the scale from sweep 0's.
 igloo_twosweep_case(repeat-chimera-shift repeatability/chimera-shift
                     "e2e;repeatability;chimera" "")
+# out-sweep, out-sweep-wall: the non-writing sweep of set_output (support/outsweep.f90): sweeps written, not written,
+# written, then a reference run in ref-all/ with every sweep written; the non-writing sweep's arrays and printed lines
+# and the written sweeps' files are the reference's same sweep, byte for byte. One thread: the grid sums are ATOMIC
+# updates. RED with the outloc open ungated (the run aborts), a planted one-ulp source change (S2: 1 value) and the
+# sizing pass skipped (S6).
+add_executable(outsweep support/outsweep.f90)
+target_link_libraries(outsweep PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(outsweep PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(outsweep PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(outsweep PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+igloo_rc_gate(_outsweep_gate outsweep)
+function(igloo_outsweep_case name casedir kinds)
+    add_test(NAME ${name}
+        COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT ref-all; mkdir -p OUTPUT ref-all/OUTPUT; ln -s ../INPUT ref-all/INPUT; ln -s ../input.ini ref-all/input.ini; ${CMAKE_CURRENT_BINARY_DIR}/outsweep 1>run_out.txt 2>run_err.txt; ${_outsweep_gate}; cd ref-all; ${CMAKE_CURRENT_BINARY_DIR}/outsweep all 1>run_out.txt 2>run_err.txt; ${_outsweep_gate}; cd ..; python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_outsweep.py A ${kinds}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
+    set_tests_properties(${name} PROPERTIES
+        LABELS "e2e;repeatability;io"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+endfunction()
+igloo_outsweep_case(out-sweep repeatability/out-sweep trajectories,outloc,planes,snapshot,scatter,injection)
+igloo_outsweep_case(out-sweep-wall repeatability/out-sweep-wall trajectories,outloc,scatter,injection)
 # docs/user/reference/registry.md is DocGen OUTPUT that is also TRACKED, so it can silently
 # disagree with the registry it documents. Regenerate
 # into the build tree and diff. Kind 8 (contract meta-test): no physics, no figure.

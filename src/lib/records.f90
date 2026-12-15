@@ -37,6 +37,8 @@ module IGLOO_records
   !> The compiled layouts: written once by rec_setup, outside the parcel loops
   type(fmtSpec) :: spec(NLAY)
   logical :: ready = .false.
+  !> The sweep writes its particle files (solve sets it); off: no row is pushed, formatted or written
+  logical, public :: recOn = .true.
 
   !> One stream's rows of a parcel, v(:, k) row k in the layout lay (integer columns hold exact integers); a trajectory's
   !  images after the first: brk(:, j) = (its first row, its number)
@@ -155,6 +157,7 @@ contains
     real(R8), intent(in) :: row(:)
     integer, intent(in) :: lay
     real(R8), allocatable :: tmp(:,:)
+    if (.not. recOn) return
     if (list%full) return
     if (int(list%n + 1, I8)*(spec(lay)%maxlen + 1) > MAXBLK) then
       list%full = .true.
@@ -203,6 +206,7 @@ contains
     character(len=:), allocatable :: buf
     integer :: k, n, b, r0, r1, img
     integer(I8) :: nbuf
+    if (.not. recOn) return
     nbuf = int(list%n, I8)*(spec(max(list%lay, 1))%maxlen + 1) + int(list%nbrk + 1, I8)*(len(ps(STR_TRAJ)%zone) + 128)
     if (list%n == 0 .or. list%full .or. nbuf > MAXBLK) then
       if (list%full .or. nbuf > MAXBLK) call tooLarge(STR_TRAJ, id)
@@ -261,6 +265,7 @@ contains
     integer, intent(in) :: stream, slot, id
     character(len=:), allocatable :: buf
     integer :: k, n
+    if (.not. recOn) return
     if (list%n == 0 .or. list%full) then
       if (list%full) call tooLarge(stream, id)
       call ps_hand(stream, slot, id, '')
@@ -437,6 +442,7 @@ contains
   subroutine ps_text(k, text, group, key)
     integer, intent(in) :: k, group, key
     character(len=*), intent(in) :: text
+    if (.not. recOn) return
     call ps_out(ps(k), text, group, key)
   end subroutine ps_text
 

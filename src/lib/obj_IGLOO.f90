@@ -484,7 +484,7 @@ contains
     use IGLOO_Mod_Footprint,  only: record_footprint
     use IGLOO_overlap,        only: mirrorSource, mirrorEuler, resetCuts
     use IGLOO_Lib_Combustion, only: carryLawPath
-    use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, &
+    use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, recOn, &
                                     STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ
     use IGLOO_Lib_Erosion,    only: zeroWall
     use oslo
@@ -572,6 +572,7 @@ contains
 
     !> The particle files' record layouts, compiled once; the files' indices of this solve (MPI).
     call rec_setup()
+    recOn = self%wroteLast
     if (allocated(self%pidx)) deallocate(self%pidx)
     allocate(self%pidx(6, nm))
 
@@ -601,7 +602,7 @@ contains
         if (adimBrk) adHead = adHead//',"We","Oh"'
       endif
       !> Per-material output files: <kind>-<material><sweeptag><ranksuffix>.dat (rank suffix empty at one rank).
-      if (trajOn) then
+      if (trajOn .and. self%wroteLast) then
         open(newunit=unitTraj, file=partFileName('trajectories-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_TRAJ, unitTraj)
@@ -611,9 +612,11 @@ contains
           call ps_text(STR_TRAJ, rowHead//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
         endif
       endif
-      open(newunit=unitExit, file=partFileName('outloc-', mat%matName, self%tagLast, pext), &
-           access='stream', form='unformatted', status='replace')
-      call ps_open(STR_EXIT, unitExit)
+      if (self%wroteLast) then
+        open(newunit=unitExit, file=partFileName('outloc-', mat%matName, self%tagLast, pext), &
+             access='stream', form='unformatted', status='replace')
+        call ps_open(STR_EXIT, unitExit)
+      endif
       if (timeOn) then
         call ps_text(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID","time",'// &
                      '"bc","d<sub>p</sub>"'//trim(fHead)//LF, 0, 0)
@@ -622,14 +625,14 @@ contains
                      '"bc","d<sub>p</sub>"'//trim(fHead)//LF, 0, 0)
       endif
       !> One record per injected parcel: its state at injection (a born-only material injects none).
-      if (injOn) then
+      if (injOn .and. self%wroteLast) then
         open(newunit=unitInj, file=partFileName('injection-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_INJ, unitInj)
         call ps_text(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, 0, 0)
       endif
       !> One record per plane crossing.
-      if (planeOn) then
+      if (planeOn .and. self%wroteLast) then
         open(newunit=unitPlane, file=partFileName('planes-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_PLANE, unitPlane)
@@ -637,7 +640,7 @@ contains
                      '"f","ID","parent","time","dir"'//LF, 0, 0)
       endif
       !> Parcels still in the domain at time-end, one record each.
-      if (snapOn) then
+      if (snapOn .and. self%wroteLast) then
         open(newunit=unitSnap, file=partFileName('snapshot-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_SNAP, unitSnap)
@@ -647,9 +650,12 @@ contains
       !> Scatter cloud: one zone per material; auto-size the weight quantum dNscat to ~trajSample points per stream.
       dNscat = 0._R8; npFloor = 0._R8
       if (scatOn) then
-        open(newunit=unitScat, file=partFileName('scatter-', mat%matName, self%tagLast, pext), &
-             access='stream', form='unformatted', status='replace')
-        call ps_open(STR_SCAT, unitScat)
+        !> A sweep that writes no file sizes the scatter quantum all the same (npRef, the pass's counts)
+        if (self%wroteLast) then
+          open(newunit=unitScat, file=partFileName('scatter-', mat%matName, self%tagLast, pext), &
+               access='stream', form='unformatted', status='replace')
+          call ps_open(STR_SCAT, unitScat)
+        endif
         call ps_text(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, &
                      0, 0)
         call ps_text(STR_SCAT, 'Zone T="Mat '//trim(mat%matName)//' scatter"'//LF, 0, 1)
@@ -1260,6 +1266,11 @@ contains
     class(obj_IGLOO), intent(inout) :: self
     character(len=:), allocatable :: ftag
 
+    !> A solve that wrote no particle file: no grid file, no merge, no report (set_output; the same on every rank)
+    if (.not. self%wroteLast) then
+      if (mpi_is_root) write(*,'(A)') ' [IGLOO] writeout: the last sweep wrote no file'
+      return
+    endif
     !> The last solve's tag (the sweep tag before any solve)
     ftag = self%sweepTag()
     if (allocated(self%tagLast)) ftag = self%tagLast

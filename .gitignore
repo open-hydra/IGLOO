@@ -131,6 +131,8 @@ tests/mpi/*/tec_n*/
 tests/*/*/threads-omp*/
 # The window gate's runs (tests/tools/check_window_case.py)
 tests/*/*/window-*/
+# The reference runs of out-sweep and out-sweep-wall, every sweep written (tests/tools/check_outsweep.py)
+tests/repeatability/*/ref-all/
 
 # mkdocs build output
 site/
