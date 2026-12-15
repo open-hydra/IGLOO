@@ -1018,6 +1018,8 @@ igloo_step_case(step-offer       coupling/step-offer       "e2e;coupling;time-ac
 igloo_step_case(step-offer-ord2  coupling/step-offer-ord2  "e2e;coupling;time-accurate")
 # The drag factor of the offer under laws other than Stokes: one step's error within the tolerance
 igloo_step_case(step-offer-drag  coupling/step-offer-drag  "e2e;coupling;time-accurate")
+# r1 capped per stage count (the parcel enthalpy within 1 % of the slip kinetic energy per step), with a notice
+igloo_step_case(step-offer-cap   coupling/step-offer-cap   "e2e;coupling;time-accurate")
 igloo_step_case(step-begin       coupling/step-begin       "unit;coupling;refusal")
 # The call sequence: Stage, Events and End each stop when no step has begun (after a completed one)
 igloo_step_case(step-sequence    coupling/step-sequence    "unit;coupling;refusal")

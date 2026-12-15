@@ -39,6 +39,10 @@ module IGLOO_Mod_Step
   real(R8), parameter :: RE_LG0 = -6._R8
   !> At node i the largest 1 + dln(Cd Re)/dln Re of the drag law over the nodes up to i, at least 1 (first offer)
   real(R8), allocatable :: dragTab(:)
+  !> The largest r1 per stage count: one step keeps the parcel enthalpy within 1 % of the slip kinetic energy
+  real(R8), parameter :: R1CAP(3) = [0.1_R8, 0.4472135954999579_R8, 0.4631302700374247_R8]
+  !> A notice per stage count when the cap first binds
+  logical :: capTold(3) = .false.
 
   !> Per geometry cell of a block (dual cell at gas order 2): the largest parcel rate and the sum of the gas-side rates
   type :: cellRates
@@ -110,7 +114,7 @@ contains
   !  and the heat bound; huge(1._R8) when no parcel bounds it. Writes the offer record and, between steps, part%igas.
   real(R8) function next_step(igloo, nStages) result(dt)
     use IGLOO_variables, only: timeAccurate, stepTol, nb, ord2, mesh2D
-    use IGLOO_Mod_MPI,   only: region_fail_check
+    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     real(R8), allocatable :: rt(:,:)
@@ -124,6 +128,13 @@ contains
     if (.not. timeAccurate) return
     if (nStages < 1 .or. nStages > 3) error stop 'IGLOO: next_step: the gas solver''s stages must be 1, 2 or 3'
     r1 = min(1._R8, (real(factorial(nStages + 1), R8)*stepTol)**(1._R8/real(nStages + 1, R8)))
+    if (r1 > R1CAP(nStages)) then
+      r1 = R1CAP(nStages)
+      if (mpi_is_root .and. .not. capTold(nStages)) write(*,'(A,ES10.3,A,I0,A,F6.4,A)') ' [IGLOO] step-tolerance ', &
+        stepTol, ': the step bound of a ', nStages, '-stage step takes r1 = ', r1, &
+        ' (one step keeps the parcel enthalpy within 1 % of the slip kinetic energy)'
+      capTold(nStages) = .true.
+    endif
     allocate(cr(nb))
     do b = 1, nb
       n = [igloo%geoblock(b)%Nx, igloo%geoblock(b)%Ny, igloo%geoblock(b)%Nz]

@@ -95,8 +95,9 @@ contains
       'The parcels persist and advance with a gas solver in physical time, one shared step at a time (the step '// &
       'interface of a coupler); false = one steady sweep per solve','true, false',.false.)
     call reg%add('IGLOO-Numerics','step-tolerance',d_r(4),'1e-3', &
-      'Time-accurate runs: epsilon > 0 of the step bound, dt <= min(1, ((p+1)! epsilon)^(1/(p+1))) over the fastest '// &
-      'slip or heat rate of a cell, p the gas solver''s stages','',.false.)
+      'Time-accurate runs: epsilon > 0 of the step bound, dt <= min(r_p, ((p+1)! epsilon)^(1/(p+1))) over the '// &
+      'fastest slip or heat rate of a cell, p the gas solver''s stages, r_p = 0.1, 0.447, 0.463: one step keeps the '// &
+      'parcel enthalpy within 1 % of the slip kinetic energy (a notice when the cap binds)','',.false.)
     call reg%add('IGLOO-Numerics','max-reflections',d_i(3),'10000', &
       'A parcel is dropped after this many reflections at boundary faces; read again from input.ini at every '// &
       'sweep, a value below 1 keeps the one in force','',.false.)
