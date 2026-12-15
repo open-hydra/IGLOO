@@ -374,7 +374,9 @@ more threads can change the last bits of a cell's sum from run to run.
 
 The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat`, are written at each step's events:
 the columns of the steady exit row with `M`, the parcel's mass, and `time`, its age. A new run replaces the file at its
-first step; a run continued with `read_population` appends to it. A binary population file named by
+first step; a run continued with `read_population` appends to it. A parcel whose end-of-step position no cell holds
+ends there with bc 0, and the events warn once for the step: ` [WARNING] step <n>: <k> parcel(s) whose end position
+no cell holds: ended, bc 0 in the exit records`. A binary population file named by
 `[IGLOO-Parameters] population` starts a new run (its records are replaced). `write_population` writes exactly `path`: a
 coupler that needs an atomic file writes `<file>.part` and renames it. The file is written in the machine's native
 byte order and carries no marker of it: it is read back on a machine of the same order (on another, its layout

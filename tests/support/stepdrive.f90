@@ -11,6 +11,8 @@
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
 !                                              Shared_Step_Begin (stops)
 !    stages                                    next_step(3), give_step of the offer, Shared_Step_Begin(1) (stops)
+!    lost                                      one 1-stage step at the offer, the first parcel marked lost before the
+!                                              events; then a second step without a lost parcel
 !    gas <what>                                the first parcel's cell given a NaN temperature (nan-t), a temperature
 !                                              of -1 K (neg-t) or a NaN conductivity (nan-k), then next_step(1) (stops)
 !
@@ -40,8 +42,9 @@ program stepdrive
   case ('seq');   call run_seq()
   case ('stages'); call run_stages()
   case ('gas');   call run_gas()
+  case ('lost');  call run_lost()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages|gas ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages|gas|lost ...'
     error stop 1
   end select
   close(lg)
@@ -277,6 +280,24 @@ contains
     call Shared_Step_Begin(igloo, 1)
     write(lg, '(a)') 'RETURNED begin'
   end subroutine run_stages
+
+
+  subroutine run_lost()
+    character(len=:), allocatable :: why
+    real(R8) :: off
+    integer  :: s
+    call igloo%setup()
+    do s = 1, 2
+      off = next_step(igloo, 1)
+      call give_step(igloo, off, why)
+      call Shared_Step_Begin(igloo, 1)
+      call Shared_Step_Stage(igloo, 1)
+      if (s == 1) igloo%material(1)%group(1)%particle(1)%lost = .true.
+      call Shared_Step_Events(igloo)
+      call Shared_Step_End(igloo)
+      write(lg, '(a,i0,1x,i0)') 'LIVE ', s, igloo%material(1)%group(1)%nparticles
+    enddo
+  end subroutine run_lost
 
 
   subroutine run_gas()

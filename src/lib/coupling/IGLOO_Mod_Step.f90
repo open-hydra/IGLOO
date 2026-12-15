@@ -241,20 +241,21 @@ contains
   !  leaves frees its slot and writes its exit record (OUTPUT/<prefix>outloc-<material>.dat).
   subroutine Shared_Step_Events(igloo)
     use IGLOO_variables, only: IGLOO_phase_prefix
-    use IGLOO_Mod_MPI,   only: region_fail_check
+    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
     use IGLOO_records,   only: rec_setup, ps_open, ps_text, ps_begin, ps_end, ps_close, partIndex, STR_EXIT
     type(obj_IGLOO), intent(inout) :: igloo
     type(partIndex) :: idx
     logical, allocatable :: skip(:)
     character(len=:), allocatable :: fname
     character, parameter :: LF = achar(10)
-    integer :: m, g, ip, u
+    integer :: m, g, ip, u, nLost
     logical :: fresh, there, newFile
 
     if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Events: no step has begun (Shared_Step_Begin first)'
     if (igloo%taStage /= igloo%taStages .or. igloo%taEvents) &
       error stop 'IGLOO: Shared_Step_Events: after the last stage, once a step'
     call rec_setup()
+    nLost = 0
     !> a new run replaces the files at its first step; a continued one (binary population read) appends
     fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
     do m = 1, size(igloo%material)
@@ -281,11 +282,11 @@ contains
           skip(ip) = gr%particle(ip)%time < 0._R8
         enddo
         call ps_begin(1, gr%nactive, skip, g)
-        !$OMP PARALLEL DO SCHEDULE(DYNAMIC)
+        !$OMP PARALLEL DO SCHEDULE(DYNAMIC) REDUCTION(+:nLost)
         do ip = 1, gr%nactive
           if (skip(ip)) cycle
           call eventsParcel(gr%particle(ip), ip, igloo%taDt, igloo%geoblock, igloo%material(m)%hTab, &
-                            igloo%material(m)%rhoTab)
+                            igloo%material(m)%rhoTab, nLost)
         enddo
         !$OMP END PARALLEL DO
         call region_fail_check()
@@ -295,6 +296,8 @@ contains
       enddo
       call ps_close(STR_EXIT, idx)
     enddo
+    if (mpi_is_root .and. nLost > 0) write(*,'(A,I0,A,I0,A)') ' [WARNING] step ', igloo%taStep, ': ', nLost, &
+      ' parcel(s) whose end position no cell holds: ended, bc 0 in the exit records'
     igloo%taEvents = .true.
   end subroutine Shared_Step_Events
 
@@ -577,8 +580,8 @@ contains
 
   !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
   !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state; an
-  !  exit writes the record and frees the slot.
-  subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab)
+  !  exit writes the record and frees the slot; a parcel no cell holds adds 1 to nLost.
+  subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost)
     use IGLOO_particles,             only: obj_particle
     use IGLOO_data_block,            only: obj_block
     use IGLOO_variables,             only: mesh2D
@@ -590,6 +593,7 @@ contains
     real(R8),           intent(in)    :: dt
     type(obj_block),    intent(in)    :: geoblock(:)
     real(R8),           intent(in)    :: hTab(:), rhoTab(:)
+    integer,            intent(inout) :: nLost
     type(recList) :: lExit
     real(R8) :: vert(3,8)
     integer  :: round, b
@@ -623,6 +627,7 @@ contains
     !> no cell holds the end state (a corner beyond MAX_ROUNDS planes, a lost locator): the parcel ends here
     if (.not. resolved .or. part%lost) then
       part%gone = .true.; part%exitCode = 0
+      nLost = nLost + 1
     endif
     if (part%gone) then
       call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, part%mdot, part%Af, &
