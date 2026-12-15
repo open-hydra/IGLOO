@@ -45,6 +45,9 @@ ref-none
 ref-cell
 # injection-records runs its out-injection = off sibling into ref-off/ (its check.py)
 ref-off
+# particle-format runs its binary siblings into ref-binary/ and ref-binary-omp1/ (tests/infrastructure/particle-format/check.py)
+ref-binary
+ref-binary-omp1
 # wall-laws runs its deck with n1, n2, k2 as values into ref-direct/ (tests/erosion/wall-laws/check.py)
 ref-direct
 # out-dcell3, out-off and rad-foreign-key run the plain drag-stokes case into ref-plain/ (their check.py);
@@ -127,6 +130,8 @@ tests/*/*/*/rc.txt
 tests/*/*/diag_*.txt
 # Per-rank-count .tec snapshots kept by the mpi-consistency gate for its cross-rank compare
 tests/mpi/*/tec_n*/
+# The rank-count runs of mpi-particle-binary (tests/mpi/particle-binary/check.py)
+tests/mpi/*/bin_n*/
 # Per-thread-count runs of the thread gates (tests/tools/check_threads_case.py)
 tests/*/*/threads-omp*/
 # The window gate's runs (tests/tools/check_window_case.py)

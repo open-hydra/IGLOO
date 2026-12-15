@@ -316,6 +316,25 @@ set_tests_properties(test_tec_write PROPERTIES
 # 355828 of the 3e6 plausible records; with the compilers' -0.0 rules exchanged, the sign of a value that rounds to
 # zero dropped or the integers' sign dropped: every descriptor the rule touches.
 igloo_unit_test(test_fmt               infrastructure/fmt                "unit;infrastructure;io")
+# The binary particle rows word for word (particle-format = binary): a header and two parcel blocks written through
+# IGLOO_records into ka-outloc.bin, read back as bytes, then through scripts/igloo_particles.py (check_ka.py).
+add_executable(test_particle_bin infrastructure/particle-binary/test_particle_bin.f90)
+target_link_libraries(test_particle_bin PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(test_particle_bin PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(test_particle_bin PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(test_particle_bin PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+add_test(NAME test_particle_bin
+    COMMAND bash -c "rm -rf particle-binary && mkdir particle-binary && cd particle-binary && ${CMAKE_CURRENT_BINARY_DIR}/test_particle_bin && python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/infrastructure/particle-binary/check_ka.py ."
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(test_particle_bin PROPERTIES LABELS "unit;infrastructure;io")
 
 # ---------- two-sweep repeatability harness -----------------------------------
 # Drives one pinned population through solve() TWICE. Every other case in the suite is
@@ -1814,6 +1833,11 @@ igloo_refusal_case(refuse-particle-format-token infrastructure/refusals/particle
 # injection-records: wall-flux's box and streams: injection-<mat>.dat, one zone per group, every record its stream's
 # [IGLOO-BC] state, m_p, npdot and ID; ref-off/ (out-injection = off): no injection file, the same exit records.
 igloo_e2e_case(injection-records infrastructure/injection-records "e2e;infrastructure;io")
+# particle-format: tab-e2e's box, every particle stream; its text files against particle-format = binary run into
+# ref-binary/ and, at one thread, ref-binary-omp1/: rows at the text's print precision, zones, --to-tec, size, bytes.
+igloo_e2e_case(particle-format infrastructure/particle-format "e2e;infrastructure;io")
+# three runs (the text deck at 5 threads, the binary siblings at 5 and at 1): threads-tab-e2e's limit
+set_tests_properties(particle-format PROPERTIES TIMEOUT 900)
 
 # vv-order, check-order: the V&V figures (verify.py) and the printouts of the gates that pick parcels (check.py) are
 # the same whatever the order of the records of each zone of the .dat files and of a trajectory file's zones
@@ -1908,6 +1932,15 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/consistency-residue")
     set_tests_properties(mpi-consistency-residue PROPERTIES
         LABELS "e2e;mpi;combustion;consistency"
+        ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    # the binary particle files (particle-format = binary) on mpi/consistency's deck: 1 vs 4 ranks, the same bytes
+    add_test(NAME mpi-particle-binary
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
+                                   "$<TARGET_FILE:IGLOO>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/particle-binary")
+    set_tests_properties(mpi-particle-binary PROPERTIES
+        LABELS "e2e;mpi;infrastructure;consistency"
         ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
         TIMEOUT 900)
     # the same gate on the chimera overlap mirror (chimera-2blk-mollify, and its half-shifted sibling): the fields and
