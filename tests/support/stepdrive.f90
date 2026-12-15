@@ -7,6 +7,8 @@
 !                                              next_step, give_step, Shared_Step_Begin, Shared_Step_Stage(k)
 !                                              (Shared_Step_Events after the last), Shared_Step_End; the gas books kept
 !                                              with the same rows; the parcels' books from parcel_totals; t = run_time
+!    reoffer <n> <dt> <steps> <out.bin>         run, with a second next_step inside step 1 (after its first stage) and
+!                                              step 2 given against that offer (no next_step of its own)
 !    offer <n>                                 the offer's records and give_step's answers
 !    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
@@ -41,6 +43,7 @@ program stepdrive
   select case (trim(mode))
   case ('pop');   call run_pop()
   case ('run');   call run_run()
+  case ('reoffer'); call run_run()
   case ('offer'); call run_offer()
   case ('begin'); call run_begin()
   case ('seq');   call run_seq()
@@ -49,7 +52,7 @@ program stepdrive
   case ('lost');  call run_lost()
   case ('clockref'); call run_clockref()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages|gas|lost|clockref ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref ...'
     error stop 1
   end select
   close(lg)
@@ -146,9 +149,12 @@ contains
     real(R8), parameter :: RKC(3,3) = reshape([1._R8, 0._R8, 0._R8, 1._R8, 0.5_R8, 0._R8, 1._R8, 0.25_R8, 2._R8/3._R8], &
                                               [3,3], order=[2,1])
     character(len=:), allocatable :: why
-    real(R8) :: dt, t, off, Gb(4), Gb0(4), P0(5)
+    real(R8) :: dt, t, off, off2, Gb(4), Gb0(4), P0(5)
     integer  :: n, nSteps, s, k, m, g, ip, b, i, j, kk
+    logical  :: reoffer
     n = iarg(2); dt = rarg(3); nSteps = iarg(4)
+    reoffer = trim(mode) == 'reoffer'
+    off2 = 0._R8
     call igloo%setup()
     if (command_argument_count() >= 6 .and. trim(sarg(6)) /= '-') then
       call read_population(igloo, trim(sarg(6)), t, why)
@@ -164,7 +170,11 @@ contains
     Gb = 0._R8
     write(lg, '(a,i0,a,es24.16e3,5(1x,es24.16e3))') 'START ', n, ' ', t, P0
     do s = 1, nSteps
-      off = next_step(igloo, n)
+      if (reoffer .and. s == 2) then
+        off = off2
+      else
+        off = next_step(igloo, n)
+      endif
       call give_step(igloo, dt, why)
       if (len(why) > 0) then
         write(*,'(a,es24.16e3,a,es24.16e3)') ' [FAIL] step refused: '//why//', dt ', dt, ', offer ', off
@@ -174,6 +184,7 @@ contains
       Gb0 = Gb
       do k = 1, n
         call Shared_Step_Stage(igloo, k)
+        if (reoffer .and. s == 1 .and. k == 1) off2 = next_step(igloo, n)
         Gb = Gb0 + RKC(n, k)*(Gb - Gb0 + dt*gasTotals())
         if (k == n) call Shared_Step_Events(igloo)
       enddo

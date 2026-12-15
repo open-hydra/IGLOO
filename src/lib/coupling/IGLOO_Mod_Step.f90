@@ -35,7 +35,7 @@ module IGLOO_Mod_Step
   !> Mirror rounds of a stage lookup or an end-of-step relocation
   integer, parameter :: MAX_ROUNDS = 3
 
-  !> Per geometry cell of a block: the largest parcel rate and the sum of the gas-side rates (slip, heat)
+  !> Per geometry cell of a block (dual cell at gas order 2): the largest parcel rate and the sum of the gas-side rates
   type :: cellRates
     real(R8), allocatable :: mx(:,:,:,:), sm(:,:,:,:)
   end type cellRates
@@ -101,17 +101,19 @@ contains
 
 
   !> The largest step [s] IGLOO takes with a gas solver of nStages stages, on the gas handed last: r1 / rate_c,
-  !  smallest over the cells holding parcels, rate_c the larger of the slip and the heat rate;
-  !  huge(1._R8) when no parcel bounds it. Writes only the offer record.
+  !  smallest over the cells parcels load (gas order 2: the cells of their dual cells), rate_c the larger of the slip
+  !  and the heat bound; huge(1._R8) when no parcel bounds it. Writes the offer record and, between steps, part%igas.
   real(R8) function next_step(igloo, nStages) result(dt)
-    use IGLOO_variables, only: timeAccurate, stepTol, nb
+    use IGLOO_variables, only: timeAccurate, stepTol, nb, ord2, mesh2D
     use IGLOO_Mod_MPI,   only: region_fail_check
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     real(R8), allocatable :: rt(:,:)
     type(cellRates), allocatable :: cr(:)
-    real(R8) :: r1, rate
-    integer  :: m, g, ip, b, i, j, k
+    integer,  allocatable :: dl(:,:)
+    real(R8) :: r1, rate, q(2)
+    integer  :: m, g, ip, b, i, j, k, n(3)
+    logical  :: fresh
 
     dt = huge(1._R8)
     if (.not. timeAccurate) return
@@ -119,28 +121,40 @@ contains
     r1 = min(1._R8, (real(factorial(nStages + 1), R8)*stepTol)**(1._R8/real(nStages + 1, R8)))
     allocate(cr(nb))
     do b = 1, nb
-      allocate(cr(b)%mx(2, igloo%geoblock(b)%Nx, igloo%geoblock(b)%Ny, igloo%geoblock(b)%Nz))
-      allocate(cr(b)%sm(2, igloo%geoblock(b)%Nx, igloo%geoblock(b)%Ny, igloo%geoblock(b)%Nz))
+      n = [igloo%geoblock(b)%Nx, igloo%geoblock(b)%Ny, igloo%geoblock(b)%Nz]
+      !> at gas order 2 the sums are the dual cells'
+      if (ord2) n = [n(1) + 1, n(2) + 1, merge(1, n(3) + 1, mesh2D)]
+      allocate(cr(b)%mx(2, n(1), n(2), n(3)))
+      allocate(cr(b)%sm(2, n(1), n(2), n(3)))
       cr(b)%mx = 0._R8; cr(b)%sm = 0._R8
     enddo
+    !> no step in progress: the parcels are at the start of the step this offer is for
+    fresh = igloo%taStage == 0
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g), mat => igloo%material(m))
         if (gr%nactive == 0) cycle
         if (allocated(rt)) deallocate(rt)
+        if (allocated(dl)) deallocate(dl)
         allocate(rt(4, gr%nactive))
+        allocate(dl(3, gr%nactive))
         !$OMP PARALLEL DO SCHEDULE(STATIC)
         do ip = 1, gr%nactive
           rt(:, ip) = 0._R8
+          dl(:, ip) = gr%particle(ip)%i(2:4)
           if (gr%particle(ip)%time < 0._R8) cycle
           rt(:, ip) = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, mat%cpTab, mat%epsTab)
+          if (ord2) then
+            dl(:, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3))
+            if (fresh) gr%particle(ip)%igas = dl(:, ip)
+          endif
         enddo
         !$OMP END PARALLEL DO
         call region_fail_check()
-        !> the cell sums in slot order: the same offer at every thread count
+        !> the cell sums in slot order (dual cells at gas order 2): the same offer at every thread count
         do ip = 1, gr%nactive
           if (gr%particle(ip)%time < 0._R8) cycle
-          b = gr%particle(ip)%i(1); i = gr%particle(ip)%i(2); j = gr%particle(ip)%i(3); k = gr%particle(ip)%i(4)
+          b = gr%particle(ip)%i(1); i = dl(1, ip); j = dl(2, ip); k = dl(3, ip)
           cr(b)%mx(1, i, j, k) = max(cr(b)%mx(1, i, j, k), rt(1, ip))
           cr(b)%mx(2, i, j, k) = max(cr(b)%mx(2, i, j, k), rt(3, ip))
           cr(b)%sm(1, i, j, k) = cr(b)%sm(1, i, j, k) + rt(2, ip)
@@ -149,12 +163,24 @@ contains
         end associate
       enddo
     enddo
-    do b = 1, nb
-      do k = 1, size(cr(b)%mx, 4); do j = 1, size(cr(b)%mx, 3); do i = 1, size(cr(b)%mx, 2)
-        rate = max(cr(b)%mx(1, i, j, k) + cr(b)%sm(1, i, j, k), cr(b)%mx(2, i, j, k) + cr(b)%sm(2, i, j, k))
-        if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
-      enddo; enddo; enddo
-    enddo
+    if (ord2) call dualSums(igloo, cr)
+    !> one loop nest per gas order: a branch on it inside the nest is miscompiled by ifx 2023.1 at -O3
+    if (ord2) then
+      do b = 1, nb
+        do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
+          q = cellBound(igloo%gasblock(b), igloo%geoblock(b), cr(b), i, j, k)
+          rate = max(q(1), q(2))
+          if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
+        enddo; enddo; enddo
+      enddo
+    else
+      do b = 1, nb
+        do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
+          rate = max(cr(b)%mx(1, i, j, k) + cr(b)%sm(1, i, j, k), cr(b)%mx(2, i, j, k) + cr(b)%sm(2, i, j, k))
+          if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
+        enddo; enddo; enddo
+      enddo
+    endif
     igloo%offerDt     = dt
     igloo%offerStep   = igloo%taStep + 1
     igloo%offerStages = nStages
@@ -513,7 +539,13 @@ contains
     if (ord2) nNodes = merge(4, 8, mesh2D)
     allocate(gas(NG, nNodes), gasVert(3, nNodes))
     if (ord2) then
-      dual = dualCellOf(gasblock(b), cell, xl)
+      !> the first stage is the step's start: its dual cell is the one next_step located there, used once
+      if (k == 1 .and. all(part%igas > 0)) then
+        dual = part%igas
+        part%igas = 0
+      else
+        dual = dualCellOf(gasblock(b), cell, xl)
+      endif
       call gasblock(b)%gasProperties(gas, dual, part%mID)
       call gasblock(b)%getVertices(dual, gasVert, mesh2D)
     else
@@ -721,11 +753,11 @@ contains
 
 
   !> A parcel's drag and heat rates on the gas of its cell (the cell value): 1/tau, phi/tau, 1/tau_T, phi_T/tau_T,
-  !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g); the radiation linearised at max(T_g, T_p)^3.
+  !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g) (gas order 2: M/tau, M c_p/tau_T); radiation at max(T_g, T_p)^3.
   function parcelRates(part, geoblock, gasblock, cpTab, epsTab) result(rt)
     use IGLOO_particles,       only: obj_particle
     use IGLOO_data_block,      only: obj_block, obj_flowblock
-    use IGLOO_variables,       only: pi, dragSelect, heatSelect
+    use IGLOO_variables,       only: pi, dragSelect, heatSelect, ord2
     use IGLOO_Lib_Drag,        only: drag
     use IGLOO_Lib_Heat,        only: heat, sigmaSB
     use IGLOO_Lib_Properties,  only: tableValue, Tmin, Tmax
@@ -774,8 +806,13 @@ contains
     V    = geoblock(b)%cellVol(i, j, k)
     phi  = part%mdot/(rhog*V)
     phiT = part%mdot*cpj/(rhog*V*Rg/(gam - 1._R8))
-    rt(2) = phi*rt(1)
-    rt(4) = phiT*rt(3)
+    if (ord2) then
+      rt(2) = part%mdot*rt(1)
+      rt(4) = part%mdot*cpj*rt(3)
+    else
+      rt(2) = phi*rt(1)
+      rt(4) = phiT*rt(3)
+    endif
     if (.not. all(ieee_is_finite(rt))) then
       write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
         ' has a drag or heat rate that is not finite in cell', part%i
@@ -783,6 +820,99 @@ contains
       rt = 0._R8
     endif
   end function parcelRates
+
+
+  !> Gas order 2: vertex classes take their members' sums and largest rates; sums x2 per axis of interior-filled ghosts
+  subroutine dualSums(igloo, cr)
+    use IGLOO_variables, only: mesh2D
+    type(obj_IGLOO), intent(in)    :: igloo
+    type(cellRates), intent(inout) :: cr(:)
+    real(R8) :: s(2), x(2)
+    integer  :: c, n, b, i, j, k, ni, nj, nk
+
+    if (allocated(igloo%classes)) then
+      do c = 1, size(igloo%classes)
+        associate(cm => igloo%classes(c)%m)
+        s = 0._R8; x = 0._R8
+        do n = 1, size(cm, 2)
+          s = s + cr(cm(1, n))%sm(:, cm(2, n), cm(3, n), cm(4, n))
+          x = max(x, cr(cm(1, n))%mx(:, cm(2, n), cm(3, n), cm(4, n)))
+        enddo
+        do n = 1, size(cm, 2)
+          cr(cm(1, n))%sm(:, cm(2, n), cm(3, n), cm(4, n)) = s
+          cr(cm(1, n))%mx(:, cm(2, n), cm(3, n), cm(4, n)) = x
+        enddo
+        end associate
+      enddo
+    endif
+    do b = 1, size(cr)
+      ni = size(cr(b)%sm, 2); nj = size(cr(b)%sm, 3); nk = size(cr(b)%sm, 4)
+      do k = 1, nk; do j = 1, nj; do i = 1, ni
+        if (i > 1 .and. i < ni .and. j > 1 .and. j < nj .and. (mesh2D .or. (k > 1 .and. k < nk))) cycle
+        cr(b)%sm(:, i, j, k) = ringFactor(igloo%geoblock(b), i, j, k)*cr(b)%sm(:, i, j, k)
+      enddo; enddo; enddo
+    enddo
+  end subroutine dualSums
+
+
+  !> 2 per axis along which dual cell (gi, gj, gk) holds ghost nodes of a face that is not a connection
+  real(R8) function ringFactor(geo, gi, gj, gk) result(f)
+    use IGLOO_data_block, only: obj_block
+    use IGLOO_variables,  only: mesh2D
+    type(obj_block), intent(in) :: geo
+    integer,         intent(in) :: gi, gj, gk
+    f = 1._R8
+    if (gi == 1)          f = f*faceFactor(1, gj, gk)
+    if (gi == geo%Nx + 1) f = f*faceFactor(2, gj, gk)
+    if (gj == 1)          f = f*faceFactor(3, gi, gk)
+    if (gj == geo%Ny + 1) f = f*faceFactor(4, gi, gk)
+    if (.not. mesh2D .and. gk == 1)          f = f*faceFactor(5, gi, gj)
+    if (.not. mesh2D .and. gk == geo%Nz + 1) f = f*faceFactor(6, gi, gj)
+  contains
+    !> 1 when every cell of face fc next to the dual cell is a connection, 2 otherwise
+    real(R8) function faceFactor(fc, ga, gb)
+      integer, intent(in) :: fc, ga, gb
+      integer :: a, c
+      faceFactor = 1._R8
+      do c = max(gb - 1, 1), min(gb, size(geo%face(fc)%cell, 2))
+        do a = max(ga - 1, 1), min(ga, size(geo%face(fc)%cell, 1))
+          select case (geo%face(fc)%cell(a, c)%bcdef)
+          case (101, 103, 201)
+            if (geo%face(fc)%cell(a, c)%connection(1) > 0) cycle
+          end select
+          faceFactor = 2._R8
+        enddo
+      enddo
+    end function faceFactor
+  end function ringFactor
+
+
+  !> Gas order 2: slip and heat bounds of cell (i, j, k), its dual cells' sums shared as finalizeSRC shares a deposit
+  function cellBound(gb, geo, c, i, j, k) result(q)
+    use IGLOO_data_block, only: obj_block, obj_flowblock
+    use IGLOO_variables,  only: toll, mesh2D
+    type(obj_flowblock), intent(in) :: gb
+    type(obj_block),     intent(in) :: geo
+    type(cellRates),     intent(in) :: c
+    integer,             intent(in) :: i, j, k
+    real(R8) :: q(2), sm(2), w, gm, cv
+    integer  :: da, db, dc, oct, gi, gj, gk
+
+    q = 0._R8; sm = 0._R8
+    do dc = 0, 1; do db = 0, 1; do da = 0, 1
+      oct = 1 + da + 2*db + 4*dc
+      gi = i + da; gj = j + db; gk = merge(1, k + dc, mesh2D)
+      if (geo%dualW(gi, gj, gk) > toll) then
+        w = geo%subVol(oct, i, j, k)/geo%dualW(gi, gj, gk)
+        q = max(q, c%mx(:, gi, gj, gk))
+        sm = sm + w*c%sm(:, gi, gj, gk)
+      endif
+    enddo; enddo; enddo
+    gm = sum(gb%density(:, i, j, k))*geo%cellVol(i, j, k)
+    cv = gb%R(i, j, k)/(gb%gam(i, j, k) - 1._R8)
+    if (gm > 0._R8) q(1) = q(1) + sm(1)/gm
+    if (gm*cv > 0._R8) q(2) = q(2) + sm(2)/(gm*cv)
+  end function cellBound
 
 
   pure integer function factorial(n)
