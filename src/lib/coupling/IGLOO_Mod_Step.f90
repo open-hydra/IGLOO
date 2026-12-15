@@ -428,7 +428,7 @@ contains
     if (k == 1) then
       cell = part%i; xl = x; vl = v; nMir = 0
     else
-      call locateStage(geoblock, part%i, part%taU0(1:3), part%oldstate(4:6), x, v, cell, xl, vl, nMir, nrm)
+      call locateStage(geoblock, part%i, part%taU0(1:3), x, v, cell, xl, vl, nMir, nrm)
     endif
     b = cell(1)
     nNodes = 1
@@ -502,9 +502,9 @@ contains
   !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes (brief 4.3): xs inside the
   !  domain; past a connection (101, 103) or a periodic face (201) its place in the partner cell; past a symmetry
   !  plane (300, a 200 that is not a wedge face) its mirror image, the plane normals in nrm(:, 1:nMir); past any other
-  !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and state x0, v0.
+  !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and position x0.
   !  Changes nothing.
-  subroutine locateStage(geoblock, c0, x0, v0, xs, vs, cell, xl, vl, nMir, nrm)
+  subroutine locateStage(geoblock, c0, x0, xs, vs, cell, xl, vl, nMir, nrm)
     use IGLOO_data_block,            only: obj_block
     use IGLOO_variables,             only: mesh2D
     use IGLOO_particles,             only: searchInBlock
@@ -512,7 +512,7 @@ contains
     use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
     type(obj_block), intent(in)  :: geoblock(:)
     integer,         intent(in)  :: c0(4)
-    real(R8),        intent(in)  :: x0(3), v0(3), xs(3), vs(3)
+    real(R8),        intent(in)  :: x0(3), xs(3), vs(3)
     integer,         intent(out) :: cell(4), nMir
     real(R8),        intent(out) :: xl(3), vl(3), nrm(3, MAX_ROUNDS)
     real(R8) :: vert(3,8), org(3), ipt(3), pt(3), nn(3)
