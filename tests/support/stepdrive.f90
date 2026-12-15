@@ -11,6 +11,8 @@
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
 !                                              Shared_Step_Begin (stops)
 !    stages                                    next_step(3), give_step of the offer, Shared_Step_Begin(1) (stops)
+!    gas <what>                                the first parcel's cell given a NaN temperature (nan-t), a temperature
+!                                              of -1 K (neg-t) or a NaN conductivity (nan-k), then next_step(1) (stops)
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 program stepdrive
@@ -37,8 +39,9 @@ program stepdrive
   case ('begin'); call run_begin()
   case ('seq');   call run_seq()
   case ('stages'); call run_stages()
+  case ('gas');   call run_gas()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages|gas ...'
     error stop 1
   end select
   close(lg)
@@ -274,5 +277,23 @@ contains
     call Shared_Step_Begin(igloo, 1)
     write(lg, '(a)') 'RETURNED begin'
   end subroutine run_stages
+
+
+  subroutine run_gas()
+    real(R8) :: off
+    integer  :: c(4)
+    call igloo%setup()
+    c = igloo%material(1)%group(1)%particle(1)%i
+    write(lg, '(a,4(1x,i0))') 'CELL', c
+    associate(gb => igloo%gasblock(c(1)))
+    select case (trim(sarg(2)))
+    case ('nan-t'); gb%temperature(c(2), c(3), c(4)) = ieee_value(1._R8, ieee_quiet_nan)
+    case ('neg-t'); gb%temperature(c(2), c(3), c(4)) = -1._R8
+    case ('nan-k'); gb%kl(c(2), c(3), c(4)) = ieee_value(1._R8, ieee_quiet_nan)
+    end select
+    end associate
+    off = next_step(igloo, 1)
+    write(lg, '(a,es24.16e3)') 'OFFERED ', off
+  end subroutine run_gas
 
 end program stepdrive

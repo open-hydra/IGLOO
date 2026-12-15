@@ -1018,6 +1018,8 @@ igloo_step_case(step-sequence    coupling/step-sequence    "unit;coupling;refusa
 igloo_step_case(step-stages      coupling/step-stages      "unit;coupling;refusal")
 # A binary population of another mesh (a cell out of range, a parcel outside its cell) is refused when read
 igloo_step_case(step-pop-cells   coupling/step-pop-cells   "unit;coupling;refusal")
+# The offer stops on a gas it cannot rate (a NaN or non-positive temperature, a NaN conductivity) in a parcel's cell
+igloo_step_case(step-offer-gas   coupling/step-offer-gas   "unit;coupling;refusal")
 igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
 # End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
 igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")

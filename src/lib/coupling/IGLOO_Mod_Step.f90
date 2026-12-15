@@ -371,6 +371,7 @@ contains
 
   !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels.
   real(R8) function relaxation_time(igloo) result(tau)
+    use IGLOO_Mod_MPI, only: region_fail_check
     type(obj_IGLOO), intent(in) :: igloo
     real(R8) :: rt(4)
     integer  :: m, g, ip
@@ -387,6 +388,7 @@ contains
         end associate
       enddo
     enddo
+    call region_fail_check()
   end function relaxation_time
 
 
@@ -644,6 +646,8 @@ contains
     use IGLOO_Lib_Drag,        only: drag
     use IGLOO_Lib_Heat,        only: heat, sigmaSB
     use IGLOO_Lib_Properties,  only: tableValue, Tmin, Tmax
+    use IGLOO_Mod_MPI,         only: region_fail
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(obj_particle),  intent(in) :: part
     type(obj_block),     intent(in) :: geoblock(:)
     type(obj_flowblock), intent(in) :: gasblock(:)
@@ -653,6 +657,7 @@ contains
     real(R8) :: rhog, ug(3), Tg, mug, gam, Rg, kg, slip, Re, ReE, Ma, Pr, Nu, Cd, hc, cpj, eps, phi, phiT, V
     real(R8), parameter :: piOver8 = 0.39269908169872415_R8
     integer  :: b, i, j, k
+    character(len=160) :: msg
 
     b = part%i(1); i = part%i(2); j = part%i(3); k = part%i(4)
     associate(gb => gasblock(b))
@@ -660,6 +665,13 @@ contains
     mug = gb%mil(i, j, k); gam = gb%gam(i, j, k); Rg = gb%R(i, j, k); kg = gb%kl(i, j, k)
     end associate
     rt = 0._R8
+    !> a gas that is not finite, or not above 0 K, stops the run (a cell never drops out of the bound)
+    if (.not. (all(ieee_is_finite([rhog, ug, Tg, mug, gam, Rg, kg])) .and. Tg > 0._R8)) then
+      write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
+        ' sees a gas that is not finite or not above 0 K in cell', part%i
+      call region_fail(trim(msg))
+      return
+    endif
     if (.not. (rhog > 0._R8 .and. mug > 0._R8)) return
     slip = norm2(ug - part%stateVar(4:6))
     Re   = rhog*slip*part%d/mug
@@ -681,6 +693,12 @@ contains
     phiT = part%mdot*cpj/(rhog*V*Rg/(gam - 1._R8))
     rt(2) = phi*rt(1)
     rt(4) = phiT*rt(3)
+    if (.not. all(ieee_is_finite(rt))) then
+      write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
+        ' has a drag or heat rate that is not finite in cell', part%i
+      call region_fail(trim(msg))
+      rt = 0._R8
+    endif
   end function parcelRates
 
 

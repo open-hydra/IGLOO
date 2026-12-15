@@ -35,6 +35,7 @@ cases have their own decks.
 | `step-sequence/` | after a completed step, `Shared_Step_Stage`, `Shared_Step_Events` and `Shared_Step_End` without `Shared_Step_Begin` each stop | `tools/check_refusal.py` per call |
 | `step-stages/` | a step offered for 3 stages (`next_step(3)`) and begun with 1 stops | `tools/check_refusal.py` |
 | `step-pop-cells/` | a binary population whose parcel names a cell outside the mesh, or lies outside its cell, is refused | the refusal text; the valid file runs |
+| `step-offer-gas/` | the offer stops on a NaN or non-positive gas temperature, or a NaN conductivity, in a parcel's cell | the stop text; no offer returned |
 | `step-zero-time/` | a parcel at time 0 is live (text and binary) | $1 - \Delta t/\tau$ after one step |
 | `step-events-e1/`, `step-events-e2/` | end of step: 101 connection, 201 periodic, exit with its record, mirror at a 300 plane | ballistic positions |
 | `step-events-e2s/` | a stage state past a symmetry plane is looked up in its mirror image | the same rows in Python (`step_tools.mirror_leg`) |
