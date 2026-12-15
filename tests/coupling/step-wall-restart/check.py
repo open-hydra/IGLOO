@@ -18,11 +18,17 @@ READ, so the durations stored in a population file are compared to 1e-14 relativ
       wall-3 = the oracle's window of steps 13-15 (parcel 9 alone, 1e-12 relative); wall = R1's
   R7  R4's population read back and written out at once (0 steps, the run's last write): wall.tec = R1's wall-2.tec
       byte for byte (the last closed window, read from the file), the notice of a window without a step once
+  R8  half12.bin with its wall face's last extent set to 2**30: the continuation refused ('does not fit this run's
+      wall faces', exit 1), before any allocation of the file's shape
+  R9  half12.bin read by the same deck without [IGLOO-Erosion] (OUTPUT/noero/), 2 steps: the notice 'holds a wall
+      window: read past' once, no wall file, its population version 1
+  R10 half12.bin with 8 bytes appended: the continuation refused ('holds bytes past its wall window', exit 1)
 
 Usage: check.py <stepdrive> [--no-run]   (--no-run: judge the directories already in OUTPUT/)
 """
 import os
 import shutil
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,14 +44,15 @@ MATS, RHO = ["A", "B"], {"A": 2950.0, "B": 1000.0}
 NAMES = ["g-A", "g-B", "g-ero", "rdot"]
 
 
-def leg(drv, args, tag, fails, restore=()):
+def leg(drv, args, tag, fails, restore=(), expect_rc=0):
     """The driver on an OUTPUT/ holding only the files `restore` names ((leg, file) pairs); its files to OUTPUT/<tag>/."""
     for f in os.listdir("OUTPUT"):
         if os.path.isfile(os.path.join("OUTPUT", f)):
             os.remove(os.path.join("OUTPUT", f))
     for src, f in restore:
         shutil.copy(os.path.join("OUTPUT", src, f), os.path.join("OUTPUT", f))
-    st.run(drv, args, tag, threads=1, fails=fails)
+    rc = st.run(drv, args, tag, threads=1, expect_rc=expect_rc, fails=fails)[0]
+    open(os.path.join("OUTPUT", tag + ".rc"), "w").write("%d\n" % rc)
     dst = os.path.join("OUTPUT", tag)
     os.makedirs(dst, exist_ok=True)
     for f in os.listdir("OUTPUT"):
@@ -67,6 +74,30 @@ def to_version1(src, dst):
         return
     tail = 28 + sum(24 + 16 * len(f["acc"]) for f in w["faces"])
     open(dst, "wb").write(b[:8] + (1).to_bytes(4, "little") + b[12:len(b) - tail])
+
+
+def window_offset(path):
+    """The byte offset of a version-2 population file's wall window (its IGLOOWIN magic)."""
+    w = st.decode_window(path)
+    return os.path.getsize(path) - 28 - sum(24 + 16 * len(f["acc"]) for f in w["faces"])
+
+
+def no_erosion_twin(drv, fails):
+    """R9: half12.bin read by the same deck without [IGLOO-Erosion], in OUTPUT/noero/."""
+    d = os.path.join("OUTPUT", "noero")
+    os.makedirs(os.path.join(d, "OUTPUT"), exist_ok=True)
+    ini = open(os.path.join(HERE, "input.ini")).read()
+    assert "\n[IGLOO-Erosion]" in ini
+    open(os.path.join(d, "input.ini"), "w").write(ini[:ini.index("\n[IGLOO-Erosion]") + 1])
+    for f in ("INPUT", "pop.txt"):
+        if not os.path.lexists(os.path.join(d, f)):
+            os.symlink(os.path.realpath(os.path.join(HERE, f)), os.path.join(d, f))
+    shutil.copy(os.path.join("OUTPUT", "R2", "half12.bin"), os.path.join(d, "OUTPUT", "half12.bin"))
+    here = os.getcwd()
+    os.chdir(d)
+    st.run(drv, ["out", 1, DT, 2, 5, "number", 0, 12, 2, "OUTPUT/n.bin", "OUTPUT/half12.bin"], "R9", threads=1,
+           fails=fails)
+    os.chdir(here)
 
 
 def window_cells(face, mats):
@@ -125,6 +156,16 @@ def main():
             fails, [("R2", "outloc-A.bin"), ("R2", "outloc-B.bin"), ("R2", "half12v1.bin")])
         leg(drv, ["out", 1, DT, 0, 5, "number", 1, 10, 2, "OUTPUT/c7.bin", "OUTPUT/half10.bin"], "R7", fails,
             [("R4", "half10.bin")])
+        h12 = os.path.join("OUTPUT", "R2", "half12.bin")
+        b = bytearray(open(h12, "rb").read())
+        struct.pack_into("<i", b, window_offset(h12) + 48, 2 ** 30)
+        open(os.path.join("OUTPUT", "R2", "half12shape.bin"), "wb").write(bytes(b))
+        leg(drv, ["out", 1, DT, 1, 5, "number", 0, 12, 2, "OUTPUT/x8.bin", "OUTPUT/half12shape.bin"], "R8", fails,
+            [("R2", "half12shape.bin")], expect_rc=None)
+        open(os.path.join("OUTPUT", "R2", "half12tail.bin"), "wb").write(open(h12, "rb").read() + bytes(8))
+        leg(drv, ["out", 1, DT, 1, 5, "number", 0, 12, 2, "OUTPUT/x10.bin", "OUTPUT/half12tail.bin"], "R10", fails,
+            [("R2", "half12tail.bin")], expect_rc=None)
+        no_erosion_twin(drv, fails)
     parcels = ta.step(ta.read_pop(os.path.join(HERE, "pop.txt")), DT, 20, BOX, H)
     models, oka, ng, rhow = ta.erosion_constants(os.path.join(HERE, "input.ini"))
     consts = (oka, ng, rhow)
@@ -177,6 +218,23 @@ def main():
         " [IGLOO] wall window without a step: wall repeats the last window")
     if n7 != 1:
         fails.append("R7 %d notices of a window without a step, expected 1" % n7)
+    for r, why in (("R8", "does not fit this run's wall faces"), ("R10", "holds bytes past its wall window")):
+        po, prc = os.path.join("OUTPUT", r, r + ".out"), os.path.join("OUTPUT", r, r + ".rc")
+        rc = int(open(prc).read()) if os.path.isfile(prc) else None
+        out = open(po).read() if os.path.isfile(po) else ""
+        print("  %s exit %r, refusal %s" % (r, rc, why in out))
+        if rc != 1 or why not in out:
+            fails.append("%s: exit %r, '%s' %s (expected exit 1 and the refusal)" % (
+                r, rc, why, "printed" if why in out else "not printed"))
+    d9 = os.path.join("OUTPUT", "noero", "OUTPUT")
+    out9 = open(os.path.join(d9, "R9.out")).read() if os.path.isfile(os.path.join(d9, "R9.out")) else ""
+    n9 = out9.count("holds a wall window: read past")
+    walls9 = [f for f in os.listdir(d9) if f.startswith("wall")] if os.path.isdir(d9) else []
+    ver9 = st.decode_pop(os.path.join(d9, "n.bin"))[0] if os.path.isfile(os.path.join(d9, "n.bin")) else None
+    print("  R9 %d notice(s) of a window read past, wall files %r, population version %r" % (n9, walls9, ver9))
+    if n9 != 1 or walls9 or ver9 != 1:
+        fails.append("R9 without [IGLOO-Erosion]: %d notices (expected 1), wall files %r, population version %r"
+                     % (n9, walls9, ver9))
     if fails:
         for f in fails[:40]:
             print("[FAIL] " + f)

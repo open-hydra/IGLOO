@@ -432,5 +432,8 @@ The wall window of version 2, after the last slot:
 | then its sums of the open window and of the last closed one: per cell and material the eroded mass $\sum ME$ and the mass $\sum M$ [kg] | real64 each, column-major |
 
 A run without `[IGLOO-Erosion]` writes version 1. Read by `read_population` with `[IGLOO-Erosion]`, a version-2 file
-gives back both windows (its wall faces must be the run's); a version-1 file opens an empty window and says so:
-` [IGLOO] time-accurate: <file> holds no wall window: the first one starts at this restart`.
+gives back both windows (its wall faces must be the run's, each once and of the run's shape; the file is refused
+otherwise, the run's window untouched); a version-1 file opens an empty window and says so:
+` [IGLOO] time-accurate: <file> holds no wall window: the first one starts at this restart`. A version-2 file read
+without `[IGLOO-Erosion]`, or named by `[IGLOO-Parameters] population`, starts no window: its window is read past,
+` [IGLOO] the population file <file> holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])`.

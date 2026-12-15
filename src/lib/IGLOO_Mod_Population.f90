@@ -344,6 +344,7 @@ contains
     use IGLOO_particles,             only: obj_particle
     use IGLOO_variables,             only: mesh2D
     use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+    use IGLOO_Mod_MPI,               only: mpi_is_root
     type(obj_material), intent(inout) :: material(:)
     type(obj_block),    intent(in)    :: geoblock(:)
     character(len=*),   intent(in)    :: path
@@ -454,10 +455,18 @@ contains
         close(u); return
       endif
       if (present(hasWin)) hasWin = .true.
+      if (.not. present(wall) .and. mpi_is_root) write(*,'(A)') ' [IGLOO] the population file '//path// &
+        ' holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])'
     endif
     read(u, iostat=ios) extra
     close(u)
-    if (ios == 0) why = 'IGLOO: the population file '//path//' holds bytes past its last slot'
+    if (ios == 0) then
+      if (ver == POP_WALL_VERSION) then
+        why = 'IGLOO: the population file '//path//' holds bytes past its wall window'
+      else
+        why = 'IGLOO: the population file '//path//' holds bytes past its last slot'
+      endif
+    endif
     return
 900 continue
     close(u)
@@ -532,7 +541,8 @@ contains
 
 
   !> The wall window of a version-2 file on unit u, after its slots: into wall, last, span and lastSpan when given
-  !  (the file's faces must be theirs: another mesh's are refused), else read past; why = '' when read.
+  !  (each of the run's wall faces once, its shape checked before it is read; another mesh's are refused and the run's
+  !  window is changed only when all is read), else read past (its sums within the file); why = '' when read.
   subroutine readWindow(u, path, why, wall, last, span, lastSpan)
     use IGLOO_data_block, only: obj_wallblock
     integer,          intent(in) :: u
@@ -540,11 +550,14 @@ contains
     character(len=:), allocatable, intent(inout) :: why
     type(obj_wallblock), optional, intent(inout) :: wall(:), last(:)
     real(R8),            optional, intent(inout) :: span, lastSpan
+    type(obj_wallblock), allocatable :: tw(:), tl(:)
+    logical, allocatable :: seen(:,:)
     character(len=8) :: mag
     real(R8) :: sp(2)
-    real(R8), allocatable :: a(:,:,:,:), l(:,:,:,:)
+    real(R8), allocatable :: a(:)
     integer(I4) :: nf, bf(2), sh(4)
-    integer :: ios, j, b, f, nOn
+    integer(I8) :: pos, fsize, nb
+    integer :: ios, j, b, f, q, nOn
 
     read(u, iostat=ios) mag, sp, nf
     if (ios /= 0 .or. mag /= WIN_MAGIC .or. nf < 0) then
@@ -561,16 +574,15 @@ contains
               itoa(nOn)//' (a file of another mesh?)'
         return
       endif
+      tw = wall
+      if (present(last)) tl = last
+      allocate(seen(size(wall), 6))
+      seen = .false.
     endif
+    inquire(unit=u, size=fsize)
     do j = 1, int(nf)
       read(u, iostat=ios) bf, sh
       if (ios /= 0 .or. any(sh < 1)) then
-        why = 'IGLOO: the population file '//path//' ends before its wall window'
-        return
-      endif
-      allocate(a(sh(1), sh(2), sh(3), sh(4)), l(sh(1), sh(2), sh(3), sh(4)))
-      read(u, iostat=ios) a, l
-      if (ios /= 0) then
         why = 'IGLOO: the population file '//path//' ends before its wall window'
         return
       endif
@@ -584,15 +596,50 @@ contains
           why = 'IGLOO: the population file '//path//': its wall window names a face this mesh has not'
           return
         endif
+        if (seen(b, f)) then
+          why = 'IGLOO: the population file '//path//': its wall window names a wall face twice'
+          return
+        endif
         if (any(shape(wall(b)%face(f)%acc) /= sh)) then
           why = 'IGLOO: the population file '//path//': its wall window does not fit this run''s wall faces'
           return
         endif
-        wall(b)%face(f)%acc = a
-        if (present(last)) last(b)%face(f)%acc = l
+        seen(b, f) = .true.
+        if (present(last)) then
+          read(u, iostat=ios) tw(b)%face(f)%acc, tl(b)%face(f)%acc
+        else
+          read(u, iostat=ios) tw(b)%face(f)%acc
+          if (ios == 0) then
+            allocate(a(size(tw(b)%face(f)%acc)))
+            read(u, iostat=ios) a
+            deallocate(a)
+          endif
+        endif
+      else
+        !> read past: the face's two sums must lie inside the file (bounded before each product)
+        inquire(unit=u, pos=pos)
+        nb = 2_I8
+        do q = 1, 4
+          if (int(sh(q), I8) > (fsize/8_I8)/nb) exit
+          nb = nb*int(sh(q), I8)
+        enddo
+        if (q <= 4 .or. 8_I8*nb > fsize - pos + 1_I8) then
+          why = 'IGLOO: the population file '//path//' ends before its wall window'
+          return
+        endif
+        allocate(a(nb))
+        read(u, iostat=ios) a
+        deallocate(a)
       endif
-      deallocate(a, l)
+      if (ios /= 0) then
+        why = 'IGLOO: the population file '//path//' ends before its wall window'
+        return
+      endif
     enddo
+    if (present(wall)) then
+      wall = tw
+      if (present(last)) last = tl
+    endif
     if (present(span)) span = sp(1)
     if (present(lastSpan)) lastSpan = sp(2)
   end subroutine readWindow

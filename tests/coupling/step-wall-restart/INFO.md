@@ -16,11 +16,17 @@ reads `dt` with the Fortran runtime's list-directed `READ`, so a stored duration
 | R5 | R4 continued: `wall-3`, `wall` = R1's | bytes |
 | R6 | R2's population rewritten as version 1 (the window cut off), continued: one notice `holds no wall window`, `wall-3` = the oracle's window of steps 13–15 only (parcel 9), `wall` = R1's | `ta_outputs.expected_wall`, 1e-12 relative |
 | R7 | R4's population read and written out at once (no step, the run's last write): `wall` = R1's `wall-2` (the last closed window, from the file), one notice of a window without a step | bytes |
+| R8 | R2's population with its wall face's last extent set to 2^30: the continuation is refused before any allocation of the file's shape | `does not fit this run's wall faces`, exit 1 |
+| R9 | R2's population read by the same deck without `[IGLOO-Erosion]` (`OUTPUT/noero/`), 2 steps: its window is read past with one notice, no wall file is written, the population it writes is version 1 | `holds a wall window: read past`; decode |
+| R10 | R2's population with 8 bytes appended: refused | `holds bytes past its wall window`, exit 1 |
 
 RED: the population file without the window (R2's file has none, R3 misses window 3's first impacts in `wall-3`);
-the window written and not read (R3); the last closed window not read back (R7: zeros); the population written before
+the window written and not read (R3); the shape of a face allocated from the file before it is compared with the run's
+(R8: the allocation aborts or the read ends early, with another message); a window read past without a word (R9); the
+end check's text of a version-1 file (R10); the last closed window not read back (R7: zeros); the population written before
 the writeout at a shared step (R4's population holds window 2 open, R5's `wall-3` counts it again: a coupler writes
 the population after `writeout`).
 
 Not seen here: a file of another mesh's wall faces (`readWindow` refuses it; no case); a version-2 file named by
-`[IGLOO-Parameters] population` or read without `[IGLOO-Erosion]` (its window is read past; no case).
+`[IGLOO-Parameters] population` (the same read past as R9); a refusal that leaves the run's window half overwritten
+(a refusal stops the run).
