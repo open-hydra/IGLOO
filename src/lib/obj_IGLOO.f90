@@ -39,6 +39,13 @@ module IGLOO_module
     logical :: stateIsFresh  = .false.
     !> Output generation: -1 before the first reset_state, 0 on the first sweep (untagged files).
     integer :: sweep = -1
+    !> set_output called; the parent's write choice and file tag, in force from the next solve until the next call
+    logical :: outSet   = .false.
+    logical :: outWrite = .true.
+    character(len=:), allocatable :: outTag
+    !> The last solve wrote its particle files; their tag (unallocated before the first solve)
+    logical :: wroteLast = .true.
+    character(len=:), allocatable :: tagLast
     !> MPI: the last solve's particle-file indices (stream, material), gathered on the root rank for the merge
     type(partIndex),       allocatable :: pidx(:,:)
   contains
@@ -47,6 +54,8 @@ module IGLOO_module
     procedure, pass(self) :: reset_state
     procedure, pass(self) :: set_ghost_face
     procedure, pass(self) :: sweepTag
+    procedure, pass(self) :: set_output
+    procedure, pass(self) :: fileTag
     procedure, pass(self) :: solve
     procedure, pass(self) :: getSourceTerms
     procedure, pass(self) :: writeout
@@ -408,6 +417,44 @@ contains
   end function sweepTag
 
 
+  !> The parent's output choice for the next sweeps: write = the sweep writes its particle files and writeout its grid
+  !  files; tag = the text that replaces the sweep tag in every file name of that sweep ('' = untagged).
+  subroutine set_output(self, write, tag)
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    logical,          intent(in)    :: write
+    character(len=*), intent(in)    :: tag
+    if (index(tag, '/') > 0) error stop 'IGLOO: set_output: a file tag holds no /'
+    self%outSet   = .true.
+    self%outWrite = write
+    self%outTag   = trim(tag)
+  end subroutine set_output
+
+
+  !> The tag of the next solve's files: set_output's, else the sweep tag.
+  function fileTag(self) result(tag)
+    implicit none
+    class(obj_IGLOO), intent(in)  :: self
+    character(len=:), allocatable :: tag
+    if (self%outSet) then
+      tag = self%outTag
+    else
+      tag = self%sweepTag()
+    endif
+  end function fileTag
+
+
+  !> A particle file's name: OUTPUT/<prefix><kind><material><tag><rank suffix><ext>.
+  function partFileName(kind, matName, tag, ext) result(fn)
+    use IGLOO_variables, only: IGLOO_phase_prefix
+    use IGLOO_Mod_MPI,   only: rank_suffix
+    implicit none
+    character(len=*), intent(in)  :: kind, matName, tag, ext
+    character(len=:), allocatable :: fn
+    fn = 'OUTPUT/'//trim(IGLOO_phase_prefix)//kind//trim(matName)//tag//trim(rank_suffix())//ext
+  end function partFileName
+
+
   !> Integrate every particle of every material through the gas field: opens the per-material
   !  output files, sizes the scatter quantum, runs the OpenMP particle loop (with the child
   !  generation loop for shedding models), then reduces and finalizes the source/euler fields.
@@ -470,6 +517,7 @@ contains
     character(len=10) :: tsHead  !> the trajectory file's surface-temperature entry, blank for a material without P2T
     character(len=3)  :: g3      !> a group's number as its zone line prints it (I3)
     character, parameter :: LF = achar(10)
+    character(len=4)  :: pext    !> the particle files' extension
 
     !> Refuse to run on a stale particle state.
     if (.not. self%stateIsFresh) then
@@ -478,6 +526,17 @@ contains
       error stop 1
     endif
     self%stateIsFresh = .false.
+    !> This sweep's files: the parent's choice (set_output), else written under the sweep tag
+    self%wroteLast = .not. self%outSet .or. self%outWrite
+    self%tagLast   = self%fileTag()
+    pext = '.dat'
+    if (self%outSet .and. mpi_is_root) then
+      if (self%wroteLast) then
+        write(*,'(A)') ' [IGLOO] this sweep writes its files, tag "'//self%tagLast//'"'
+      else
+        write(*,'(A)') ' [IGLOO] this sweep writes no particle or grid file'
+      endif
+    endif
     nSectorFold = 0; nMultiFold = 0; nStencilRefresh = 0; nConnHit = 0; nSweepHit = 0; nRimExit = 0
     nInjNoCell = 0; nDualMiss = 0; nInjMoved = 0; nKHRTwarn = 0
     nInjNoRatio = 0
@@ -543,7 +602,7 @@ contains
       endif
       !> Per-material output files: <kind>-<material><sweeptag><ranksuffix>.dat (rank suffix empty at one rank).
       if (trajOn) then
-        open(newunit=unitTraj,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'trajectories-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+        open(newunit=unitTraj, file=partFileName('trajectories-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_TRAJ, unitTraj)
         if (timeOn) then
@@ -552,8 +611,8 @@ contains
           call ps_text(STR_TRAJ, rowHead//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
         endif
       endif
-      open(newunit=unitExit,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
-             access='stream', form='unformatted', status='replace')
+      open(newunit=unitExit, file=partFileName('outloc-', mat%matName, self%tagLast, pext), &
+           access='stream', form='unformatted', status='replace')
       call ps_open(STR_EXIT, unitExit)
       if (timeOn) then
         call ps_text(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID","time",'// &
@@ -564,14 +623,14 @@ contains
       endif
       !> One record per injected parcel: its state at injection (a born-only material injects none).
       if (injOn) then
-        open(newunit=unitInj,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'injection-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+        open(newunit=unitInj, file=partFileName('injection-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_INJ, unitInj)
         call ps_text(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, 0, 0)
       endif
       !> One record per plane crossing.
       if (planeOn) then
-        open(newunit=unitPlane,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'planes-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+        open(newunit=unitPlane, file=partFileName('planes-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_PLANE, unitPlane)
         call ps_text(STR_PLANE, ' variables="plane","X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot",'// &
@@ -579,7 +638,7 @@ contains
       endif
       !> Parcels still in the domain at time-end, one record each.
       if (snapOn) then
-        open(newunit=unitSnap,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'snapshot-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+        open(newunit=unitSnap, file=partFileName('snapshot-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_SNAP, unitSnap)
         call ps_text(STR_SNAP, rowHead//',"time"'//trim(fHead)//adHead//LF, 0, 0)
@@ -588,7 +647,7 @@ contains
       !> Scatter cloud: one zone per material; auto-size the weight quantum dNscat to ~trajSample points per stream.
       dNscat = 0._R8; npFloor = 0._R8
       if (scatOn) then
-        open(newunit=unitScat,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'scatter-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+        open(newunit=unitScat, file=partFileName('scatter-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_SCAT, unitScat)
         call ps_text(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, &
@@ -1199,6 +1258,11 @@ contains
     use IGLOO_Lib_Erosion, only: erosionOn
     implicit none
     class(obj_IGLOO), intent(inout) :: self
+    character(len=:), allocatable :: ftag
+
+    !> The last solve's tag (the sweep tag before any solve)
+    ftag = self%sweepTag()
+    if (allocated(self%tagLast)) ftag = self%tagLast
 
     !> Every rank has closed its shards before root merges them.
     call tm_phase(TM_WRITE)
@@ -1206,11 +1270,11 @@ contains
 
     if (mpi_is_root) then
       call write_outfield(self%material,self%geoblock,self%source,self%euler,self%srcSwitch, &
-                          self%eulSwitch, tag=self%sweepTag())
-      if (erosionOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=self%sweepTag())
+                          self%eulSwitch, tag=ftag)
+      if (erosionOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=ftag)
 
-      !> Collapse the last solve's per-rank .dat shards into the serial layout (no-op at one rank).
-      if (allocated(self%pidx)) call merge_rank_particle_files(self%material, self%pidx, tag=self%sweepTag())
+      !> Collapse the last solve's per-rank shards into the serial layout (no-op at one rank).
+      if (allocated(self%pidx)) call merge_rank_particle_files(self%material, self%pidx, tag=ftag)
     endif
 
     !> Every rank: one gather to root when timing is on.
