@@ -147,6 +147,8 @@ cloud unbiased.
   speed 0 and t = 0. Its temperature and mass flow are the stream's for an assigned position, and 0 for a stream
   injected from a boundary face.
 - **With `probe-ids`** only the listed particles are integrated and recorded.
+- **In a time-accurate run** ([The step interface](../../development/coupling.md#the-step-interface)) `time` is the
+  simulation time of the step the parcel ended in, and `M` its mass.
 
 ### The mass flow of the exit record
 

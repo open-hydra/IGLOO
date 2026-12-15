@@ -45,6 +45,9 @@ module IGLOO_module
     integer  :: taStep = 0, offerStep = -1, offerStages = 0, givenStep = -1, taStages = 0, taStage = 0
     real(R8) :: offerDt = 0._R8, givenDt = 0._R8, taDt = 0._R8
     logical  :: taEvents = .false., taContinued = .false.
+    !> The run's clock [s] (simulation time, every live parcel's time); fixed: set by a binary population's time
+    real(R8) :: taClock = 0._R8
+    logical  :: taClockFixed = .false.
     !> set_output called; the parent's write choice and file tag, in force from the next solve until the next call
     logical :: outSet   = .false.
     logical :: outWrite = .true.
@@ -298,7 +301,7 @@ contains
       self%material(m)%birthBase = resCount(m)
     enddo
     !> Time-accurate: model 1 only, then the initial population
-    if (timeAccurate) call loadPopulation(self%material, self%geoblock)
+    if (timeAccurate) call loadPopulation(self%material, self%geoblock, self%taClock, self%taClockFixed)
     call tm_phase(TM_IDLE)
     self%staticDone = .true.
 

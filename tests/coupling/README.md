@@ -40,6 +40,7 @@ cases have their own decks.
 | `step-radiation/` | a radiating material: the offer's linearised radiation, the stage's exact one, the books | closed-form offer and one-step temperatures; books 1e-12 |
 | `step-lost/` | a parcel no cell holds at the end of a step (planted by the driver): bc 0 and one warning for the step | the warning lines; the exit records; live counts |
 | `step-stage-gas/` | which gas a stage reads on a non-uniform gas: past a 101 and a 201 face, in the next cell; the order at gas order 2 | a replica of the rows at gas order 1 (1e-12); the exact solution at gas order 2 |
+| `step-clock/` | the run's clock: `set_time`, `run_time`, every parcel's time and the exit record's, across a restart and the population key; the stops of `set_time` and `write_population` | sequential sums; bytes against the uninterrupted run; the stop texts |
 | `step-zero-time/` | a parcel at time 0 is live (text and binary) | $1 - \Delta t/\tau$ after one step |
 | `step-events-e1/`, `step-events-e2/` | end of step: 101 connection, 201 periodic, exit with its record, mirror at a 300 plane | ballistic positions |
 | `step-events-e2s/` | a stage state past a symmetry plane is looked up in its mirror image | the same rows in Python (`step_tools.mirror_leg`) |

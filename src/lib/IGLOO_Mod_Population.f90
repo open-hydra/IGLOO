@@ -101,14 +101,17 @@ contains
 
 
   !> Setup of a time-accurate run: every group must be ODE model 1 without breakup, then the initial
-  !  population of [IGLOO-Parameters] population, an empty one without the key.
-  subroutine loadPopulation(material, geoblock)
+  !  population of [IGLOO-Parameters] population, an empty one without the key; clock: the run's clock, the binary
+  !  file's time (fixed) or 0.
+  subroutine loadPopulation(material, geoblock, clock, fixed)
     use IGLOO_data_phases, only: obj_material
     use IGLOO_data_block,  only: obj_block
     use IGLOO_variables,   only: populationFile
     use IGLOO_Mod_MPI,     only: stop_text, mpi_is_root
     type(obj_material), intent(inout) :: material(:)
     type(obj_block),    intent(in)    :: geoblock(:)
+    real(R8),           intent(out)   :: clock
+    logical,            intent(out)   :: fixed
     character(len=:), allocatable :: why
     real(R8) :: t
     integer  :: m, g
@@ -123,17 +126,21 @@ contains
         end associate
       enddo
     enddo
+    clock = 0._R8; fixed = .false.
     if (len_trim(populationFile) == 0) then
       if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: no [IGLOO-Parameters] population, the run starts empty'
       return
     endif
     call readPopulation(material, geoblock, trim(populationFile), t, why, binary)
     if (len(why) > 0) call stop_text(why)
+    if (binary) then
+      clock = t; fixed = .true.
+    endif
     if (.not. mpi_is_root) return
     if (binary) then
-      !> a new run from the file's parcels: its clock is not used, its exit records start anew
+      !> a new run from the file's parcels and time: its exit records start anew
       write(*,'(A)') ' [IGLOO] time-accurate: population read from '//trim(populationFile)//' (binary): a new run '// &
-                     'from its parcels, its exit records replaced (read_population continues a run)'
+                     'from its parcels at its time, its exit records replaced (read_population continues a run)'
     else
       write(*,'(A)') ' [IGLOO] time-accurate: population read from '//trim(populationFile)
     endif

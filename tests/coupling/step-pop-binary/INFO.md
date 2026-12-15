@@ -9,7 +9,7 @@ runs of `stepdrive run 1 1e-4 2`, each in its own directory under `OUTPUT/` with
 - `new`: `population = ../a.bin`, its `OUTPUT/outloc-A.dat` seeded with a sentinel line first.
 
 Checks: N1 the binary run prints ` [IGLOO] time-accurate: population read from ../a.bin (binary): a new run from its
-parcels, its exit records replaced (read_population continues a run)`; N2 its `outloc-A.dat` starts with the header
+parcels at its time, its exit records replaced (read_population continues a run)`; N2 its `outloc-A.dat` starts with the header
 and holds no sentinel; N3 its final population file equals the text run's byte for byte.
 
 RED: the tip before the notice fails N1; with `taContinued` set after `loadPopulation` (a run from the key treated as

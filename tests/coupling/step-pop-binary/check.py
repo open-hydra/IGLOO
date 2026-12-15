@@ -7,7 +7,7 @@ Deck A, the three parcels of pop.txt. `stepdrive pop` writes OUTPUT/a.bin from t
   OUTPUT/text  population = ../../pop.txt
   OUTPUT/new   population = ../a.bin, and OUTPUT/new/OUTPUT/outloc-A.dat seeded with a sentinel line first
   N1  the binary run prints " [IGLOO] time-accurate: population read from ../a.bin (binary): a new run from its
-      parcels, its exit records replaced (read_population continues a run)"
+      parcels at its time, its exit records replaced (read_population continues a run)"
   N2  its outloc-A.dat was replaced: it starts with the header, the sentinel is gone
   N3  its o.bin equals the text run's byte for byte (the same parcels, the same two steps)
 
@@ -19,8 +19,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 import step_tools as st
 
-NOTICE = (" [IGLOO] time-accurate: population read from ../a.bin (binary): a new run from its parcels, its exit "
-          "records replaced (read_population continues a run)")
+NOTICE = (" [IGLOO] time-accurate: population read from ../a.bin (binary): a new run from its parcels at its time, "
+          "its exit records replaced (read_population continues a run)")
 SENTINEL = "SENTINEL of an earlier run\n"
 fails = []
 drv = os.path.abspath(sys.argv[1])

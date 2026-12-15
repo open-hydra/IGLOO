@@ -325,17 +325,25 @@ loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `
 | Routine | Arguments | What it does |
 | :--- | :--- | :--- |
 | `logical function time_accurate(igloo)` | `igloo` in | the key |
+| `subroutine set_time(igloo, time)` | inout, in | the run's simulation time [s] before the first step: the clock, and the time of every parcel a text population gave |
+| `real(R8) function run_time(igloo)` | in | the run's clock [s]: every live parcel's time |
 | `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer |
 | `subroutine give_step(igloo, dt, why)` | inout, in, `character(:), allocatable` out | takes `dt` for the next step, `why = ''`, or says why not |
 | `subroutine Shared_Step_Begin(igloo, nStages)` | inout, in | starts the step `give_step` took |
 | `subroutine Shared_Step_Stage(igloo, k)` | inout, in | stage `k`: every parcel's rates at the stage's input state against the gas handed last, their deposit, the parcels' new state |
 | `subroutine Shared_Step_Events(igloo)` | inout | after the last stage: each parcel's end-of-step cell, or its exit |
 | `subroutine Shared_Step_End(igloo)` | inout | ends the step |
-| `subroutine write_population(igloo, path, time)` | in, in, in | the population to exactly `path` (binary); `time` the gas clock |
-| `subroutine read_population(igloo, path, time, why)` | inout, in, out, out | replaces the population from a text or binary file; `time` the binary file's clock (0 for text); a binary file whose parcel names a cell outside the mesh or lies outside its cell is refused |
+| `subroutine write_population(igloo, path, time)` | in, in, in | the population to exactly `path` (binary) at the run's clock; `time`, the parent's clock, must equal `run_time` |
+| `subroutine read_population(igloo, path, time, why)` | inout, in, out, out | replaces the population from a text or binary file; `time` the binary file's time, then the run's clock (0 for text, whose parcels take the clock); a binary file whose parcel names a cell outside the mesh or lies outside its cell is refused |
 | `subroutine take_removed(igloo, m, b, i, j, k, x)` | inout, in ×5, `type(removed_t)` out | what the parcels of material `m` that ended whole in a geometry cell took away: zero (no parcel loses mass) |
 | `real(R8) function relaxation_time(igloo)` | in | the largest drag time of the parcels in flight, on the gas handed last; 0 without parcels |
 | `subroutine parcel_totals(igloo, m, mass, momentum, energy)` | in, in, out, out(3), out | the parcels in flight of material `m`: $\sum M$, $\sum M v$, $\sum M(h + \lvert v\rvert^2/2)$ on IGLOO's enthalpy datum, summed in slot order |
+
+The parent gives the run's simulation time once, after `setup` and `read_population` and before the first step:
+`call set_time(igloo, t0)`. The parcels of a text population take it, a binary population brings its own (`set_time`
+must then agree with it to $10^{-12}$), and `Shared_Step_End` advances the clock by the step: every live parcel's time
+is `run_time(igloo)`, the same sum. `set_time` stops after a step has begun and on a negative time; without it the
+clock starts at 0 or at the binary file's time.
 
 One coupling step, the gas at $t^n$ handed:
 
@@ -373,7 +381,7 @@ stage allocates them anew. The deposits are atomic updates of shared arrays: one
 more threads can change the last bits of a cell's sum from run to run.
 
 The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat`, are written at each step's events:
-the columns of the steady exit row with `M`, the parcel's mass, and `time`, its age. A new run replaces the file at its
+the columns of the steady exit row with `M`, the parcel's mass, and `time`, the simulation time of the step's end. A new run replaces the file at its
 first step; a run continued with `read_population` appends to it. A parcel whose end-of-step position no cell holds
 ends there with bc 0, and the events warn once for the step: ` [WARNING] step <n>: <k> parcel(s) whose end position
 no cell holds: ended, bc 0 in the exit records`. A binary population file named by
@@ -388,6 +396,6 @@ version reads as a different number and the file is refused). The binary layout 
 | version, time [s], number of materials | int32, real64, int32 |
 | per material: name length, name, number of groups | int32, characters, int32 |
 | per group: last ID given, number of slots | int32, int32 |
-| per slot (free slots too, in slot order): ID, block and cell, RNG state; age, $N$, $M$, $m$, $d$, the conserved state $(x, Mv, M(h + \lvert v\rvert^2/2))$ | int32, 4 × int32, int64; 12 × real64 |
+| per slot (free slots too, in slot order): ID, block and cell, RNG state; time, $N$, $M$, $m$, $d$, the conserved state $(x, Mv, M(h + \lvert v\rvert^2/2))$ | int32, 4 × int32, int64; 12 × real64 |
 
 A free slot has a negative age; a slot of age 0 is a parcel before its first step.

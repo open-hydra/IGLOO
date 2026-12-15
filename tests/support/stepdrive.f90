@@ -2,10 +2,11 @@
 !  the case's gas-file. Run in a case directory; the first argument picks the mode:
 !
 !    pop <a.bin> <b.bin>                       the population of input.ini written to a.bin, read back, written to b.bin
-!    run <n> <dt> <steps> <out.bin> [<in.bin>]  steps of dt with n stages (in.bin read first): next_step, give_step,
-!                                              Shared_Step_Begin, Shared_Step_Stage(k) (Shared_Step_Events after the
-!                                              last), Shared_Step_End; the gas books kept with the same rows; the
-!                                              parcels' books from parcel_totals
+!    run <n> <dt> <steps> <out.bin> [<in.bin>|- [<t0>]]
+!                                              steps of dt with n stages (in.bin read first, then set_time(t0)):
+!                                              next_step, give_step, Shared_Step_Begin, Shared_Step_Stage(k)
+!                                              (Shared_Step_Events after the last), Shared_Step_End; the gas books kept
+!                                              with the same rows; the parcels' books from parcel_totals; t = run_time
 !    offer <n>                                 the offer's records and give_step's answers
 !    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
@@ -13,6 +14,9 @@
 !    stages                                    next_step(3), give_step of the offer, Shared_Step_Begin(1) (stops)
 !    lost                                      one 1-stage step at the offer, the first parcel marked lost before the
 !                                              events; then a second step without a lost parcel
+!    clockref <what> [<in.bin>]                set_time(-1) (negative), set_time after a step (late), set_time off a
+!                                              binary file's time (binary, in.bin), write_population off the clock
+!                                              (write): each stops
 !    gas <what>                                the first parcel's cell given a NaN temperature (nan-t), a temperature
 !                                              of -1 K (neg-t) or a NaN conductivity (nan-k), then next_step(1) (stops)
 !
@@ -24,7 +28,7 @@ program stepdrive
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env
   use IGLOO_Mod_Step,     only: time_accurate, next_step, give_step, Shared_Step_Begin, Shared_Step_Stage, &
                                 Shared_Step_Events, Shared_Step_End, write_population, read_population, &
-                                relaxation_time, parcel_totals
+                                relaxation_time, parcel_totals, set_time, run_time
   use IGLOO_Mod_Exchange, only: gas_rate
   implicit none
   type(obj_IGLOO) :: igloo
@@ -43,8 +47,9 @@ program stepdrive
   case ('stages'); call run_stages()
   case ('gas');   call run_gas()
   case ('lost');  call run_lost()
+  case ('clockref'); call run_clockref()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages|gas|lost ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin|seq|stages|gas|lost|clockref ...'
     error stop 1
   end select
   close(lg)
@@ -145,14 +150,15 @@ contains
     integer  :: n, nSteps, s, k, m, g, ip, b, i, j, kk
     n = iarg(2); dt = rarg(3); nSteps = iarg(4)
     call igloo%setup()
-    t = 0._R8
-    if (command_argument_count() >= 6) then
+    if (command_argument_count() >= 6 .and. trim(sarg(6)) /= '-') then
       call read_population(igloo, trim(sarg(6)), t, why)
       if (len(why) > 0) then
         write(*,'(a)') ' [FAIL] '//why
         error stop 1
       endif
     endif
+    if (command_argument_count() >= 7) call set_time(igloo, rarg(7))
+    t = run_time(igloo)
     if (.not. time_accurate(igloo)) error stop 'stepdrive: input.ini sets no [IGLOO-Numerics] time-accurate = true'
     P0 = parcelTotals()
     Gb = 0._R8
@@ -172,7 +178,7 @@ contains
         if (k == n) call Shared_Step_Events(igloo)
       enddo
       call Shared_Step_End(igloo)
-      t = t + dt
+      t = run_time(igloo)
       write(lg, '(a,i0,7(1x,es24.16e3))') 'STEP ', s, t, off, parcelTotals()
       write(lg, '(a,4(1x,es24.16e3))') 'BOOK ', Gb
     enddo
@@ -298,6 +304,34 @@ contains
       write(lg, '(a,i0,1x,i0)') 'LIVE ', s, igloo%material(1)%group(1)%nparticles
     enddo
   end subroutine run_lost
+
+
+  subroutine run_clockref()
+    character(len=:), allocatable :: why
+    real(R8) :: off, t
+    call igloo%setup()
+    select case (trim(sarg(2)))
+    case ('negative')
+      call set_time(igloo, -1._R8)
+    case ('late')
+      off = next_step(igloo, 1)
+      call give_step(igloo, min(off, 1.e-4_R8), why)
+      call Shared_Step_Begin(igloo, 1)
+      call Shared_Step_Stage(igloo, 1)
+      call Shared_Step_Events(igloo)
+      call Shared_Step_End(igloo)
+      write(lg, '(a)') 'STEP 1 ended'
+      call set_time(igloo, 0.5_R8)
+    case ('binary')
+      call read_population(igloo, trim(sarg(3)), t, why)
+      write(lg, '(a,es24.16e3,a)') 'READ ', t, ' |'//why//'|'
+      call set_time(igloo, t + 1.e-3_R8)
+    case ('write')
+      call set_time(igloo, 0.25_R8)
+      call write_population(igloo, 'OUTPUT/w.bin', 0._R8)
+    end select
+    write(lg, '(a)') 'RETURNED '//trim(sarg(2))
+  end subroutine run_clockref
 
 
   subroutine run_gas()

@@ -13,7 +13,7 @@ module IGLOO_Mod_Step
   use IGLOO_module, only: obj_IGLOO
   implicit none
   private
-  public :: time_accurate, next_step, give_step
+  public :: time_accurate, set_time, run_time, next_step, give_step
   public :: Shared_Step_Begin, Shared_Step_Stage, Shared_Step_Events, Shared_Step_End
   public :: write_population, read_population, take_removed, relaxation_time, parcel_totals
 
@@ -48,6 +48,56 @@ contains
     type(obj_IGLOO), intent(in) :: igloo
     time_accurate = timeAccurate
   end function time_accurate
+
+
+  !> The run's simulation time [s], given by the parent before the first step (after setup and read_population):
+  !  the clock, and the time of every parcel a text population gave; a binary population's time must agree.
+  subroutine set_time(igloo, time)
+    use IGLOO_variables, only: timeAccurate
+    use IGLOO_Mod_MPI,   only: stop_text
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    type(obj_IGLOO), intent(inout) :: igloo
+    real(R8),        intent(in)    :: time
+    character(len=160) :: msg
+    integer :: m, g, ip
+
+    if (.not. timeAccurate) error stop 'IGLOO: set_time: [IGLOO-Numerics] time-accurate is false'
+    if (.not. (ieee_is_finite(time) .and. time >= 0._R8)) error stop 'IGLOO: set_time: the time must be finite and >= 0'
+    if (igloo%taStep > 0) error stop 'IGLOO: set_time: a step has begun (the clock advances with the steps)'
+    if (igloo%taClockFixed) then
+      if (.not. sameTime(time, igloo%taClock)) then
+        write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: set_time: ', time, ' s is not the binary population''s time ', &
+          igloo%taClock, ' s'
+        call stop_text(trim(msg))
+      endif
+      return
+    endif
+    igloo%taClock = time
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          gr%particle(ip)%time = time; gr%particle(ip)%timeOld = time
+        enddo
+        end associate
+      enddo
+    enddo
+  end subroutine set_time
+
+
+  !> The run's clock [s]: set_time's time or the binary population's, advanced by every step that ended.
+  real(R8) function run_time(igloo)
+    type(obj_IGLOO), intent(in) :: igloo
+    run_time = igloo%taClock
+  end function run_time
+
+
+  !> Two times equal to round-off (1e-12 relative).
+  logical function sameTime(a, b)
+    real(R8), intent(in) :: a, b
+    sameTime = abs(a - b) <= 1.e-12_R8*max(abs(a), abs(b))
+  end function sameTime
 
 
   !> The largest step [s] IGLOO takes with a gas solver of nStages stages, on the gas handed last: r1 / rate_c,
@@ -312,21 +362,31 @@ contains
     igloo%taStage = 0
     igloo%taStages = 0
     igloo%taEvents = .false.
+    !> the same sum as each parcel's time (timeOld + dt in the events)
+    igloo%taClock = igloo%taClock + igloo%taDt
   end subroutine Shared_Step_End
 
 
-  !> The population to path (binary, exact); time: the gas clock [s].
+  !> The population to path (binary, exact) at the run's clock; time: the parent's clock [s], equal to run_time.
   subroutine write_population(igloo, path, time)
     use IGLOO_Mod_Population, only: writePopulation
+    use IGLOO_Mod_MPI,        only: stop_text
     type(obj_IGLOO),  intent(in) :: igloo
     character(len=*), intent(in) :: path
     real(R8),         intent(in) :: time
-    call writePopulation(igloo%material, path, time)
+    character(len=160) :: msg
+    if (.not. sameTime(time, igloo%taClock)) then
+      write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: write_population: time ', time, ' s is not the run''s clock ', &
+        igloo%taClock, ' s (run_time)'
+      call stop_text(trim(msg))
+    endif
+    call writePopulation(igloo%material, path, igloo%taClock)
   end subroutine write_population
 
 
   !> The population from path, text or binary by its first bytes, replacing the parcels; time: the binary file's
-  !  gas clock [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended.
+  !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
+  !  time is the clock; a text file's parcels take the clock.
   subroutine read_population(igloo, path, time, why)
     use IGLOO_Mod_Population, only: readPopulation
     type(obj_IGLOO),  intent(inout) :: igloo
@@ -334,8 +394,26 @@ contains
     real(R8),         intent(out)   :: time
     character(len=:), allocatable, intent(out) :: why
     logical :: binary
+    integer :: m, g, ip
     call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary)
     igloo%taContinued = len(why) == 0 .and. binary
+    if (len(why) > 0) return
+    !> a binary file's parcels keep their times and its time is the clock; a text file's take the clock
+    igloo%taClockFixed = binary
+    if (binary) then
+      igloo%taClock = time
+      return
+    endif
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          gr%particle(ip)%time = igloo%taClock; gr%particle(ip)%timeOld = igloo%taClock
+        enddo
+        end associate
+      enddo
+    enddo
   end subroutine read_population
 
 

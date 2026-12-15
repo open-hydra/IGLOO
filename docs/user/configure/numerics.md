@@ -53,10 +53,11 @@ notice: ` [IGLOO] <n> parcels of <material> read without a group: assigned to gr
 inside the domain. The binary population file is what the step interface writes (`write_population`): every slot of
 every group with its conserved state, each parcel in flight in a cell of the mesh it was written on (a file of another
 mesh is refused). Named here, it starts a new run from those parcels: the exit records are replaced at the first step
-and the file's clock is not used (` [IGLOO] time-accurate: population read from <file> (binary): a new run from its
-parcels, its exit records replaced (read_population continues a run)`). A parent continues a run with
-`read_population` ([The step interface](../../development/coupling.md#the-step-interface)), which appends to the exit
-records.
+and the run's clock starts at the file's time, which its parcels carry (` [IGLOO] time-accurate: population read from
+<file> (binary): a new run from its parcels at its time, its exit records replaced (read_population continues a
+run)`). The parcels of a text file take the run's clock: 0, or the simulation time the parent gives (`set_time`). A
+parent continues a run with `read_population` ([The step interface](../../development/coupling.md#the-step-interface)),
+which appends to the exit records.
 
 A time-accurate run takes drag and heat only (no evaporation, burning, solidification or breakup), writes the source
 only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuses at set-up:
