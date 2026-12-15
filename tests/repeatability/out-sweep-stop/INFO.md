@@ -14,7 +14,7 @@ in `ref-all/` with every sweep written. One thread. About 3 s and 0.75 GB reside
   without files printed sweep 0's notice and left no particle file.
 
 ## RED
-rec_push and rec_emit returning at once in a sweep without files (the code before the fix): the parcel runs to
+rec_push and rec_emit returning at once in a sweep without files (no row counted): the parcel runs to
 `time-end` without a stop, sweep 1 (written) stops on it.
 
 ```
