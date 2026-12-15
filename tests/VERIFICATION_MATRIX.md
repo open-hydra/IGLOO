@@ -1,8 +1,8 @@
 # Verification matrix
 
-One row per registered CTest entry (467 in a serial build: 401 e2e + 65 unit incl. `self_test`,
-`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 31 `mpi-*`
-rows in their own section, 498).
+One row per registered CTest entry (476 in a serial build: 406 e2e + 69 unit incl. `self_test`,
+`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 32 `mpi-*`
+rows in their own section, 508).
 Companion to [`REFERENCES.md`](REFERENCES.md) (bibliography — all `[tags]`
 below resolve there). Regenerate the reconciliation with
 `ctest --test-dir build/verif -N`.
