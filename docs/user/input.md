@@ -21,7 +21,7 @@ key = value   ; comment
     `[IGLOO-Erosion]` ignore a key they do not know: check its spelling in the [Parameter Registry](reference/registry.md).
 
 !!! warning "Switches take words"
-    The on/off keys (`out-traj`, `out-scatter`, `out-time`, `timers`, `mollify`) read `off`, `false`, `no`, `0`
+    The on/off keys (`out-traj`, `out-scatter`, `out-injection`, `out-time`, `timers`, `mollify`) read `off`, `false`, `no`, `0`
     or `F` (any case) as off, anything else as on. `corner-clear` takes exactly `on` or `off`. Write `on`/`off`,
     not `.true.`.
 

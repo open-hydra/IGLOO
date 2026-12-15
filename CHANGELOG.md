@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- With `print-dcell`, a segment that a refined retry ends inside a cell (since 2.0.0) wrote a trajectory row although it
+  crossed no cell: after a breakup event, at a nucleation just before a face, after a reflection at gas order 1. The
+  rows are again those the key documents: every `print-dcell`-th crossing (a periodic wrap is one), `time-end` and a
+  boundary exit.
+- With `print-dcell` of 2 or more at `gas-order = 1`, a periodic (201) wrap did not advance the crossing count: the wrap
+  wrote a row when the count before it was a multiple of `print-dcell`, and the parcel's later rows fell one crossing
+  off. A wrap is now one crossing at either gas order.
 - At `gas-order = 2`, a parcel whose material absorbs or is removed from holds, absorbs and loses mass in the geometry
   cell it is in. That cell followed the parcel only near the block boundaries: a parcel booked its whole interior
   traverse in the cell it came from (`exchange-absorb` at gas order 2 took 41 % of the offer, 15 of 25 rows of cells
@@ -30,10 +37,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `injection-<mat>.dat`: the state of every injected parcel at injection (`[IGLOO-IO] out-injection`, on by default).
+- `[IGLOO-IO] traj-variables = mech thermo adim`: the column groups of the trajectory, scatter and snapshot rows, as
+  `wall-variables` does for MOSE's wall file: `U V W`; `T`; the Stokes, Reynolds and Mach numbers, `Nu` with `thermo`, `We` and `Oh` for a
+  material that breaks up (`stokes-length` gives the Stokes number its length). Default `mech thermo`: today's rows.
 - `set_gas_fraction`: a coupler gives each material how to read its vapour, or its oxidiser, from the gas's species.
 
 ### Changed
 
+- **Breaking.** `wall.tec` holds `g-<mat>` of every material, then the new eroded mass flux `g-ero` and `rdot`: no
+  non-dimensional column (it held `er`, `g`, `rdot`).
 - **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; IGLOO alone takes a dry gas, X = 1.
 - Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
 - **Breaking.** The sections are renamed: `[IGLOO-General]`, `[IGLOO-ODE]` and `[IGLOO-Models]` become

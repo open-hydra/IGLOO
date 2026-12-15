@@ -10,6 +10,7 @@ module IGLOO_Lib_Erosion
   public :: erosionOn, eroModel, eroModelWord, rhoWall
   public :: eroKey, NERO_KEYS, eroKeyName, eroIn, NERO_WALL, eroWallName, eroWall, eroWallGiven
   public :: okaK, okaK1, okaK2, okaK3, okaN1, okaN2, okaVref, okaDref, ngPhi, ngEps, ngK, ngN
+  public :: lowercase
   public :: isWallCode, setupWall, zeroWall, erosionRatio, okaVolume, ngRatio, checkErosionInput, describeErosion
 
   integer, parameter :: EROSION_NONE = 0   !> the material erodes nothing; its incident flow still counts

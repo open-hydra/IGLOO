@@ -8,7 +8,7 @@
 #   standard/           drag/ temperature/ (unit) + drag-stokes/ drag-stokes-dopri5/ drag-morsi/ drag-chang/ temp-relax/ temp-relax-varcp/ temp-relax-varcp-euler/ temp-relax-varrho/ body-force/ body-force-z/ conv-nu/ conv-nu-{jaxa2,jaxa3,jaxa4,kd}/ rad-cool/ rad-cool-epscol/ emissivity-cap/ rad-foreign-key/ vie-plait/ vie-plait-dense/ swirl-wedge/ swirl-wedge-deposit/ swirl-wedge-spin/ swirl-wedge-ord1/ no-exchange/ scatter-weight/ scatter-placement/ out-dcell3/ out-dtime/ out-off/ out-exit-row/ vortex-cloud-st{0p01,0p1,1,10}/ psd-{table,normal,lognormal,rosinrammler}/ (e2e; + vortex-cloud-3way, optional)
 #   evaporation/        unit families (root, interface-neq/, tc-analytic/, evap-breakup/, liquid-p2t/, boiling-zgr/) + d2law/ d2law-line/ burnout-threshold/ burnout-ord2-slab/ d2law-varcp/ lk-neq/ cemb-box/ asm-box/ tc-box/ tc-box-euler/ tc-box-ord2-row/ datum-abs/ boiling-temperature-key/ atlas-line/ scatter-weight-evap/ tc-hexadecane/ mhb98-water/ mhb98-water-psat/ mhb98-water-blowing/ evap-breakup-box/ evap-breakup-box-varcp/ d2law-brk-dormant/ temp-relax-p2t/ temp-relax-p2t-kcol/ temp-relax-p2t-mucol/ boiling-zgr-flash/ boiling-zgr-hot/ boiling-zgr-switch/ (e2e) + mhb98-fig7a/ (the digitized figure test_mhb98_decane reads)
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
-#   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ (e2e)
+#   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ solid-box-dcell/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
 #   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases
@@ -947,6 +947,11 @@ igloo_e2e_case(solid-brk-khrt-varcp solidification/solid-brk-khrt-varcp "e2e;sol
 # event finalize re-derives the mass from the diameter at the liquid density on every segment: a solid drop loses
 # 19.4 % of its mass per segment.
 igloo_e2e_case(solid-brk-tab-rhos solidification/solid-brk-tab-rhos "e2e;solidification;breakup;tab")
+# solid-box-dcell: print-dcell = 1 writes a row at every cell crossing and nowhere else when the nucleation, 10 um
+# before a face, ends a refined retry's segment inside the cell; at gas orders 1 and 2 (check.py runs order 2 into
+# ref-ord2/). RED when a segment that crossed no cell writes a row: one row at the nucleation point on 25 of 25
+# parcels at order 1, 24 of 25 at order 2.
+igloo_e2e_case(solid-box-dcell solidification/solid-box-dcell "e2e;solidification;io")
 
 # ---------- breakup: KHRT ------------------------------------------------------
 igloo_unit_test(test_breakup_khrt breakup/reitz-khrt "unit;breakup;khrt")
@@ -1252,10 +1257,10 @@ igloo_e2e_case(varcp-tmin infrastructure/varcp-tmin "e2e;infrastructure;heat")
 igloo_unit_test(test_erosion_laws erosion/laws "unit;erosion")
 # wall-flux: a box whose outlet face is a dispersed-phase wall (301), five assigned NoDrag streams on straight lines,
 # material A in two groups and B in one, model none: wall.tec's zone and nodes, g-<mat> per wall cell from the
-# streams' lines and from the bc-301 exit records, er and rdot zero, no wall file without the section.
+# streams' lines and from the bc-301 exit records, g-ero and rdot zero, no wall file without the section.
 igloo_e2e_case(wall-flux erosion/wall-flux "e2e;erosion;io")
 # wall-laws: the same box, eight straight NoDrag streams hitting the wall at 10-90 deg; material A Oka (silica's
-# constants, n1 n2 k2 from their correlations), B Neilson-Gilchrist (Table I, k = 20 m/s): er-A, er-B, g, rdot per
+# constants, n1 n2 k2 from their correlations), B Neilson-Gilchrist (Table I, k = 20 m/s): g, g-ero, rdot per
 # cell against an independent oracle of the two laws; ref-direct/ gives n1, n2, k2 as values: the same wall.tec.
 igloo_e2e_case(wall-laws erosion/wall-laws "e2e;erosion;io")
 # [IGLOO-Erosion] refusals on wall-flux's case (INPUT symlinked, materials A and B), each RED on the reader without
@@ -1765,6 +1770,17 @@ igloo_e2e_case(sym-plane-hop infrastructure/sym-plane-hop "e2e;infrastructure;bc
 # never-integrated stops: records for IDs 1-3 only. L1: a sibling without row keys (ref-last/) ends each integrated
 # parcel's trajectory once at its exit record, ID 7 without one (RED with the last row left out: 6 parcels).
 igloo_e2e_case(exit-census infrastructure/exit-census "e2e;infrastructure;io")
+# traj-variables: tab-e2e's case with [IGLOO-IO] traj-variables = all: the headers of the trajectory, snapshot and
+# scatter files; St, Re_p, Ma_p, Nu, We, Oh of every row from the row's own state and the uniform gas; ref-default/
+# (the key absent: the same bytes without the adim columns), ref-none/ (X Y Z d_p m_p ID alone), ref-cell/ (adim
+# alone, the Stokes number on the cell's edge).
+igloo_e2e_case(traj-variables infrastructure/traj-variables "e2e;infrastructure;io")
+# A traj-variables token that names no group stops the run.
+igloo_refusal_case(refuse-traj-variables-token infrastructure/traj-variables-token
+                   "IGLOO: unknown traj-variables token" "e2e;refusal;infrastructure;io")
+# injection-records: wall-flux's box and streams: injection-<mat>.dat, one zone per group, every record its stream's
+# [IGLOO-BC] state, m_p, npdot and ID; ref-off/ (out-injection = off): no injection file, the same exit records.
+igloo_e2e_case(injection-records infrastructure/injection-records "e2e;infrastructure;io")
 
 # vv-order, check-order: the V&V figures (verify.py) and the printouts of the gates that pick parcels (check.py) are
 # the same whatever the order of the records of each zone of the .dat files and of a trajectory file's zones

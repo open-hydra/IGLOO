@@ -5,16 +5,16 @@ wall-flux -- the wall sums of [IGLOO-Erosion]: OUTPUT/wall.tec on a box whose ou
 drag-stokes's uniform-gas box (x[0,0.15] y[0,0.05] z[0,0.05], dy = dz = 0.01 m) with face 2 (x = 0.15) coded 301 and
 every other face 400; five assigned streams with NoDrag move on straight lines at their injection velocities. Material A
 has two groups and B one, and every group injects every stream: A carries twice B's flow. model = none for both, so
-er = 0 and rdot = 0, and g-<mat> is the material's flow through a wall cell over the area of the cell's face.
+g-ero = 0 and rdot = 0, and g-<mat> is the material's flow through a wall cell over the area of the cell's face.
 
 Gates
   W0  the run ends normally and its log names one block face with wall cells and both materials' model (none)
-  W1  wall.tec: variables x y z er-A er-B g-A g-B rdot, one zone B1F2 with I = 1, J = K = 6, er/g/rdot cell-centred
+  W1  wall.tec: variables x y z g-A g-B g-ero rdot, one zone B1F2 with I = 1, J = K = 6, g/g-ero/rdot cell-centred
   W2  the zone's nodes are face 2's: x = 0.15, y and z on the 0.01 m grid
   W3  g-A and g-B per cell = the flow of the streams whose straight line meets x = 0.15 inside the cell, before any
       side face, times the material's group count, over dy*dz (scale-relative 1e-12; zero elsewhere, exactly)
   W4  the same g from the exit records: rows with bc 301 binned by their Y, Z, sum of mdot over Af (E13.6 prints: 1e-6)
-  W5  er-A, er-B and rdot are 0 in every cell (model none)
+  W5  g-ero and rdot are 0 in every cell (model none)
   W6  the exit census: per material, groups x 5 records; groups x 4 with bc 301 (streams 1-4), groups x 1 with bc 400
   W7  the same input.ini without [IGLOO-Erosion], run into ref-noerosion/: no wall.tec, no wall-erosion log line, and
       the same exit records (sorted multiset) -- the wall sums change no parcel
@@ -36,7 +36,7 @@ LX, LY, LZ = 0.15, 0.05, 0.05            # the box (make_box_case.py defaults)
 NY, NZ = 5, 5                            # face 2 cells: (j, k), j along y, k along z
 DY, DZ = LY / NY, LZ / NZ
 MATS = ("A", "B")
-NAMES = ["x", "y", "z", "er-A", "er-B", "g-A", "g-B", "rdot"]
+NAMES = ["x", "y", "z", "g-A", "g-B", "g-ero", "rdot"]
 LOG = " [IGLOO] wall erosion: 1 block face(s) with wall cells (codes 301, 103, 104)"
 REL = 1.0e-12                            # scale-relative: a few ATOMIC additions, 16-digit prints
 REL_DAT = 1.0e-6                         # mdot and Af printed E13.6
@@ -139,7 +139,7 @@ def main():
             or z["centred"] != list(range(4, len(NAMES) + 1)):
         return rc | fail("W1 wall.tec: variables %s, zones %s" % (wall["names"], [(q["title"], q["I"], q["J"], q["K"])
                                                                                for q in zs]))
-    print("W1 wall.tec: x y z er-A er-B g-A g-B rdot, one zone B1F2 (I=1, J=6, K=6), cell-centred values PASS")
+    print("W1 wall.tec: x y z g-A g-B g-ero rdot, one zone B1F2 (I=1, J=6, K=6), cell-centred values PASS")
 
     # W2: the zone's nodes -------------------------------------------------------------------------------------------
     nodes = z["nodes"]
@@ -182,12 +182,12 @@ def main():
             print(f"W4 g-{m} = sum(mdot)/Af of the bc-301 exit records in cells {sorted(flow)}: worst {worst:.1e} "
                   f"<= {REL_DAT:.0e} PASS")
 
-    # W5: er and rdot ------------------------------------------------------------------------------------------------
-    nonzero = [v for v in ("er-A", "er-B", "rdot") if any(z["cells"][v])]
+    # W5: g-ero and rdot ---------------------------------------------------------------------------------------------
+    nonzero = [v for v in ("g-ero", "rdot") if any(z["cells"][v])]
     if nonzero:
         rc |= fail(f"W5 nonzero values with model none: {nonzero}")
     else:
-        print("W5 er-A, er-B and rdot are 0 in every cell (model none) PASS")
+        print("W5 g-ero and rdot are 0 in every cell (model none) PASS")
 
     # W6: the exit census --------------------------------------------------------------------------------------------
     for m in MATS:

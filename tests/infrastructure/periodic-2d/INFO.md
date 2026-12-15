@@ -22,7 +22,11 @@ the same pair with only face 1's first row injecting (measured 8.6e-15; periodic
 differ there by 0.29); and G3, one trajectory zone per parcel image, a wrap at each of the 71 image
 boundaries and inside none, here and in the `print-ds = 2e-3` sibling (`ref-ds/`), whose images end on
 their exit rows on a y face and begin on the partner face (RED without the image split: 71 wraps inside
-25 zones).
+25 zones); and G4, `print-dcell`'s cadence across the wraps on this box: the rows are the analytic face
+crossings at gas orders 1 and 2 (all 25 parcels held at order 2, z being ignored on one layer; 25 and 3
+pairs of crossings closer than 1e-5 m matched in either order; 5 parcels with a crossing row at the
+injection, which lies on a dual y face), and at `print-dcell` 2 and 3 every 2nd (3rd) of them (RED with a
+wrap that does not advance the count at gas order 1: 0 of 25 parcels at print-dcell 2 and 3).
 
 **RED.** A reader that takes four index integers on a one-layer mesh stores the partner's k (1) as the
 partner face, so the transport takes the centre of a face-1 facelet (or of no facelet at all): no

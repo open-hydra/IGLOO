@@ -23,7 +23,8 @@ contains
                                 bodyAccel, srcBodyForce, axisym,           &
                                 nSectorFold, nMultiFold, nStencilRefresh,  &
                                 nInjNoCell, nInjMoved, nInjNoRatio,        &
-                                trajOn, scatOn, dNscat, npFloor, sixOverPi, pi, &
+                                trajOn, scatOn, injOn, dNscat, npFloor, sixOverPi, pi, &
+                                rowMech, rowThermo, rowAdim, adimBrk, nAdim, stokesLen, &
                                 epsBurn, mBurnAbs,                         &
                                 planeOn, planeX, failAfter, maxInnerIter, nm, nsm, &
                                 carryColumns, procColumns, absColumns, rowCarry, rowProc, &
@@ -54,7 +55,7 @@ contains
     use IGLOO_Mod_MPI,     only: mpi_size_, region_fail, region_failed
     use IGLOO_overlap,     only: overlapCuts, chordInside
     use IGLOO_records,     only: recList, rec_emit, rec_emit_traj, rec_push, rec_break, &
-                                 STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, &
+                                 STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, L_INJ, &
                                  L_ROW, L_ROW_T, L_ROW_F, L_ROW_TF, L_ROW_S, L_ROW_TS, &
                                  L_EXIT, L_EXIT_T, L_EXIT_F, L_EXIT_TF, L_PLANE, L_SCAT, L_SCAT_F
     implicit none
@@ -113,10 +114,10 @@ contains
     real(R8) :: wAcc          ! scatter-cloud accumulator: npRef*h per step, a marker per dNscat (host-associated)
     real(R8) :: wAccOld       ! wAcc at the last latched state, restored when a cut step is integrated again
     !> The parcel's rows per particle file, written at its end by emitParcel
-    type(recList) :: lTraj, lExit, lPlane, lSnap, lScat
+    type(recList) :: lTraj, lExit, lPlane, lSnap, lScat, lInj
     !> Parcel-rule rows (print-dcell unset): the last row's t and x, the pre-transport row, the last pushed state
     logical  :: rowsNew, haveRow, wrp
-    real(R8) :: tL, xL(3), preRow(12), svRow(6), tRow
+    real(R8) :: tL, xL(3), preRow(20), svRow(6), svPre(6), tRow
     integer  :: nPre, layPre
     integer  :: nWrap         !> 201 wraps so far: the number of the trajectory image the next one starts
     integer  :: neq, nsp, ng, b, i, j, k, ngVert, iu, iw, it, iter, nCross, nE, nStall
@@ -129,6 +130,7 @@ contains
     logical  :: sectorOut  !> wedge: the segment ended on a k-plane
     logical  :: foldOnly   !> sector fold with no cell crossing
     logical  :: capEnd     !> the segment ended at a retry's end, short of its own: not residency
+    logical  :: crossedSeg !> the segment ended crossing a cell: print-dcell counts it
     real(R8) :: t2Seg      !> the segment's own end
     integer  :: nSect
     logical  :: consumed   !> droplet ended INSIDE the domain with mass still on it
@@ -272,6 +274,9 @@ contains
       end select
       if (eulerSwitch)    part%stateVar(part%nOde+1:part%neq) = 0._R8
       if (part%bodyAccum) part%stateVar(part%neq-1 :part%neq) = 0._R8
+      !> The injection record: the parcel's state as it enters the domain.
+      if (injOn) call rec_push(lInj, [part%stateVar(1:6), part%tp, part%d, part%m, part%mdot, part%npdot, &
+                                      real(part%ID, R8)], L_INJ)
     endif
     !> Gas order 2 follows the geometry cell only in a boundary dual cell, unless the parcel's material absorbs or a
     !  coupler removes from it: then at every step, so that each segment lies in one geometry cell, the one its held
@@ -347,6 +352,8 @@ contains
       t2     = min(tStart + segSteps * deltat, tEnd)
       t2Seg  = t2
       capEnd = .false.
+      crossedSeg = .false.
+      wrp = .false.
       doLoop = .true.
       consumed = .false.
       shedM = 0._R8; shedV = 0._R8
@@ -570,7 +577,7 @@ contains
           call relocate(); call handleGeoEvent()
         endif
         !> Residency count on the gas cell; a pure sector fold and a silent stop are neither a crossing nor residency.
-        if (newGas .or. (IamOut .and. .not.geoSilent)) then; nCross = nCross + 1; part%Ncell = 0
+        if (newGas .or. (IamOut .and. .not.geoSilent)) then; nCross = nCross + 1; part%Ncell = 0; crossedSeg = .true.
         elseif (.not.(foldOnly .or. capEnd .or. geoSilent)) then;  part%Ncell = part%Ncell + 1; endif
       else
         !> ord1: geo-driven.
@@ -583,9 +590,11 @@ contains
           part%igas = part%i(2:4)
           call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
-        if (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
+        !> A periodic (201) wrap is one crossing, although the transport leaves the partner cell as both cell and old cell
+        if (IamOut .and. wrp) then; nCross = nCross + 1; part%Ncell = 0; nRefl = 0; crossedSeg = .true.
+        elseif (all(part%i==part%iold)) then; if (.not.(foldOnly .or. capEnd)) part%Ncell = part%Ncell+1
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
-        elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; endif
+        elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; crossedSeg = .true.; endif
       endif
 
       !> Wedge safety net: fold a segment that ended past a k-plane together with an x-y crossing.
@@ -638,7 +647,8 @@ contains
 
       !> MPI: end every parcel in flight after a failure, before the row decision writes its last row
       if (region_failed()) part%gone = .true.
-      !> Rows: the parcel rule (print-ds, else print-dtime, from the last row; a last row at a stop) or print-dcell's cadence
+      !> Rows: the parcel rule (print-ds, else print-dtime, from the last row; a last row at a stop) or print-dcell's cadence:
+      !  a row at a segment end that crossed a cell (a capped segment ends inside one), every print-dcell-th crossing
       if (.not.dcellSet) then
         if (rowsNew) then
           if (part%gone .or. part%time>=tEnd) then
@@ -653,7 +663,7 @@ contains
         endif
       elseif (geoSilent .and. .not.(part%gone .or. part%time>=tEnd)) then
         !> no row at a silent stop
-      elseif ((dtprint>0._R8.and.part%time>=tprint).or.(mod(nCross,iprint)==0.and.part%Ncell==0.and..not.foldOnly) &
+      elseif ((dtprint>0._R8.and.part%time>=tprint).or.(mod(nCross,iprint)==0.and.crossedSeg) &
           .or.part%time>=tEnd) then
         if (trajOn) call writeTrajRow()
         tprint = tprint + dtprint
@@ -663,12 +673,7 @@ contains
       endif
       !> time-end reached inside the domain: the parcel's state at the stop.
       if (snapOn .and. part%time>=tEnd .and. .not.part%gone) then
-        if (frozenOn) then
-          call rec_push(lSnap, [part%stateVar(1:6), part%tp, part%d, part%m, real(part%ID, R8), part%time, part%fSolid], &
-                          L_ROW_TF)
-        else
-          call rec_push(lSnap, [part%stateVar(1:6), part%tp, part%d, part%m, real(part%ID, R8), part%time], L_ROW_T)
-        endif
+        call snapRow()
       endif
       if (part%gone) then
         !> A parcel that left through a wall cell: its impact joins the cell's wall sums.
@@ -714,42 +719,109 @@ contains
 
     !> One trajectory row of the parcel's current state.
     subroutine writeTrajRow()
-      real(R8) :: row(12)
+      real(R8) :: row(20)
       integer  :: n, lay
       call trajRow(row, n, lay)
       call pushTraj(row(1:n), lay)
     end subroutine writeTrajRow
 
 
+    !> The columns every trajectory, snapshot and scatter row starts with: X Y Z, U V W (mech), T (thermo), d_p, m_p, ID.
+    subroutine rowCols(pos, vel, tp, d, m, row, n)
+      real(R8), intent(in)  :: pos(3), vel(3), tp, d, m
+      real(R8), intent(out) :: row(:)
+      integer,  intent(out) :: n
+      row(1:3) = pos; n = 3
+      if (rowMech) then; row(4:6) = vel; n = 6; endif
+      if (rowThermo) then; n = n + 1; row(n) = tp; endif
+      row(n+1) = d; row(n+2) = m; row(n+3) = real(part%ID, R8); n = n + 3
+    end subroutine rowCols
+
+
+    !> The adim columns, appended: St = rho_p d^2 |u_g|/(18 mu_g L), Re_p and Ma_p on the slip, Nu of the heat law
+    !  (thermo), We = rho_g slip^2 d/sigma and Oh = mu_p/sqrt(rho_p sigma d) (a material that breaks up), on the gas
+    !  of the parcel's last sample.
+    subroutine adimCols(pos, vel, tp, d, rho, row, n)
+      use IGLOO_Lib_Properties, only: tableValue, Tmin, Tmax
+      use Lib_Equations,        only: interphase
+      real(R8), intent(in)    :: pos(3), vel(3), tp, d, rho
+      real(R8), intent(inout) :: row(:)
+      integer,  intent(inout) :: n
+      real(R8) :: vd(3), slip, Re, fd(3), q, nu, len, sig, mul, ug(3), g(ng)
+      if (.not. rowAdim) return
+      !> gas order 1: the cell's state (the sample is not set before the first step)
+      if (ord2) then; g = gasState; else; g = gas(:,1); endif
+      ug   = meridianToAzimuth(g(2:4), pos)
+      vd   = ug - vel
+      slip = norm2(vd)
+      Re   = g(1)*slip*d/g(6)
+      call interphase(g, ng, vd, slip, tp, d, Re, 1._R8, fd, q, nu)
+      len = stokesLen
+      if (.not. len > 0._R8) len = geoblock(part%i(1))%dlmin(part%i(2), part%i(3), part%i(4))
+      row(n+1) = rho*d*d*norm2(ug)/(18._R8*g(6)*len)
+      row(n+2) = Re
+      row(n+3) = slip/sqrt(g(7)*g(8)*g(5))
+      n = n + 3
+      if (rowThermo) then; n = n + 1; row(n) = nu; endif
+      if (adimBrk) then
+        sig = 0._R8; mul = 0._R8
+        if (mod_brkSelect > 0) then
+          if (mod_propFlags(3)) then; sig = tableValue(sigTab, Tmin, Tmax, tp); else; sig = auxLocal(ind_sig); endif
+          if (mod_propFlags(4)) then; mul = tableValue(mupTab, Tmin, Tmax, tp); else; mul = auxLocal(ind_mup); endif
+        endif
+        row(n+1:n+2) = 0._R8
+        if (sig > 0._R8) then
+          row(n+1) = g(1)*slip*slip*d/sig
+          row(n+2) = mul/sqrt(rho*sig*d)
+        endif
+        n = n + 2
+      endif
+    end subroutine adimCols
+
+
     !> The trajectory row of the parcel's current state, n values in layout lay; out-time appends the parcel time,
-    !  a solidifying material the frozen fraction, a P2T material the surface temperature.
+    !  a solidifying material the frozen fraction, a P2T material the surface temperature (thermo), then adim.
     subroutine trajRow(row, n, lay)
-      real(R8), intent(out) :: row(12)
+      real(R8), intent(out) :: row(20)
       integer,  intent(out) :: n, lay
-      row(1:6) = part%stateVar(1:6); row(7) = part%tp; row(8) = part%d; row(9) = part%m; row(10) = real(part%ID, R8)
-      n = 10; lay = L_ROW
-      if (part%liqSelect == 1) then
+      call rowCols(part%stateVar(1:3), part%stateVar(4:6), part%tp, part%d, part%m, row, n)
+      lay = L_ROW
+      if (part%liqSelect == 1 .and. rowThermo) then
         if (timeOn) then
-          row(11) = part%time; row(12) = surfaceTemp(); n = 12; lay = L_ROW_TS
+          row(n+1) = part%time; row(n+2) = surfaceTemp(); n = n + 2; lay = L_ROW_TS
         else
-          row(11) = surfaceTemp(); n = 11; lay = L_ROW_S
+          row(n+1) = surfaceTemp(); n = n + 1; lay = L_ROW_S
         endif
       elseif (timeOn .and. frozenOn) then
-        row(11) = part%time; row(12) = part%fSolid; n = 12; lay = L_ROW_TF
+        row(n+1) = part%time; row(n+2) = part%fSolid; n = n + 2; lay = L_ROW_TF
       elseif (timeOn) then
-        row(11) = part%time; n = 11; lay = L_ROW_T
+        row(n+1) = part%time; n = n + 1; lay = L_ROW_T
       elseif (frozenOn) then
-        row(11) = part%fSolid; n = 11; lay = L_ROW_F
+        row(n+1) = part%fSolid; n = n + 1; lay = L_ROW_F
       endif
+      call adimCols(part%stateVar(1:3), part%stateVar(4:6), part%tp, part%d, part%rho, row, n)
+      svPre = part%stateVar(1:6)
     end subroutine trajRow
 
 
-    !> Push one trajectory row; the parcel rule's last row compares the parcel's state with it.
+    !> The snapshot row: the parcel's state at time-end, with its time.
+    subroutine snapRow()
+      real(R8) :: row(20)
+      integer  :: n, lay
+      call rowCols(part%stateVar(1:3), part%stateVar(4:6), part%tp, part%d, part%m, row, n)
+      n = n + 1; row(n) = part%time; lay = L_ROW_T
+      if (frozenOn) then; n = n + 1; row(n) = part%fSolid; lay = L_ROW_TF; endif
+      call adimCols(part%stateVar(1:3), part%stateVar(4:6), part%tp, part%d, part%rho, row, n)
+      call rec_push(lSnap, row(1:n), lay)
+    end subroutine snapRow
+
+
+    !> Push one trajectory row, of the state svPre; the parcel rule's last row compares the parcel's state with it.
     subroutine pushTraj(row, lay)
       real(R8), intent(in) :: row(:)
       integer,  intent(in) :: lay
       call rec_push(lTraj, row, lay)
-      svRow = row(1:6); tRow = part%time; haveRow = .true.
+      svRow = svPre; tRow = part%time; haveRow = .true.
     end subroutine pushTraj
 
 
@@ -775,7 +847,9 @@ contains
       logical, intent(in) :: wrap
       call pushTraj(preRow(1:nPre), layPre)
       if (wrap) call rec_break(lTraj, nWrap)
-      preRow(1:6) = part%stateVar(1:6)
+      preRow(1:3) = part%stateVar(1:3)
+      if (rowMech) preRow(4:6) = part%stateVar(4:6)
+      svPre = part%stateVar(1:6)
       call pushTraj(preRow(1:nPre), layPre)
       tL = part%time; xL = part%stateVar(1:3)
     end subroutine transportRows
@@ -914,8 +988,8 @@ contains
     subroutine emitScatter(ta, ya, tb, yb)
       use IGLOO_variables, only: oneThird
       real(R8), intent(in) :: ta, tb, ya(:), yb(:)
-      real(R8) :: s, h, lev, pos(3), vel(3), z7, tp, rho, m, d, np, f, mAlS, mOxS
-      integer  :: k
+      real(R8) :: s, h, lev, pos(3), vel(3), z7, tp, rho, m, d, np, f, mAlS, mOxS, srow(20)
+      integer  :: k, ns
       if (.not. (wAcc > wAccOld .and. wAcc < huge(wAcc))) return
       !> a full list takes no more rows (the run stops after the loop): no markers to place
       if (lScat%full) then
@@ -954,11 +1028,11 @@ contains
         else; d = (sixOverPi*m/rho)**oneThird; endif
         if (ind_rs > 0) d = solidDiameter(m, f, rho, auxLocal(ind_rs))
         if (mod_model == 8) d = (sixOverPi*(mAlS/rho + mOxS/auxLocal(ind_mb+imRhoC-1)))**oneThird
-        if (frozenOn) then
-          call rec_push(lScat, [pos, vel, tp, d, m, real(part%ID, R8), f, dNscat*(np/part%npRef)], L_SCAT_F)
-        else
-          call rec_push(lScat, [pos, vel, tp, d, m, real(part%ID, R8), dNscat*(np/part%npRef)], L_SCAT)
-        endif
+        call rowCols(pos, vel, tp, d, m, srow, ns)
+        if (frozenOn) then; ns = ns + 1; srow(ns) = f; endif
+        call adimCols(pos, vel, tp, d, rho, srow, ns)
+        ns = ns + 1; srow(ns) = dNscat*(np/part%npRef)
+        call rec_push(lScat, srow(1:ns), merge(L_SCAT_F, L_SCAT, frozenOn))
         lev = real(k + 1, R8)*dNscat
       enddo
       wAcc = wAcc - real(k, R8)*dNscat
@@ -972,6 +1046,7 @@ contains
       if (planeOn) call rec_emit(lPlane, STR_PLANE, slot, part%ID)
       if (snapOn) call rec_emit(lSnap, STR_SNAP, slot, part%ID)
       if (scatOn) call rec_emit(lScat, STR_SCAT, slot, part%ID)
+      if (injOn) call rec_emit(lInj, STR_INJ, slot, part%ID)
     end subroutine emitParcel
 
 

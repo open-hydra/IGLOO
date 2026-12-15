@@ -47,7 +47,8 @@ or overlapping chimera faces. The drag physics is gated elsewhere; what these ca
   pair (bcdef 201) 2–3 times.
 - **Reference** — the body-force $v(x)$ across every wrap (the velocity is untouched) and $y(x)$ equal
   to the unwrapped closed form modulo $L_y$; the source smoothed across the pair equals an unsmoothed
-  run smoothed periodically by the check.
+  run smoothed periodically by the check; with `print-dcell` 1, 2 and 3, at gas orders 1 and 2, the
+  rows are every first, second and third analytic face crossing, a wrap one of them.
 - **Result** — residual $5\cdot10^{-7}$ m; source within $1.3\cdot10^{-14}$ of its scale.
 - **Variants** — a one-layer box, at gas orders 1 and 2 (`periodic-2d`, `periodic-2d-ord2`).
 

@@ -101,12 +101,13 @@ The scatter cloud places markers at a parcel's rate $\dot n_p/\mathrm{d}N_\mathr
 
 ## Output controls {#output-controls}
 
-`tests/standard/out-*`, `tests/infrastructure/exit-census` · feature
+`tests/standard/out-*`, `tests/solidification/solid-box-dcell`, `tests/infrastructure/exit-census` · feature
 
 | Case | Contract |
 |---|---|
 | `out-dcell3`, `out-dtime` | the trajectory row cadence `print-dcell` and the time limit `print-dtime` |
 | `out-exit-row` | a trajectory ends at its exit, at either gas order and cadence |
+| `solid-box-dcell` | `print-dcell` writes rows at crossings only, also when a nucleation ends a segment inside a cell |
 | `out-off` | the trajectory and scatter outputs switched off |
 | `exit-census` | every parcel whose integration stops leaves exactly one exit record |
 | `timing-report` | `timers = on` prints the timing report |

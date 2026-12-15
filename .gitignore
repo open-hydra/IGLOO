@@ -39,6 +39,12 @@ ref-1blk-raw
 ref-400
 # wall-flux runs its deck without [IGLOO-Erosion] into ref-noerosion/ (tests/erosion/wall-flux/check.py)
 ref-noerosion
+# traj-variables runs its siblings into ref-default/, ref-none/ and ref-cell/ (its check.py)
+ref-default
+ref-none
+ref-cell
+# injection-records runs its out-injection = off sibling into ref-off/ (its check.py)
+ref-off
 # wall-laws runs its deck with n1, n2, k2 as values into ref-direct/ (tests/erosion/wall-laws/check.py)
 ref-direct
 # out-dcell3, out-off and rad-foreign-key run the plain drag-stokes case into ref-plain/ (their check.py);
@@ -63,7 +69,8 @@ ref-shift3
 ref-shift3-ord2
 # etab-e2e-dopri5 runs its H-sdirk4 sibling into ref-sdirk4/ (tests/breakup/etab-e2e-dopri5/check.py)
 ref-sdirk4
-# out-exit-row runs its gas-order and cadence siblings into ref-o1-*/ and ref-o2-*/ (tests/standard/out-exit-row/check.py)
+# out-exit-row runs its gas-order and cadence siblings into ref-o1-*/ and ref-o2-*/ (tests/standard/out-exit-row/check.py);
+# periodic-y its print-dcell siblings into ref-o1-dcell*/ and ref-o2-dcell*/ (tests/infrastructure/periodic-y/check.py)
 ref-o1-*
 ref-o2-*
 # the replay of the parcel rule (tests/tools/replay.py) reads a sibling that writes every segment end, in ref-ends/
@@ -81,7 +88,8 @@ ref-fail
 ref-g
 # inner-loop-cap runs its evaporating sibling into ref-consumed/ (tests/infrastructure/inner-loop-cap/check.py)
 ref-consumed
-# tab-wedge-slip runs its gas-order-2 control into ref-ord2/ (tests/breakup/tab-wedge-slip/check.py)
+# tab-wedge-slip runs its gas-order-2 control into ref-ord2/ (tests/breakup/tab-wedge-slip/check.py), solid-box-dcell
+# its gas-order-2 run (tests/solidification/solid-box-dcell/check.py)
 ref-ord2
 # burnout-ord2-slab runs its default mass-tol sibling into ref-burnout/ (tests/evaporation/burnout-ord2-slab/check.py)
 ref-burnout
