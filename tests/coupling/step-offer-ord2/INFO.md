@@ -10,12 +10,13 @@ Legs: nine parcels (N 1e5) around cell (10, 3) of a planar 2-D box generated at 
 --no-inlet --nz 1`), 0.55 cells off its centre; 27 around cell (10, 3, 3) of deck A (`../step-deck-a`); eight around
 the centre of the dual cell across the 101 face of deck E1 (`../step-events-e1`), four in each block; one parcel in a
 dual cell with ghost nodes (an x face, a corner of deck A); eight in the dual cell across the 101 face of deck E1 at its
-y = 0 face, made a wall (301) for the leg; the same 9 and 27 at gas order 1; twelve random populations anywhere in A
+y = 0 face, made a wall (301) for the leg; those two across the 101 face again with NoHeat, the slip system alone (every
+other fixed leg is bound by its heat system); the same 9 and 27 at gas order 1; twelve random populations anywhere in A
 and the 2-D box; nine parcels at 5 m/s on deck E1 for two steps of three stages, with and without an offer inside the
 first step (`stepdrive reoffer`). Checks: the bound `r1/offer` equals its closed form to 1e-12 (the largest
 rate of a parcel loading the cell plus the deposit-weighted loads over the cell's gas mass, times 2 per axis along
 which the dual cell holds ghost nodes of a face that is not a connection); the spectral radius is at most the bound (0.7408, 0.5551, 1.0000, 0.7732, 0.3689 of it on the
-fixed legs; 0.7439 at the wall); the 27-parcel offer is the same at 1 and 4 threads; the dual cell the offer keeps for
+fixed legs; 0.7439 at the wall; 1.0000 and 0.7502 of the slip system alone); the 27-parcel offer is the same at 1 and 4 threads; the dual cell the offer keeps for
 the first stage serves that stage only: an offer inside a step keeps none, and a step given against it searches (both
 steps' logs equal those of `run`).
 

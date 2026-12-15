@@ -12,6 +12,8 @@ offer's bound is B = r1 / offer.
       the dual cell across the face, four in each block: B = the closed form; spectral radius = B to 1e-9
   LIR deck E1 with walls (301) on its y faces, eight parcels in the dual cell across the 101 face at the y = 0 wall:
       the class sum and the factor 2 of the wall together; B = the closed form; spectral radius <= B (0.7439 B)
+  LI-s, LIR-s  LI and LIR with NoHeat: the slip system alone (1.0000 B, 0.7502 B); every other fixed leg is bound by
+      the heat system
   LR  deck A, one parcel (N 1e5) in a dual cell with ghost nodes, at an x face and at a corner: B = the closed form
       with the ring factor 2 per such axis; spectral radius <= B (0.7732 B, 0.3689 B)
   LO  L2's and L3's parcels at gas order 1: B = the closed form of the parcels' own cells to 1e-12
@@ -36,7 +38,7 @@ fails = []
 worst = [0.0]
 drv = os.path.abspath(sys.argv[1])
 ini0 = open(os.path.join(HERE, "..", "step-books-ord2", "input.ini")).read()
-assert ini0.count("gas-order      = 2") == 1
+assert ini0.count("gas-order      = 2") == 1 and ini0.count("heat-transfer = Stokes") == 1
 
 # deck P2D, generated
 a2 = os.path.join(HERE, "OUTPUT", "deck-a2")
@@ -69,11 +71,14 @@ BOX = {k: sb.box_of(v) for k, v in BLK.items()}
 GAS = {k: sb.gas_of(v) for k, v in BLK.items()}
 
 
-def leg(tag, deck, pos, n, order=2, threads=None, ps=(1, 2, 3)):
-    """the offers of the parcels at pos (n each) on deck, gas order `order`: {p: offer}"""
+def leg(tag, deck, pos, n, order=2, threads=None, ps=(1, 2, 3), heat=True):
+    """the offers of the parcels at pos (n each) on deck, gas order `order` (heat False: NoHeat): {p: offer}"""
     d = os.path.join(HERE, "OUTPUT", tag)
     os.makedirs(os.path.join(d, "OUTPUT"), exist_ok=True)
-    open(os.path.join(d, "input.ini"), "w").write(ini0.replace("gas-order      = 2", "gas-order      = %d" % order))
+    ini = ini0.replace("gas-order      = 2", "gas-order      = %d" % order)
+    if not heat:
+        ini = ini.replace("heat-transfer = Stokes", "heat-transfer = NoHeat")
+    open(os.path.join(d, "input.ini"), "w").write(ini)
     open(os.path.join(d, "pop.txt"), "w").write("material x y z u v w T d N\n" + "".join(
         "A %r %r %r  1.0 0.0 0.0  600.0 %r %r\n" % (x[0], x[1], x[2], D, n) for x in pos))
     if not os.path.lexists(os.path.join(d, "INPUT")):
@@ -90,12 +95,15 @@ def leg(tag, deck, pos, n, order=2, threads=None, ps=(1, 2, 3)):
     return out
 
 
-def judge(tag, deck, pos, n, order=2, want="le", ratio=None):
+def judge(tag, deck, pos, n, order=2, want="le", ratio=None, heat=True):
     box, gas = BOX[deck], GAS[deck]
     pp = [sb.parcel(box, x, D, n, gas) for x in pos]
+    if not heat:
+        for q in pp:
+            q["b"] = 0.0
     B = sb.bound(box, pp, gas, order)
     true = sb.true_rate(box, pp, gas) if order == 2 else None
-    offers = leg(tag, deck, pos, n, order)
+    offers = leg(tag, deck, pos, n, order, heat=heat)
     for p, (off, _) in offers.items():
         Bi = sb.r1(p) / off
         worst[0] = max(worst[0], st.rel(Bi, B))
@@ -121,6 +129,8 @@ judge("L2", "P2D", L2, NP, ratio=0.7408)
 o3 = judge("L3", "A", L3, NP, ratio=0.5551)
 judge("LI", "E1", LI, NP, ratio=1.0)
 judge("LIR", "E1W", LIR, NP, ratio=0.7439)
+judge("LI-s", "E1", LI, NP, ratio=1.0, heat=False)
+judge("LIR-s", "E1W", LIR, NP, ratio=0.7502, heat=False)
 judge("LR-face", "A", [(0.0002, 0.0255, 0.0255)], NP, ratio=0.7732)
 judge("LR-corner", "A", [(0.0002, 0.0008, 0.0008)], NP, ratio=0.3689)
 judge("LO-2", "P2D", L2, NP, order=1)
