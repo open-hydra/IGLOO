@@ -31,6 +31,8 @@ module IGLOO_data_phases
   type, public:: obj_group
     !> nInjected: pin-time census; nparticles: live count (children included).
     integer  :: nInjected = 0
+    !> The group's ID counter: the largest parcel ID given (an ID is an identity, never a storage slot).
+    integer  :: lastID = 0
     integer  :: mID, gID, famID, nparticles, childCounter=0
     integer  :: neq
     logical  :: cpVariable

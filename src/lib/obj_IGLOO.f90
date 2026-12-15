@@ -242,6 +242,7 @@ contains
           ' parcel(s) of inlet cells with a zero loading (field 1 = 0) not injected'
         !> Pin-time census, never overwritten.
         gr%nInjected = gr%nparticles
+        gr%lastID    = gr%nInjected
         end associate
       enddo
     enddo
@@ -346,7 +347,7 @@ contains
           part%parentID = 0
           part%newborn  = .false.
           !> Re-seed the particle's RNG stream from (rng_seed, famID, ID).
-          part%rngState = rngSeedFor(gr%famID, ip)
+          part%rngState = rngSeedFor(gr%famID, part%ID)
           part%d  = part%dInj
           !> Assigned/DB streams only: BC streams re-derive tp and mdot at injection.
           if (all(part%iInj == [0,0,0,0])) then
@@ -508,6 +509,8 @@ contains
     logical  :: consumeGrp
     !> The slots of a parcel loop whose parcel is not integrated here (probe filter, MPI ownership)
     logical, allocatable :: skipIp(:)
+    !> Pass 1: the generation-0 IDs met so far
+    logical, allocatable :: idSeen(:)
     !> Scatter-cloud weight-quantum (dNscat) auto-sizing scratch.
     integer  :: c, nStreams, nValid
     real(R8) :: Lref, xmin(3), xmax(3), Ndot, Vsum, Vref, tauRef, vsp, rRes, cLaw, zEnd, rhoB
@@ -830,9 +833,9 @@ contains
           gr%nactive = gr%nparticles
           start = 1;  nEnd = gr%nactive
           loopCounter = 0
-          !> Generation 0 = the pinned parents, IDs 1..nInjected (the ID space is per group).
+          !> Generation 0 = the pinned parents, IDs 1..lastID (the ID space is per group).
           curBase  = 0
-          curCount = gr%nInjected   !> the immutable pin-time census, never the live counter
+          curCount = gr%lastID      !> generation 0's ID band, never a slot count
 
           do while (loopCounter < maxLoop)
             loopCounter = loopCounter + 1
@@ -850,7 +853,7 @@ contains
             do ip = start, nEnd
               skipIp(ip) = .false.
               if (probeOn) skipIp(ip) = .not.any(gr%particle(ip)%ID==probeIDs)
-              if (loopCounter == 1) skipIp(ip) = skipIp(ip) .or. .not.owns_particle(ip)
+              if (loopCounter == 1) skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
             enddo
             call ps_begin(start, nEnd, skipIp, g)
 
@@ -885,12 +888,17 @@ contains
               nShedAll(pidx) = gr%shed(ip)%n
               childLocal     = childLocal + gr%shed(ip)%n
             enddo
-            !> Pass-1 invariants: generation-0 IDs are the storage index; non-owned parents shed nothing.
+            !> Pass-1 invariants: generation-0 IDs are distinct in 1..lastID; non-owned parents shed nothing.
             if (loopCounter == 1) then
+              if (allocated(idSeen)) deallocate(idSeen)
+              allocate(idSeen(curCount))
+              idSeen = .false.
               do ip = oldStart, oldEnd
-                if (gr%particle(ip)%ID /= ip) &
-                  call mpi_abort_all('generation-0 IDs are not the 1..nInjected storage index')
-                if (.not.owns_particle(ip) .and. gr%shed(ip)%n /= 0) &
+                pidx = gr%particle(ip)%ID - curBase
+                if (pidx < 1 .or. pidx > curCount) call mpi_abort_all('generation-0 IDs lie outside 1..lastID')
+                if (idSeen(pidx)) call mpi_abort_all('generation-0 IDs repeat within the group')
+                idSeen(pidx) = .true.
+                if (.not.owns_particle(gr%particle(ip)%ID) .and. gr%shed(ip)%n /= 0) &
                   call mpi_abort_all('non-owned parent shed a child (ownership gate leak)')
               enddo
             endif
@@ -939,7 +947,7 @@ contains
                 associate(kid => gr%particle(iota), src => gr%shed(ip)%item(e))
                 !> Global ID from the census band; iota is the local storage slot.
                 kid%ID            = idBase + e
-                if (mpi_size_ == 1 .and. kid%ID /= iota) &
+                if (mpi_size_ == 1 .and. kid%ID /= newBase + ch) &
                   call mpi_abort_all('child-ID census broke serial equivalence')
                 !> Own RNG stream, seeded from the global ID.
                 kid%rngState      = rngSeedFor(gr%famID, kid%ID)
@@ -1018,7 +1026,7 @@ contains
             skipIp(ip) = .false.
             if (mat%bornOnly) cycle
             if (probeOn) skipIp(ip) = .not.any(gr%particle(ip)%ID==probeIDs)
-            skipIp(ip) = skipIp(ip) .or. .not.owns_particle(ip)
+            skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
           enddo
           call ps_begin(1, gr%nparticles, skipIp, g)
 

@@ -85,8 +85,7 @@ contains
   end subroutine mpi_barrier_env
 
 
-  !> Ownership predicate: within-group particle ip belongs to rank mod(ip-1, mpi_size_).
-  !  Callers take the loop bound from gr%nInjected, not gr%nparticles.
+  !> Ownership predicate: the parcel of within-group ID ip (a birth: its index) belongs to rank mod(ip-1, mpi_size_).
   pure logical function owns_particle(ip)
     integer, intent(in) :: ip
 
