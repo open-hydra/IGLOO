@@ -1022,6 +1022,8 @@ igloo_step_case(step-pop-cells   coupling/step-pop-cells   "unit;coupling;refusa
 igloo_step_case(step-offer-gas   coupling/step-offer-gas   "unit;coupling;refusal")
 # A binary population named by [IGLOO-Parameters] population starts a new run: its exit records replaced
 igloo_step_case(step-pop-binary  coupling/step-pop-binary  "e2e;coupling;time-accurate")
+# A radiating material: the linearised radiation in the offer, the exact one in the stage, the books
+igloo_step_case(step-radiation   coupling/step-radiation   "e2e;coupling;time-accurate")
 igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
 # End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
 igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")
