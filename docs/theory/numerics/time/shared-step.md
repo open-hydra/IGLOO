@@ -59,9 +59,16 @@ against the stability limits 2 (one and two stages) and 2.51 (three stages) of t
   $\lvert\mu\rvert \le \max_j a_j + \sum_j D_{cj}\varphi_{cj} a_j\lVert W_j\rVert_1$. Inside the domain, and across a
   conformal connection or a periodic face, $\lVert W_j\rVert_1 = 1$; beside any other face the gas fill takes the ghost
   nodes from the interior (the linear fill $2u_1 - u_2$, a wall's mirrored normal velocity, a symmetry plane's even fit)
-  and the weights reach at most $\lVert W_j\rVert_1 = 2$ per such axis: $L_j = 2^k$ for $k$ such axes, 1 elsewhere.
-  A dual cell across a connection holds the sum of its members, as the deposit does. At gas order 1 ($D$ and $W$ the
-  parcel's own cell) $\lambda_c$ is the bound of the cell's parcels.
+  and the weights reach at most $\lVert W_j\rVert_1 = 2$ per such axis: $L_j = 2^k$ for $k$ axes whose face is not a
+  connection with a partner cell, 1 elsewhere.
+  A dual cell across a connection holds the sum of its members, each parcel's load with the factor of the member it
+  lies in, as the deposit is summed. At gas order 1 ($D$ and $W$ the parcel's own cell) $\lambda_c$ is the bound of
+  the cell's parcels.
+- **Where it is proven.** The factor is 1 across every connection with a partner cell (101, 103, 201), whether or not
+  the two faces match node for node; a chimera face (102) takes 2. The bound is proven where every ghost node is a
+  node of the partner block: a conformal connection, a periodic face. Where the faces do not match node for node a
+  ghost node can lie in the partner's boundary dual cell, and a ghost node that no block holds keeps the linear fill:
+  there the weights can reach 2 per axis under the factor 1, and the bound is not proven.
 - **The drag factor.** Under a law other than Stokes $a_j = F_j/(m\lvert w\rvert)$ is the secant rate of the force
   along the slip $w$; the slope is larger by $1 + d\ln(C_D\mathrm{Re})/d\ln\mathrm{Re}$ (1.29 for Schiller-Naumann at
   $\mathrm{Re} = 10$, 1.65 at 1000, 2 in the Newton regime). $F$ is its upper limit over the parcels: the largest
