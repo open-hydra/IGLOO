@@ -7,6 +7,61 @@ import subprocess
 
 RHO, CP = 2950.0, 1250.0          # tests/common/properties.dat: constant density and c_p, enthalpy = c_p T
 PI = 3.141592653589793
+MU, KG, TG = 1.8e-5, 0.026, 600.0  # deck A's gas (tests/tools/make_box_case.py defaults), at rest
+
+
+def tau(d):
+    """Stokes drag time [s] of a parcel of diameter d in deck A's gas."""
+    return RHO * d * d / (18.0 * MU)
+
+
+def tau_T(d):
+    """Thermal time [s] at Nu = 2 in deck A's gas."""
+    return RHO * CP * d * d / (12.0 * KG)
+
+
+def amp(p, z):
+    """One step of the p-stage Shu-Osher row on dU/dt = -U/tau, z = dt/tau: the Taylor polynomial of exp(-z), order p."""
+    s, t = 0.0, 1.0
+    for j in range(p + 1):
+        s += t
+        t *= -z / (j + 1)
+    return s
+
+
+def mass(d, n):
+    return n * PI / 6.0 * RHO * d ** 3
+
+
+RK = {1: (1.0,), 2: (1.0, 0.5), 3: (1.0, 0.25, 2.0 / 3.0)}
+
+
+def mirror_leg(p, dt, ns, x0, v0, d, n, ly, mirror_lookup=True):
+    """One parcel in deck A's gas (at rest, T = T_g, Stokes drag) below a symmetry plane at y = ly, stepped with the
+    p-stage rows: a stage state past the plane sees the gas of its mirror image and deposits the mirrored force; at
+    the end of a step a state past the plane takes its mirror image. The gas's books follow the same rows.
+    Returns the state (x, y, P_x, P_y, E), the gas's books (P_x, P_y, E) and the start totals (P_x, P_y, E)."""
+    tq = tau(d)
+    M = mass(d, n)
+    U = [x0[0], x0[1], M * v0[0], M * v0[1], M * (CP * TG + 0.5 * (v0[0] ** 2 + v0[1] ** 2))]
+    G = [0.0, 0.0, 0.0]
+    P0 = (U[2], U[3], U[4])
+    for _ in range(ns):
+        U0, G0 = list(U), list(G)
+        for c in RK[p]:
+            vx, vy = U[2] / M, U[3] / M
+            mir = mirror_lookup and U[1] > ly
+            ax, ay = -vx / tq, -vy / tq
+            alx, aly = ax, (-ay if mir else ay)
+            RE = M * (vx * ax + vy * ay)
+            rate = [vx, vy, M * ax, M * ay, RE]
+            dep = [-M * alx, -M * aly, -RE]
+            U = [U0[i] + c * (U[i] - U0[i] + dt * rate[i]) for i in range(5)]
+            G = [G0[i] + c * (G[i] - G0[i] + dt * dep[i]) for i in range(3)]
+        if U[1] > ly:
+            U[1] = 2 * ly - U[1]
+            U[3] = -U[3]
+    return U, G, P0
 
 
 def run(drv, args, tag, threads=None, expect_rc=0, fails=None):

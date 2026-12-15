@@ -1003,6 +1003,14 @@ igloo_step_case(step-pop-nogroup coupling/step-pop-nogroup "e2e;coupling;time-ac
 igloo_refusal_case(ta-refuse-header  coupling/ta-refuse-header  "the header line must be 'material x y z u v w T d N' or 'material group x y z u v w T d N'" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-tokens  coupling/ta-refuse-tokens  "10 tokens (material x y z u v w T d N), found 11" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-comma   coupling/ta-refuse-comma   "blank-separated tokens only" "unit;coupling;refusal")
+# The step interface (src/lib/coupling/IGLOO_Mod_Step.f90): order, books, offer, a step not given, time zero
+igloo_step_case(step-order-slip  coupling/step-order-slip  "e2e;coupling;time-accurate")
+igloo_step_case(step-order-heat  coupling/step-order-heat  "e2e;coupling;time-accurate")
+igloo_step_case(step-books       coupling/step-books       "e2e;coupling;time-accurate")
+igloo_step_case(step-books-ord2  coupling/step-books-ord2  "e2e;coupling;time-accurate")
+igloo_step_case(step-offer       coupling/step-offer       "e2e;coupling;time-accurate")
+igloo_step_case(step-begin       coupling/step-begin       "unit;coupling;refusal")
+igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")

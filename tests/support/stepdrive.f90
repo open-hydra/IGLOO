@@ -1,31 +1,57 @@
-!> A coupler of IGLOO's time-accurate population, on the case's gas-file. Run in a case directory:
+!> A gas solver's coupler against IGLOO's step interface (src/lib/coupling/IGLOO_Mod_Step.f90), on the frozen gas of
+!  the case's gas-file. Run in a case directory; the first argument picks the mode:
 !
-!    pop <a.bin> <b.bin>    the population of input.ini written to a.bin, read back, written to b.bin
+!    pop <a.bin> <b.bin>                       the population of input.ini written to a.bin, read back, written to b.bin
+!    run <n> <dt> <steps> <out.bin> [<in.bin>]  steps of dt with n stages (in.bin read first): next_step, give_step,
+!                                              Shared_Step_Begin, Shared_Step_Stage(k) (Shared_Step_Events after the
+!                                              last), Shared_Step_End; the gas books kept with the same rows; the
+!                                              parcels' books from parcel_totals
+!    offer <n>                                 the offer's records and give_step's answers
+!    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
 !
-!  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them.
+!  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 program stepdrive
   use, intrinsic :: iso_fortran_env, only: R8 => real64
-  use IGLOO_module,         only: obj_IGLOO
-  use IGLOO_Mod_MPI,        only: mpi_init_env, mpi_finalize_env
-  use IGLOO_Mod_Population, only: writePopulation, readPopulation
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+  use IGLOO_module,       only: obj_IGLOO
+  use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env
+  use IGLOO_Mod_Step,     only: time_accurate, next_step, give_step, Shared_Step_Begin, Shared_Step_Stage, &
+                                Shared_Step_Events, Shared_Step_End, write_population, read_population, &
+                                relaxation_time, parcel_totals
+  use IGLOO_Mod_Exchange, only: gas_rate
   implicit none
   type(obj_IGLOO) :: igloo
-  character(len=256) :: mode
+  character(len=256) :: mode, arg
   integer :: lg
 
   call mpi_init_env()
   call get_command_argument(1, mode)
   open(newunit=lg, file='OUTPUT/step-log.txt', status='replace', action='write')
   select case (trim(mode))
-  case ('pop'); call run_pop()
+  case ('pop');   call run_pop()
+  case ('run');   call run_run()
+  case ('offer'); call run_offer()
+  case ('begin'); call run_begin()
   case default
-    write(*,'(a)') ' usage: stepdrive pop <a.bin> <b.bin>'
+    write(*,'(a)') ' usage: stepdrive pop|run|offer|begin ...'
     error stop 1
   end select
   close(lg)
   call mpi_finalize_env()
 
 contains
+
+  integer function iarg(k)
+    integer, intent(in) :: k
+    call get_command_argument(k, arg)
+    read(arg, *) iarg
+  end function iarg
+
+  real(R8) function rarg(k)
+    integer, intent(in) :: k
+    call get_command_argument(k, arg)
+    read(arg, *) rarg
+  end function rarg
 
   character(len=256) function sarg(k)
     integer, intent(in) :: k
@@ -38,9 +64,9 @@ contains
     real(R8) :: t
     integer  :: m, g, nlive
     call igloo%setup()
-    call writePopulation(igloo%material, trim(sarg(2)), 0._R8)
+    call write_population(igloo, trim(sarg(2)), 0._R8)
     call emptyPopulation()
-    call readPopulation(igloo%material, igloo%geoblock, trim(sarg(2)), t, why)
+    call read_population(igloo, trim(sarg(2)), t, why)
     if (len(why) > 0) then
       write(*,'(a)') ' [FAIL] read back: '//why
       error stop 1
@@ -51,7 +77,7 @@ contains
         nlive = nlive + igloo%material(m)%group(g)%nparticles
       enddo
     enddo
-    call writePopulation(igloo%material, trim(sarg(3)), t)
+    call write_population(igloo, trim(sarg(3)), t)
     write(lg, '(a,es24.16e3)') 'POP time ', t
     write(lg, '(a,i0)') 'POP live ', nlive
   end subroutine run_pop
@@ -73,5 +99,143 @@ contains
       enddo
     enddo
   end subroutine emptyPopulation
+
+
+  !> The parcels' totals over every material: mass, momentum (3), energy [kg, kg m/s, J] (parcel_totals).
+  function parcelTotals() result(s)
+    real(R8) :: s(5), ms, mo(3), en
+    integer :: m
+    s = 0._R8
+    do m = 1, size(igloo%material)
+      call parcel_totals(igloo, m, ms, mo, en)
+      s = s + [ms, mo, en]
+    enddo
+  end function parcelTotals
+
+
+  !> What the parcels give the gas over every geometry cell [N, W], stage k.
+  function gasTotals() result(q)
+    real(R8) :: q(4)
+    integer :: b, i, j, k
+    q = 0._R8
+    do b = 1, size(igloo%geoblock)
+      do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
+        q = q + gas_rate(igloo, b, i, j, k)
+      enddo; enddo; enddo
+    enddo
+  end function gasTotals
+
+
+  subroutine run_run()
+    real(R8), parameter :: RKC(3,3) = reshape([1._R8, 0._R8, 0._R8, 1._R8, 0.5_R8, 0._R8, 1._R8, 0.25_R8, 2._R8/3._R8], &
+                                              [3,3], order=[2,1])
+    character(len=:), allocatable :: why
+    real(R8) :: dt, t, off, Gb(4), Gb0(4), P0(5)
+    integer  :: n, nSteps, s, k, m, g, ip, b, i, j, kk
+    n = iarg(2); dt = rarg(3); nSteps = iarg(4)
+    call igloo%setup()
+    t = 0._R8
+    if (command_argument_count() >= 6) then
+      call read_population(igloo, trim(sarg(6)), t, why)
+      if (len(why) > 0) then
+        write(*,'(a)') ' [FAIL] '//why
+        error stop 1
+      endif
+    endif
+    if (.not. time_accurate(igloo)) error stop 'stepdrive: input.ini sets no [IGLOO-Numerics] time-accurate = true'
+    P0 = parcelTotals()
+    Gb = 0._R8
+    write(lg, '(a,i0,a,es24.16e3,5(1x,es24.16e3))') 'START ', n, ' ', t, P0
+    do s = 1, nSteps
+      off = next_step(igloo, n)
+      call give_step(igloo, dt, why)
+      if (len(why) > 0) then
+        write(*,'(a,es24.16e3,a,es24.16e3)') ' [FAIL] step refused: '//why//', dt ', dt, ', offer ', off
+        error stop 1
+      endif
+      call Shared_Step_Begin(igloo, n)
+      Gb0 = Gb
+      do k = 1, n
+        call Shared_Step_Stage(igloo, k)
+        Gb = Gb0 + RKC(n, k)*(Gb - Gb0 + dt*gasTotals())
+        if (k == n) call Shared_Step_Events(igloo)
+      enddo
+      call Shared_Step_End(igloo)
+      t = t + dt
+      write(lg, '(a,i0,7(1x,es24.16e3))') 'STEP ', s, t, off, parcelTotals()
+      write(lg, '(a,4(1x,es24.16e3))') 'BOOK ', Gb
+    enddo
+    write(lg, '(a,es24.16e3)') 'TAU ', relaxation_time(igloo)
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        do ip = 1, igloo%material(m)%group(g)%nactive
+          associate(p => igloo%material(m)%group(g)%particle(ip))
+          if (p%time < 0._R8) then
+            write(lg, '(a,4(1x,i0))') 'FREE ', m, g, ip, p%ID
+          else
+            write(lg, '(a,5(1x,i0),9(1x,es24.16e3))') 'PARCEL ', m, g, ip, p%ID, p%i(1), p%stateVar(1:6), p%tp, &
+                                                       p%time, p%d
+          endif
+          end associate
+        enddo
+      enddo
+    enddo
+    do b = 1, size(igloo%geoblock)
+      do kk = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
+        write(lg, '(a,4(1x,i0),4(1x,es24.16e3))') 'SRC ', b, i, j, kk, gas_rate(igloo, b, i, j, kk)
+      enddo; enddo; enddo
+    enddo
+    call write_population(igloo, trim(sarg(5)), t)
+  end subroutine run_run
+
+
+  subroutine say(tag, why)
+    character(len=*), intent(in) :: tag, why
+    write(lg, '(a)') 'OFFER '//tag//' |'//why//'|'
+  end subroutine say
+
+
+  subroutine run_offer()
+    character(len=:), allocatable :: why
+    real(R8) :: off, off2
+    integer  :: n, k
+    n = iarg(2)
+    call igloo%setup()
+    call give_step(igloo, 1.e-6_R8, why);                           call say('before-next', why)
+    call write_population(igloo, 'OUTPUT/pre.bin', 0._R8)
+    off  = next_step(igloo, n)
+    off2 = next_step(igloo, n)
+    call write_population(igloo, 'OUTPUT/post.bin', 0._R8)
+    write(lg, '(a,2(1x,es24.16e3))') 'OFFERED ', off, off2
+    write(lg, '(a,es24.16e3)') 'TAU ', relaxation_time(igloo)
+    if (.not. time_accurate(igloo)) then
+      call give_step(igloo, 1.e-6_R8, why);                         call say('steady', why)
+      return
+    endif
+    call give_step(igloo, off*(1._R8 + 1.e-9_R8), why);              call say('longer', why)
+    call give_step(igloo, -1._R8, why);                              call say('negative', why)
+    call give_step(igloo, 0._R8, why);                               call say('zero', why)
+    call give_step(igloo, ieee_value(1._R8, ieee_quiet_nan), why);   call say('nan', why)
+    call give_step(igloo, off*(1._R8 + 1.e-13_R8), why);             call say('within', why)
+    call give_step(igloo, off, why);                                 call say('taken', why)
+    call Shared_Step_Begin(igloo, n)
+    do k = 1, n
+      call Shared_Step_Stage(igloo, k)
+      if (k == n) call Shared_Step_Events(igloo)
+    enddo
+    call Shared_Step_End(igloo)
+    call give_step(igloo, off, why);                                 call say('stale', why)
+  end subroutine run_offer
+
+
+  subroutine run_begin()
+    real(R8) :: off
+    integer  :: n
+    n = iarg(2)
+    call igloo%setup()
+    off = next_step(igloo, n)
+    write(lg, '(a,es24.16e3)') 'OFFERED ', off
+    call Shared_Step_Begin(igloo, n)
+  end subroutine run_begin
 
 end program stepdrive
