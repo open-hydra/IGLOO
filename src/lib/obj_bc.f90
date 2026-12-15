@@ -229,7 +229,8 @@ contains
 
   !> Apply the exit cell's boundary condition to the particle state: reflection (300 and non-wedge
   !  200), wedge fold (200), connected interface (101/103: retry in the partner cell), or exit (gone).
-  subroutine bcDef(cell,vertices,pold,vold,intersect,f,d,p,v,time,told,iold,angle,Af,found,gone,retry,reflected,vHit)
+  subroutine bcDef(cell,vertices,pold,vold,intersect,f,d,p,v,time,told,iold,angle,Af,found,gone,retry,reflected,vHit, &
+                   mirror)
     use IGLOO_variables, only: pi, toll, delthe, axisDir
     implicit none
     class(obj_bc_cell), intent(in)    :: cell
@@ -246,6 +247,7 @@ contains
     logical,            intent(out)   :: gone, retry
     logical, optional,  intent(out)   :: reflected   !> the reflection branch was taken (grazing or specular)
     real(R8), optional, intent(out)   :: vHit(3)     !> exit branch: the velocity at the crossing point, else v
+    logical,  optional, intent(in)    :: mirror      !> a reflection takes the mirror image of (p, v), its time kept
     real(R8) :: nn(3), nn1(3), nn2(3), pstop(3), rot, s, xc(3), vc(3), nOut(3)
     logical  :: hit
     real(R8) :: azim
@@ -272,6 +274,17 @@ contains
         nn = cross(nn2,nn1)
         if (norm2(nn)>=toll) nn = nn/norm2(nn)
       enddo
+      !> time-accurate step: the end state's mirror image about the face plane, the time kept; a face without a usable
+      !  normal returns (p, v) unchanged: no cell holds p, and the caller ends the parcel (exit code 0)
+      if (present(mirror)) then
+        if (mirror) then
+          if (norm2(nn) < toll) return
+          nn = nn/norm2(nn)
+          p = p - 2._R8*dot_product(p - cell%center, nn)*nn
+          v = v - 2._R8*dot_product(v, nn)*nn
+          return
+        endif
+      endif
       !> the crossing on the step's cubic through its two end states: its time within the step, its velocity outward
       call hopCrossing(pold, vold, p, v, time - told, intersect, nn, s, xc, vc, hit)
       if (hit) then

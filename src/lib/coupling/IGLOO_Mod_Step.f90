@@ -481,26 +481,88 @@ contains
   end function dualCellOf
 
 
-  !> The cell whose gas a stage state xs sees: the step-start cell c0, or the cell of c0's block that holds xs (a state
-  !  past a boundary face keeps c0). Changes nothing.
+  !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes (brief 4.3): xs inside the
+  !  domain; past a connection (101, 103) or a periodic face (201) its place in the partner cell; past a symmetry
+  !  plane (300, a 200 that is not a wedge face) its mirror image, the plane normals in nrm(:, 1:nMir); past any other
+  !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and state x0, v0.
+  !  Changes nothing.
   subroutine locateStage(geoblock, c0, x0, v0, xs, vs, cell, xl, vl, nMir, nrm)
-    use IGLOO_data_block, only: obj_block
-    use IGLOO_particles,  only: searchInBlock
+    use IGLOO_data_block,            only: obj_block
+    use IGLOO_variables,             only: mesh2D
+    use IGLOO_particles,             only: searchInBlock
+    use IGLOO_bcBox,                 only: checkBoundary, periodicTransport
+    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
     type(obj_block), intent(in)  :: geoblock(:)
     integer,         intent(in)  :: c0(4)
     real(R8),        intent(in)  :: x0(3), v0(3), xs(3), vs(3)
     integer,         intent(out) :: cell(4), nMir
     real(R8),        intent(out) :: xl(3), vl(3), nrm(3, MAX_ROUNDS)
-    integer :: loc(3)
+    real(R8) :: vert(3,8), org(3), ipt(3), pt(3), nn(3)
+    integer  :: b, ijk(3), f, m, n, loc(3), partner(4), round, step, nStep
+    logical  :: noB, hit
 
     xl = xs; vl = vs; nMir = 0; nrm = 0._R8
+    b = c0(1); ijk = c0(2:4); org = x0
     cell = c0
-    if (searchInBlock(geoblock(c0(1)), xs, c0(2:4), 0, .false., x0, v0, loc)) cell = [c0(1), loc]
+    do round = 1, MAX_ROUNDS
+      nStep = geoblock(b)%Nx + geoblock(b)%Ny + geoblock(b)%Nz + 2
+      noB = .true.
+      do step = 1, nStep
+        call geoblock(b)%getVertices(ijk, vert)
+        if (isPointInsideCell(xl, vert, mesh2D)) then
+          cell = [b, ijk]
+          return
+        endif
+        f = 0
+        call checkBoundary(geoblock(b), vert, xl, org, vl, ijk(1), ijk(2), ijk(3), ipt, f, m, n, noB, hit)
+        if (.not. noB) exit
+      enddo
+      cell = [b, ijk]
+      if (noB) return                                  ! the walk did not end: the last cell reached
+      associate(bc => geoblock(b)%face(f)%cell(m, n))
+      select case (bc%bcdef)
+      case (101, 103)
+        if (bc%connection(1) > 0) then
+          if (searchInBlock(geoblock(bc%connection(1)), xl, bc%connection(2:4), 0, .false., bc%center, vl, loc)) then
+            cell = [bc%connection(1), loc]
+            return
+          endif
+        endif
+        xl = merge(ipt, bc%center, hit)
+        return
+      case (201)
+        pt = xl
+        call periodicTransport(geoblock, bc, pt, partner)
+        if (searchInBlock(geoblock(partner(1)), pt, partner(2:4), 0, .false., x0, vl, loc)) then
+          cell = [partner(1), loc]; xl = pt
+          return
+        endif
+        xl = merge(ipt, bc%center, hit)
+        return
+      case (200, 300)
+        nn = bc%normal
+        if (norm2(nn) <= 0._R8 .or. round == MAX_ROUNDS) then
+          xl = merge(ipt, bc%center, hit)
+          return
+        endif
+        nn = nn/norm2(nn)
+        nMir = nMir + 1
+        nrm(:, nMir) = nn
+        xl = xl - 2._R8*dot_product(xl - bc%center, nn)*nn
+        vl = vl - 2._R8*dot_product(vl, nn)*nn
+        org = bc%center
+      case default
+        xl = merge(ipt, bc%center, hit)
+        return
+      end select
+      end associate
+    enddo
   end subroutine locateStage
 
 
-  !> One parcel's end of step: time + dt, then the cell of x^(n+1) (the cell search of every block); a parcel no cell
-  !  holds ends there, writes its exit record and frees its slot.
+  !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
+  !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state; an
+  !  exit writes the record and frees the slot.
   subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab)
     use IGLOO_particles,             only: obj_particle
     use IGLOO_data_block,            only: obj_block
@@ -515,8 +577,8 @@ contains
     real(R8),           intent(in)    :: hTab(:), rhoTab(:)
     type(recList) :: lExit
     real(R8) :: vert(3,8)
-    integer  :: b
-    logical  :: resolved
+    integer  :: round, b
+    logical  :: refl, wrp, anyRefl, resolved
 
     part%time = part%timeOld + dt
     part%iold = part%i
@@ -524,8 +586,27 @@ contains
     b = part%i(1)
     call geoblock(b)%getVertices(part%i(2:4), vert)
     resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
-    if (.not. resolved) resolved = part%findParticle(geoblock)
-    if (.not. resolved) then
+    anyRefl = .false.
+    do round = 1, MAX_ROUNDS
+      if (resolved) exit
+      call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true.)
+      if (part%gone .or. .not. refl) then
+        resolved = .true.
+        exit
+      endif
+      anyRefl = .true.
+      !> mirrored about a symmetry plane: the image may lie outside another plane of the same corner
+      b = part%i(1)
+      call geoblock(b)%getVertices(part%i(2:4), vert)
+      resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
+      if (.not. resolved) resolved = part%findParticle(geoblock)
+      if (.not. resolved) then
+        part%oldstate(1:3) = geoblock(b)%center(:, part%i(2), part%i(3), part%i(4))
+        part%iold = part%i
+      endif
+    enddo
+    !> no cell holds the end state (a corner beyond MAX_ROUNDS planes, a lost locator): the parcel ends here
+    if (.not. resolved .or. part%lost) then
       part%gone = .true.; part%exitCode = 0
     endif
     if (part%gone) then
@@ -533,6 +614,8 @@ contains
                             real(part%ID, R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
       part%time = -1._R8
     else
+      part%taU(1:3) = part%stateVar(1:3)
+      if (anyRefl) part%taU(4:6) = part%mdot*part%stateVar(4:6)
       call primFromCons(part, hTab, rhoTab)
     endif
     call rec_emit(lExit, STR_EXIT, slot, part%ID)

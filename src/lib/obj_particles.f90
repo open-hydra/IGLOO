@@ -791,20 +791,23 @@ contains
   !> Relocates the particle after a cell crossing: the connected cell of a connected block face,
   !  the cell search, then boundary handling (periodic transport, BC definitions) with a flip-flop
   !  cycle breaker.
-  subroutine updateCell(self,block,lookGas,reflected,wrapped)
+  subroutine updateCell(self,block,lookGas,reflected,wrapped,mirror)
     implicit none
     class(obj_particle), intent(inout) :: self
     class(obj_block),    intent(in)    :: block(nb)
     logical, optional,   intent(in)    :: lookGas
     logical, optional,   intent(out)   :: reflected   !> a bcDef call of this relocation reflected the particle
     logical, optional,   intent(out)   :: wrapped     !> this relocation transported the particle through a 201 face
+    logical, optional,   intent(in)    :: mirror      !> a reflection takes the mirror image of the end state (bcDef)
     real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh
     real(R8)     :: vertices(3,8)
     integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3)
-    logical      :: found, retry, noBC, gasGeo, refl, wrp
+    logical      :: found, retry, noBC, gasGeo, refl, wrp, mirrorOn
 
     gasGeo = .false.   !> no declaration initializer: it would imply SAVE
     if (present(lookGas)) gasGeo = lookGas
+    mirrorOn = .false.
+    if (present(mirror)) mirrorOn = mirror
     if (present(reflected)) reflected = .false.
     if (present(wrapped)) wrapped = .false.
 
@@ -850,9 +853,10 @@ contains
         else
           call bcDef(blk%face(f)%cell(m,n),vertices,pold,vold,  &
                       intersectionPoint,f,self%d,p,v,self%time,self%timeOld,iold, &
-                      self%angle,self%Af,found,self%gone,retry,refl,vHit=vh)
+                      self%angle,self%Af,found,self%gone,retry,refl,vHit=vh,mirror=mirror)
           if (present(reflected)) reflected = reflected .or. refl
-          if (refl .and. cornerOn .and. .not. self%gone) call cornerClear(blk, iold(2:4), f, vertices, p, self%d)
+          if (refl .and. cornerOn .and. .not. self%gone .and. .not. mirrorOn) &
+            call cornerClear(blk, iold(2:4), f, vertices, p, self%d)
           if (self%gone) then
             self%exitCode = blk%face(f)%cell(m,n)%bcdef
             self%exitCell = [b, f, m, n]

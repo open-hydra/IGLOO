@@ -1011,6 +1011,10 @@ igloo_step_case(step-books-ord2  coupling/step-books-ord2  "e2e;coupling;time-ac
 igloo_step_case(step-offer       coupling/step-offer       "e2e;coupling;time-accurate")
 igloo_step_case(step-begin       coupling/step-begin       "unit;coupling;refusal")
 igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
+# End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
+igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")
+igloo_step_case(step-events-e2   coupling/step-events-e2   "e2e;coupling;time-accurate")
+igloo_step_case(step-events-e2s  coupling/step-events-e2s  "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")
