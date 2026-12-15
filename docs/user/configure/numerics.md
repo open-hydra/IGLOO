@@ -23,3 +23,39 @@ With `gas-order = 2` the gas near a boundary also depends on the code of the fac
 | :--- | :---: | :--- |
 | `mollify` | `on` | smooth the source and Eulerian fields before writing them ([Mollification](../../theory/numerics/fields/mollification.md)) |
 | `mollify-passes` | `8` | the number of smoothing passes; the filter width is about $\sqrt{n/2}$ cells. `0` turns smoothing off |
+
+## Time-accurate runs
+
+| Key | Default | Meaning |
+| :--- | :---: | :--- |
+| `time-accurate` | `false` | `true`: the parcels persist and advance with a gas solver in physical time, one shared step at a time, through a coupler's calls ([The step interface](../../development/coupling.md#the-step-interface)); `bin/IGLOO` then stops at `solve` |
+| `step-tolerance` | `1e-3` | $\varepsilon > 0$ of the step bound ([A Shared Step](../../theory/numerics/time/shared-step.md)) |
+
+The parcels of the first step come from `[IGLOO-Parameters] population`, a file named relative to the case directory;
+without the key the run starts empty, and a steady run refuses the key. The file is text or a binary population file,
+told apart by its first bytes. The text form starts with one of two header lines:
+
+```text
+material x y z u v w T d N
+A 0.07375 0.025 0.025 1.0 0.0 0.0 600.0 2.0e-5 100.0
+```
+
+```text
+material group x y z u v w T d N
+A 1 0.07375 0.025 0.025 1.0 0.0 0.0 600.0 2.0e-5 100.0
+```
+
+one parcel a line, tokens separated by blanks (no `,` or `/`), SI units: the position, the velocity, the temperature,
+the diameter and $N$, the number of particles of the parcel ($T$, $d$ and $N$ positive). `material` is a material
+name of the phase file. `group` is the material's group, 1 to the count its line of the phase file gives (a group is
+one injection family); without the column every parcel joins group 1, and a material of several groups gets one
+notice: ` [IGLOO] <n> parcels of <material> read without a group: assigned to group 1 of <count>`. A parcel must lie
+inside the domain. The binary population file is what the step interface writes; it holds every slot of every group
+with its conserved state and continues a run where it stopped.
+
+A time-accurate run takes drag and heat only (no evaporation, burning, solidification or breakup), writes the source
+only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuses at set-up:
+
+- `[IGLOO-IO] out-file = E`, `E+S` or `ALL`, and `particle-format = binary` (its exit records are text);
+- `[IGLOO-Physics] body-accel`, `[IGLOO-Parameters] probe-ids` and `time-end`, an `[IGLOO-Erosion]` section;
+- more than one MPI rank, chimera faces (102) and an axisymmetric wedge mesh.

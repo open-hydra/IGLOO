@@ -194,6 +194,7 @@ nav:
         - A Segment: theory/numerics/time/segment.md
         - Event Location: theory/numerics/time/events.md
         - When a Parcel Ends: theory/numerics/time/end.md
+        - A Shared Step: theory/numerics/time/shared-step.md
       - Cell Tracking:
         - Containment and Volumes: theory/numerics/tracking/index.md
         - Following a Parcel: theory/numerics/tracking/following.md

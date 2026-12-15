@@ -280,7 +280,9 @@ untagged files are then those of the last writing sweep, not of sweep 0). Withou
 untagged and the later ones tagged `-sweep<N>`. After a call the solver prints one line per sweep:
 ` [IGLOO] this sweep writes its files, tag "<tag>"` or ` [IGLOO] this sweep writes no particle or grid file`, and a
 `writeout` after a sweep without files prints ` [IGLOO] writeout: the last sweep wrote no file`. A tag holds any
-characters but `/`. Under MPI the parent passes the same arguments on every rank.
+characters but `/`. Under MPI the parent passes the same arguments on every rank. A time-accurate run
+([The step interface](#the-step-interface)) has no sweep: `set_output` reaches none of its files, and `writeout`
+writes the last stage's source, untagged.
 
 hydra-MI2 calls it before every sweep. In loosely coupled steady cycles a sweep writes at every `[HYDRA-IO]
 sol-dcoupling`-th coupling step counted over the run (MOSE and ICE write then too), at the end of every cycle and at
@@ -311,3 +313,70 @@ face are extrapolated from the provided values as from IGLOO's own, and on a con
 interpolated from the connected block unless their other face is provided too. `reset_state` drops every provided
 face, so a parent provides them again for each sweep (under MPI identically on every rank, as the gas); a run
 that provides none is unchanged.
+
+## The step interface
+
+With `[IGLOO-Numerics] time-accurate = true` the parcels persist and advance with the gas solver in physical time:
+one shared step, taken stage by stage with the gas solver's Runge-Kutta rows ([A Shared
+Step](../theory/numerics/time/shared-step.md)). The routines are those of `IGLOO_Mod_Step`
+(`src/lib/coupling/IGLOO_Mod_Step.f90`); `igloo` is the `obj_IGLOO` of the run, set up once with `setup` (which
+loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `solve` stops.
+
+| Routine | Arguments | What it does |
+| :--- | :--- | :--- |
+| `logical function time_accurate(igloo)` | `igloo` in | the key |
+| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer |
+| `subroutine give_step(igloo, dt, why)` | inout, in, `character(:), allocatable` out | takes `dt` for the next step, `why = ''`, or says why not |
+| `subroutine Shared_Step_Begin(igloo, nStages)` | inout, in | starts the step `give_step` took |
+| `subroutine Shared_Step_Stage(igloo, k)` | inout, in | stage `k`: every parcel's rates at the stage's input state against the gas handed last, their deposit, the parcels' new state |
+| `subroutine Shared_Step_Events(igloo)` | inout | after the last stage: each parcel's end-of-step cell, or its exit |
+| `subroutine Shared_Step_End(igloo)` | inout | ends the step |
+| `subroutine write_population(igloo, path, time)` | in, in, in | the population to exactly `path` (binary); `time` the gas clock |
+| `subroutine read_population(igloo, path, time, why)` | inout, in, out, out | replaces the population from a text or binary file; `time` the binary file's clock (0 for text) |
+| `subroutine take_removed(igloo, m, b, i, j, k, x)` | inout, in ×5, `type(removed_t)` out | what the parcels of material `m` that ended whole in a geometry cell took away: zero (no parcel loses mass) |
+| `real(R8) function relaxation_time(igloo)` | in | the largest drag time of the parcels in flight, on the gas handed last; 0 without parcels |
+| `subroutine parcel_totals(igloo, m, mass, momentum, energy)` | in, in, out, out(3), out | the parcels in flight of material `m`: $\sum M$, $\sum M v$, $\sum M(h + \lvert v\rvert^2/2)$ on IGLOO's enthalpy datum, summed in slot order |
+
+One coupling step, the gas at $t^n$ handed:
+
+```fortran
+dt = min(dt_gas, next_step(igloo, n))
+call give_step(igloo, dt, why)              ! why /= '': the step is refused
+call Shared_Step_Begin(igloo, n)
+do k = 1, n
+  if (k > 1) call igloo%reset_state(external_gas=gas)   ! the gas of stage state k-1; the parcels are kept
+  call Shared_Step_Stage(igloo, k)          ! igloo%source: what the parcels give the gas at this stage
+  ! the gas's own stage k, gas_rate(igloo, b, i, j, k) added to its residual
+  if (k == n) call Shared_Step_Events(igloo)
+enddo
+call Shared_Step_End(igloo)
+```
+
+In a time-accurate run `reset_state` re-imports the gas and drops the faces `set_ghost_face` provided, and keeps the
+population; `solve` stops. Every routine is called outside a parallel region and opens its own.
+
+`give_step` refuses a step that `next_step` has not offered for this step (`next_step has not given the step IGLOO
+can take`), one longer than the offer by more than $10^{-12}$ of it (`the step is longer than IGLOO can take
+(next_step)`) and one that is not a positive finite number; an offer is void once its step has begun.
+`Shared_Step_Begin` stops on a step `give_step` has not accepted, on a previous step not ended and on a run with
+an offer through `add_absorption_rate` or `add_removal_rate` (the exchange channels of a steady run); the stages
+must come in order and `Shared_Step_Events` once, after the last. After each stage `igloo%source` holds that stage's
+rates on the geometry cells (deposited with the volume partition, not mollified), which `gas_rate` returns; each
+stage allocates them anew. The deposits are atomic updates of shared arrays: one thread repeats them bit for bit,
+more threads can change the last bits of a cell's sum from run to run.
+
+The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat`, are written at each step's events:
+the columns of the steady exit row with `M`, the parcel's mass, and `time`, its age. A new run replaces the file at its
+first step; a run continued from a binary population file appends to it. `write_population` writes exactly `path`: a
+coupler that needs an atomic file writes `<file>.part` and renames it. The binary layout (version 1, stream access,
+native byte order):
+
+| Field | Type |
+| :--- | :--- |
+| `IGLOOPOP` | 8 characters |
+| version, time [s], number of materials | int32, real64, int32 |
+| per material: name length, name, number of groups | int32, characters, int32 |
+| per group: last ID given, number of slots | int32, int32 |
+| per slot (free slots too, in slot order): ID, block and cell, RNG state; age, $N$, $M$, $m$, $d$, the conserved state $(x, Mv, M(h + \lvert v\rvert^2/2))$ | int32, 4 × int32, int64; 12 × real64 |
+
+A free slot has a negative age; a slot of age 0 is a parcel before its first step.
