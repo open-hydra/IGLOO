@@ -118,6 +118,8 @@ module IGLOO_variables
   logical  :: trajOn=.true., scatOn=.true.
   !> [IGLOO-IO] out-injection: injection-<mat>.dat, each injected parcel's state at injection (default on).
   logical  :: injOn=.true.
+  !> [IGLOO-IO] particle-format = binary: the particle files are <kind>-<mat><tag>.bin, fixed-size binary rows
+  logical  :: partBin=.false.
   !> snapshot-<mat>.dat: each parcel's state at time-end (on when time-end is set).
   logical  :: snapOn=.false.
   !> [IGLOO-IO] traj-variables: the column groups of the trajectory, scatter and snapshot rows (mech: U V W; thermo: T;

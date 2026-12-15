@@ -74,6 +74,10 @@ contains
     call reg%add('IGLOO-IO','plane-x',d_s(25),'-', &
       'Planes normal to x at the listed positions [m], space-separated: planes-<mat>.dat holds one record per '// &
       'crossing, with the stream''s state, flow, number rate, ID, parent ID and direction; absent = no file','',.false.)
+    call reg%add('IGLOO-IO','particle-format',d_s(17),'ascii', &
+      'Format of the particle files (trajectories, outloc, planes, snapshot, scatter, injection): ascii = '// &
+      '<kind>-<mat>.dat, Tecplot text; binary = <kind>-<mat>.bin, a header then rows of one fixed size, read by '// &
+      'scripts/igloo_particles.py (--to-tec writes the text file)','ascii, binary',.false.)
 
     ! --- [IGLOO-Numerics] ---
     call reg%add('IGLOO-Numerics','gas-order',d_i(1),'2', &

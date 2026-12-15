@@ -1808,6 +1808,9 @@ igloo_e2e_case(traj-variables infrastructure/traj-variables "e2e;infrastructure;
 # A traj-variables token that names no group stops the run.
 igloo_refusal_case(refuse-traj-variables-token infrastructure/traj-variables-token
                    "IGLOO: unknown traj-variables token" "e2e;refusal;infrastructure;io")
+# A particle-format value that names no format stops the run.
+igloo_refusal_case(refuse-particle-format-token infrastructure/refusals/particle-format-token
+                   "IGLOO: [IGLOO-IO] particle-format must be ascii or binary" "e2e;refusal;infrastructure;io")
 # injection-records: wall-flux's box and streams: injection-<mat>.dat, one zone per group, every record its stream's
 # [IGLOO-BC] state, m_p, npdot and ID; ref-off/ (out-injection = off): no injection file, the same exit records.
 igloo_e2e_case(injection-records infrastructure/injection-records "e2e;infrastructure;io")

@@ -233,6 +233,20 @@ contains
     scatOn = .not.( error==0 .and. is_off_token(word) )
     call fini%get(section_name='IGLOO-IO', option_name='out-injection', val=word, error=error)
     injOn = .not.( error==0 .and. is_off_token(word) )
+    !> particle-format: ascii (absent) or binary, the rows in the host's byte order, which must be little-endian
+    partBin = .false.
+    if (inSection('IGLOO-IO','particle-format')) then
+      word = ''
+      call fini%get(section_name='IGLOO-IO', option_name='particle-format', val=word, error=error)
+      select case (lowercase(trim(adjustl(word))))
+      case ('ascii')
+      case ('binary')
+        partBin = .true.
+        if (iachar(transfer(1, 'a')) /= 1) error stop 'IGLOO: [IGLOO-IO] particle-format = binary needs a little-endian host'
+      case default
+        error stop 'IGLOO: [IGLOO-IO] particle-format must be ascii or binary'
+      end select
+    endif
     !> traj-variables: the column groups of the trajectory, scatter and snapshot rows (absent = mech thermo). Tokens
     !  mech, thermo, adim, any case.
     rowMech = .true.; rowThermo = .true.; rowAdim = .false.

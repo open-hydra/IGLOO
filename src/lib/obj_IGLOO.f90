@@ -470,7 +470,7 @@ contains
                                 nConnHit, nSweepHit, nRimExit, nInjNoCell, nDualMiss, nInjMoved, nKHRTwarn, &
                                 nInjNoRatio, &
                                 unitSnap, snapOn, timeOn, tEnd, frozenOn, unitPlane, planeOn, unitInj, injOn, rowMech, rowThermo, rowAdim, adimBrk, nAdim, &
-                                massTolBurnout, kMassTol
+                                massTolBurnout, kMassTol, partBin
     use IGLOO_IC,         only: initialize_fields
     use IGLOO_allocation, only: allocateAccumulators
     use IGLOO_Lib_Properties, only: lookupTab, tableValue, Tmin, Tmax   !> child hand-off (enthalpy slot), births' density
@@ -485,7 +485,7 @@ contains
     use IGLOO_overlap,        only: mirrorSource, mirrorEuler, resetCuts
     use IGLOO_Lib_Combustion, only: carryLawPath
     use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, recOn, &
-                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ
+                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, ps_head, rec_layout
     use IGLOO_Lib_Erosion,    only: zeroWall
     use oslo
     use omp_lib
@@ -529,7 +529,7 @@ contains
     !> This sweep's files: the parent's choice (set_output), else written under the sweep tag
     self%wroteLast = .not. self%outSet .or. self%outWrite
     self%tagLast   = self%fileTag()
-    pext = '.dat'
+    pext = merge('.bin', '.dat', partBin)
     if (self%outSet .and. mpi_is_root) then
       if (self%wroteLast) then
         write(*,'(A)') ' [IGLOO] this sweep writes its files, tag "'//self%tagLast//'"'
@@ -607,9 +607,11 @@ contains
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_TRAJ, unitTraj)
         if (timeOn) then
-          call ps_text(STR_TRAJ, rowHead//',"time"'//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
+          call ps_head(STR_TRAJ, rowHead//',"time"'//trim(fHead)//trim(tsHead)//adHead//LF, mat%matName, mat%ngroups, &
+                       rec_layout(STR_TRAJ, timeOn, frozenOn, mat%liqSelect == 1 .and. rowThermo), '')
         else
-          call ps_text(STR_TRAJ, rowHead//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
+          call ps_head(STR_TRAJ, rowHead//trim(fHead)//trim(tsHead)//adHead//LF, mat%matName, mat%ngroups, &
+                       rec_layout(STR_TRAJ, timeOn, frozenOn, mat%liqSelect == 1 .and. rowThermo), '')
         endif
       endif
       if (self%wroteLast) then
@@ -618,33 +620,38 @@ contains
         call ps_open(STR_EXIT, unitExit)
       endif
       if (timeOn) then
-        call ps_text(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID","time",'// &
-                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, 0, 0)
+        call ps_head(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID","time",'// &
+                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_EXIT, timeOn, frozenOn, .false.), '')
       else
-        call ps_text(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID",'// &
-                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, 0, 0)
+        call ps_head(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID",'// &
+                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_EXIT, timeOn, frozenOn, .false.), '')
       endif
       !> One record per injected parcel: its state at injection (a born-only material injects none).
       if (injOn .and. self%wroteLast) then
         open(newunit=unitInj, file=partFileName('injection-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_INJ, unitInj)
-        call ps_text(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, 0, 0)
+        call ps_head(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, &
+                     mat%matName, mat%ngroups, rec_layout(STR_INJ, timeOn, frozenOn, .false.), '')
       endif
       !> One record per plane crossing.
       if (planeOn .and. self%wroteLast) then
         open(newunit=unitPlane, file=partFileName('planes-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_PLANE, unitPlane)
-        call ps_text(STR_PLANE, ' variables="plane","X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot",'// &
-                     '"f","ID","parent","time","dir"'//LF, 0, 0)
+        call ps_head(STR_PLANE, ' variables="plane","X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot",'// &
+                     '"f","ID","parent","time","dir"'//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_PLANE, timeOn, frozenOn, .false.), '')
       endif
       !> Parcels still in the domain at time-end, one record each.
       if (snapOn .and. self%wroteLast) then
         open(newunit=unitSnap, file=partFileName('snapshot-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_SNAP, unitSnap)
-        call ps_text(STR_SNAP, rowHead//',"time"'//trim(fHead)//adHead//LF, 0, 0)
+        call ps_head(STR_SNAP, rowHead//',"time"'//trim(fHead)//adHead//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_SNAP, timeOn, frozenOn, .false.), '')
       endif
 
       !> Scatter cloud: one zone per material; auto-size the weight quantum dNscat to ~trajSample points per stream.
@@ -656,8 +663,8 @@ contains
                access='stream', form='unformatted', status='replace')
           call ps_open(STR_SCAT, unitScat)
         endif
-        call ps_text(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, &
-                     0, 0)
+        call ps_head(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_SCAT, timeOn, frozenOn, .false.), 'Zone T="Mat '//trim(mat%matName)//' scatter"')
         call ps_text(STR_SCAT, 'Zone T="Mat '//trim(mat%matName)//' scatter"'//LF, 0, 1)
         !> Serial inject-only pre-pass over ALL particles (replicated on every rank so dNscat is
         !  identical everywhere): resolves each stream's npdot and injection speed.
