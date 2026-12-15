@@ -9,9 +9,11 @@ table (the running maximum of 1 + dln(Cd Re)/dln Re, 200 nodes per decade) and t
      Reynolds number (Stokes: F = 1, the offer of today to 1e-12); leg sn-1000-o2 at gas order 2 (phi / 8: an
      interior dual cell shares the load among eight cells); leg hd under Henderson (Ma 0.029, its table at Mach 0)
   H  heat-sn, Schiller-Naumann at Re 1000 with Nu = 2 heat on a gas of conductivity 2 W/m/K: the heat rate b binds
-     (b > 1.2 F a): offer = r1 / (b (1 + phi_T)) to 1e-12, b = 12 k / (rho_p c_p d^2): the heat channel takes no F
+     (b > 1.2 F a): offer = r1 / (b (1 + phi_T)) to 1e-12, b = 12 k / (rho_p c_p d^2): the heat channel takes no F;
+     heat-sn-o2 the same at gas order 2 (phi_T / 8)
   E  the slip after one step at the offer against the exact one: |error| / (slip eps) <= 1, eps = 1e-3
-     (Schiller-Naumann at Re 10 and 1000, Newton at 1000, Carlson-Hoglund at 933: 0.31 to 0.76; Stokes 0.93 to 0.99)
+     (Schiller-Naumann at Re 10 and 1000, Newton at 1000, Carlson-Hoglund at 933: 0.31 to 0.76; Stokes 0.93 to 0.99;
+     the heat-bound legs 0.03 to 0.16)
   K  Morsi-Alexander at Re 1e5: F = 2.1514, the running maximum, not the local 1 + s = 2.0309
   N  Carlson-Hoglund and Henderson: the notice that the factor is taken at Mach 0, once in the run
   Z  Carlson-Hoglund without a parcel (pop.txt of its header only): the offer is huge, no table, no notice
@@ -37,6 +39,7 @@ LEGS = (("stokes", "Stokes", 1.0e-6, 15.0, 1, None, "NoHeat"),
         ("ch-933", "Carlson-Hoglund", 1.0e-4, 14.0, 1, None, "NoHeat"),
         ("sn-1000-o2", "Schiller-Naumann", 1.0e-4, 15.0, 2, None, "NoHeat"),
         ("heat-sn", "Schiller-Naumann", 1.0e-4, 15.0, 1, 2.0, "Stokes"),
+        ("heat-sn-o2", "Schiller-Naumann", 1.0e-4, 15.0, 2, 2.0, "Stokes"),
         ("hd", "Henderson", 1.0e-4, 14.0, 1, None, "NoHeat"))
 MACH0 = ("Carlson-Hoglund", "Henderson")
 fails = []
@@ -64,7 +67,7 @@ for tag, law, d, U, order, kl, heat in LEGS:
     M = 1.0e-6 * math.pi / 6 * 2950.0 * d ** 3
     phi = M / (gas["rho"] * VCELL) / (8.0 if order == 2 else 1.0)
     b = 12.0 * gas["k"] / (2950.0 * 1250.0 * d * d) if heat == "Stokes" else 0.0
-    phiT = M * 1250.0 / (gas["rho"] * VCELL * gas["R"] / (gas["gam"] - 1.0))
+    phiT = M * 1250.0 / (gas["rho"] * VCELL * gas["R"] / (gas["gam"] - 1.0)) / (8.0 if order == 2 else 1.0)
     dd = os.path.join(HERE, "OUTPUT", tag)
     os.makedirs(os.path.join(dd, "OUTPUT"), exist_ok=True)
     ini = ini0.replace("gas-order      = 2", "gas-order      = %d" % order)
