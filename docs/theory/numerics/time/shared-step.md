@@ -9,8 +9,9 @@ $$
 U = \left(x,\; P = M v,\; E = M\left(h(T) + \tfrac12 \lvert v\rvert^2\right)\right), \qquad M = N m,
 $$
 
-with $h$ on IGLOO's enthalpy datum. The velocity and the temperature follow from $U$ (the mass and the diameter do not
-change); the energy is never rebuilt from the temperature inside a step.
+with $h$ on IGLOO's enthalpy datum. The velocity and the temperature follow from $U$; $N$ and $m$ do not change, and
+the diameter does only with a density table, $d = (6m/(\pi\rho_p(T)))^{1/3}$. The energy is never rebuilt from the
+temperature inside a step.
 
 ## The stages
 
@@ -20,9 +21,13 @@ $$
 U_k = U_0 + c_k\left(U_{k-1} - U_0 + \Delta t\, R(U_{k-1})\right), \qquad c = (1),\ (1, \tfrac12),\ (1, \tfrac14, \tfrac23),
 $$
 
-the Shu-Osher forms of the one-, two- and three-stage strong-stability-preserving schemes, of order $p$. The rates
-$R = (v,\; M a,\; M(\dot h + v\cdot a))$ come from the parcel's own right-hand side at $U_{k-1}$, against the gas the
-coupler handed for stage $k$: $a$ the drag acceleration, $\dot h$ the heat rate per unit mass. On a linear system
+the Shu-Osher forms of the one-, two- and three-stage strong-stability-preserving schemes, of order $p$ for a parcel
+that stays in its cell under a smooth drag law. A step that crosses a face meets a jump of the gas (gas order 1) or a
+kink (gas order 2, multilinear on dual cells): the order is then 1 at gas order 1 and at most 2 at gas order 2,
+whatever $p$; a drag law with a kink or a jump in the Reynolds number (Wen-Yu, Putnam at $\mathrm{Re} = 1000$) lowers
+it in the same way. The rates $R = (v,\; M a,\; M(\dot h + v\cdot a))$ come from the parcel's own right-hand side at
+$U_{k-1}$, against the gas the coupler handed for stage $k$: $a$ the drag acceleration, $\dot h$ the heat rate per
+unit mass (convection, and with an emissivity the grey-body exchange with the cell's gas temperature). On a linear system
 $\dot U = -U/\tau$ one step multiplies $U$ by the Taylor polynomial of $e^{-z}$ of order $p$, $z = \Delta t/\tau$.
 
 The gas receives minus the parcel's rates at the same stage, $-M a$ and $-M(\dot h + v\cdot a)$, deposited into the
@@ -43,12 +48,28 @@ $$
 $$
 
 and the offer is $\Delta t \le r_1/\lambda$ over the cells, $r_1 = \min\left(1, ((p+1)!\,\varepsilon)^{1/(p+1)}\right)$,
-$\varepsilon$ the `step-tolerance`: the leading error of the order-$p$ step on the fastest mode is then about
-$\varepsilon$. The bound is one of accuracy: at $\varepsilon = 10^{-3}$, $\Delta t\,\lambda = r_1 = 0.045$, $0.18$,
-$0.39$ for $p = 1, 2, 3$, against the stability limits 2 (one and two stages) and 2.51 (three stages) of the rows.
-$\lambda$ bounds the spectral radius of a cell's coupled slip system; at gas order 2 a deposit spreads over up to eight
-geometry cells, so there the per-cell rate is an estimate. A parcel without slip takes its drag time at a Reynolds
-number of at least $10^{-6}$ (the Stokes limit).
+$\varepsilon$ the `step-tolerance`. The bound is one of accuracy: at $\varepsilon = 10^{-3}$, $\Delta t\,\lambda = r_1
+= 0.045$, $0.18$, $0.39$ for $p = 1, 2, 3$, against the stability limits 2 (one and two stages) and 2.51 (three
+stages) of the rows.
+
+$\lambda$ is an estimate. It is exact for the parcels of one cell at gas order 1 under Stokes drag: it then bounds the
+spectral radius of the cell's coupled slip system, and the leading error of the order-$p$ step on the fastest mode is
+about $\varepsilon$. Three limits:
+
+- At gas order 2 a deposit spreads over up to eight geometry cells, and the coupled system's spectral radius can
+  exceed the rate of every cell: by up to a factor 1.31 in a one-dimensional search of heavy loadings, 1.18 in a
+  two-dimensional one.
+- Under a drag law other than Stokes, $1/\tau = F/(m\lvert w\rvert)$ is the secant rate of the force along the slip
+  $w$; its slope is larger by $1 + d\ln(C_D\mathrm{Re})/d\ln\mathrm{Re}$, which is 1.3 to 1.65 for Schiller-Naumann
+  ($\mathrm{Re}$ from 10 to 1000) and 2 in the Newton regime. The local error of a step at the offer is then a few
+  $\varepsilon$ rather than $\varepsilon$.
+- `step-tolerance` has no upper limit. At the default the energy row's kinetic-energy defect is below 1 % of the
+  parcel's slip kinetic energy per step; at $r_1 = 1$ ($\varepsilon \ge 1/(p+1)!$) it is 100 %, 25 % and 19 % of it
+  for $p = 1, 2, 3$.
+
+In the offer a parcel without slip takes its drag rate at a Reynolds number of at least $10^{-6}$: the Stokes limit
+for a law with $C_D \to 24/\mathrm{Re}$, an essentially zero rate for a Newton-regime law (constant $C_D$); under
+Schiller-Naumann the floor changes the rate by about $10^{-5}$ of it.
 
 ## The end of a step
 
