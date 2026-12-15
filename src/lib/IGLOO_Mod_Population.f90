@@ -100,7 +100,7 @@ contains
   end subroutine parcelTemperature
 
 
-  !> Setup of a time-accurate run: every group must be ODE model 1 without breakup (tranche A), then the initial
+  !> Setup of a time-accurate run: every group must be ODE model 1 without breakup, then the initial
   !  population of [IGLOO-Parameters] population, an empty one without the key.
   subroutine loadPopulation(material, geoblock)
     use IGLOO_data_phases, only: obj_material

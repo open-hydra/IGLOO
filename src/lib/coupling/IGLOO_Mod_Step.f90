@@ -17,7 +17,7 @@ module IGLOO_Mod_Step
   public :: Shared_Step_Begin, Shared_Step_Stage, Shared_Step_Events, Shared_Step_End
   public :: write_population, read_population, take_removed, relaxation_time, parcel_totals
 
-  !> What the burn-out of a cell removed: mass [kg], momentum [kg m/s], energy [J] (zero in tranche A)
+  !> What the burn-out of a cell removed: mass [kg], momentum [kg m/s], energy [J] (zero: no parcel loses mass)
   type, public :: removed_t
     real(R8) :: mass = 0._R8
     real(R8) :: momentum(3) = 0._R8
@@ -146,7 +146,7 @@ contains
       error stop 'IGLOO: Shared_Step_Begin: give_step has not accepted a step for this step (next_step, give_step first)'
     if (nStages < 1 .or. nStages > 3) error stop 'IGLOO: Shared_Step_Begin: the stages must be 1, 2 or 3'
     if (igloo%taStage /= 0) error stop 'IGLOO: Shared_Step_Begin: the previous step has not ended (Shared_Step_End)'
-    if (absColumns) error stop 'IGLOO: a time-accurate run takes no absorption or removal (tranche A)'
+    if (absColumns) error stop 'IGLOO: a time-accurate run takes no absorption or removal'
     igloo%taStep   = igloo%taStep + 1
     igloo%taDt     = igloo%givenDt
     igloo%taStages = nStages
@@ -323,8 +323,8 @@ contains
   end subroutine read_population
 
 
-  !> What the parcels of material m that left whole in geometry cell (b,i,j,k) took away, then zeroed: none in
-  !  tranche A (no parcel loses mass).
+  !> What the parcels of material m that left whole in geometry cell (b,i,j,k) took away, then zeroed: none (no
+  !  parcel loses mass).
   subroutine take_removed(igloo, m, b, i, j, k, x)
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: m, b, i, j, k

@@ -297,7 +297,7 @@ contains
     do m = 1, nm
       self%material(m)%birthBase = resCount(m)
     enddo
-    !> Time-accurate: model 1 only (tranche A), then the initial population
+    !> Time-accurate: model 1 only, then the initial population
     if (timeAccurate) call loadPopulation(self%material, self%geoblock)
     call tm_phase(TM_IDLE)
     self%staticDone = .true.

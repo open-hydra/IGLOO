@@ -107,7 +107,7 @@ contains
   end subroutine read_time_accurate
 
 
-  !> What a time-accurate run does not take (tranche A): a body force, several MPI ranks, probe-ids, time-end, the
+  !> What a time-accurate run does not take: a body force, several MPI ranks, probe-ids, time-end, the
   !  equivalent eulerian field (out-file E, E+S, ALL; out-file absent is S), binary particle files (the step's exit
   !  records are text) and [IGLOO-Erosion] (the step records no wall impact).
   subroutine check_time_accurate()
@@ -406,7 +406,7 @@ contains
     use IGLOO_variables
     use IGLOO_Lib_Mollify, only: DEFAULT_MOLLIFY_PASSES
     implicit none
-    character(len=100) :: mollify_word, massWord, taWord
+    character(len=100) :: mollify_word, massWord
     integer            :: gasOrder
 
     !> Gas background (recontruction) approximation order
