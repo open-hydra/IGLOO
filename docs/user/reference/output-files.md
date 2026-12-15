@@ -259,8 +259,9 @@ fixed size, in the order of the text file (by group, then parcel ID; a trajector
 The columns are those of the text file's `variables=` line, named without their Tecplot markup (`d_p`, `|u_p|`,
 `alpha`), after `group`, the parcel's group; a trajectory row also carries `parent` and `image` after `group`, the
 fields of the text file's zone title (`image` 0 for the first image, $k$ after the $k$-th wrap through a periodic
-face). The integer columns are `group`, `parent`, `image`, `ID`, `bc`, `plane` and `dir`; an integer the text file
-prints as asterisks is $-(2^{63}-1)$.
+face). The integer columns are `group`, `parent`, `image`, `ID`, `bc`, `plane` and `dir`; an integer field that holds
+no integer below $2^{53}$ in magnitude (NaN, an infinity, $|x| \ge 2^{53}$) is $-(2^{63}-1)$. An integer wider than its
+text column (asterisks in the text file) is stored as its value.
 
 `scripts/igloo_particles.py` reads them: `head, rows = read(path)` gives the header and a numpy structured array,
 one field per column; `igloo_particles.py <file>.bin --to-tec <file>.dat` writes the text file (its rows at the

@@ -19,8 +19,10 @@ arrays raw to `OUTPUT/mem-<sweep>.bin`. One thread (`OMP_NUM_THREADS=1` in the r
 - S1 the dumps are whole and sweep 0 deposits something.
 - S2 sweep 1's arrays are the reference's sweep 1 (the same sweep written) byte for byte; S3 sweeps 0 and 2 too.
 - S4 no file carries the tag `-n`.
-- S5 every `.dat` and `.tec` is the reference's file of the same name byte for byte; sweep 0's particle files of the
-  case's kinds have rows.
+- S5 the particle files of the case's kinds have rows under each written sweep's own name (untagged and `-s2` here,
+  `-n` in the reference), and the grid files it names exist under the same names (`source`, `euler1`; `source`,
+  `wall` in `out-sweep-wall`); every `.dat` and `.tec` of the reference but its `-n` files is here; every `.dat` and `.tec`
+  here is the reference's file of the same name byte for byte.
 - S6 every line the solver printed in each sweep is the reference's line (the two notices and the grid writer's
   lines aside): the counters and warnings of the non-writing sweep are those of the same sweep written.
 
@@ -34,3 +36,6 @@ arrays raw to `OUTPUT/mem-<sweep>.bin`. One thread (`OMP_NUM_THREADS=1` in the r
 - `writeout` not returning after a non-writing sweep: S4 (`source-n.tec`, `euler1-n.tec`) and S0.
 - The scatter sizing pass skipped in a non-writing sweep (`.and. self%wroteLast` on the `if (scatOn)` that holds it):
   S6, sweep 1 without its `>> scatter cloud` line.
+- `partFileName` without its tag (every sweep's particle files under the untagged names, in both runs): S5, the
+  `-s2` particle files of every kind missing here and the `-n` ones in the reference (12 lines in `out-sweep`, 8 in
+  `out-sweep-wall`). Every sweep of these decks writes the same bytes, so only the names tell the sweeps apart.

@@ -10,13 +10,15 @@ Two runs of the driver at one thread: here sweep 0 written untagged, sweep 1 not
   S2  mem-1 (the non-writing sweep) is the reference's mem-1 (the same sweep written) byte for byte
   S3  mem-0 and mem-2 are the reference's byte for byte
   S4  no file of sweep 1: no name in OUTPUT/ with the tag -n
-  S5  sweep 0's particle files of the given kinds have rows; every .dat and .tec of OUTPUT/ is the reference's file of
-      the same name byte for byte (sweeps 0 and 2, particle and grid files)
+  S5  the particle files of the given kinds have rows, untagged and -s2 in OUTPUT/, -n in the reference; the given grid
+      files exist, untagged and -s2 in OUTPUT/, -n in the reference; every .dat and .tec of the reference but its -n
+      files is in OUTPUT/; every .dat and .tec of OUTPUT/ is the reference's file of the same name byte for byte
+      (sweeps 0 and 2, particle and grid files)
   S6  every line the solver printed in each sweep is the reference's line, but the notices of set_output and writeout
       and the grid writer's lines: the counters, warnings and the scatter-cloud line of the non-writing sweep are those
       of the same sweep written
 
-Usage: check_outsweep.py <material> [<kinds, comma-separated>]
+Usage: check_outsweep.py <material> [<kinds, comma-separated> [<grid files, comma-separated; default source>]]
 """
 import difflib
 import os
@@ -25,6 +27,7 @@ import sys
 MAT = sys.argv[1] if len(sys.argv) > 1 else "A"
 KINDS = tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else (
     "trajectories", "outloc", "planes", "snapshot", "scatter", "injection")
+GRIDS = tuple(sys.argv[3].split(",")) if len(sys.argv) > 3 else ("source",)
 REF = "ref-all"
 fails = []
 
@@ -84,10 +87,24 @@ tagged_n = [f for f in names if "-n." in f]
 if tagged_n:
     fails.append("S4 files of the non-writing sweep: %s" % tagged_n)
 
+def has_rows(path):
+    return os.path.isfile(path) and sum(1 for ln in open(path) if ln[:1] == " " and "variables" not in ln) > 0
+
+
+# each written sweep under its own tag: a tag dropped from a file name leaves the -s2 (and -n) names absent
 for kind in KINDS:
-    a = os.path.join("OUTPUT", "%s-%s.dat" % (kind, MAT))
-    if not os.path.isfile(a) or sum(1 for ln in open(a) if ln[:1] == " " and "variables" not in ln) == 0:
-        fails.append("S5 %s missing or without rows" % a)
+    for d, tag in (("OUTPUT", ""), ("OUTPUT", "-s2"), (os.path.join(REF, "OUTPUT"), "-n")):
+        a = os.path.join(d, "%s-%s%s.dat" % (kind, MAT, tag))
+        if not has_rows(a):
+            fails.append("S5 %s missing or without rows" % a)
+for grid in GRIDS:
+    for d, tag in (("OUTPUT", ""), ("OUTPUT", "-s2"), (os.path.join(REF, "OUTPUT"), "-n")):
+        a = os.path.join(d, "%s%s.tec" % (grid, tag))
+        if not (os.path.isfile(a) and os.path.getsize(a) > 0):
+            fails.append("S5 %s missing or empty" % a)
+for f in sorted(os.listdir(os.path.join(REF, "OUTPUT"))):
+    if os.path.splitext(f)[1] in (".dat", ".tec") and "-n." not in f and f not in names:
+        fails.append("S5 %s of the reference is not in OUTPUT/" % f)
 nfile = 0
 for f in names:
     if os.path.splitext(f)[1] not in (".dat", ".tec"):

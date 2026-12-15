@@ -1097,7 +1097,7 @@ contains
       enddo
       varnames = trim(varnames)//trim('"Fx" "Fy" "Fz" "E"')
       write(*,*)
-      write(*,*)' Writing tec-fomat file: ',trim(file),'.tec'
+      write(*,*)' Writing tec-fomat file: ',trim(file),fext
       write(*,*)
       fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//fext
       E_IO = 1
@@ -1116,7 +1116,7 @@ contains
     if (allocated(orion%block)) deallocate(orion%block)
     if (eulSwitch) then
       write(*,*)
-      write(*,*)' Writing tec-fomat file: euler.tec (for each family)'
+      write(*,*)' Writing tec-fomat file: euler',fext,' (for each family)'
       write(*,*)
       do fam = 1, nfam
         file = 'euler'//trim(adjustl(str(.true.,fam)))
@@ -1413,7 +1413,7 @@ contains
     enddo
     varnames = varnames//'"g-ero""rdot"'
     write(*,*)
-    write(*,*)' Writing tec-format file: wall.tec'
+    write(*,*)' Writing tec-format file: wall',trim(merge('.szplt', '.tec  ', fieldSzplt))
     write(*,*)
     E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames, &
                                            filename='OUTPUT/'//trim(IGLOO_phase_prefix)//'wall'//sfx// &
