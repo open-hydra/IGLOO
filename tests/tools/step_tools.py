@@ -198,9 +198,42 @@ def parse_log(lines):
     return d
 
 
-def decode_pop(path):
+def _window(b, o, path):
+    """The wall window of a version-2 population file from byte o: (dict, the offset after it)."""
+    if b[o:o + 8] != b"IGLOOWIN":
+        raise ValueError("%s: no IGLOOWIN magic after the slots" % path)
+    span, last_span = struct.unpack_from("<dd", b, o + 8)
+    nf, = struct.unpack_from("<i", b, o + 24)
+    o += 28
+    faces = []
+    for _ in range(nf):
+        blk, face = struct.unpack_from("<ii", b, o)
+        sh = struct.unpack_from("<4i", b, o + 8)
+        o += 24
+        n = sh[0] * sh[1] * sh[2] * sh[3]
+        acc = list(struct.unpack_from("<%dd" % n, b, o))
+        last = list(struct.unpack_from("<%dd" % n, b, o + 8 * n))
+        o += 16 * n
+        faces.append(dict(block=blk, face=face, shape=sh, acc=acc, last=last))
+    return dict(span=span, last_span=last_span, faces=faces), o
+
+
+def acc_at(face, q, m, i, j):
+    """acc(q, m, i, j) of a decoded wall face (1-based, column-major as written)."""
+    s = face["shape"]
+    return (q - 1) + s[0] * ((m - 1) + s[1] * ((i - 1) + s[2] * (j - 1)))
+
+
+def decode_window(path):
+    """The wall window of a version-2 population file (decode_pop's layout, then the window): dict(span, last_span,
+    faces=[dict(block, face, shape, acc, last)]); None for a version-1 file."""
+    return decode_pop(path, window=True)[3]
+
+
+def decode_pop(path, window=False):
     """The binary population file: version, time, [(material, [(lastID, [slot, ...]) per group])]; a slot's off is its
-    byte offset (ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at off + 68)."""
+    byte offset (ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at off + 68).
+    Version 2's wall window after the slots is checked and skipped (window=True: returned fourth, None in version 1)."""
     b = open(path, "rb").read()
     if b[:8] != b"IGLOOPOP":
         raise ValueError("%s: no IGLOOPOP magic" % path)
@@ -224,8 +257,13 @@ def decode_pop(path):
                 o += 124
             groups.append((last, slots))
         mats.append((name, groups))
+    win = None
+    if ver == 2:
+        win, o = _window(b, o, path)
     if o != len(b):
         raise ValueError("%s: %d bytes past the last slot" % (path, len(b) - o))
+    if window:
+        return ver, t, mats, win
     return ver, t, mats
 
 

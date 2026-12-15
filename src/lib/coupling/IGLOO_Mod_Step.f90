@@ -438,37 +438,68 @@ contains
   end subroutine Shared_Step_End
 
 
-  !> The population to path (binary, exact) at the run's clock; time: the parent's clock [s], equal to run_time.
+  !> The population to path (binary, exact) at the run's clock, with [IGLOO-Erosion] the wall window too (version 2);
+  !  time: the parent's clock [s], equal to run_time.
   subroutine write_population(igloo, path, time)
     use IGLOO_Mod_Population, only: writePopulation
     use IGLOO_Mod_MPI,        only: stop_text
+    use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
+    use IGLOO_data_block,     only: obj_wallblock
     type(obj_IGLOO),  intent(in) :: igloo
     character(len=*), intent(in) :: path
     real(R8),         intent(in) :: time
+    type(obj_wallblock), allocatable :: last(:)
     character(len=160) :: msg
     if (.not. sameTime(time, igloo%taClock)) then
       write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: write_population: time ', time, ' s is not the run''s clock ', &
         igloo%taClock, ' s (run_time)'
       call stop_text(trim(msg))
     endif
-    call writePopulation(igloo%material, path, igloo%taClock)
+    if (.not. erosionOn) then
+      call writePopulation(igloo%material, path, igloo%taClock)
+    elseif (allocated(igloo%wallLast)) then
+      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, igloo%wallLast, igloo%winSpan, &
+                           igloo%lastSpan)
+    else
+      last = igloo%wall
+      call zeroWall(last)
+      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, last, igloo%winSpan, igloo%lastSpan)
+    endif
   end subroutine write_population
 
 
   !> The population from path, text or binary by its first bytes, replacing the parcels; time: the binary file's
   !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
-  !  time is the clock (set_time's, if given before, to 1e-12); a text file's parcels take the clock.
+  !  time is the clock (set_time's, if given before, to 1e-12) and, with [IGLOO-Erosion], its wall window goes on (a
+  !  file without one: the window opens empty here); a text file's parcels take the clock.
   subroutine read_population(igloo, path, time, why)
     use IGLOO_Mod_Population, only: readPopulation
-    use IGLOO_Mod_MPI,        only: stop_text
+    use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
+    use IGLOO_Mod_MPI,        only: stop_text, mpi_is_root
     type(obj_IGLOO),  intent(inout) :: igloo
     character(len=*), intent(in)    :: path
     real(R8),         intent(out)   :: time
     character(len=:), allocatable, intent(out) :: why
     character(len=160) :: msg
-    logical :: binary
+    logical :: binary, hasWin
     integer :: m, g, ip
-    call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary)
+    if (.not. erosionOn) then
+      call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary)
+    else
+      if (.not. allocated(igloo%wallLast)) then
+        igloo%wallLast = igloo%wall
+        call zeroWall(igloo%wallLast)
+      endif
+      call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary, igloo%wall, igloo%wallLast, &
+                          igloo%winSpan, igloo%lastSpan, hasWin)
+      if (len(why) == 0 .and. .not. hasWin) then
+        call zeroWall(igloo%wall)
+        call zeroWall(igloo%wallLast)
+        igloo%winSpan = 0._R8; igloo%lastSpan = 0._R8
+        if (binary .and. mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: '//path//' holds no wall window: '// &
+                                                     'the first one starts at this restart'
+      endif
+    endif
     igloo%taContinued = len(why) == 0 .and. binary
     if (len(why) > 0) return
     !> a binary file's parcels keep their times and its time is the clock; a text file's take the clock

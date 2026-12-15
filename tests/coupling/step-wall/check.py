@@ -21,7 +21,8 @@ group 1, that reach the wall cell (1, 1) in one step after an earlier impact the
       W1's (one thread); the three parcels in cell (1, 1) make every order of their deposits other than slot order
       a sum of other bits
   W7  steps of 1e-4 at odd and 8e-5 at even global steps, the run's clock from 0.37 s (set_time): W1 and W2 on its
-      windows (durations 4.6e-4, 4.4e-4, 4.6e-4, 4.4e-4 s, not 5 times a step)
+      windows (durations 4.6e-4, 4.4e-4, 4.6e-4, 4.4e-4 s, not 5 times a step); the population written after each
+      output holds the closed window's duration, the sum of its steps (1e-14 relative)
 
 Usage: check.py <stepdrive> [--no-run]   (--no-run: judge the directories already in OUTPUT/)
 """
@@ -170,6 +171,15 @@ def main():
                     fails.append("W6 %s at 5 threads (%s) differs from one thread" % (f, run))
     dts7 = ta.alternating(DT, DT2, 20)
     windows("W7", "W7", dts7, T0, models, consts, fails)
+    for k, (a, b, tag) in enumerate(WINDOWS):
+        p = os.path.join("OUTPUT", "W7", "popout%s.bin" % tag)
+        w = st.decode_window(p) if os.path.isfile(p) else None
+        want = ta.window_span(dts7[a - 1:b], b - a + 1)
+        if w is None:
+            fails.append("W7 %s: no population file with a wall window" % p)
+        elif w["span"] != 0.0 or abs(w["last_span"] - want) > 1.0e-14 * want:
+            fails.append("W7 popout%s.bin: open window %r s, closed one %r s, expected 0 and %r" % (
+                tag, w["span"], w["last_span"], want))
     if fails:
         for f in fails[:40]:
             print("[FAIL] " + f)

@@ -22,7 +22,7 @@ impacts cover both branches of Neilson-Gilchrist (15° and 12° below α0 = 18°
 | W4 | a write due at the last step and the run's last write: `wall.tec` = `wall-4.tec`, one notice | bytes | |
 | W5 | an output before the first step: every cell 0, one notice | | exact |
 | W6 | three runs at 5 threads: the same wall files, binary exit files and population files | bytes | |
-| W7 | steps of `1e-4` and `8e-5` in turn, the clock from 0.37 s (`set_time`): W1 and W2 on its windows (4.6e-4, 4.4e-4, 4.6e-4, 4.4e-4 s) | the same oracle on those steps | 1e-12, 1e-13 |
+| W7 | steps of `1e-4` and `8e-5` in turn, the clock from 0.37 s (`set_time`): W1 and W2 on its windows (4.6e-4, 4.4e-4, 4.6e-4, 4.4e-4 s); the population after each output holds the closed window's duration | the same oracle on those steps; the sum of the window's steps | 1e-12, 1e-13; 1e-14 relative |
 
 RED: the set-up refusing `[IGLOO-Erosion]` in a time-accurate run (every leg); the window not emptied at an output
 (W1 from window 2 on); the rate over the run's time instead of the window's (W1 from window 2 on); the duration taken

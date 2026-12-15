@@ -6,9 +6,9 @@ module IGLOO_Mod_Population
   private
   public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation
 
-  !> The binary file's first bytes and its layout version
-  character(len=8), parameter :: POP_MAGIC = 'IGLOOPOP'
-  integer(I4),      parameter :: POP_VERSION = 1_I4
+  !> The binary file's first bytes and its layout versions (2: with the wall window, after the slots)
+  character(len=8), parameter :: POP_MAGIC = 'IGLOOPOP', WIN_MAGIC = 'IGLOOWIN'
+  integer(I4),      parameter :: POP_VERSION = 1_I4, POP_WALL_VERSION = 2_I4
 
 contains
 
@@ -150,20 +150,25 @@ contains
   !> Read a population file into the groups, replacing their parcels: binary (it begins with POP_MAGIC), else text.
   !  time: the binary file's time [s], 0 for a text file. why = '' when read, else the reason and nothing replaced
   !  is guaranteed only up to the line or slot named.
-  subroutine readPopulation(material, geoblock, path, time, why, binary)
+  subroutine readPopulation(material, geoblock, path, time, why, binary, wall, last, span, lastSpan, hasWin)
     use IGLOO_data_phases, only: obj_material
-    use IGLOO_data_block,  only: obj_block
+    use IGLOO_data_block,  only: obj_block, obj_wallblock
     type(obj_material), intent(inout) :: material(:)
     type(obj_block),    intent(in)    :: geoblock(:)
     character(len=*),   intent(in)    :: path
     real(R8),           intent(out)   :: time
     character(len=:), allocatable, intent(out) :: why
     logical, optional,  intent(out)   :: binary    !> the file is a binary population file
+    !> all four or none: a version-2 file's wall window (readWindow); hasWin: the file held one
+    type(obj_wallblock), optional, intent(inout) :: wall(:), last(:)
+    real(R8),            optional, intent(inout) :: span, lastSpan
+    logical,             optional, intent(out)   :: hasWin
     character(len=8) :: head
     integer :: u, ios
 
     why = ''; time = 0._R8
     if (present(binary)) binary = .false.
+    if (present(hasWin)) hasWin = .false.
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
     if (ios /= 0) then
       why = 'IGLOO: the population file '//path//' cannot be opened'
@@ -174,7 +179,7 @@ contains
     close(u)
     if (ios == 0 .and. head == POP_MAGIC) then
       if (present(binary)) binary = .true.
-      call readBinary(material, geoblock, path, time, why)
+      call readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin)
     else
       call readText(material, geoblock, path, why)
     endif
@@ -332,10 +337,10 @@ contains
 
 
   !> The binary population (layout in writePopulation): every slot of every group back in its place; a parcel in
-  !  flight must lie in the cell it names (a file of this mesh).
-  subroutine readBinary(material, geoblock, path, time, why)
+  !  flight must lie in the cell it names (a file of this mesh); version 2: then the wall window (readWindow).
+  subroutine readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin)
     use IGLOO_data_phases,           only: obj_material
-    use IGLOO_data_block,            only: obj_block
+    use IGLOO_data_block,            only: obj_block, obj_wallblock
     use IGLOO_particles,             only: obj_particle
     use IGLOO_variables,             only: mesh2D
     use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
@@ -344,6 +349,9 @@ contains
     character(len=*),   intent(in)    :: path
     real(R8),           intent(out)   :: time
     character(len=:), allocatable, intent(inout) :: why
+    type(obj_wallblock), optional, intent(inout) :: wall(:), last(:)
+    real(R8),            optional, intent(inout) :: span, lastSpan
+    logical,             optional, intent(inout) :: hasWin    !> set .true. when the file held a wall window
     character(len=8) :: head
     character(len=:), allocatable :: name
     integer(I4) :: ver, nmat, nlen, ng, lastID, nslot, id, loc(4)
@@ -358,9 +366,9 @@ contains
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
     read(u, iostat=ios) head, ver
     if (ios /= 0) goto 900
-    if (ver /= POP_VERSION) then
+    if (ver /= POP_VERSION .and. ver /= POP_WALL_VERSION) then
       why = 'IGLOO: the population file '//path//' has layout version '//itoa(int(ver))//', this IGLOO reads '// &
-            itoa(int(POP_VERSION))
+            itoa(int(POP_VERSION))//' and '//itoa(int(POP_WALL_VERSION))
       close(u); return
     endif
     read(u, iostat=ios) time, nmat
@@ -440,6 +448,13 @@ contains
         end associate
       enddo
     enddo
+    if (ver == POP_WALL_VERSION) then
+      call readWindow(u, path, why, wall, last, span, lastSpan)
+      if (len(why) > 0) then
+        close(u); return
+      endif
+      if (present(hasWin)) hasWin = .true.
+    endif
     read(u, iostat=ios) extra
     close(u)
     if (ios == 0) why = 'IGLOO: the population file '//path//' holds bytes past its last slot'
@@ -457,22 +472,33 @@ contains
 
 
   !> Write the population to path (exactly that file). Layout, stream access, native byte order:
-  !    'IGLOOPOP' (8 bytes) | version int32 = 1 | time real64 | nmat int32
+  !    'IGLOOPOP' (8 bytes) | version int32 = 1 (2 with the wall window) | time real64 | nmat int32
   !    per material: nameLen int32 | name (nameLen bytes) | ngroups int32
   !      per group: lastID int32 | nslot int32
   !        per slot 1..nslot (free slots too, time < 0): ID int32 | i(1:4) int32 | rngState int64 |
   !          time, N, M, m, d, U(1:7) real64 (U = x(3), P(3), E)      -> 124 bytes a slot
-  subroutine writePopulation(material, path, time)
+  !    version 2: 'IGLOOWIN' (8 bytes) | span, lastSpan real64 | nface int32
+  !      per wall face (block-major, faces 1-6): block, face int32 | shape(acc) 4 x int32 |
+  !        the open window's acc, then the last closed window's, real64 (column-major)
+  subroutine writePopulation(material, path, time, wall, last, span, lastSpan)
     use IGLOO_data_phases, only: obj_material
+    use IGLOO_data_block,  only: obj_wallblock
     use IGLOO_Mod_MPI,     only: stop_text
     type(obj_material), intent(in) :: material(:)
     character(len=*),   intent(in) :: path
     real(R8),           intent(in) :: time
-    integer :: u, ios, m, g, ip
+    !> all four or none: the wall window (version 2)
+    type(obj_wallblock), optional, intent(in) :: wall(:), last(:)
+    real(R8),            optional, intent(in) :: span, lastSpan
+    integer :: u, ios, m, g, ip, b, f, nf
 
     open(newunit=u, file=path, status='replace', access='stream', form='unformatted', action='write', iostat=ios)
     if (ios /= 0) call stop_text('IGLOO: cannot write the population file '//path)
-    write(u) POP_MAGIC, POP_VERSION, time, int(size(material), I4)
+    if (present(wall)) then
+      write(u) POP_MAGIC, POP_WALL_VERSION, time, int(size(material), I4)
+    else
+      write(u) POP_MAGIC, POP_VERSION, time, int(size(material), I4)
+    endif
     do m = 1, size(material)
       write(u) int(len_trim(material(m)%matName), I4), trim(material(m)%matName), int(material(m)%ngroups, I4)
       do g = 1, material(m)%ngroups
@@ -487,8 +513,89 @@ contains
         end associate
       enddo
     enddo
+    if (present(wall)) then
+      nf = 0
+      do b = 1, size(wall)
+        nf = nf + count(wall(b)%on)
+      enddo
+      write(u) WIN_MAGIC, span, lastSpan, int(nf, I4)
+      do b = 1, size(wall)
+        do f = 1, 6
+          if (.not. wall(b)%on(f)) cycle
+          write(u) int(b, I4), int(f, I4), int(shape(wall(b)%face(f)%acc), I4), wall(b)%face(f)%acc, &
+                   last(b)%face(f)%acc
+        enddo
+      enddo
+    endif
     close(u)
   end subroutine writePopulation
+
+
+  !> The wall window of a version-2 file on unit u, after its slots: into wall, last, span and lastSpan when given
+  !  (the file's faces must be theirs: another mesh's are refused), else read past; why = '' when read.
+  subroutine readWindow(u, path, why, wall, last, span, lastSpan)
+    use IGLOO_data_block, only: obj_wallblock
+    integer,          intent(in) :: u
+    character(len=*), intent(in) :: path
+    character(len=:), allocatable, intent(inout) :: why
+    type(obj_wallblock), optional, intent(inout) :: wall(:), last(:)
+    real(R8),            optional, intent(inout) :: span, lastSpan
+    character(len=8) :: mag
+    real(R8) :: sp(2)
+    real(R8), allocatable :: a(:,:,:,:), l(:,:,:,:)
+    integer(I4) :: nf, bf(2), sh(4)
+    integer :: ios, j, b, f, nOn
+
+    read(u, iostat=ios) mag, sp, nf
+    if (ios /= 0 .or. mag /= WIN_MAGIC .or. nf < 0) then
+      why = 'IGLOO: the population file '//path//' ends before its wall window'
+      return
+    endif
+    if (present(wall)) then
+      nOn = 0
+      do b = 1, size(wall)
+        nOn = nOn + count(wall(b)%on)
+      enddo
+      if (nOn /= nf) then
+        why = 'IGLOO: the population file '//path//' holds a wall window of '//itoa(int(nf))//' face(s), the run '// &
+              itoa(nOn)//' (a file of another mesh?)'
+        return
+      endif
+    endif
+    do j = 1, int(nf)
+      read(u, iostat=ios) bf, sh
+      if (ios /= 0 .or. any(sh < 1)) then
+        why = 'IGLOO: the population file '//path//' ends before its wall window'
+        return
+      endif
+      allocate(a(sh(1), sh(2), sh(3), sh(4)), l(sh(1), sh(2), sh(3), sh(4)))
+      read(u, iostat=ios) a, l
+      if (ios /= 0) then
+        why = 'IGLOO: the population file '//path//' ends before its wall window'
+        return
+      endif
+      if (present(wall)) then
+        b = int(bf(1)); f = int(bf(2))
+        if (b < 1 .or. b > size(wall) .or. f < 1 .or. f > 6) then
+          why = 'IGLOO: the population file '//path//': its wall window names a face this mesh has not'
+          return
+        endif
+        if (.not. wall(b)%on(f)) then
+          why = 'IGLOO: the population file '//path//': its wall window names a face this mesh has not'
+          return
+        endif
+        if (any(shape(wall(b)%face(f)%acc) /= sh)) then
+          why = 'IGLOO: the population file '//path//': its wall window does not fit this run''s wall faces'
+          return
+        endif
+        wall(b)%face(f)%acc = a
+        if (present(last)) last(b)%face(f)%acc = l
+      endif
+      deallocate(a, l)
+    enddo
+    if (present(span)) span = sp(1)
+    if (present(lastSpan)) lastSpan = sp(2)
+  end subroutine readWindow
 
 
   !> The blank-separated tokens of a line, joined by one blank.

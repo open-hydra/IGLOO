@@ -1,0 +1,26 @@
+# step-wall-restart
+
+The open wall window of a time-accurate run in the binary population file: with `[IGLOO-Erosion]`, `write_population`
+writes version 2 (after the slots, the open window's and the last closed window's sums and durations) and
+`read_population` restores them, so a restart writes the wall files of the uninterrupted run byte for byte. Deck and
+`input.ini`: `../step-wall`'s (window 3: parcel 7 at step 11, parcel 8 and the three parcels of cell (1, 1) at step
+12 (A), parcel 9 at step 14 (B)); the legs run at one thread. A duration is the sum of the window's steps; the driver
+reads `dt` with the Fortran runtime's list-directed `READ`, so a stored duration is compared to 1e-14, not bit for bit.
+
+| id | gate | oracle |
+| :--- | :--- | :--- |
+| R1 | the uninterrupted run: 20 steps, outputs after 5, 10, 15 and 20 | — (the reference) |
+| R2 | a run of 12 steps that ends without a last write (killed after its population, inside window 3): `wall-1`, `wall-2` = R1's; its population file is version 2, its window 2 steps long holding the `M` and `M E` of parcels 7, 8 and the three of cell (1, 1) in their cells, its last window R1's window 2 | bytes; `ta_outputs` and `step_tools.decode_window`, 1e-13 (`M`), 1e-12 (`M E`), 1e-14 (durations) relative |
+| R3 | R2 continued (`read_population`, outputs after global steps 15 and 20): `wall-3`, `wall` and both binary exit files = R1's, its final population = R1's | bytes |
+| R4 | a run of 10 steps ending with its last write (window 2 closed): its `wall` = R1's `wall-2`; its population's open window empty | bytes; decode |
+| R5 | R4 continued: `wall-3`, `wall` = R1's | bytes |
+| R6 | R2's population rewritten as version 1 (the window cut off), continued: one notice `holds no wall window`, `wall-3` = the oracle's window of steps 13–15 only (parcel 9), `wall` = R1's | `ta_outputs.expected_wall`, 1e-12 relative |
+| R7 | R4's population read and written out at once (no step, the run's last write): `wall` = R1's `wall-2` (the last closed window, from the file), one notice of a window without a step | bytes |
+
+RED: the population file without the window (R2's file has none, R3 misses window 3's first impacts in `wall-3`);
+the window written and not read (R3); the last closed window not read back (R7: zeros); the population written before
+the writeout at a shared step (R4's population holds window 2 open, R5's `wall-3` counts it again: a coupler writes
+the population after `writeout`).
+
+Not seen here: a file of another mesh's wall faces (`readWindow` refuses it; no case); a version-2 file named by
+`[IGLOO-Parameters] population` or read without `[IGLOO-Erosion]` (its window is read past; no case).
