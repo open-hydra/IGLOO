@@ -64,3 +64,11 @@ only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuse
 - `[IGLOO-IO] out-file = E`, `E+S` or `ALL`, and `particle-format = binary` (its exit records are text);
 - `[IGLOO-Physics] body-accel`, `[IGLOO-Parameters] probe-ids` and `time-end`, an `[IGLOO-Erosion]` section;
 - more than one MPI rank, chimera faces (102) and an axisymmetric wedge mesh.
+
+The keys of the steady sweep that a time-accurate run reads and ignores are named in one notice at set-up, those of
+the list that `input.ini` sets: ` [IGLOO] time-accurate: keys of the steady sweep, without effect here:
+[IGLOO-Numerics] ode-solver relative-tol absolute-tol [IGLOO-BC] ds`. The list: `[IGLOO-Numerics]` `ode-solver`,
+`max-steps-ode`, `relative-tol`, `absolute-tol`, `fail-after`, `max-inner-iter`, `mass-tol`, `mdot-max`,
+`max-reflections`, `mollify`, `mollify-passes`; `[IGLOO-IO]` `out-traj`, `out-scatter`, `out-injection`, `out-time`,
+`traj-variables`, `print-dcell`, `print-dtime`, `print-ds`, `fsample-traj`, `scatter-floor`, `stokes-length`,
+`plane-x`; every key of `[IGLOO-BC]`.

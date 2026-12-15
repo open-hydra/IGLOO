@@ -7,6 +7,7 @@
       four RNG states distinct and non-zero
   P3  no "read without a group" notice
   P4  the step log holds POP live 4
+  P5  one notice lists the steady sweep's keys input.ini sets: ode-solver, relative-tol, absolute-tol, [IGLOO-BC] ds
 
 Usage: check.py <stepdrive>
 """
@@ -20,6 +21,8 @@ import step_tools as st
 PI6 = math.pi / 6.0
 EXPECT = [(2, [0, 2]), (2, [1, 3])]  # per group: lastID, the pop.txt rows of its slots
 NOTICE = []
+INERT = [" [IGLOO] time-accurate: keys of the steady sweep, without effect here: [IGLOO-Numerics] ode-solver "
+         "relative-tol absolute-tol [IGLOO-BC] ds"]
 
 fails = []
 drv = sys.argv[1]
@@ -68,6 +71,9 @@ if rc == 0:
     pop = st.parse_log(log)["POP"]
     if pop.get("live") != "4":
         fails.append("P4 POP live %s, expected 4" % pop.get("live"))
+    inert = [ln for ln in out.splitlines() if "without effect here" in ln]
+    if inert != INERT:
+        fails.append("P5 the inert-key notices are %r, expected %r" % (inert, INERT))
 
 if fails:
     for f in fails:

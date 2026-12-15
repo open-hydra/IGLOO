@@ -109,12 +109,14 @@ contains
 
   !> What a time-accurate run does not take: a body force, several MPI ranks, probe-ids, time-end, the
   !  equivalent eulerian field (out-file E, E+S, ALL; out-file absent is S), binary particle files (the step's exit
-  !  records are text) and [IGLOO-Erosion] (the step records no wall impact).
+  !  records are text) and [IGLOO-Erosion] (the step records no wall impact). One notice lists the keys of the
+  !  steady sweep it reads and ignores.
   subroutine check_time_accurate()
     use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch, partBin
-    use IGLOO_Mod_MPI,     only: mpi_size_
+    use IGLOO_Mod_MPI,     only: mpi_size_, mpi_is_root
     use IGLOO_Lib_Erosion, only: erosionOn
     implicit none
+    character(len=:), allocatable :: txt
     if (eulerSwitch) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true writes the coupling source only: '// &
                                 'set [IGLOO-IO] out-file = S'
     if (bodyForce) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Physics] body-accel'
@@ -124,7 +126,30 @@ contains
     if (partBin) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true writes text exit records: '// &
                             'set [IGLOO-IO] particle-format = ascii'
     if (erosionOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Erosion]'
+    txt = keysSet('IGLOO-Numerics', [character(len=16) :: 'ode-solver', 'max-steps-ode', 'relative-tol', &
+                  'absolute-tol', 'fail-after', 'max-inner-iter', 'mass-tol', 'mdot-max', 'max-reflections', &
+                  'mollify', 'mollify-passes'])// &
+          keysSet('IGLOO-IO', [character(len=16) :: 'out-traj', 'out-scatter', 'out-injection', 'out-time', &
+                  'traj-variables', 'print-dcell', 'print-dtime', 'print-ds', 'fsample-traj', 'scatter-floor', &
+                  'stokes-length', 'plane-x'])// &
+          keysSet('IGLOO-BC', [character(len=16) :: 'ds', 'ds-degen', 'x', 'y', 'z', 'mdot', 'diam', 'temp0', &
+                  'up', 'vp', 'wp', 'fsample'])
+    if (mpi_is_root .and. len(txt) > 0) write(*,'(A)') ' [IGLOO] time-accurate: keys of the steady sweep, '// &
+                                                       'without effect here:'//txt
   end subroutine check_time_accurate
+
+
+  !> The keys of the list set in the section, as ' [section] k1 k2 ...'; '' when none is.
+  function keysSet(section, keys) result(txt)
+    character(len=*), intent(in) :: section, keys(:)
+    character(len=:), allocatable :: txt
+    integer :: i
+    txt = ''
+    do i = 1, size(keys)
+      if (inSection(section, trim(keys(i)))) txt = txt//' '//trim(keys(i))
+    enddo
+    if (len(txt) > 0) txt = ' ['//section//']'//txt
+  end function keysSet
 
 
   !> True when the option is set in this section (FiNeR's own presence test searches every section).
