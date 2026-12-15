@@ -6,8 +6,9 @@ $$
 \dot{Q} = \mathrm{Nu}\,k_g\,\pi\,d\,(T_g - T_p)
 $$
 
-in watts, with $\mathrm{Nu}$ one of the six correlations below of the particle's Reynolds, Prandtl and Mach numbers;
-a seventh choice, NoHeat, sets $\mathrm{Nu} = 0$. The Prandtl number comes from the local gas,
+in watts, with $\mathrm{Nu}$ one of the six correlations below of the particle's Reynolds, Prandtl and Mach numbers,
+or one of two constants: Stokes sets $\mathrm{Nu} = 2$ (conduction only), NoHeat $\mathrm{Nu} = 0$. The Prandtl
+number comes from the local gas,
 $\mathrm{Pr} = \mu_g\,\gamma\,R_g / ((\gamma - 1)\,k_g)$. The law is chosen once for every material
 ([Drag, Heat & Radiation](../../../user/configure/drag-heat.md)). A material with an emissivity adds the grey-body exchange of
 [Radiation](radiation.md).
@@ -91,6 +92,17 @@ $$
 
 $\mathrm{Nu}_0$ enters the denominator as well: the correction is evaluated once, explicitly, not iterated.
 
+## Conduction only
+
+### Stokes
+
+$$
+\mathrm{Nu} = 2
+$$
+
+The conduction limit of a sphere in a gas at rest, taken at every Reynolds number: the thermal time
+$\tau_T = \rho_p c_p d^2/(12\,k_g)$ does not depend on the slip. ICE names the same law `Stokes`.
+
 ## No convective heat exchange
 
 ### NoHeat
@@ -115,6 +127,7 @@ The evaporation rate comes from the evaporation model's own transfer law, not fr
 | JAXA4 | yes | any | Kavanau–Drake bridge on a $0.654\,\mathrm{Re}^{0.5}$ base |
 | Ranz-Marshall | — | $\mathrm{Re}<2\times10^5$ | common default |
 | Kavanau-Drake | yes | any | one-pass explicit |
+| Stokes | — | $\mathrm{Re}\ll 1$ | $\mathrm{Nu} = 2$: conduction in a gas at rest, at any slip |
 | NoHeat | — | any | $\mathrm{Nu} = 0$: no convective heat exchange |
 
 ## V&V

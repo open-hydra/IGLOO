@@ -175,6 +175,10 @@ contains
     call buildInterfaceLinks(self%geoblock, self%links, self%donors)
     if (mpi_is_root) call reportNonAligned(self%links)
     self%connFaces = hasConnectedFaces(self%geoblock)
+    if (timeAccurate .and. hasChimeraFaces(self%geoblock)) &
+      error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)'
+    if (timeAccurate .and. axisym) &
+      error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh'
     if (hasChimeraFaces(self%geoblock)) then
       call buildOverlapMap(self%geoblock, self%ovl, npair, ncut)
       if (mpi_is_root) then
@@ -463,7 +467,7 @@ contains
     use IGLOO_IO_INI, only: reread_guards
     use Lib_Integration,  only: integrate
     use IGLOO_particles,  only: obj_particle
-    use IGLOO_variables,  only: ode_word,iopt,rtol,atol, ord2, nm, nsm, nb, pi, &
+    use IGLOO_variables,  only: ode_word,iopt,rtol,atol, ord2, nm, nsm, nb, pi, timeAccurate, &
                                 eulerSwitch, sourceSwitch, unitTraj, unitScat, &
                                 unitExit, IGLOO_phase_prefix, srcBodyForce,    &
                                 trajOn, scatOn, dNscat, npFloor, scatterFloor, trajSample, threshold, &
@@ -522,6 +526,9 @@ contains
     character, parameter :: LF = achar(10)
     character(len=4)  :: pext    !> the particle files' extension
 
+    !> A time-accurate population advances by the step interface (IGLOO_Mod_Step), never by a sweep.
+    if (timeAccurate) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true: solve is the steady sweep, a '// &
+                                 'coupler advances the population by the step interface (IGLOO_Mod_Step)'
     !> Refuse to run on a stale particle state.
     if (.not. self%stateIsFresh) then
       write(*,'(A)') ' [IGLOO::solve] particle state is not fresh.'

@@ -32,6 +32,8 @@ contains
       heatSelect = 6
     case ('NoHeat')
       heatSelect = 7
+    case ('Stokes')
+      heatSelect = 8
     case default
       write(*,*)
       write(*,*)
@@ -44,6 +46,7 @@ contains
       write(*,*) "- Ranz-Marshall "
       write(*,*) "- Kavanau-Drake "
       write(*,*) "- NoHeat "
+      write(*,*) "- Stokes "
       write(*,*)
       error stop 'IGLOO: unknown heat model'
     end select
@@ -73,6 +76,8 @@ contains
       Nu = heat_Kavanau_Drake(Re,Pr,Ma)
     case (7) !> NoHeat: no convective heat exchange
       Nu = 0._R8
+    case (8) !> Stokes: conduction only
+      Nu = 2._R8
     end select
 
   end function heat

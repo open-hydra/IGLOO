@@ -106,6 +106,11 @@ module IGLOO_variables
   real(R8), parameter :: pi = acos(-1.0_R8)
   real(R8), parameter :: toll = 1e-20
   integer,  parameter :: llen = 200
+  !> [IGLOO-Numerics] time-accurate: the population persists and advances by the step interface (IGLOO_Mod_Step);
+  !  step-tolerance: the epsilon of the step bound; [IGLOO-Parameters] population: the initial population file
+  logical  :: timeAccurate = .false.
+  real(R8) :: stepTol = 1.e-3_R8
+  character(len=llen) :: populationFile = ''
   real(R8), parameter :: oneThird=0.3333333333333333_R8, sixOverPi=1.90985931710274403_R8
   !> Sentinel threshold for "normal" direction tokens parsed by IGLOO_IO::parse_dir_tok.
   real(R8), parameter :: threshold = 1.0e29_R8

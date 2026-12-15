@@ -56,7 +56,7 @@ contains
   !> Reads input.ini: [IGLOO-Parameters], [IGLOO-IO], [IGLOO-Numerics], [IGLOO-Physics], [IGLOO-BC], [IGLOO-Erosion].
   !  The sections of the constants of the materials are read with the phase file (IGLOO_Material_Constants).
   subroutine read_IGLOO_input(method,srcSwitch,eulSwitch,gasfile,pos0,vel0,temp0,mdot,diam)
-    use IGLOO_variables, only: llen, threshold
+    use IGLOO_variables, only: llen, threshold, timeAccurate, populationFile
     implicit none
     character(len=2),      intent(out) :: method
     logical,               intent(out) :: srcSwitch, eulSwitch
@@ -66,12 +66,65 @@ contains
     call fini%load(filename='input.ini')
     call check_sections()
     call read_parameters()
+    call read_time_accurate()
     call read_io(srcSwitch,eulSwitch,gasfile)
     call read_numerics()
     call read_physics()
     call read_bc(method,pos0,vel0,temp0,mdot,diam)
     call read_erosion()
+    if (timeAccurate) then
+      call check_time_accurate()
+    elseif (len_trim(populationFile) > 0) then
+      error stop 'IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only'
+    endif
   end subroutine read_IGLOO_input
+
+
+  !> [IGLOO-Numerics] time-accurate (true or false, default false) and step-tolerance (> 0, default 1e-3).
+  subroutine read_time_accurate()
+    use IGLOO_variables, only: timeAccurate, stepTol
+    implicit none
+    character(len=100) :: word
+    timeAccurate = .false.
+    word = 'false'
+    call fini%get(section_name='IGLOO-Numerics', option_name='time-accurate', val=word, error=error)
+    if (error /= 0) word = 'false'
+    select case (trim(adjustl(word)))
+    case ('true', 'TRUE', 'True', 'T', '.true.')
+      timeAccurate = .true.
+    case ('false', 'FALSE', 'False', 'F', '.false.')
+      timeAccurate = .false.
+    case default
+      write(*,'(A)') ' [ERROR] [IGLOO-Numerics] time-accurate = '//trim(word)//' is not valid: true or false'
+      error stop 'IGLOO: [IGLOO-Numerics] time-accurate must be true or false'
+    end select
+    stepTol = 1.e-3_R8
+    if (inSection('IGLOO-Numerics', 'step-tolerance')) then
+      call fini%get(section_name='IGLOO-Numerics', option_name='step-tolerance', val=stepTol, error=error)
+      if (error /= 0 .or. .not. (stepTol > 0._R8 .and. stepTol < huge(1._R8))) &
+        error stop 'IGLOO: [IGLOO-Numerics] step-tolerance must be a number > 0'
+    endif
+  end subroutine read_time_accurate
+
+
+  !> What a time-accurate run does not take (tranche A): a body force, several MPI ranks, probe-ids, time-end, the
+  !  equivalent eulerian field (out-file E, E+S, ALL; out-file absent is S), binary particle files (the step's exit
+  !  records are text) and [IGLOO-Erosion] (the step records no wall impact).
+  subroutine check_time_accurate()
+    use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch, partBin
+    use IGLOO_Mod_MPI,     only: mpi_size_
+    use IGLOO_Lib_Erosion, only: erosionOn
+    implicit none
+    if (eulerSwitch) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true writes the coupling source only: '// &
+                                'set [IGLOO-IO] out-file = S'
+    if (bodyForce) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Physics] body-accel'
+    if (mpi_size_ > 1) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true runs on one MPI rank'
+    if (probeOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids'
+    if (snapOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end'
+    if (partBin) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true writes text exit records: '// &
+                            'set [IGLOO-IO] particle-format = ascii'
+    if (erosionOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Erosion]'
+  end subroutine check_time_accurate
 
 
   !> True when the option is set in this section (FiNeR's own presence test searches every section).
@@ -101,6 +154,11 @@ contains
     call fini%get(section_name='IGLOO-Parameters', option_name='time-end', val=tEnd, error=error)
     if (error/=0 .or. .not.(tEnd>0._R8)) tEnd = huge(1._R8)
     snapOn = tEnd < huge(1._R8)
+    !> The initial population of a time-accurate run; absent = empty.
+    populationFile = ''
+    call fini%get(section_name='IGLOO-Parameters', option_name='population', val=populationFile, error=error)
+    if (error /= 0) populationFile = ''
+    populationFile = adjustl(populationFile)
     !> RNG seed for stochastic injection-diameter sampling (optional; default 42)
     call fini%get(section_name='IGLOO-Parameters', option_name='seed', val=rng_seed, error=error)
     if (error/=0) rng_seed = 42
@@ -174,6 +232,8 @@ contains
     requiredOut = 'E+S'
     call fini%get(section_name='IGLOO-IO', option_name='out-file', val=requiredOut, error=error)
     if (error/=0 .or. len_trim(requiredOut)==0) requiredOut = 'E+S'   ! absent or blank = both
+    if ((error/=0 .or. len_trim(requiredOut)==0 .or. trim(requiredOut)=='E+S') .and. timeAccurate .and. &
+        .not. inSection('IGLOO-IO','out-file')) requiredOut = 'S'     ! time-accurate: the source only
     select case (trim(adjustl(requiredOut)))
     case ('E','e')
       eulerSwitch = .true.
@@ -346,7 +406,7 @@ contains
     use IGLOO_variables
     use IGLOO_Lib_Mollify, only: DEFAULT_MOLLIFY_PASSES
     implicit none
-    character(len=100) :: mollify_word, massWord
+    character(len=100) :: mollify_word, massWord, taWord
     integer            :: gasOrder
 
     !> Gas background (recontruction) approximation order
@@ -379,6 +439,10 @@ contains
     call fini%get(section_name='IGLOO-Numerics', option_name='mollify-passes', val=mollifyPasses, error=error)
     if (error/=0) mollifyPasses = DEFAULT_MOLLIFY_PASSES
     if (.not. mollifyOn) mollifyPasses = 0
+    if (timeAccurate .and. mollifyPasses > 0) then
+      write(*,'(A)') ' [IGLOO] time-accurate: the stage source is not mollified (mollify off)'
+      mollifyOn = .false.; mollifyPasses = 0
+    endif
     if (mollifyPasses > 0) then
       write(*,'(a,i0,a)') '  >> Field mollification ON: ', mollifyPasses, ' binomial pass(es)'
     else

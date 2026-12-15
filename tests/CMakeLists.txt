@@ -956,6 +956,17 @@ foreach(_case absorb-ord2 absorb-ord2-off remove-ord2)
         ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M"
         TIMEOUT 600)
 endforeach()
+# Time-accurate refusals (src/lib/Lib_INI.f90 check_time_accurate, read_time_accurate; obj_IGLOO setup_static, solve)
+igloo_refusal_case(ta-refuse-word      coupling/ta-refuse-word      "IGLOO: [IGLOO-Numerics] time-accurate must be true or false" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-tol       coupling/ta-refuse-tol       "IGLOO: [IGLOO-Numerics] step-tolerance must be a number > 0" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-euler     coupling/ta-refuse-euler     "IGLOO: [IGLOO-Numerics] time-accurate = true writes the coupling source only" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-body      coupling/ta-refuse-body      "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Physics] body-accel" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-probe     coupling/ta-refuse-probe     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-steadypop coupling/ta-refuse-steadypop "IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-wedge     coupling/ta-refuse-wedge     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-partbin   coupling/ta-refuse-partbin   "IGLOO: [IGLOO-Numerics] time-accurate = true writes text exit records" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-erosion   coupling/ta-refuse-erosion   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Erosion]" "unit;coupling;refusal")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")
