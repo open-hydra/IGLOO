@@ -159,7 +159,7 @@ contains
     close(u)
     if (ios == 0 .and. head == POP_MAGIC) then
       if (present(binary)) binary = .true.
-      call readBinary(material, path, time, why)
+      call readBinary(material, geoblock, path, time, why)
     else
       call readText(material, geoblock, path, why)
     endif
@@ -316,11 +316,16 @@ contains
   end subroutine readText
 
 
-  !> The binary population (layout in writePopulation): every slot of every group back in its place.
-  subroutine readBinary(material, path, time, why)
-    use IGLOO_data_phases, only: obj_material
-    use IGLOO_particles,   only: obj_particle
+  !> The binary population (layout in writePopulation): every slot of every group back in its place; a parcel in
+  !  flight must lie in the cell it names (a file of this mesh).
+  subroutine readBinary(material, geoblock, path, time, why)
+    use IGLOO_data_phases,           only: obj_material
+    use IGLOO_data_block,            only: obj_block
+    use IGLOO_particles,             only: obj_particle
+    use IGLOO_variables,             only: mesh2D
+    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
     type(obj_material), intent(inout) :: material(:)
+    type(obj_block),    intent(in)    :: geoblock(:)
     character(len=*),   intent(in)    :: path
     real(R8),           intent(out)   :: time
     character(len=:), allocatable, intent(inout) :: why
@@ -331,6 +336,8 @@ contains
     real(R8)    :: r(12)
     character   :: extra
     type(obj_particle), allocatable :: tmp(:)
+    character(len=:), allocatable :: bad
+    real(R8) :: vert(3,8)
     integer :: u, ios, m, g, ip
 
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
@@ -377,6 +384,24 @@ contains
         do ip = 1, int(nslot)
           read(u, iostat=ios) id, loc, rng, r
           if (ios /= 0) goto 900
+          !> a parcel in flight: its cell in this mesh, its position inside it
+          bad = ''
+          if (r(1) >= 0._R8) then
+            if (loc(1) < 1 .or. loc(1) > size(geoblock)) then
+              bad = 'names block '//itoa(int(loc(1)))//', the mesh has '//itoa(size(geoblock))
+            elseif (any(loc(2:4) < 1) .or. loc(2) > geoblock(loc(1))%Nx .or. loc(3) > geoblock(loc(1))%Ny .or. &
+                    loc(4) > geoblock(loc(1))%Nz) then
+              bad = 'names cell '//cellText(loc)//', outside its block'
+            else
+              call geoblock(loc(1))%getVertices(int(loc(2:4)), vert)
+              if (.not. isPointInsideCell(r(6:8), vert, mesh2D)) bad = 'lies outside the cell it names, '//cellText(loc)
+            endif
+          endif
+          if (len(bad) > 0) then
+            why = 'IGLOO: the population file '//path//': parcel '//itoa(int(id))//' of '//trim(material(m)%matName)// &
+                  ' '//bad//' (a file of another mesh?)'
+            close(u); return
+          endif
           associate(part => gr%particle(ip))
           part%ID = int(id); part%i = int(loc); part%rngState = rng
           part%time = r(1); part%npdot = r(2); part%mdot = r(3); part%m = r(4); part%d = r(5)
@@ -401,6 +426,12 @@ contains
 900 continue
     close(u)
     why = 'IGLOO: the population file '//path//' ends before its last slot'
+  contains
+    function cellText(c) result(t)
+      integer(I4), intent(in) :: c(4)
+      character(len=:), allocatable :: t
+      t = '('//itoa(int(c(1)))//','//itoa(int(c(2)))//','//itoa(int(c(3)))//','//itoa(int(c(4)))//')'
+    end function cellText
   end subroutine readBinary
 
 

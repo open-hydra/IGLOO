@@ -119,7 +119,8 @@ def parse_log(lines):
 
 
 def decode_pop(path):
-    """The binary population file: version, time, [(material, [(lastID, [slot, ...]) per group])]."""
+    """The binary population file: version, time, [(material, [(lastID, [slot, ...]) per group])]; a slot's off is its
+    byte offset (ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at off + 68)."""
     b = open(path, "rb").read()
     if b[:8] != b"IGLOOPOP":
         raise ValueError("%s: no IGLOOPOP magic" % path)
@@ -137,9 +138,10 @@ def decode_pop(path):
             last, ns = struct.unpack_from("<ii", b, o); o += 8
             slots = []
             for _ in range(ns):
-                v = struct.unpack_from("<5iq12d", b, o); o += 124
+                v = struct.unpack_from("<5iq12d", b, o)
                 slots.append(dict(ID=v[0], i=list(v[1:5]), rng=v[5], time=v[6], N=v[7], M=v[8], m=v[9], d=v[10],
-                                  U=list(v[11:18])))
+                                  U=list(v[11:18]), off=o))
+                o += 124
             groups.append((last, slots))
         mats.append((name, groups))
     if o != len(b):
