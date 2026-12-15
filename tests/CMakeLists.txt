@@ -15,8 +15,9 @@
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
-#                       offer,begin,sequence,stages,pop-cells,offer-gas,pop-binary,radiation,lost,stage-gas,clock,
-#                       zero-time,events-e1,events-e2,events-e2s,restart}; ta-refuse-* (19 refusals)
+#                       offer,offer-ord2,offer-drag,offer-cap,begin,sequence,stages,pop-cells,offer-gas,pop-binary,
+#                       radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,restart}; ta-refuse-*
+#                       (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases

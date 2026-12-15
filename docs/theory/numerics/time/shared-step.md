@@ -37,35 +37,44 @@ stage: the drag work is taken at the parcel velocity on both sides.
 
 ## The step bound
 
-The step IGLOO offers bounds the fastest coupled rate of any cell. For the parcels $j$ of a cell, with drag time
-$\tau_j$ and thermal time $\tau_{T,j}$ ($1/\tau_T = h_c/(m c_p)$, $h_c = \mathrm{Nu}\, k \pi d + 4\varepsilon\sigma\pi d^2
-\max(T_g, T_p)^3$),
+The step IGLOO offers bounds the fastest coupled rate of the parcels and the gas. A parcel $j$ has the drag rate $a_j$
+and the thermal rate $a_{T,j} = h_c/(m c_p)$ ($h_c = \mathrm{Nu}\, k \pi d + 4\varepsilon\sigma\pi d^2 \max(T_g,
+T_p)^3$), and loads the gas cells it deposits into: its cell at gas order 1; at gas order 2 the cells of its dual cell,
+cell $c$ taking the share $D_{cj}$ of the deposit ([Deposits on the Gas Mesh](../fields/index.md)). Per cell
 
 $$
-\lambda = \max\left(\max_j \frac{1}{\tau_j} + \sum_j \frac{\varphi_j}{\tau_j},\;
-\max_j \frac{1}{\tau_{T,j}} + \sum_j \frac{\varphi_{T,j}}{\tau_{T,j}}\right),
-\qquad \varphi = \frac{M}{\rho_g V_c},\quad \varphi_T = \frac{M c_p}{\rho_g V_c c_{v,g}},
+\lambda_c = \max\left(F\Big(\max_{j \to c} a_j + \sum_j L_j D_{cj}\,\frac{M_j a_j}{\rho_c V_c}\Big),\;
+\max_{j \to c} a_{T,j} + \sum_j L_j D_{cj}\,\frac{M_j c_{p,j}\, a_{T,j}}{\rho_c V_c\, c_{v,c}}\right),
 $$
 
-and the offer is $\Delta t \le r_1/\lambda$ over the cells, $r_1 = \min\left(1, ((p+1)!\,\varepsilon)^{1/(p+1)}\right)$,
-$\varepsilon$ the `step-tolerance`. The bound is one of accuracy: at $\varepsilon = 10^{-3}$, $\Delta t\,\lambda = r_1
-= 0.045$, $0.18$, $0.39$ for $p = 1, 2, 3$, against the stability limits 2 (one and two stages) and 2.51 (three
-stages) of the rows.
+the maxima over the parcels that load $c$, and the offer is $\Delta t \le r_1/\max_c \lambda_c$,
+$r_1 = \min\left(\bar r_p, ((p+1)!\,\varepsilon)^{1/(p+1)}\right)$, $\varepsilon$ the `step-tolerance`. The bound is
+one of accuracy: at $\varepsilon = 10^{-3}$, $\Delta t\,\lambda = r_1 = 0.045$, $0.18$, $0.39$ for $p = 1, 2, 3$,
+against the stability limits 2 (one and two stages) and 2.51 (three stages) of the rows.
 
-$\lambda$ is an estimate. It is exact for the parcels of one cell at gas order 1 under Stokes drag: it then bounds the
-spectral radius of the cell's coupled slip system, and the leading error of the order-$p$ step on the fastest mode is
-about $\varepsilon$. Three limits:
-
-- At gas order 2 a deposit spreads over up to eight geometry cells, and the coupled system's spectral radius can
-  exceed the rate of every cell: by up to a factor 1.31 in a one-dimensional search of heavy loadings, 1.18 in a
-  two-dimensional one.
-- Under a drag law other than Stokes, $1/\tau = F/(m\lvert w\rvert)$ is the secant rate of the force along the slip
-  $w$; its slope is larger by $1 + d\ln(C_D\mathrm{Re})/d\ln\mathrm{Re}$, which is 1.3 to 1.65 for Schiller-Naumann
-  ($\mathrm{Re}$ from 10 to 1000) and 2 in the Newton regime. The local error of a step at the offer is then a few
-  $\varepsilon$ rather than $\varepsilon$.
-- `step-tolerance` has no upper limit. At the default the energy row's kinetic-energy defect is below 1 % of the
-  parcel's slip kinetic energy per step; at $r_1 = 1$ ($\varepsilon \ge 1/(p+1)!$) it is 100 %, 25 % and 19 % of it
-  for $p = 1, 2, 3$.
+- **A bound.** For the linear slip system of the parcels and the gas (and the heat one) $\lambda_c$ bounds the
+  spectral radius. An eigenvalue $-\mu$ gives $u = K(\mu)\,u$ on the gas cells, $K_{cc'} = \sum_j D_{cj}\varphi_{cj}
+  a_j W_{jc'}/(\mu - a_j)$, $\varphi_{cj} = M_j/(\rho_c V_c)$, $W_j$ the weights with which the parcel samples the gas;
+  so some row has $\sum_j D_{cj}\varphi_{cj} a_j \lVert W_j\rVert_1/\lvert\mu - a_j\rvert \ge 1$, and
+  $\lvert\mu\rvert \le \max_j a_j + \sum_j D_{cj}\varphi_{cj} a_j\lVert W_j\rVert_1$. Inside the domain, and across a
+  conformal connection or a periodic face, $\lVert W_j\rVert_1 = 1$; beside any other face the gas fill takes the ghost
+  nodes from the interior (the linear fill $2u_1 - u_2$, a wall's mirrored normal velocity, a symmetry plane's even fit)
+  and the weights reach at most $\lVert W_j\rVert_1 = 2$ per such axis: $L_j = 2^k$ for $k$ such axes, 1 elsewhere.
+  A dual cell across a connection holds the sum of its members, as the deposit does. At gas order 1 ($D$ and $W$ the
+  parcel's own cell) $\lambda_c$ is the bound of the cell's parcels.
+- **The drag factor.** Under a law other than Stokes $a_j = F_j/(m\lvert w\rvert)$ is the secant rate of the force
+  along the slip $w$; the slope is larger by $1 + d\ln(C_D\mathrm{Re})/d\ln\mathrm{Re}$ (1.29 for Schiller-Naumann at
+  $\mathrm{Re} = 10$, 1.65 at 1000, 2 in the Newton regime). $F$ is its upper limit over the parcels: the largest
+  value of $1 + d\ln(C_D\mathrm{Re})/d\ln\mathrm{Re}$ of the configured law up to the parcels' largest Reynolds
+  number, tabulated once (200 points per decade from $10^{-6}$ to $10^8$); 1 under Stokes drag. The laws that depend
+  on the Mach number (Carlson-Hoglund, Henderson, Crowe, Hermsen) are tabulated at Mach 0: along the slip, where
+  $\mathrm{Re}$ and $\mathrm{Ma}$ grow together, their slope can exceed that factor by about 1.8 (Carlson-Hoglund,
+  near Mach 0.8) and 2.3 (Henderson, near Mach 1), which the offer does not bound; a notice says so. The thermal rate
+  is linear in the temperature and takes no factor.
+- **The cap.** The energy row advances with the stage velocity: one step leaves the parcel enthalpy short by a
+  fraction of the slip kinetic energy, $r_1^2$ for one stage and about $r_1^4/4$ for two and three. $\bar r_p = 0.1$,
+  $0.447$, $0.463$ keep it within 1 %; at the default it is 0.20 %, 0.03 % and 0.53 %. A tolerance whose $r_1$ passes
+  the cap takes the cap, with a notice.
 
 In the offer a parcel without slip takes its drag rate at a Reynolds number of at least $10^{-6}$: the Stokes limit
 for a law with $C_D \to 24/\mathrm{Re}$, an essentially zero rate for a Newton-regime law (constant $C_D$); under

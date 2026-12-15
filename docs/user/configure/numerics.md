@@ -29,7 +29,7 @@ With `gas-order = 2` the gas near a boundary also depends on the code of the fac
 | Key | Default | Meaning |
 | :--- | :---: | :--- |
 | `time-accurate` | `false` | `true`: the parcels persist and advance with a gas solver in physical time, one shared step at a time, through a coupler's calls ([The step interface](../../development/coupling.md#the-step-interface)); `bin/IGLOO` then stops at `solve` |
-| `step-tolerance` | `1e-3` | $\varepsilon > 0$ of the step bound, an estimate ([A Shared Step](../../theory/numerics/time/shared-step.md#the-step-bound)); no upper limit is enforced |
+| `step-tolerance` | `1e-3` | $\varepsilon > 0$ of the step bound ([A Shared Step](../../theory/numerics/time/shared-step.md#the-step-bound)); $r_1$ is at most 0.1, 0.447, 0.463 for 1, 2, 3 stages (one step keeps the parcel enthalpy within 1 % of the slip kinetic energy; a notice when the cap binds) |
 
 The parcels of the first step come from `[IGLOO-Parameters] population`, a file named relative to the case directory;
 without the key the run starts empty, and a steady run refuses the key. The file is text or a binary population file,

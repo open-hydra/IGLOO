@@ -31,6 +31,9 @@ cases have their own decks.
 | `step-order-slip/`, `step-order-heat/` | the shared step's order for 1, 2, 3 stages: slip, heat at zero slip, both | the exact discrete factor (Taylor polynomial of $e^{-z}$) to 1e-12; error ratios at halved steps |
 | `step-books/`, `step-books-ord2/` | gas + parcels conserve momentum and energy at every stage, gas order 1 and 2 (two blocks, a dual cell across the 101 face); where the deposits land, their sign and value | the driver's gas books with the same rows, to 1e-12; $M v/\tau$ per cell, an eighth per geometry cell at gas order 2 |
 | `step-offer/` | `next_step`'s offer, its invariance, `relaxation_time`, `give_step`'s answers | the cell rate bound with Ranz-Marshall at the parcel's Reynolds number |
+| `step-offer-ord2/` | the gas-order-2 offer bounds the coupled system: parcels around a cell (2-D and 3-D), across a 101 face (also at a wall), in dual cells with ghost nodes, random populations; the same offer at 1 and 4 threads; the dual cell the offer keeps serves the step's first stage only (`stepdrive reoffer`) | the spectral radius of the linear slip and heat systems with IGLOO's kernels (`../tools/step_bound.py`); the bound's closed form to 1e-12 |
+| `step-offer-drag/` | the drag factor: Schiller-Naumann, Newton, Morsi-Alexander (its running maximum), Carlson-Hoglund (at Mach 0, a notice); Stokes unchanged | one step at the offer against the slip's exact decay, within the tolerance |
+| `step-offer-cap/` | r1 capped at 0.1, 0.447, 0.463 for 1, 2, 3 stages, one notice where it binds | the closed-form offer to 1e-12 |
 | `step-begin/` | a step begun without `give_step` stops | `tools/check_refusal.py` |
 | `step-sequence/` | after a completed step, `Shared_Step_Stage`, `Shared_Step_Events` and `Shared_Step_End` without `Shared_Step_Begin` each stop | `tools/check_refusal.py` per call |
 | `step-stages/` | a step offered for 3 stages (`next_step(3)`) and begun with 1 stops | `tools/check_refusal.py` |
