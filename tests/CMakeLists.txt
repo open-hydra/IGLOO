@@ -18,6 +18,7 @@
 #                       offer,begin,sequence,stages,pop-cells,offer-gas,pop-binary,radiation,lost,stage-gas,zero-time,
 #                       events-e1,events-e2,events-e2s,restart}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
+#                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases
 #
 # Run everything via ../test.sh (it builds this tree's IGLOO, which every e2e case runs, and publishes it to bin/).
@@ -2061,6 +2062,14 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     # default collectives and with its ring allreduce (I_MPI_ADJUST_ALLREDUCE=8; Open MPI's coll_tuned algorithm 4
     # under use_dynamic_rules), and within 1e-12 of n = 1. Fixture: the 1672-parcel vortex cloud (every cell fed by
     # every rank); check.py sets one thread per rank itself.
+    # A time-accurate run on two ranks: refused at set-up (the step interface runs on one rank); the rank witness first
+    add_test(NAME mpi-ta-refuse-ranks
+        COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 $<TARGET_FILE:IGLOO> 1>run_out.txt 2>run_err.txt; echo $? > rc.txt; python3 -B check.py"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/ta-refuse-ranks")
+    set_tests_properties(mpi-ta-refuse-ranks PROPERTIES
+        LABELS "unit;mpi;refusal"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 120)
     add_test(NAME mpi-determinism
         COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
                                    "$<TARGET_FILE:IGLOO>"

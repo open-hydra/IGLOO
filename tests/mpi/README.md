@@ -32,5 +32,6 @@ For an output-heavy run by hand, put `OUTPUT/` on tmpfs: `mkdir -p /dev/shm/$USE
 | `particle-binary` | the same with `particle-format = binary`: every merged `.bin` file byte for byte, no shard left |
 | `two-fam-bc-2blk-ord2-dual-np3` | the gas-order-2 dual across a 101 face, 3 ranks against 1 |
 | `repeat-*` | the two-sweep gates of [`../repeatability/`](../repeatability/README.md) at two ranks |
+| `ta-refuse-ranks` | a time-accurate run on two ranks is refused at set-up, after the rank witness |
 
 [`INFO.md`](INFO.md) describes every case, the rank witness and why it is load-bearing.

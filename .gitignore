@@ -130,6 +130,7 @@ tests/*/*/*/run_*.txt
 tests/*/*/*/rc.txt
 # the time-accurate refusal cases sit one level higher
 tests/coupling/ta-refuse-*/rc.txt
+tests/mpi/ta-refuse-*/rc.txt
 # Failure-only diagnostics written by check_threads.py (BUGS.md O13). Absent on a passing run.
 tests/*/*/diag_*.txt
 # Per-rank-count .tec snapshots kept by the mpi-consistency gate for its cross-rank compare
