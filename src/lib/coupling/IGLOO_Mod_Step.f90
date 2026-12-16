@@ -810,9 +810,9 @@ contains
 
 
   !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
-  !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state; an
-  !  exit writes the record and frees the slot, an exit through a wall cell gives hit and dep ([IGLOO-Erosion],
-  !  wallHit); a parcel no cell holds adds 1 to nLost.
+  !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state (the
+  !  step's chord then goes on from the plane, mirrored: mirrorChord); an exit writes the record and frees the slot,
+  !  an exit through a wall cell gives hit and dep ([IGLOO-Erosion], wallHit); a parcel no cell holds adds 1 to nLost.
   subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost, hit, dep)
     use IGLOO_particles,             only: obj_particle
     use IGLOO_data_block,            only: obj_block
@@ -830,7 +830,7 @@ contains
     integer,            intent(out)   :: hit(4)
     real(R8),           intent(out)   :: dep(2)
     type(recList) :: lExit
-    real(R8) :: vert(3,8)
+    real(R8) :: vert(3,8), a(6), e(6), pl(6)
     integer  :: round, b
     logical  :: refl, wrp, anyRefl, resolved
 
@@ -844,7 +844,8 @@ contains
     anyRefl = .false.
     do round = 1, MAX_ROUNDS
       if (resolved) exit
-      call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true.)
+      a = part%oldstate(1:6); e = part%stateVar(1:6)
+      call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true., plane=pl)
       if (part%gone .or. .not. refl) then
         resolved = .true.
         exit
@@ -856,7 +857,7 @@ contains
       resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
       if (.not. resolved) resolved = part%findParticle(geoblock)
       if (.not. resolved) then
-        part%oldstate(1:3) = geoblock(b)%center(:, part%i(2), part%i(3), part%i(4))
+        call mirrorChord(part, a, e, pl, geoblock(b)%center(:, part%i(2), part%i(3), part%i(4)))
         part%iold = part%i
       endif
     enddo
@@ -877,6 +878,31 @@ contains
     endif
     call rec_emit(lExit, STR_EXIT, slot, part%ID)
   end subroutine eventsParcel
+
+
+  !> The step's chord after a mirror whose image no cell holds: from its crossing of the plane, set back minDist inside,
+  !  with the velocity interpolated there along the chord (a to e, as at a wall) and mirrored, so a later crossing
+  !  is the mirrored chord's; without a crossing on the chord, from the cell centre with the start velocity mirrored.
+  subroutine mirrorChord(part, a, e, pl, centre)
+    use IGLOO_particles, only: obj_particle
+    use IGLOO_bcBox,     only: minDist
+    type(obj_particle), intent(inout) :: part
+    real(R8),           intent(in)    :: a(6), e(6), pl(6), centre(3)
+    real(R8) :: den, s, n(3), vr(3)
+
+    n = pl(4:6)
+    den = dot_product(e(1:3) - a(1:3), n)
+    s = -1._R8
+    if (norm2(n) > 0._R8 .and. den /= 0._R8) s = dot_product(pl(1:3) - a(1:3), n)/den
+    if (s >= 0._R8 .and. s <= 1._R8) then
+      vr = a(4:6) + s*(e(4:6) - a(4:6))
+      part%oldstate(1:3) = a(1:3) + s*(e(1:3) - a(1:3)) - sign(minDist, den)*n
+      part%oldstate(4:6) = vr - 2._R8*dot_product(vr, n)*n
+    else
+      part%oldstate(1:3) = centre
+      part%oldstate(4:6) = a(4:6) - 2._R8*dot_product(a(4:6), n)*n
+    endif
+  end subroutine mirrorChord
 
 
   !> A parcel that left through a wall cell (Lib_Erosion isWallCode): the cell (block, face, m, n) and what the parcel

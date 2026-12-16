@@ -21,6 +21,7 @@ module IGLOO_bcBox
   public :: faceAzimuth, wedgeAzimTol
   public :: grazeSetback, stallStep, grazeCellFrac, setbackMin, cornerClear
   public :: hopCrossing
+  public :: minDist
 
 contains
 
@@ -230,7 +231,7 @@ contains
   !> Apply the exit cell's boundary condition to the particle state: reflection (300 and non-wedge
   !  200), wedge fold (200), connected interface (101/103: retry in the partner cell), or exit (gone).
   subroutine bcDef(cell,vertices,pold,vold,intersect,f,d,p,v,time,told,iold,angle,Af,found,gone,retry,reflected,vHit, &
-                   mirror)
+                   mirror,mirrorNormal)
     use IGLOO_variables, only: pi, toll, delthe, axisDir
     implicit none
     class(obj_bc_cell), intent(in)    :: cell
@@ -248,6 +249,7 @@ contains
     logical, optional,  intent(out)   :: reflected   !> the reflection branch was taken (grazing or specular)
     real(R8), optional, intent(out)   :: vHit(3)     !> exit branch: the velocity at the crossing point, else v
     logical,  optional, intent(in)    :: mirror      !> a reflection takes the mirror image of (p, v), its time kept
+    real(R8), optional, intent(out)   :: mirrorNormal(3) !> the unit normal of the plane mirrored about, else 0
     real(R8) :: nn(3), nn1(3), nn2(3), pstop(3), rot, s, xc(3), vc(3), nOut(3)
     logical  :: hit
     real(R8) :: azim
@@ -257,6 +259,7 @@ contains
     retry = .false.
     if (present(reflected)) reflected = .false.
     if (present(vHit)) vHit = v
+    if (present(mirrorNormal)) mirrorNormal = 0._R8
 
     !> classify a 200 face by its geometry: |azim| > wedgeAzimTol is a wedge face, else it reflects
     azim = 0._R8
@@ -282,6 +285,7 @@ contains
           nn = nn/norm2(nn)
           p = p - 2._R8*dot_product(p - cell%center, nn)*nn
           v = v - 2._R8*dot_product(v, nn)*nn
+          if (present(mirrorNormal)) mirrorNormal = nn
           return
         endif
       endif

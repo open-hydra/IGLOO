@@ -791,7 +791,7 @@ contains
   !> Relocates the particle after a cell crossing: the connected cell of a connected block face,
   !  the cell search, then boundary handling (periodic transport, BC definitions) with a flip-flop
   !  cycle breaker.
-  subroutine updateCell(self,block,lookGas,reflected,wrapped,mirror)
+  subroutine updateCell(self,block,lookGas,reflected,wrapped,mirror,plane)
     implicit none
     class(obj_particle), intent(inout) :: self
     class(obj_block),    intent(in)    :: block(nb)
@@ -799,7 +799,8 @@ contains
     logical, optional,   intent(out)   :: reflected   !> a bcDef call of this relocation reflected the particle
     logical, optional,   intent(out)   :: wrapped     !> this relocation transported the particle through a 201 face
     logical, optional,   intent(in)    :: mirror      !> a reflection takes the mirror image of the end state (bcDef)
-    real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh
+    real(R8), optional,  intent(out)   :: plane(6)    !> mirror: a point of the plane and its unit normal, else 0
+    real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh, nm
     real(R8)     :: vertices(3,8)
     integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3)
     logical      :: found, retry, noBC, gasGeo, refl, wrp, mirrorOn
@@ -810,6 +811,7 @@ contains
     if (present(mirror)) mirrorOn = mirror
     if (present(reflected)) reflected = .false.
     if (present(wrapped)) wrapped = .false.
+    if (present(plane)) plane = 0._R8
 
     if (.not.gasGeo) then
       if (self%connectedExit(block, wrapped=wrp) == 1) then
@@ -853,8 +855,9 @@ contains
         else
           call bcDef(blk%face(f)%cell(m,n),vertices,pold,vold,  &
                       intersectionPoint,f,self%d,p,v,self%time,self%timeOld,iold, &
-                      self%angle,self%Af,found,self%gone,retry,refl,vHit=vh,mirror=mirror)
+                      self%angle,self%Af,found,self%gone,retry,refl,vHit=vh,mirror=mirror,mirrorNormal=nm)
           if (present(reflected)) reflected = reflected .or. refl
+          if (present(plane) .and. refl .and. mirrorOn) plane = [blk%face(f)%cell(m,n)%center, nm]
           if (refl .and. cornerOn .and. .not. self%gone .and. .not. mirrorOn) &
             call cornerClear(blk, iold(2:4), f, vertices, p, self%d)
           if (self%gone) then

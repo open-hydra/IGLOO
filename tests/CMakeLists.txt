@@ -1064,6 +1064,8 @@ igloo_step_case(step-wall-restart coupling/step-wall-restart "e2e;coupling;time-
 # Wall impacts on two faces of two blocks (a side face, a rotated block) and on a planar 2-D deck; a window naming a
 # face twice
 igloo_step_case(step-wall-faces  coupling/step-wall-faces  "e2e;coupling;time-accurate")
+# The wall impact after a mirror on one or two symmetry planes in the same step: the folded trajectory's crossing
+igloo_step_case(step-wall-mirror coupling/step-wall-mirror "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")

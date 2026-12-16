@@ -9,6 +9,8 @@
 !                                              with the same rows; the parcels' books from parcel_totals; t = run_time
 !    reoffer <n> <dt> <steps> <out.bin>         run, with a second next_step inside step 1 (after its first stage) and
 !                                              step 2 given against that offer (no next_step of its own)
+!    impact <n> <dt> <steps> <out.bin>          run, then writeout (the wall file) and, per slot freed by an exit, its
+!                                              exit code and cell, position and impact velocity (IMPACT lines)
 !    offer <n>                                 the offer's records and give_step's answers
 !    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
@@ -60,6 +62,7 @@ program stepdrive
   case ('pop');   call run_pop()
   case ('run');   call run_run()
   case ('reoffer'); call run_run()
+  case ('impact'); call run_run()
   case ('offer'); call run_offer()
   case ('begin'); call run_begin()
   case ('seq');   call run_seq()
@@ -72,8 +75,8 @@ program stepdrive
   case ('factor'); call run_factor()
   case ('reread'); call run_reread()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref|out|midout|factor|' // &
-                   'reread ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|impact|offer|begin|seq|stages|gas|lost|clockref|out|midout|' // &
+                   'factor|reread ...'
     error stop 1
   end select
   close(lg)
@@ -235,6 +238,18 @@ contains
       enddo; enddo; enddo
     enddo
     call write_population(igloo, trim(sarg(5)), t)
+    if (trim(mode) /= 'impact') return
+    call igloo%writeout()
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        do ip = 1, igloo%material(m)%group(g)%nactive
+          associate(p => igloo%material(m)%group(g)%particle(ip))
+          if (p%time < 0._R8 .and. p%exitCode /= 0) write(lg, '(a,9(1x,i0),6(1x,es24.16e3))') 'IMPACT ', m, g, ip, &
+            p%ID, p%exitCode, p%exitCell, p%stateVar(1:3), p%vImp
+          end associate
+        enddo
+      enddo
+    enddo
   end subroutine run_run
 
 

@@ -36,8 +36,7 @@ deposit order); the deposits in a fixed wrong order, slots reversed (W8; W6 cann
 with the threads); the window emptied at an output that `set_output(.false.)` turned off (W9). Not RED: the steady
 `npdot*m` in place of `M` (the same number in a time-accurate parcel, `M = N m`).
 
-Not seen here: the impact speed at the crossing against the end-of-step speed (`NoDrag`: they are equal); an impact
-in a step whose chord crosses a cell row before the wall (the deck keeps every last step in its `(j, k)` column); an
-impact after a reflection on a symmetry plane in the same step (the impact velocity then mixes the step's start
-velocity with the mirrored end one: its angle is not the crossing's; no face of this deck reflects); gas order 2; a
-103 or 104 wall.
+Not seen here: the impact speed at the crossing against the end-of-step speed (`NoDrag`: they are equal;
+`../step-wall-mirror` under Stokes drag); an impact in a step whose chord crosses a cell row before the wall (the deck
+keeps every last step in its `(j, k)` column); an impact after a reflection on a symmetry plane in the same step (no
+face of this deck reflects: `../step-wall-mirror`); gas order 2; a 103 or 104 wall.

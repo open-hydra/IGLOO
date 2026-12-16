@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A time-accurate parcel that crossed a symmetry plane and then a wall in the same step recorded the impact on the
+  step's chord from the boundary cell's centre with its unmirrored start velocity: the normal component of the
+  impact velocity crossing the plane, the impact angle, the erosion and the impact position were wrong, and in a
+  corner of two planes the wall could be met before the second plane. The chord now goes on from the plane
+  mirrored: the impact is the crossing of the folded trajectory, its velocity interpolated as on any chord.
+
 ## [2.1.1] - 2026-12-16
 
 ### Fixed
