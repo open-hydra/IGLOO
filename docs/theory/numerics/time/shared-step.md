@@ -108,12 +108,16 @@ Schiller-Naumann the floor changes the rate by about $10^{-5}$ of it.
 
 After the last stage each parcel's position $x^{n+1}$ is located from its step-start cell, as the steady path follows
 a segment: across a connected face into the partner block, through a periodic face into the partner cell, out of the
-domain through any other boundary (the parcel ends there with its exit record and frees its slot). At a symmetry
-plane the parcel takes the mirror image of its end state, position and velocity, and keeps its time: $\lvert v\rvert$
-and $h$ are unchanged, so $E$ is, while the normal momentum $2P_n$ goes to the plane. The step's chord, along which a
-later crossing is found and the velocity at it interpolated, then goes on from its crossing of the plane, mirrored:
-a wall met after one plane, or after the two of a corner, in the same step takes the crossing of the trajectory
-folded by the planes, its velocity interpolated as on a chord without a plane. A stage input state that lies
-outside the step-start cell is looked up the same way, walking from the step's start: the partner cell of a connected
-or periodic face, the mirror image across a symmetry plane (the gas it sees is that image's, and the force it deposits
-is mirrored), the boundary cell for any other face.
+domain through any other boundary (the parcel ends there with its exit record and frees its slot). At a symmetry plane
+the parcel takes the mirror image of its end state, position and velocity, and keeps its time: $\lvert v\rvert$ and
+$h$ are unchanged, so $E$ is, while the normal momentum $2P_n$ goes to the plane. The step's chord, along which a
+later crossing is found and the velocity at it interpolated, then goes on from its crossing of the plane, mirrored: a
+wall met after one plane, or after the two of a corner, in the same step takes the crossing of the trajectory folded
+by the planes, its velocity interpolated as on a chord without a plane. This holds while the chord, folded, leaves the
+domain without crossing a face between two cells. The walk takes three rounds, one per boundary face (a plane, or the
+face the parcel leaves through): a chord that crosses a face between two cells and then leaves the domain, or that
+meets a fourth boundary face after three planes, ends the parcel with bc 0 in the exit records, and the step prints
+` [WARNING] step <n>: <k> parcel(s) whose end position no cell holds: ended, bc 0 in the exit records`. A stage input
+state that lies outside the step-start cell is looked up the same way, walking from the step's start: the partner cell
+of a connected or periodic face, the mirror image across a symmetry plane (the gas it sees is that image's, and the
+force it deposits is mirrored), the boundary cell for any other face.
