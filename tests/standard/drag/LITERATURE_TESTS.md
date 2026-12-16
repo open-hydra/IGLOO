@@ -5,14 +5,17 @@ Scope: the 13 drag closures in [Lib_Drag.f90](../../../src/lib/Lib_Drag.f90) sel
 `Fdrag = (π/8)·Cd·Re·μ_g·d·(v_gas−v_p)` [Lib_Equations.f90, `interphase`].
 
 Sources. `[Shim06]` (JAXA-SP-05-035E) eqs. 12–25 hold this whole catalog: Newton 0.45, Chang≡Clift-Gauvin,
-Carlson-Hoglund (incl. Cd0=Wen-Yu convention), Henderson branch bodies, Crowe/Hermsen g,h and their
+Carlson-Hoglund (incl. Cd0=Wen-Yu convention), Henderson's subsonic branch, Crowe/Hermsen g,h and their
 `exp(−Re/2Ma)` factor match it exactly, and so does the place of g(Re), multiplying M/Re (eqs. 23/24; in the
-bridge-exponent denominator Cd is off ×2 at Re=1e3, Ma=2). The primaries of Putnam, Henderson and Wen-Yu are
+bridge-exponent denominator Cd is off ×2 at Re=1e3, Ma=2). The primaries of Putnam and Wen-Yu are
 unavailable, so `[Shim06]` is authoritative: Putnam plateau 0.4392 (eq. 17; C⁰ continuity would give 0.424, §2),
 Wen-Yu 0.43 (eq. 16; Rowe's plateau, via OpenFOAM's WenYuDragForce docs, is 0.44). Henderson's blend is the
-exception: the code's 4/3 against eq. 22's 3/4 (discontinuous — a typo, §2). The C⁰-continuity arguments of §1-§2
-are *internal* (source-independent). References: [6] Putnam ARS J. 31 (1961); [9] Henderson AIAA J. 14(6) (1976);
-[5] Wen-Yu (1966); [10] Crowe UTC 2296-FR (1959); [11] Hermsen CPIA 113 (1979).
+exception: the code's 4/3 against eq. 22's 3/4 (discontinuous — a typo, §2), and so is its supersonic branch: eq. 20
+prints −1/S⁴ outside the 1.86√(M/Re) bracket, Henderson's paper (`[Hen76]` eq. 2, read) inside, which alone gives
+the continuum limit 0.9 + 0.34/M² the paper states (⚠H2); its eqs. (1) and (3) are the code's subsonic branch and
+bridge. The C⁰-continuity arguments of §1-§2 are *internal* (source-independent). References: [6] Putnam ARS J. 31
+(1961); [9] Henderson AIAA J. 14(6) (1976); [5] Wen-Yu (1966); [10] Crowe UTC 2296-FR (1959); [11] Hermsen CPIA
+113 (1979).
 
 ---
 
@@ -43,7 +46,7 @@ correlation. High-Re: Newton inertial plateau `Cd ≈ 0.4–0.44`.
 | 8 | Clift–Gauvin | 24 ✓ | 0.42 | MATCHES |
 | 9 | Morsi–Alexander | 24 ✓ | 0.5191 | MATCHES (`[MA72]` appendix, all eight bands) |
 | 10 | Carlson–Hoglund | 24·(compress.) | Ma-dep | base=Wen-Yu (note) |
-| 11 | Henderson | subsonic branch | Ma-dep | MATCHES (blend 4/3, ⚠H) |
+| 11 | Henderson | subsonic branch | Ma-dep | MATCHES `[Hen76]` eqs. (1)–(3) (blend 4/3, ⚠H; −1/S⁴ inside, ⚠H2) |
 | 12 | Crowe | Wen-Yu base | Ma-dep, finite | MATCHES `[Shim06]` eq. 23 (⚠C) |
 | 13 | Hermsen | Wen-Yu base | Ma-dep, finite | MATCHES `[Shim06]` eq. 24 (⚠C) |
 
@@ -72,6 +75,14 @@ slope `1/(1.75−1)=1/0.75=4/3`, and the code's is `Cd = Cd1 + (4/3)(Ma−1)(Cd2
 `Cd = Cd1 + 0.75·(Ma−1)·(Cd2−Cd1)`: at Ma=1.75 that gives `Cd1+0.75·0.75·(Cd2−Cd1)=Cd1+0.5625·(Cd2−Cd1)` — a
 **43.75% gap** vs the Cd2 it must match ⇒ C⁰ discontinuity into the Ma≥1.75 branch, so eq. 22's 0.75 is read
 as a typo. XD4 pins the continuity at Ma=1.75.
+
+### ⚠H2 — Henderson supersonic branch (−1/S⁴ inside the bracket)
+[`drag_Henderson_2`]. `[Hen76]` eq. (2) prints
+`Cd2 = [0.9 + 0.34/M² + 1.86√(M/Re)(2 + 2/S² + 1.058√(Tp/Tg)/S − 1/S⁴)] / (1 + 1.86√(M/Re))`, S = M√(γ/2);
+`[Shim06]` eq. 20 prints −1/S⁴ outside the bracket. With it outside, Cd2 − Cd2,printed = −(1 − r)/(S⁴(1 + r)),
+r = 1.86√(M/Re): the continuum limit, which the paper gives as the first two terms of the numerator, is missed by
+21.5 % at Ma = 1.75 (γ 1.4; 29.3 % at γ 1.2), and the bridge (eq. 3) carries it down to Ma = 1. The code follows
+the paper; DL9–DL13 pin it.
 
 ### ⚠C — Crowe & Hermsen rarefaction term (a factor, vanishing at high Re)
 [`drag_Crowe`, `drag_Hermsen`]. Both share the tail term `hfun/(Ma·√G)·exp(−Re/(2·Ma))` (`[Shim06]` eqs.
@@ -107,7 +118,7 @@ that jump is inherent to Wen–Yu. XD5 pins 0.43 and the step.
 Harness: `tests/standard` e2e cases (box case via `tools/make_box_case.py` + per-case `check.py`) for
 end-to-end trajectory oracles; `tests/standard/drag/test_drag.f90` (unit, drives the production RHS via
 `verif_driver`: A1/A3/AO/A4′ for Stokes, Schiller–Naumann, order 4, zero slip) for closed-form relaxation;
-`test_drag_lit.f90` (DL1–DL8) for the Cd(Re) tables; `test_drag_probes.f90` (XD1–XD5) for the pins of §2.
+`test_drag_lit.f90` (DL1–DL13) for the Cd(Re) tables and Henderson's printed form; `test_drag_probes.f90` (XD1–XD5) for the pins of §2.
 
 Two oracle styles:
 - **(U) Unit Cd(Re[,Ma,γ,Tr]) table** — call `drag()` directly, compare to hand-computed
@@ -193,8 +204,10 @@ Two oracle styles:
   Cd(Re,Ma→0)=Wen-Yu(Re). Note: base is **Wen–Yu** (`[Shim06]`'s convention); some sources use SN base.
 - (U) DL6: against `[Shim06]` eq. 19 on Re 1..1000 × Ma 0.1..2, and Cd = Wen-Yu at Ma = 0.
 
-### 11 Henderson (Re,Ma,γ,Tr)  [Henderson 1976, AIAA J 14(6):707]
+### 11 Henderson (Re,Ma,γ,Tr)  [`[Hen76]`, AIAA J 14(6):707]
 - (U) **transonic continuity probe** at Ma=1.75: Cd_blend(1.75) must equal Henderson_2(1.75): XD4 (§2, ⚠H).
+- (U) against `[Hen76]` eqs. (1)–(3) (⚠H2): the supersonic limits (DL9), 294 supersonic points (DL10), 96
+  bridge points (DL11), a subsonic witness (DL12), and the form with −1/S⁴ outside missing every point (DL13).
   At Ma=1.0 the blend meets Henderson_1 by construction.
 
 ### 12 Crowe (Re,Ma,γ,Tr)  [`[Shim06]` eq. 23]
