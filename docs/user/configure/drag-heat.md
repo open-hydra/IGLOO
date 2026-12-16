@@ -7,7 +7,7 @@ Both are required. They are set once for every material, in `[IGLOO-Physics]`:
 | Key | Values | Theory |
 | :--- | :--- | :--- |
 | `drag` | `Stokes`, `Schlichting`, `Schiller-Naumann`, `Morsi-Alexander`, `Wen-Yu`, `Newton`, `Chang`, `Clift-Gauvin`, `Putnam`, `Henderson`, `Crowe`, `Hermsen`, `Carlson-Hoglund`, or `NoDrag` (no momentum exchange) | [Drag](../../theory/physics/exchange/drag.md) |
-| `heat-transfer` | `Ranz-Marshall`, `Kavanau-Drake`, `JAXA1`, `JAXA2`, `JAXA3`, `JAXA4`, or `NoHeat` (no convective heat) | [Heat Transfer](../../theory/physics/exchange/heat.md) |
+| `heat-transfer` | `Ranz-Marshall`, `Kavanau-Drake`, `JAXA1`, `JAXA2`, `JAXA3`, `JAXA4`, `Stokes` (Nu = 2, conduction only), or `NoHeat` (no convective heat) | [Heat Transfer](../../theory/physics/exchange/heat.md) |
 
 ## Radiation
 

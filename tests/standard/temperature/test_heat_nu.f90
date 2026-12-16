@@ -15,9 +15,10 @@ program test_heat_nu
     !   HN6  JAXA4 = [SP8039] Table II, last row, [(2 + 0.654 Re^(1/2) Pr^(1/2))^-1 + 3.42 Ma/(Re Pr)]^-1
     !   HN7  Kavanau-Drake = [SP8039] Table II ref. 72 = [Shim06] eq. 49, Pr^0.33 as printed
     !   HN8  both rarefied forms: 1/Nu(Re,Pr,Ma) - 1/Nu(Re,Pr,0) = 3.42 Ma/(Re Pr)
+    !   HN9  Stokes (ICE's name for it): Nu = 2 at every Re, Pr, Ma, conduction only
     !
     use, intrinsic :: iso_fortran_env, only: R8 => real64
-    use IGLOO_Lib_Heat, only: heat
+    use IGLOO_Lib_Heat, only: heat, assign_heat
     use verif_norms,  only: assert_lt
     use verif_report, only: init_report, append_row, finalize_report
     use verif_dump,   only: dump_curve
@@ -41,6 +42,7 @@ program test_heat_nu
     call run_HN4_HN5(ok_all)
     call run_HN6_HN7(ok_all)
     call run_HN8(ok_all)
+    call run_HN9(ok_all)
 
     call dump_HN1()
     call dump_HN3()
@@ -189,6 +191,30 @@ contains
         ok = ok .and. pass
         call append_row('HN8_rarefaction_term', '1/Nu', worst, worst, 0._R8, 0._R8, tol, pass)
     end subroutine run_HN8
+
+    !> HN9: Stokes through its keyword, Nu = 2 on Re x Pr x Ma (the keyword stops the run where the law is absent).
+    subroutine run_HN9(ok)
+        logical, intent(inout) :: ok
+        real(R8), parameter :: Res(6) = [0._R8, 0.5_R8, 1._R8, 10._R8, 100._R8, 1000._R8]
+        real(R8) :: Ma, err, tol
+        integer  :: sel, i, j, l
+        logical  :: pass
+        call assign_heat('Stokes', sel)
+        err = 0._R8
+        do i = 1, size(Res)
+            do j = 1, size(GRID_PR)
+                do l = 0, size(GRID_MA)
+                    Ma = 0._R8
+                    if (l > 0) Ma = GRID_MA(l)
+                    err = max(err, abs(heat(Res(i), GRID_PR(j), Ma, sel) - 2._R8))
+                end do
+            end do
+        end do
+        tol = 1.0e-15_R8
+        pass = assert_lt('HN9 Stokes Nu = 2 at every Re, Pr, Ma', err, tol)
+        ok = ok .and. pass
+        call append_row('HN9_Stokes_Nu2', 'Nu', err, err, 0._R8, 0._R8, tol, pass)
+    end subroutine run_HN9
 
     !> HN1: Ranz-Marshall production Nu(Re) at Pr=0.7 vs 2+0.6 Re^{1/2} Pr^{1/3}, xlog
     subroutine dump_HN1()

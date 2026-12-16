@@ -13,6 +13,11 @@ ENDIF()
 target_include_directories(${lib} INTERFACE
     $<BUILD_INTERFACE:${CMAKE_Fortran_MODULE_DIRECTORY}>)
 
+# [IGLOO-IO] field-format = szplt goes through ORION's TecIO writer: refused at input without TecIO.
+IF(USE_TECIO)
+    target_compile_definitions(${lib} PRIVATE IGLOO_TECIO)
+ENDIF()
+
 IF(USE_OPENMP)
     SET_TARGET_PROPERTIES(${lib} PROPERTIES
                           COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"

@@ -13,7 +13,9 @@ What each file of `OUTPUT/` holds. [Output](../configure/output.md) says how to 
 | `source.tec`, `euler<fam>.tec` | [the fields on the mesh](#field-output) | as `out-file` says |
 | `wall.tec` | [the erosion of the walls](#field-output) | with `[IGLOO-Erosion]` |
 
-How the names are built: [Names of the files](../case-directory.md#names-of-the-files).
+How the names are built: [Names of the files](../case-directory.md#names-of-the-files). With
+`particle-format = binary` each particle file is `<kind>-<mat>.bin` instead ([Binary particle files](#binary-particle-files));
+with `field-format = szplt` each grid file is `.szplt`.
 
 ## The order of the particle files
 
@@ -145,6 +147,8 @@ cloud unbiased.
   speed 0 and t = 0. Its temperature and mass flow are the stream's for an assigned position, and 0 for a stream
   injected from a boundary face.
 - **With `probe-ids`** only the listed particles are integrated and recorded.
+- **In a time-accurate run** ([The step interface](../../development/coupling.md#the-step-interface)) `time` is the
+  simulation time of the step the parcel ended in, and `M` its mass.
 
 ### The mass flow of the exit record
 
@@ -183,6 +187,21 @@ With [`time-end`](../configure/run-control.md#when-a-parcel-stops), a particle s
 
 A particle that leaves earlier writes its exit record as usual. The sources and the Eulerian fields then cover the
 interval from injection to `time-end`.
+
+## Files of a time-accurate run
+
+With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/numerics.md#time-accurate-runs)):
+
+- `outloc-<mat>.dat` (`.bin`): the exit records of the whole run, `X Y Z T |u_p| alpha M Af ID time bc d_p` (`M` the
+  parcel's mass, `time` the simulation time of the step it ended in), under one zone `Zone T="Mat <mat> exits"`, in
+  the order the parcels leave; a run continued from a binary population file appends to it (a binary file keeps its
+  one header) and stops on a file of other columns, or when the file of the other particle format holds this run's
+  records: a continued run keeps the format of the run before it;
+- `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
+  number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
+  order.
+
+`igloo_particles.py --to-tec` of a binary exit file writes its one zone and its rows in file order.
 
 ## Plane crossings
 
@@ -232,6 +251,41 @@ A material that solidifies (`solidification = on`) adds a column, `"f"`, to ever
 | 0, liquid | `f = 0` and `T ≥ T_m` |
 
 At six decimals the rule misreads only a plateau state within 5e-7 of `f = 0` or `f = 1`, which is the boundary state itself (all liquid or all solid at $T_m$). The test tools carry the rule as `solid_phase(f, T, Tmelt)` in `tests/tools/datcols.py`.
+
+## Binary particle files
+
+With `[IGLOO-IO] particle-format = binary` every particle file is `<kind>-<mat>.bin`: a header, then rows of one
+fixed size, in the order of the text file (by group, then parcel ID; a trajectory's rows in time order). Row $k$
+(from 0) starts at byte $H + kR$. The values are those the text file prints, unrounded: 64-bit IEEE reals, and
+64-bit integers for the integer columns. Every number is little-endian.
+
+| Offset [bytes] | Type | Field |
+|---|---|---|
+| 0 | 8 characters | `IGLOOPRT` |
+| 8 | int32 | version, 1 |
+| 12 | int32 | the file: 1 trajectories, 2 outloc, 3 planes, 4 snapshot, 5 scatter, 6 injection |
+| 16 | int64 | $H$, the header's size, a multiple of 8 |
+| 24 | int64 | $R$, a row's size, $8C$ |
+| 32 | int32 | $C$, the columns |
+| 36 | int32 | $G$, the material's groups |
+| 40, 44, 48 | int32 | the lengths of the material name, of the text file's `variables=` line and of the zone line of a file with one zone (the scatter file, a time-accurate run's exit records; 0 for the other files) |
+| 52 | int32 | 0 |
+| 56 | $C$ × 32 characters | per column: its name (16), its type, `<i8` or `<f8` (8), its edit descriptor in the text file (8; `-` for a column the text file holds in its zone lines) |
+| $56 + 32C$ | characters | the material name, the `variables=` line, the zone line; zero bytes up to $H$ |
+
+The columns are those of the text file's `variables=` line, named without their Tecplot markup (`d_p`, `|u_p|`,
+`alpha`), after `group`, the parcel's group; a trajectory row also carries `parent` and `image` after `group`, the
+fields of the text file's zone title (`image` 0 for the first image, $k$ after the $k$-th wrap through a periodic
+face). The integer columns are `group`, `parent`, `image`, `ID`, `bc`, `plane` and `dir`; an integer field that holds
+no integer below $2^{53}$ in magnitude (NaN, an infinity, $|x| \ge 2^{53}$) is $-(2^{63}-1)$. An integer wider than its
+text column (asterisks in the text file) is stored as its value.
+
+`scripts/igloo_particles.py` reads them: `head, rows = read(path)` gives the header and a numpy structured array,
+one field per column; `igloo_particles.py <file>.bin --to-tec <file>.dat` writes the text file (its rows at the
+text file's precision; a `-0.0` takes the sign gfortran prints).
+
+Under MPI each rank writes its shard and the root merges the shards into the file, which is the same bytes at every
+rank and thread count.
 
 ## Field output
 

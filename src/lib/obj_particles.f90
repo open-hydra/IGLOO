@@ -19,6 +19,9 @@ module IGLOO_particles
     real(R8), allocatable :: stateVar(:) !> ODE state vector (IC for solver), size neq
     real(R8), allocatable :: oldstate(:) !> checkpoint at each accepted step, size neq
     real(R8)     :: timeOld = 0._R8 !> time of oldstate [s]
+    !> Time-accurate: the conserved state (x, M v, M (h + |v|^2/2)) and the step's start; npdot is then the number of
+    !  particles of the parcel, mdot its mass M [kg], time its age (< 0: a free slot)
+    real(R8)     :: taU(7) = 0._R8, taU0(7) = 0._R8
     real(R8), allocatable :: intE(:)     !> self velocity&temperature integral
     real(R8)     :: m         !> mass of the single self
     real(R8)     :: m0        !> initial mass (before mass sheddig due to breakup)
@@ -788,20 +791,23 @@ contains
   !> Relocates the particle after a cell crossing: the connected cell of a connected block face,
   !  the cell search, then boundary handling (periodic transport, BC definitions) with a flip-flop
   !  cycle breaker.
-  subroutine updateCell(self,block,lookGas,reflected,wrapped)
+  subroutine updateCell(self,block,lookGas,reflected,wrapped,mirror)
     implicit none
     class(obj_particle), intent(inout) :: self
     class(obj_block),    intent(in)    :: block(nb)
     logical, optional,   intent(in)    :: lookGas
     logical, optional,   intent(out)   :: reflected   !> a bcDef call of this relocation reflected the particle
     logical, optional,   intent(out)   :: wrapped     !> this relocation transported the particle through a 201 face
+    logical, optional,   intent(in)    :: mirror      !> a reflection takes the mirror image of the end state (bcDef)
     real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh
     real(R8)     :: vertices(3,8)
     integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3)
-    logical      :: found, retry, noBC, gasGeo, refl, wrp
+    logical      :: found, retry, noBC, gasGeo, refl, wrp, mirrorOn
 
     gasGeo = .false.   !> no declaration initializer: it would imply SAVE
     if (present(lookGas)) gasGeo = lookGas
+    mirrorOn = .false.
+    if (present(mirror)) mirrorOn = mirror
     if (present(reflected)) reflected = .false.
     if (present(wrapped)) wrapped = .false.
 
@@ -847,9 +853,10 @@ contains
         else
           call bcDef(blk%face(f)%cell(m,n),vertices,pold,vold,  &
                       intersectionPoint,f,self%d,p,v,self%time,self%timeOld,iold, &
-                      self%angle,self%Af,found,self%gone,retry,refl,vHit=vh)
+                      self%angle,self%Af,found,self%gone,retry,refl,vHit=vh,mirror=mirror)
           if (present(reflected)) reflected = reflected .or. refl
-          if (refl .and. cornerOn .and. .not. self%gone) call cornerClear(blk, iold(2:4), f, vertices, p, self%d)
+          if (refl .and. cornerOn .and. .not. self%gone .and. .not. mirrorOn) &
+            call cornerClear(blk, iold(2:4), f, vertices, p, self%d)
           if (self%gone) then
             self%exitCode = blk%face(f)%cell(m,n)%bcdef
             self%exitCell = [b, f, m, n]

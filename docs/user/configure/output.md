@@ -16,8 +16,12 @@ in [Output Files](../reference/output-files.md).
 | `out-time` | `off` | `on` adds the parcel's time [s], after the column `ID`, to every trajectory and exit row |
 | `plane-x` | — | planes normal to $x$ at the listed positions [m], e.g. `plane-x = 0.001 0.18`: one record per crossing in `planes-<mat>.dat` ([Plane crossings](../reference/output-files.md#plane-crossings)). An empty value or a word that is not a number stops the run |
 | `timers` | `off` | `on` prints the wall time of each phase, the parcel counts and the load balance after each write ([Parallelization](../../development/parallelization.md#per-phase-timers)) |
+| `particle-format` | `ascii` | `ascii`: the particle files are Tecplot text, `<kind>-<mat>.dat`; `binary`: `<kind>-<mat>.bin`, a header and rows of one fixed size ([Binary particle files](../reference/output-files.md#binary-particle-files)). Another word stops the run |
+| `field-format` | `ascii` | `ascii`: the grid files are `.tec`; `szplt`: `.szplt`, Tecplot's binary format, through ORION's TecIO writer. A build without TecIO stops the run on `szplt`, as on another word; inside hydra, TecIO comes with `figaro build ... --use-tecio` |
 
-The exit records (`outloc-<mat>.dat`) are always written.
+The exit records (`outloc-<mat>.dat`, `.bin`) are written by every sweep that writes its files.
+
+Inside hydra-MI2 hydra's `[HYDRA-IO]` keys decide which sweeps write; IGLOO has no key for it ([Coupling with other solvers](../../development/coupling.md#which-sweeps-write)).
 
 ## Row variables
 

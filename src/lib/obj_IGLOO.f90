@@ -30,8 +30,11 @@ module IGLOO_module
     !> Valid only between a solve and the next reset_state (which deallocates them).
     type(obj_sourceblock), allocatable :: source(:)
     type(obj_eulerblock),  allocatable :: euler(:,:)
-    !> [IGLOO-Erosion]: the wall-impact sums per block, zeroed by every solve, valid like source.
-    type(obj_wallblock),   allocatable :: wall(:)
+    !> [IGLOO-Erosion]: the wall-impact sums per block, zeroed by every solve, valid like source; time-accurate: the
+    !  open window's sums (eroded mass, mass [kg]), wallLast the last closed window's, winSpan and lastSpan their
+    !  durations [s] (the sums of their steps).
+    type(obj_wallblock),   allocatable :: wall(:), wallLast(:)
+    real(R8) :: winSpan = 0._R8, lastSpan = 0._R8
     type(obj_material),    allocatable :: material(:)
     logical :: eulSwitch, srcSwitch
     !> Sweep bookkeeping: setup_static ran; reset_state ran since the last solve.
@@ -39,6 +42,23 @@ module IGLOO_module
     logical :: stateIsFresh  = .false.
     !> Output generation: -1 before the first reset_state, 0 on the first sweep (untagged files).
     integer :: sweep = -1
+    !> Time-accurate step (IGLOO_Mod_Step): the step index, the offer, the step and the stages it is for, the step
+    !  give_step accepted and the step it is for, the step taken, its stages and the last one done, its events done;
+    !  a run continued from a binary population file (read_population) appends its exit records.
+    integer  :: taStep = 0, offerStep = -1, offerStages = 0, givenStep = -1, taStages = 0, taStage = 0
+    real(R8) :: offerDt = 0._R8, givenDt = 0._R8, taDt = 0._R8
+    logical  :: taEvents = .false., taContinued = .false.
+    !> The run's clock [s] (every live parcel's time); fixed: by a binary population's time; set: given by set_time
+    real(R8) :: taClock = 0._R8
+    logical  :: taClockFixed = .false., taTimeSet = .false.
+    !> set_output called; the parent's write choice and file tag, in force from the next solve (time-accurate: the
+    !  next writeout) until the next call
+    logical :: outSet   = .false.
+    logical :: outWrite = .true.
+    character(len=:), allocatable :: outTag
+    !> The last solve wrote its particle files; their tag (unallocated before the first solve)
+    logical :: wroteLast = .true.
+    character(len=:), allocatable :: tagLast
     !> MPI: the last solve's particle-file indices (stream, material), gathered on the root rank for the merge
     type(partIndex),       allocatable :: pidx(:,:)
   contains
@@ -47,6 +67,8 @@ module IGLOO_module
     procedure, pass(self) :: reset_state
     procedure, pass(self) :: set_ghost_face
     procedure, pass(self) :: sweepTag
+    procedure, pass(self) :: set_output
+    procedure, pass(self) :: fileTag
     procedure, pass(self) :: solve
     procedure, pass(self) :: getSourceTerms
     procedure, pass(self) :: writeout
@@ -81,6 +103,7 @@ contains
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
     use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
+    use IGLOO_Mod_Population, only: loadPopulation
     use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion
     use Lib_ORION_data
     implicit none
@@ -166,6 +189,10 @@ contains
     call buildInterfaceLinks(self%geoblock, self%links, self%donors)
     if (mpi_is_root) call reportNonAligned(self%links)
     self%connFaces = hasConnectedFaces(self%geoblock)
+    if (timeAccurate .and. hasChimeraFaces(self%geoblock)) &
+      error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)'
+    if (timeAccurate .and. axisym) &
+      error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh'
     if (hasChimeraFaces(self%geoblock)) then
       call buildOverlapMap(self%geoblock, self%ovl, npair, ncut)
       if (mpi_is_root) then
@@ -223,6 +250,12 @@ contains
         associate(gr => self%material(m)%group(g))
         gr%gID   = g
         gr%famID = fam
+        if (timeAccurate) then
+          !> Time-accurate: no pinned population; the parcels come from the population file
+          gr%nparticles = 0
+          gr%nactive    = 0
+          allocate(gr%particle(0))
+        else
         call pin_particles(gr, self%geoblock, self%gasblock, method, pos0,vel0,temp0,mdot,diam, fam, gr%nparticles)
         !> A boundary parcel of a cell that injects nothing for this family -- a 401 of field 1 zero (ATLAS's 401 of
         !  krho 0, a phase without inlet keys at an inflow grain), a 402/403 of gp zero -- would carry zero mass from
@@ -231,8 +264,10 @@ contains
         call dropZeroFlow(gr, self%geoblock, fam, nDrop)
         if (mpi_is_root .and. nDrop > 0) write(*,'(A,I0,A,I0,A)') ' [IGLOO] family ', fam, ': ', nDrop, &
           ' parcel(s) of inlet cells with a zero loading (field 1 = 0) not injected'
+        endif
         !> Pin-time census, never overwritten.
         gr%nInjected = gr%nparticles
+        gr%lastID    = gr%nInjected
         end associate
       enddo
     enddo
@@ -269,6 +304,8 @@ contains
     do m = 1, nm
       self%material(m)%birthBase = resCount(m)
     enddo
+    !> Time-accurate: model 1 only, then the initial population
+    if (timeAccurate) call loadPopulation(self%material, self%geoblock, self%taClock, self%taClockFixed)
     call tm_phase(TM_IDLE)
     self%staticDone = .true.
 
@@ -278,7 +315,7 @@ contains
   !> Per-sweep state restore: puts the pinned population back to its injection state and
   !  re-imports the gas when `external_gas` is given. Must run before every `solve`.
   subroutine reset_state(self, external_gas)
-    use IGLOO_variables,      only: nm, nb
+    use IGLOO_variables,      only: nm, nb, timeAccurate
     use IGLOO_allocation,     only: import_gas
     use IGLOO_Lib_Statistics, only: rngSeedFor
     use Lib_ORION_data
@@ -301,6 +338,8 @@ contains
     do b = 1, nb
       self%gasblock(b)%ghostExternal = .false.
     enddo
+    !> Time-accurate: the population persists; the step interface advances it (IGLOO_Mod_Step).
+    if (timeAccurate) return
 
     !> Absorption and removal: the mass each material held per cell last sweep, the shares of this sweep's.
     call keepHeldMass(self%source)
@@ -337,7 +376,7 @@ contains
           part%parentID = 0
           part%newborn  = .false.
           !> Re-seed the particle's RNG stream from (rng_seed, famID, ID).
-          part%rngState = rngSeedFor(gr%famID, ip)
+          part%rngState = rngSeedFor(gr%famID, part%ID)
           part%d  = part%dInj
           !> Assigned/DB streams only: BC streams re-derive tp and mdot at injection.
           if (all(part%iInj == [0,0,0,0])) then
@@ -408,6 +447,44 @@ contains
   end function sweepTag
 
 
+  !> The parent's output choice for the next sweeps: write = the sweep writes its particle files and writeout its grid
+  !  files; tag = the text that replaces the sweep tag in every file name of that sweep ('' = untagged).
+  subroutine set_output(self, write, tag)
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    logical,          intent(in)    :: write
+    character(len=*), intent(in)    :: tag
+    if (index(tag, '/') > 0) error stop 'IGLOO: set_output: a file tag holds no /'
+    self%outSet   = .true.
+    self%outWrite = write
+    self%outTag   = trim(tag)
+  end subroutine set_output
+
+
+  !> The tag of the next solve's files: set_output's, else the sweep tag.
+  function fileTag(self) result(tag)
+    implicit none
+    class(obj_IGLOO), intent(in)  :: self
+    character(len=:), allocatable :: tag
+    if (self%outSet) then
+      tag = self%outTag
+    else
+      tag = self%sweepTag()
+    endif
+  end function fileTag
+
+
+  !> A particle file's name: OUTPUT/<prefix><kind><material><tag><rank suffix><ext>.
+  function partFileName(kind, matName, tag, ext) result(fn)
+    use IGLOO_variables, only: IGLOO_phase_prefix
+    use IGLOO_Mod_MPI,   only: rank_suffix
+    implicit none
+    character(len=*), intent(in)  :: kind, matName, tag, ext
+    character(len=:), allocatable :: fn
+    fn = 'OUTPUT/'//trim(IGLOO_phase_prefix)//kind//trim(matName)//tag//trim(rank_suffix())//ext
+  end function partFileName
+
+
   !> Integrate every particle of every material through the gas field: opens the per-material
   !  output files, sizes the scatter quantum, runs the OpenMP particle loop (with the child
   !  generation loop for shedding models), then reduces and finalizes the source/euler fields.
@@ -415,7 +492,7 @@ contains
     use IGLOO_IO_INI, only: reread_guards
     use Lib_Integration,  only: integrate
     use IGLOO_particles,  only: obj_particle
-    use IGLOO_variables,  only: ode_word,iopt,rtol,atol, ord2, nm, nsm, nb, pi, &
+    use IGLOO_variables,  only: ode_word,iopt,rtol,atol, ord2, nm, nsm, nb, pi, timeAccurate, &
                                 eulerSwitch, sourceSwitch, unitTraj, unitScat, &
                                 unitExit, IGLOO_phase_prefix, srcBodyForce,    &
                                 trajOn, scatOn, dNscat, npFloor, scatterFloor, trajSample, threshold, &
@@ -423,7 +500,7 @@ contains
                                 nConnHit, nSweepHit, nRimExit, nInjNoCell, nDualMiss, nInjMoved, nKHRTwarn, &
                                 nInjNoRatio, &
                                 unitSnap, snapOn, timeOn, tEnd, frozenOn, unitPlane, planeOn, unitInj, injOn, rowMech, rowThermo, rowAdim, adimBrk, nAdim, &
-                                massTolBurnout, kMassTol
+                                massTolBurnout, kMassTol, partBin
     use IGLOO_IC,         only: initialize_fields
     use IGLOO_allocation, only: allocateAccumulators
     use IGLOO_Lib_Properties, only: lookupTab, tableValue, Tmin, Tmax   !> child hand-off (enthalpy slot), births' density
@@ -437,8 +514,8 @@ contains
     use IGLOO_Mod_Footprint,  only: record_footprint
     use IGLOO_overlap,        only: mirrorSource, mirrorEuler, resetCuts
     use IGLOO_Lib_Combustion, only: carryLawPath
-    use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, &
-                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ
+    use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, recOn, &
+                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, ps_head, rec_layout
     use IGLOO_Lib_Erosion,    only: zeroWall
     use oslo
     use omp_lib
@@ -461,6 +538,8 @@ contains
     logical  :: consumeGrp
     !> The slots of a parcel loop whose parcel is not integrated here (probe filter, MPI ownership)
     logical, allocatable :: skipIp(:)
+    !> Pass 1: the generation-0 IDs met so far
+    logical, allocatable :: idSeen(:)
     !> Scatter-cloud weight-quantum (dNscat) auto-sizing scratch.
     integer  :: c, nStreams, nValid
     real(R8) :: Lref, xmin(3), xmax(3), Ndot, Vsum, Vref, tauRef, vsp, rRes, cLaw, zEnd, rhoB
@@ -470,7 +549,11 @@ contains
     character(len=10) :: tsHead  !> the trajectory file's surface-temperature entry, blank for a material without P2T
     character(len=3)  :: g3      !> a group's number as its zone line prints it (I3)
     character, parameter :: LF = achar(10)
+    character(len=4)  :: pext    !> the particle files' extension
 
+    !> A time-accurate population advances by the step interface (IGLOO_Mod_Step), never by a sweep.
+    if (timeAccurate) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true: solve is the steady sweep, a '// &
+                                 'coupler advances the population by the step interface (IGLOO_Mod_Step)'
     !> Refuse to run on a stale particle state.
     if (.not. self%stateIsFresh) then
       write(*,'(A)') ' [IGLOO::solve] particle state is not fresh.'
@@ -478,6 +561,17 @@ contains
       error stop 1
     endif
     self%stateIsFresh = .false.
+    !> This sweep's files: the parent's choice (set_output), else written under the sweep tag
+    self%wroteLast = .not. self%outSet .or. self%outWrite
+    self%tagLast   = self%fileTag()
+    pext = merge('.bin', '.dat', partBin)
+    if (self%outSet .and. mpi_is_root) then
+      if (self%wroteLast) then
+        write(*,'(A)') ' [IGLOO] this sweep writes its files, tag "'//self%tagLast//'"'
+      else
+        write(*,'(A)') ' [IGLOO] this sweep writes no particle or grid file'
+      endif
+    endif
     nSectorFold = 0; nMultiFold = 0; nStencilRefresh = 0; nConnHit = 0; nSweepHit = 0; nRimExit = 0
     nInjNoCell = 0; nDualMiss = 0; nInjMoved = 0; nKHRTwarn = 0
     nInjNoRatio = 0
@@ -513,6 +607,7 @@ contains
 
     !> The particle files' record layouts, compiled once; the files' indices of this solve (MPI).
     call rec_setup()
+    recOn = self%wroteLast
     if (allocated(self%pidx)) deallocate(self%pidx)
     allocate(self%pidx(6, nm))
 
@@ -542,57 +637,69 @@ contains
         if (adimBrk) adHead = adHead//',"We","Oh"'
       endif
       !> Per-material output files: <kind>-<material><sweeptag><ranksuffix>.dat (rank suffix empty at one rank).
-      if (trajOn) then
-        open(newunit=unitTraj,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'trajectories-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+      if (trajOn .and. self%wroteLast) then
+        open(newunit=unitTraj, file=partFileName('trajectories-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_TRAJ, unitTraj)
         if (timeOn) then
-          call ps_text(STR_TRAJ, rowHead//',"time"'//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
+          call ps_head(STR_TRAJ, rowHead//',"time"'//trim(fHead)//trim(tsHead)//adHead//LF, mat%matName, mat%ngroups, &
+                       rec_layout(STR_TRAJ, timeOn, frozenOn, mat%liqSelect == 1 .and. rowThermo), '')
         else
-          call ps_text(STR_TRAJ, rowHead//trim(fHead)//trim(tsHead)//adHead//LF, 0, 0)
+          call ps_head(STR_TRAJ, rowHead//trim(fHead)//trim(tsHead)//adHead//LF, mat%matName, mat%ngroups, &
+                       rec_layout(STR_TRAJ, timeOn, frozenOn, mat%liqSelect == 1 .and. rowThermo), '')
         endif
       endif
-      open(newunit=unitExit,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+      if (self%wroteLast) then
+        open(newunit=unitExit, file=partFileName('outloc-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
-      call ps_open(STR_EXIT, unitExit)
+        call ps_open(STR_EXIT, unitExit)
+      endif
       if (timeOn) then
-        call ps_text(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID","time",'// &
-                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, 0, 0)
+        call ps_head(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID","time",'// &
+                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_EXIT, timeOn, frozenOn, .false.), '')
       else
-        call ps_text(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID",'// &
-                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, 0, 0)
+        call ps_head(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID",'// &
+                     '"bc","d<sub>p</sub>"'//trim(fHead)//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_EXIT, timeOn, frozenOn, .false.), '')
       endif
       !> One record per injected parcel: its state at injection (a born-only material injects none).
-      if (injOn) then
-        open(newunit=unitInj,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'injection-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+      if (injOn .and. self%wroteLast) then
+        open(newunit=unitInj, file=partFileName('injection-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_INJ, unitInj)
-        call ps_text(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, 0, 0)
+        call ps_head(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, &
+                     mat%matName, mat%ngroups, rec_layout(STR_INJ, timeOn, frozenOn, .false.), '')
       endif
       !> One record per plane crossing.
-      if (planeOn) then
-        open(newunit=unitPlane,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'planes-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+      if (planeOn .and. self%wroteLast) then
+        open(newunit=unitPlane, file=partFileName('planes-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_PLANE, unitPlane)
-        call ps_text(STR_PLANE, ' variables="plane","X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot",'// &
-                     '"f","ID","parent","time","dir"'//LF, 0, 0)
+        call ps_head(STR_PLANE, ' variables="plane","X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot",'// &
+                     '"f","ID","parent","time","dir"'//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_PLANE, timeOn, frozenOn, .false.), '')
       endif
       !> Parcels still in the domain at time-end, one record each.
-      if (snapOn) then
-        open(newunit=unitSnap,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'snapshot-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
+      if (snapOn .and. self%wroteLast) then
+        open(newunit=unitSnap, file=partFileName('snapshot-', mat%matName, self%tagLast, pext), &
              access='stream', form='unformatted', status='replace')
         call ps_open(STR_SNAP, unitSnap)
-        call ps_text(STR_SNAP, rowHead//',"time"'//trim(fHead)//adHead//LF, 0, 0)
+        call ps_head(STR_SNAP, rowHead//',"time"'//trim(fHead)//adHead//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_SNAP, timeOn, frozenOn, .false.), '')
       endif
 
       !> Scatter cloud: one zone per material; auto-size the weight quantum dNscat to ~trajSample points per stream.
       dNscat = 0._R8; npFloor = 0._R8
       if (scatOn) then
-        open(newunit=unitScat,file='OUTPUT/'//trim(IGLOO_phase_prefix)//'scatter-'//trim(mat%matName)//self%sweepTag()//trim(rank_suffix())//'.dat', &
-             access='stream', form='unformatted', status='replace')
-        call ps_open(STR_SCAT, unitScat)
-        call ps_text(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, &
-                     0, 0)
+        !> A sweep that writes no file sizes the scatter quantum all the same (npRef, the pass's counts)
+        if (self%wroteLast) then
+          open(newunit=unitScat, file=partFileName('scatter-', mat%matName, self%tagLast, pext), &
+               access='stream', form='unformatted', status='replace')
+          call ps_open(STR_SCAT, unitScat)
+        endif
+        call ps_head(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, mat%matName, mat%ngroups, &
+                     rec_layout(STR_SCAT, timeOn, frozenOn, .false.), 'Zone T="Mat '//trim(mat%matName)//' scatter"')
         call ps_text(STR_SCAT, 'Zone T="Mat '//trim(mat%matName)//' scatter"'//LF, 0, 1)
         !> Serial inject-only pre-pass over ALL particles (replicated on every rank so dNscat is
         !  identical everywhere): resolves each stream's npdot and injection speed.
@@ -758,9 +865,9 @@ contains
           gr%nactive = gr%nparticles
           start = 1;  nEnd = gr%nactive
           loopCounter = 0
-          !> Generation 0 = the pinned parents, IDs 1..nInjected (the ID space is per group).
+          !> Generation 0 = the pinned parents, IDs 1..lastID (the ID space is per group).
           curBase  = 0
-          curCount = gr%nInjected   !> the immutable pin-time census, never the live counter
+          curCount = gr%lastID      !> generation 0's ID band, never a slot count
 
           do while (loopCounter < maxLoop)
             loopCounter = loopCounter + 1
@@ -778,7 +885,7 @@ contains
             do ip = start, nEnd
               skipIp(ip) = .false.
               if (probeOn) skipIp(ip) = .not.any(gr%particle(ip)%ID==probeIDs)
-              if (loopCounter == 1) skipIp(ip) = skipIp(ip) .or. .not.owns_particle(ip)
+              if (loopCounter == 1) skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
             enddo
             call ps_begin(start, nEnd, skipIp, g)
 
@@ -813,12 +920,17 @@ contains
               nShedAll(pidx) = gr%shed(ip)%n
               childLocal     = childLocal + gr%shed(ip)%n
             enddo
-            !> Pass-1 invariants: generation-0 IDs are the storage index; non-owned parents shed nothing.
+            !> Pass-1 invariants: generation-0 IDs are distinct in 1..lastID; non-owned parents shed nothing.
             if (loopCounter == 1) then
+              if (allocated(idSeen)) deallocate(idSeen)
+              allocate(idSeen(curCount))
+              idSeen = .false.
               do ip = oldStart, oldEnd
-                if (gr%particle(ip)%ID /= ip) &
-                  call mpi_abort_all('generation-0 IDs are not the 1..nInjected storage index')
-                if (.not.owns_particle(ip) .and. gr%shed(ip)%n /= 0) &
+                pidx = gr%particle(ip)%ID - curBase
+                if (pidx < 1 .or. pidx > curCount) call mpi_abort_all('generation-0 IDs lie outside 1..lastID')
+                if (idSeen(pidx)) call mpi_abort_all('generation-0 IDs repeat within the group')
+                idSeen(pidx) = .true.
+                if (.not.owns_particle(gr%particle(ip)%ID) .and. gr%shed(ip)%n /= 0) &
                   call mpi_abort_all('non-owned parent shed a child (ownership gate leak)')
               enddo
             endif
@@ -867,7 +979,7 @@ contains
                 associate(kid => gr%particle(iota), src => gr%shed(ip)%item(e))
                 !> Global ID from the census band; iota is the local storage slot.
                 kid%ID            = idBase + e
-                if (mpi_size_ == 1 .and. kid%ID /= iota) &
+                if (mpi_size_ == 1 .and. kid%ID /= newBase + ch) &
                   call mpi_abort_all('child-ID census broke serial equivalence')
                 !> Own RNG stream, seeded from the global ID.
                 kid%rngState      = rngSeedFor(gr%famID, kid%ID)
@@ -946,7 +1058,7 @@ contains
             skipIp(ip) = .false.
             if (mat%bornOnly) cycle
             if (probeOn) skipIp(ip) = .not.any(gr%particle(ip)%ID==probeIDs)
-            skipIp(ip) = skipIp(ip) .or. .not.owns_particle(ip)
+            skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
           enddo
           call ps_begin(1, gr%nparticles, skipIp, g)
 
@@ -1197,8 +1309,24 @@ contains
     use IGLOO_Mod_MPI,     only: mpi_is_root, mpi_barrier_env
     use IGLOO_Mod_Timing,  only: tm_phase, tm_report, TM_WRITE
     use IGLOO_Lib_Erosion, only: erosionOn
+    use IGLOO_variables,   only: timeAccurate
     implicit none
     class(obj_IGLOO), intent(inout) :: self
+    character(len=:), allocatable :: ftag
+
+    !> Time-accurate: the outputs at the parent's clock, under set_output's choice and tag
+    if (timeAccurate) then
+      call writeTimeAccurate(self)
+      return
+    endif
+    !> A solve that wrote no particle file: no grid file, no merge, no report (set_output; the same on every rank)
+    if (.not. self%wroteLast) then
+      if (mpi_is_root) write(*,'(A)') ' [IGLOO] writeout: the last sweep wrote no file'
+      return
+    endif
+    !> The last solve's tag (the sweep tag before any solve)
+    ftag = self%sweepTag()
+    if (allocated(self%tagLast)) ftag = self%tagLast
 
     !> Every rank has closed its shards before root merges them.
     call tm_phase(TM_WRITE)
@@ -1206,17 +1334,134 @@ contains
 
     if (mpi_is_root) then
       call write_outfield(self%material,self%geoblock,self%source,self%euler,self%srcSwitch, &
-                          self%eulSwitch, tag=self%sweepTag())
-      if (erosionOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=self%sweepTag())
+                          self%eulSwitch, tag=ftag)
+      if (erosionOn) call write_wallfield(self%material, self%geoblock, self%wall, tag=ftag)
 
-      !> Collapse the last solve's per-rank .dat shards into the serial layout (no-op at one rank).
-      if (allocated(self%pidx)) call merge_rank_particle_files(self%material, self%pidx, tag=self%sweepTag())
+      !> Collapse the last solve's per-rank shards into the serial layout (no-op at one rank).
+      if (allocated(self%pidx)) call merge_rank_particle_files(self%material, self%pidx, tag=ftag)
     endif
 
     !> Every rank: one gather to root when timing is on.
     call tm_report(self%sweep)
 
   end subroutine writeout
+
+
+  !> A time-accurate run's outputs (one rank), never inside a step: after set_output(.false., ...) none; else the
+  !  last stage's source, the wall window's rates ([IGLOO-Erosion]) and the parcels in flight, under the tag of the
+  !  last set_output ('' before any call).
+  subroutine writeTimeAccurate(self)
+    use IGLOO_IO,          only: write_outfield
+    use IGLOO_Mod_MPI,     only: mpi_is_root
+    use IGLOO_records,     only: rec_setup
+    use IGLOO_Lib_Erosion, only: erosionOn
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    character(len=:), allocatable :: tag
+
+    if (self%taStages /= 0) error stop 'IGLOO: writeout: inside a time-accurate step (Shared_Step_End first)'
+    if (self%outSet .and. .not. self%outWrite) then
+      if (mpi_is_root) write(*,'(A)') ' [IGLOO] writeout: set_output asks for no file'
+      return
+    endif
+    if (self%outSet) then
+      tag = self%outTag
+    else
+      tag = ''
+    endif
+    if (mpi_is_root .and. allocated(self%source(1)%sourceMom)) &
+      call write_outfield(self%material, self%geoblock, self%source, self%euler, .true., .false., tag=tag)
+    if (erosionOn) call closeWallWindow(self, tag)
+    call rec_setup()
+    call writeSnapshots(self, tag)
+  end subroutine writeTimeAccurate
+
+
+  !> The parcels in flight, one file per material: OUTPUT/<prefix>snapshot-<material><tag>.dat|.bin (particle-format),
+  !  X Y Z U V W T d_p N ID time; a zone per group (text) or the group column (binary), in slot order.
+  subroutine writeSnapshots(self, tag)
+    use IGLOO_variables, only: partBin
+    use IGLOO_records,   only: recList, rec_push, rec_emit, ps_open, ps_head, ps_text, ps_begin, ps_end, ps_close, &
+                               STR_SNAP, L_POP
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    character(len=*), intent(in)    :: tag
+    type(recList)   :: rows
+    type(partIndex) :: idx
+    logical, allocatable :: skip(:)
+    character(len=3) :: g3
+    character, parameter :: LF = achar(10)
+    integer :: m, g, ip, u
+
+    do m = 1, size(self%material)
+      associate(mat => self%material(m))
+      open(newunit=u, file=partFileName('snapshot-', mat%matName, tag, merge('.bin', '.dat', partBin)), &
+           access='stream', form='unformatted', status='replace')
+      call ps_open(STR_SNAP, u)
+      call ps_head(STR_SNAP, ' variables="X","Y","Z","U","V","W","T","d<sub>p","N","ID","time"'//LF, mat%matName, &
+                   mat%ngroups, L_POP, '')
+      do g = 1, mat%ngroups
+        associate(gr => mat%group(g))
+        write(g3, '(I3)') g
+        call ps_text(STR_SNAP, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
+        if (gr%nactive == 0) cycle
+        if (allocated(skip)) deallocate(skip)
+        allocate(skip(gr%nactive))
+        do ip = 1, gr%nactive
+          skip(ip) = gr%particle(ip)%time < 0._R8
+        enddo
+        call ps_begin(1, gr%nactive, skip, g)
+        do ip = 1, gr%nactive
+          if (skip(ip)) cycle
+          call rec_push(rows, [gr%particle(ip)%stateVar(1:6), gr%particle(ip)%tp, gr%particle(ip)%d, &
+                               gr%particle(ip)%npdot, real(gr%particle(ip)%ID, R8), gr%particle(ip)%time], L_POP)
+          call rec_emit(rows, STR_SNAP, ip, gr%particle(ip)%ID)
+        enddo
+        call ps_end()
+        end associate
+      enddo
+      call ps_close(STR_SNAP, idx)
+      end associate
+    enddo
+  end subroutine writeSnapshots
+
+
+  !> The wall window closes: OUTPUT/<prefix>wall<tag>.tec holds its sums over its duration (window-averaged rates); a
+  !  window without a step repeats the last closed one (zero before the first). The next window opens empty.
+  subroutine closeWallWindow(self, tag)
+    use IGLOO_IO,          only: write_wallfield
+    use IGLOO_Lib_Erosion, only: zeroWall
+    use IGLOO_Mod_MPI,     only: mpi_is_root
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    character(len=*), intent(in)    :: tag
+    type(obj_wallblock), allocatable :: rate(:)
+    integer :: b, f
+
+    if (.not. allocated(self%wallLast)) then
+      self%wallLast = self%wall
+      call zeroWall(self%wallLast)
+    endif
+    if (self%winSpan > 0._R8) then
+      self%wallLast = self%wall
+      self%lastSpan = self%winSpan
+      call zeroWall(self%wall)
+      self%winSpan = 0._R8
+    elseif (mpi_is_root) then
+      if (self%lastSpan > 0._R8) then
+        write(*,'(A)') ' [IGLOO] wall window without a step: wall'//tag//' repeats the last window'
+      else
+        write(*,'(A)') ' [IGLOO] wall window without a step: wall'//tag//' holds zeros (no window has closed yet)'
+      endif
+    endif
+    rate = self%wallLast
+    do b = 1, size(rate)
+      do f = 1, 6
+        if (rate(b)%on(f) .and. self%lastSpan > 0._R8) rate(b)%face(f)%acc = rate(b)%face(f)%acc/self%lastSpan
+      enddo
+    enddo
+    if (mpi_is_root) call write_wallfield(self%material, self%geoblock, rate, tag=tag)
+  end subroutine closeWallWindow
 
 
   !> After a parcel loop: count the parcels whose LK fixed point was not bracketed, and clear their flags.

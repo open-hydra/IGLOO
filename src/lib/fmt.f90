@@ -5,7 +5,7 @@ module IGLOO_fmt
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
   implicit none
   private
-  public :: fmtSpec, fmt_compile, fmt_row, fmt_int
+  public :: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI
 
   integer, parameter :: KF = 1, KE = 2, KES = 3, KI = 4
   !> 10**j, exact for 0 <= j <= 22

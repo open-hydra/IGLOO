@@ -262,6 +262,34 @@ enddo
 
 `reset_state` restores every pinned particle to its injection state (same stochastic diameter draw every sweep) and re-imports the gas; it is not optional — `solve` refuses to run on a stale state. The source and eulerian blocks (`particles%source`, `particles%euler`) are valid between a `solve` and the next `reset_state`, which deallocates them. Output files of sweep $N > 0$ carry a `-sweep<N>` suffix; sweep 0 is untagged, so single-sweep runs keep the plain names. Under MPI the parent owns `MPI_Init`/`MPI_Finalize` and must pass `external_gas` identically on every rank (see [Parallelization](parallelization.md)).
 
+### Which sweeps write
+
+```fortran
+call particles%set_output(write, tag)   ! before solve; in force for every later sweep until the next call
+```
+
+`write = .false.`: the next sweeps open no particle file and store no row, and `writeout` after them writes nothing;
+the source, Eulerian and wall arrays, the exchange books and every line a sweep prints (its counters and warnings)
+are those of the same sweep written (byte for byte at one thread): the rows' values and the scatter quantum are still
+computed, and the rows are counted, so a parcel whose records of one file would pass 1 GiB stops the run as in a
+sweep that writes ([Run control](../user/configure/run-control.md)). The checks of the particle files' own
+bookkeeping run in a written sweep only, and so does the `[IGLOO-timing]` report (`[IGLOO-IO] timers = on`): the solves
+without files are timed in the next written sweep's report. `write = .true.`: the sweep writes its particle
+files and `writeout` its grid files, every name tagged with `tag` in place of `-sweep<N>` (`''` = untagged, so the
+untagged files are then those of the last writing sweep, not of sweep 0). Without a call every sweep writes, sweep 0
+untagged and the later ones tagged `-sweep<N>`. After a call the solver prints one line per sweep:
+` [IGLOO] this sweep writes its files, tag "<tag>"` or ` [IGLOO] this sweep writes no particle or grid file`, and a
+`writeout` after a sweep without files prints ` [IGLOO] writeout: the last sweep wrote no file`. A tag holds any
+characters but `/`. Under MPI the parent passes the same arguments on every rank. A time-accurate run
+([The step interface](#the-step-interface)) has no sweep: its outputs are those of its `writeout` calls, below.
+
+hydra-MI2 calls it before every sweep. In loosely coupled steady cycles a sweep writes at every `[HYDRA-IO]
+sol-dcoupling`-th coupling step counted over the run (MOSE and ICE write then too), at the end of every cycle and at
+the end of the run; the tag is `''` with MOSE's `sol-overwrite = true` and on the run's last sweep, else `-` and
+MOSE's output number for a write MOSE shares and a tag of hydra's choice for a write IGLOO alone makes. `writeout`
+follows each writing sweep, before the next `solve`: the solver keeps the last sweep's choice only, so a writing sweep
+followed by another `solve` before its `writeout` loses its grid files (under MPI, its `.rank<r>` shards stay).
+
 After `solve`, hydra can also retrieve the instantaneous gas-coupling terms via `obj_IGLOO%getSourceTerms`, a pure function that evaluates drag force and heat transfer for a given local gas/particle state.
 
 Under `gas-order = 2` the gas is interpolated on a dual mesh whose boundary cells reach one node past every
@@ -284,3 +312,133 @@ face are extrapolated from the provided values as from IGLOO's own, and on a con
 interpolated from the connected block unless their other face is provided too. `reset_state` drops every provided
 face, so a parent provides them again for each sweep (under MPI identically on every rank, as the gas); a run
 that provides none is unchanged.
+
+## The step interface
+
+With `[IGLOO-Numerics] time-accurate = true` the parcels persist and advance with the gas solver in physical time:
+one shared step, taken stage by stage with the gas solver's Runge-Kutta rows ([A Shared
+Step](../theory/numerics/time/shared-step.md)). The routines are those of `IGLOO_Mod_Step`
+(`src/lib/coupling/IGLOO_Mod_Step.f90`); `igloo` is the `obj_IGLOO` of the run, set up once with `setup` (which
+loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `solve` stops.
+
+| Routine | Arguments | What it does |
+| :--- | :--- | :--- |
+| `logical function time_accurate(igloo)` | `igloo` in | the key |
+| `subroutine set_time(igloo, time)` | inout, in | the run's simulation time [s] before the first step: the clock, and the time of every parcel a text population gave |
+| `real(R8) function run_time(igloo)` | in | the run's clock [s]: every live parcel's time |
+| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer and, between steps at `gas-order = 2`, the dual cell each parcel's first stage then uses |
+| `subroutine give_step(igloo, dt, why)` | inout, in, `character(:), allocatable` out | takes `dt` for the next step, `why = ''`, or says why not |
+| `subroutine Shared_Step_Begin(igloo, nStages)` | inout, in | starts the step `give_step` took |
+| `subroutine Shared_Step_Stage(igloo, k)` | inout, in | stage `k`: every parcel's rates at the stage's input state against the gas handed last, their deposit, the parcels' new state |
+| `subroutine Shared_Step_Events(igloo)` | inout | after the last stage: each parcel's end-of-step cell, or its exit |
+| `subroutine Shared_Step_End(igloo)` | inout | ends the step |
+| `subroutine write_population(igloo, path, time)` | in, in, in | the population to exactly `path` (binary) at the run's clock; `time`, the parent's clock, must equal `run_time` |
+| `subroutine read_population(igloo, path, time, why)` | inout, in, out, out | replaces the population from a text or binary file; `time` the binary file's time, then the run's clock (0 for text, whose parcels take the clock); a binary file whose parcel names a cell outside the mesh or lies outside its cell is refused |
+| `subroutine take_removed(igloo, m, b, i, j, k, x)` | inout, in ×5, `type(removed_t)` out | what the parcels of material `m` that ended whole in a geometry cell took away: zero (no parcel loses mass) |
+| `real(R8) function relaxation_time(igloo)` | in | the largest drag time of the parcels in flight, on the gas handed last; 0 without parcels |
+| `subroutine parcel_totals(igloo, m, mass, momentum, energy)` | in, in, out, out(3), out | the parcels in flight of material `m`: $\sum M$, $\sum M v$, $\sum M(h + \lvert v\rvert^2/2)$ on IGLOO's enthalpy datum, summed in slot order |
+
+The parent gives the run's simulation time once, after `setup` and `read_population` and before the first step:
+`call set_time(igloo, t0)`. The parcels of a text population take it, a binary population brings its own (`set_time`
+must then agree with it to $10^{-12}$), and `Shared_Step_End` advances the clock by the step: every live parcel's time
+is `run_time(igloo)`, the same sum. `set_time` stops after a step has begun and on a negative time; without it the
+clock starts at 0 or at the binary file's time.
+
+One coupling step, the gas at $t^n$ handed:
+
+```fortran
+dt = min(dt_gas, next_step(igloo, n))
+call give_step(igloo, dt, why)              ! why /= '': the step is refused
+call Shared_Step_Begin(igloo, n)
+do k = 1, n
+  if (k > 1) call igloo%reset_state(external_gas=gas)   ! the gas of stage state k-1; the parcels are kept
+  call Shared_Step_Stage(igloo, k)          ! igloo%source: what the parcels give the gas at this stage
+  ! the gas's own stage k, gas_rate(igloo, b, i, j, k) added to its residual
+  if (k == n) call Shared_Step_Events(igloo)
+enddo
+call Shared_Step_End(igloo)
+```
+
+In a time-accurate run `reset_state` re-imports the gas and drops the faces `set_ghost_face` provided, and keeps the
+population; `solve` stops. A parent that owns the gas arrays takes the other route, hydra's coupler's: `setup` once,
+never `reset_state`, the gas written into the interior cells of `igloo%gasblock` (the fields `import_gas` sets) before
+`next_step` and before each stage $k > 1$. Each stage fills the ghost ring from the interior at `gas-order = 2`; on
+this route the faces `set_ghost_face` provided stay in force, with the values last given, until the parent gives
+them again, since only `reset_state` drops them. Every routine is called outside a parallel region and opens its
+own.
+
+`give_step` refuses a step that `next_step` has not offered for this step (`next_step has not given the step IGLOO
+can take`), one longer than the offer by more than $10^{-12}$ of it (`the step is longer than IGLOO can take
+(next_step)`) and one that is not a positive finite number; an offer is void once its step has begun.
+`Shared_Step_Begin` stops on a step `give_step` has not accepted, on a stage count other than the one `next_step`
+was offered for, on a previous step not ended and on a run with an offer through `add_absorption_rate` or
+`add_removal_rate` (the exchange channels of a steady run); the stages must come in order and `Shared_Step_Events`
+once, after the last, and a stage, the events or the end of a step not begun stop. The offer stops on a parcel's
+cell whose gas is not finite or not above 0 K. After each stage `igloo%source` holds that stage's
+rates on the geometry cells (deposited with the volume partition, not mollified), which `gas_rate` returns; each
+stage allocates them anew. The deposits are atomic updates of shared arrays: one thread repeats them bit for bit,
+more threads can change the last bits of a cell's sum from run to run.
+
+The outputs of a time-accurate run, at the parent's clock: after the last `set_output(.true., tag)` (or none),
+`writeout` writes the last stage's source, the snapshot of the parcels in flight and, with `[IGLOO-Erosion]`, the wall
+file of the impacts since the previous `writeout` over the sum of the steps since then
+([The wall file](../user/configure/erosion.md#the-wall-file)), every name tagged with `tag` (`''` before any call);
+after `set_output(.false., tag)` it writes nothing and the wall window goes on. A `writeout` inside a step (after
+`Shared_Step_Begin`, before `Shared_Step_End`) stops: `IGLOO: writeout: inside a time-accurate step (Shared_Step_End
+first)`. hydra-MI2 calls `set_output(.true., tag)` and `writeout` at each common write and at the end of the run, the
+tag `''` with MOSE's `sol-overwrite = true` and on the run's last write, else `-` and MOSE's output number. When an
+output and `write_population` fall on the same step, `writeout` comes first: the population file holds the open wall
+window, and one written after `writeout` holds the empty one that follows (the other order would count the window
+again after a restart).
+
+```fortran
+call igloo%set_output(.true., tag)
+call igloo%writeout()
+call write_population(igloo, path, run_time(igloo))   ! when the restart field is written at this step
+```
+
+The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat` (`.bin` with `particle-format =
+binary`), are written at each step's events: the columns of the steady exit row with `M`, the parcel's mass, and
+`time`, the simulation time of the step's end. A new run replaces the file at its first step; a run continued with
+`read_population` appends to it (a binary file keeps its one header). At its first step the continued run checks
+the file it appends to begins with this run's header, the whole of it: the material, the column names and, in a
+binary file, the stream, groups, layout and zone; another stops the run: `IGLOO: <file> holds no exit records of this
+run's columns: a continued run appends to it`. It also stops when the file of the other particle format holds this
+run's exit records (a continuation in another format would leave them there): `IGLOO: <other> holds exit records of
+this run in the other particle-format: a continued run appends to <file> (continue in that format, or move <other>
+aside)`. So a format can change only at a new run, or once the other format's file is moved aside. A parcel
+whose end-of-step position no cell holds
+ends there with bc 0, and the events warn once for the step: ` [WARNING] step <n>: <k> parcel(s) whose end position
+no cell holds: ended, bc 0 in the exit records`. A binary population file named by
+`[IGLOO-Parameters] population` starts a new run (its records are replaced). `write_population` writes exactly `path`: a
+coupler that needs an atomic file writes `<file>.part` and renames it. The file is written in the machine's native
+byte order and carries no marker of it: it is read back on a machine of the same order (on another, its layout
+version reads as a different number and the file is refused). The binary layout (version 1; version 2 with
+`[IGLOO-Erosion]`, the same with the version field 2 and the wall window after the slots; stream access):
+
+| Field | Type |
+| :--- | :--- |
+| `IGLOOPOP` | 8 characters |
+| version, time [s], number of materials | int32, real64, int32 |
+| per material: name length, name, number of groups | int32, characters, int32 |
+| per group: last ID given, number of slots | int32, int32 |
+| per slot (free slots too, in slot order): ID, block and cell, RNG state; time, $N$, $M$, $m$, $d$, the conserved state $(x, Mv, M(h + \lvert v\rvert^2/2))$ | int32, 4 × int32, int64; 12 × real64 |
+
+A free slot has a negative time; a live slot's time is the run's clock (`run_time`). A live slot's $N$, $M$, $m$ and
+$d$ are positive and finite: the reader refuses a file with one that is not.
+
+The wall window of version 2, after the last slot:
+
+| Field | Type |
+| :--- | :--- |
+| `IGLOOWIN` | 8 characters |
+| the open window's duration (the sum of its steps), the last closed one's [s], the number of wall faces | real64, real64, int32 |
+| per wall face (by block, faces 1 to 6): block, face, the shape of its sums (2, materials, $N_m$, $N_n$) | int32, int32, 4 × int32 |
+| then its sums of the open window and of the last closed one: per cell and material the eroded mass $\sum ME$ and the mass $\sum M$ [kg] | real64 each, column-major |
+
+A run without `[IGLOO-Erosion]` writes version 1. Read by `read_population` with `[IGLOO-Erosion]`, a version-2 file
+gives back both windows (its wall faces must be the run's, each once and of the run's shape; the file is refused
+otherwise, the run's window untouched); a version-1 or text file opens an empty window (an open one is dropped)
+and says so: ` [IGLOO] time-accurate: <file> holds no wall window: the wall window opens empty here`. A version-2 file read
+without `[IGLOO-Erosion]`, or named by `[IGLOO-Parameters] population`, starts no window: its window is read past,
+` [IGLOO] the population file <file> holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])`.

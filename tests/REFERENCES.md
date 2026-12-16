@@ -63,6 +63,7 @@ any test's `INFO.md` must resolve here; no gate checks it.
 | `[Oka05b]` | Oka, Y. I.; Yoshida, T. "Practical estimation of erosion damage caused by solid particle impact. Part 2: Mechanical properties of materials directly associated with erosion damage." *Wear*, 259, 2005, pp. 102–109. | DOI:10.1016/j.wear.2005.01.040 | yes (against the PDF: eqs. 1–4, Table 1; DOI printed on the first page) |
 | `[Oka09]` | Oka, Y. I.; Mihara, S.; Yoshida, T. "Impact-angle dependence and estimation of erosion damage to ceramic materials caused by solid particle impact." *Wear*, 267, 2009, pp. 129–135. | DOI:10.1016/j.wear.2008.12.091 | yes (against the PDF: eqs. 1–2 on ceramic targets; DOI printed on the first page) |
 | `[NG68]` | Neilson, J. H.; Gilchrist, A. "Erosion by a stream of solid particles." *Wear*, 11, 1968, pp. 111–122. | DOI:10.1016/0043-1648(68)90591-7 | no (citation and eqs. 3–7, Table I, Figs. 5 and 11 against the scanned PDF; the DOI not printed on it) |
+| `[SO88]` | Shu, C.-W.; Osher, S. "Efficient implementation of essentially non-oscillatory shock-capturing schemes." *J. Comput. Phys.*, 77(2), 1988, pp. 439–471. | DOI:10.1016/0021-9991(88)90177-5 | no (the two- and three-stage strong-stability-preserving rows in Shu-Osher form that `coupling/step-order-*` gate, `src/lib/coupling/IGLOO_Mod_Step.f90` `RKC`) |
 
 ## Adding a new reference
 

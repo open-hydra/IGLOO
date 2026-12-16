@@ -16,3 +16,43 @@ when one fails.
 | `exchange-remove-ord2/` | `standard/drag-stokes` | `exchange-remove` at gas-order 2 |
 
 Run: `./tests/test.sh coupling`. What they show: [Coupling & Outputs](../../docs/vv/coupling.md#exchange-channels).
+
+## The time-accurate population and the step interface
+
+`../support/stepdrive.f90` plays a gas solver's coupler against `src/lib/coupling/IGLOO_Mod_Step.f90` on the frozen
+gas of a case's `INPUT/solfile.tec`: `stepdrive pop|run|offer|begin ...`, its numbers in `OUTPUT/step-log.txt`. Each
+`step-*` case is the driver run(s) of its `check.py`, which holds the oracle (`../tools/step_tools.py`: the step log,
+the binary population decoder, the closed forms). Deck A (`step-deck-a/`) is a box at rest at 600 K; the events
+cases have their own decks.
+
+| Case | Gates | Oracle |
+| :--- | :--- | :--- |
+| `step-pop/`, `step-pop-nogroup/` | the population file: text with and without the group column, written, read back, written again | the bytes of the binary file decoded against the text; write-read-write a fixed point |
+| `step-order-slip/`, `step-order-heat/` | the shared step's order for 1, 2, 3 stages: slip, heat at zero slip, both | the exact discrete factor (Taylor polynomial of $e^{-z}$) to 1e-12; error ratios at halved steps |
+| `step-books/`, `step-books-ord2/` | gas + parcels conserve momentum and energy at every stage, gas order 1 and 2 (two blocks, a dual cell across the 101 face); where the deposits land, their sign and value | the driver's gas books with the same rows, to 1e-12; $M v/\tau$ per cell, an eighth per geometry cell at gas order 2 |
+| `step-offer/` | `next_step`'s offer, its invariance, `relaxation_time`, `give_step`'s answers | the cell rate bound with Ranz-Marshall at the parcel's Reynolds number |
+| `step-offer-ord2/` | the gas-order-2 offer bounds the coupled system: parcels around a cell (2-D and 3-D), across a 101 face (also at a wall), in dual cells with ghost nodes, random populations; the same offer at 1 and 4 threads; the dual cell the offer keeps serves the step's first stage only (`stepdrive reoffer`) | the spectral radius of the linear slip and heat systems with IGLOO's kernels (`../tools/step_bound.py`); the bound's closed form to 1e-12 |
+| `step-offer-drag/` | the drag factor: Schiller-Naumann, Newton, Morsi-Alexander (its running maximum), Carlson-Hoglund (at Mach 0, a notice); Stokes unchanged | one step at the offer against the slip's exact decay, within the tolerance |
+| `step-offer-cap/` | r1 capped at 0.1, 0.447, 0.463 for 1, 2, 3 stages, one notice where it binds | the closed-form offer to 1e-12 |
+| `step-begin/` | a step begun without `give_step` stops | `tools/check_refusal.py` |
+| `step-sequence/` | after a completed step, `Shared_Step_Stage`, `Shared_Step_Events` and `Shared_Step_End` without `Shared_Step_Begin` each stop | `tools/check_refusal.py` per call |
+| `step-stages/` | a step offered for 3 stages (`next_step(3)`) and begun with 1 stops | `tools/check_refusal.py` |
+| `step-pop-cells/` | a binary population whose parcel names a cell outside the mesh, or lies outside its cell, is refused | the refusal text; the valid file runs |
+| `step-offer-gas/` | the offer stops on a NaN or non-positive gas temperature, or a NaN conductivity, in a parcel's cell | the stop text; no offer returned |
+| `step-pop-binary/` | a binary population named by `[IGLOO-Parameters] population` starts a new run: exit records replaced, the same run as from the text | the notice; the sentinel gone; final population bytes equal |
+| `step-radiation/` | a radiating material: the offer's linearised radiation, the stage's exact one, the books | closed-form offer and one-step temperatures; books 1e-12 |
+| `step-lost/` | a parcel no cell holds at the end of a step (planted by the driver): bc 0 and one warning for the step | the warning lines; the exit records; live counts |
+| `step-stage-gas/` | which gas a stage reads on a non-uniform gas: past a 101 and a 201 face, in the next cell; the order at gas order 2 | a replica of the rows at gas order 1 (1e-12); the exact solution at gas order 2 |
+| `step-clock/` | the run's clock: `set_time`, `run_time`, every parcel's time and the exit record's, across a restart and the population key; the stops of `set_time` and `write_population` | sequential sums; bytes against the uninterrupted run; the stop texts |
+| `step-zero-time/` | a parcel at time 0 is live (text and binary) | $1 - \Delta t/\tau$ after one step |
+| `step-events-e1/`, `step-events-e2/` | end of step: 101 connection, 201 periodic, exit with its record, mirror at a 300 plane | ballistic positions |
+| `step-events-e2s/` | a stage state past a symmetry plane is looked up in its mirror image | the same rows in Python (`step_tools.mirror_leg`) |
+| `step-restart/` | 10 + 10 steps through a binary population file = 20 steps, exit records included | byte comparison at one thread |
+| `step-out-tag/` | the outputs (`writeout`) take `set_output`'s tag and choice: numbered, untagged, none | the names of the files; the bytes of the untagged ones |
+| `step-out-midstep/` | a `writeout` inside a step stops | `tools/check_refusal.py` |
+| `step-exit-binary/` | binary exit records: one header, rows appended on a continuation, a file of other columns refused | `--to-tec` = the text file, bytes |
+| `step-snapshot/` | the parcels in flight at each output, text and binary (deck: `erosion/wall-flux`'s box, ballistic parcels of known fates) | the population file of the same output; the straight lines |
+| `step-wall/` | the wall file as window-averaged rates of `[IGLOO-Erosion]`, its conservation, one window against four, a window without a step, threads | the two erosion laws on the straight lines (1e-12); the exit records (1e-13); bytes |
+| `step-wall-restart/` | the wall window through the population file (version 2): a restart inside a window and at its end, a version-1 file | bytes; the window decoded; the laws |
+| `step-wall-faces/` | wall impacts on two faces of two blocks (a side face, a rotated block) and on a planar 2-D deck; a window naming a face twice | the straight lines through the laws, cells placed by the wall file's nodes (1e-12); the exit records (1e-13) |
+| `ta-refuse-*/` (17) | what a time-accurate run refuses at set-up (keys, models, meshes, a bad population file) and `solve` | `tools/check_refusal.py` |

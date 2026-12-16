@@ -13,6 +13,7 @@ module IGLOO_Register
   real(R8),          target :: d_r(64)
   real(R8),          target :: d_a(48,3)
   character(len=64), target :: d_s(32)
+  logical,           target :: d_l(4)
 
 contains
 
@@ -28,6 +29,11 @@ contains
       'at start-up, read again from input.ini at every sweep','',.false.)
     call reg%add('IGLOO-Parameters','seed',d_i(4),'42', &
       'RNG seed for stochastic injection-diameter sampling','',.false.)
+    call reg%add('IGLOO-Parameters','population',d_s(19),'-', &
+      'Time-accurate runs: the initial population, a text file (the header material x y z u v w T d N, or material '// &
+      'group x y z u v w T d N with the material''s group, 1 to its count in the phase file; then one parcel per '// &
+      'line, SI, N the number of particles; without the group every parcel joins group 1) or a binary population '// &
+      'file; absent = an empty population','',.false.)
     call reg%add('IGLOO-Parameters','probe-ids',d_s(21),'-', &
       'DEBUG: integrate only the listed particle IDs, space-separated, a-b intervals allowed (e.g. 1 2 6 496-497); absent or empty = all','',.false.)
 
@@ -74,10 +80,24 @@ contains
     call reg%add('IGLOO-IO','plane-x',d_s(25),'-', &
       'Planes normal to x at the listed positions [m], space-separated: planes-<mat>.dat holds one record per '// &
       'crossing, with the stream''s state, flow, number rate, ID, parent ID and direction; absent = no file','',.false.)
+    call reg%add('IGLOO-IO','particle-format',d_s(17),'ascii', &
+      'Format of the particle files (trajectories, outloc, planes, snapshot, scatter, injection): ascii = '// &
+      '<kind>-<mat>.dat, Tecplot text; binary = <kind>-<mat>.bin, a header then rows of one fixed size, read by '// &
+      'scripts/igloo_particles.py (--to-tec writes the text file)','ascii, binary',.false.)
+    call reg%add('IGLOO-IO','field-format',d_s(18),'ascii', &
+      'Format of the grid files (source, euler<fam>, wall): ascii = .tec, Tecplot text; szplt = .szplt through '// &
+      'ORION''s TecIO writer, in a build with TecIO only (refused otherwise)','ascii, szplt',.false.)
 
     ! --- [IGLOO-Numerics] ---
     call reg%add('IGLOO-Numerics','gas-order',d_i(1),'2', &
       'Gas field reconstruction order','1, 2',.false.)
+    call reg%add('IGLOO-Numerics','time-accurate',d_l(1),'false', &
+      'The parcels persist and advance with a gas solver in physical time, one shared step at a time (the step '// &
+      'interface of a coupler); false = one steady sweep per solve','true, false',.false.)
+    call reg%add('IGLOO-Numerics','step-tolerance',d_r(4),'1e-3', &
+      'Time-accurate runs: epsilon > 0 of the step bound, dt <= min(r_p, ((p+1)! epsilon)^(1/(p+1))) over the '// &
+      'fastest slip or heat rate of a cell, p the gas solver''s stages, r_p = 0.1, 0.447, 0.463: one step keeps the '// &
+      'parcel enthalpy within 1 % of the slip kinetic energy (a notice when the cap binds)','',.false.)
     call reg%add('IGLOO-Numerics','max-reflections',d_i(3),'10000', &
       'A parcel is dropped after this many reflections at boundary faces; read again from input.ini at every '// &
       'sweep, a value below 1 keeps the one in force','',.false.)
@@ -119,9 +139,9 @@ contains
       'Newton, Stokes, Schlichting, Schiller-Naumann, Chang, Wen-Yu, Putnam, '// &
       'Clift-Gauvin, Morsi-Alexander, Carlson-Hoglund, Henderson, Crowe, Hermsen, NoDrag',.true.)
     call reg%add('IGLOO-Physics','heat-transfer',d_s(7),'-', &
-      'Nusselt number law; NoHeat = Nu 0, no convective heat exchange (while evaporating, ASM and TC '// &
-      'replace it with their own gas-side heat rate)', &
-      'JAXA1, JAXA2, JAXA3, JAXA4, Ranz-Marshall, Kavanau-Drake, NoHeat',.true.)
+      'Nusselt number law; Stokes = Nu 2, conduction only; NoHeat = Nu 0, no convective heat exchange (while '// &
+      'evaporating, ASM and TC replace it with their own gas-side heat rate)', &
+      'JAXA1, JAXA2, JAXA3, JAXA4, Ranz-Marshall, Kavanau-Drake, Stokes, NoHeat',.true.)
     call reg%add('IGLOO-Physics','evaporation',d_s(8),'none', &
       'Evaporation model; one word for all the materials, or one per material','none, d2-law, CEM, CEM-B, ASM, TC',.false.)
     call reg%add('IGLOO-Physics','combustion',d_s(27),'none', &

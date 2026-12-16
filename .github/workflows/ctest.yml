@@ -107,7 +107,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     # gfortran with Ubuntu's MPI library (Open MPI): the build with USE_MPI=ON and the mpi label, which the job above
     # does not register; every mpi case asserts the rank count the solver reports. Its checkers import the standard
-    # library only.
+    # library, and numpy where they read binary particle files (mpi-particle-binary, through scripts/igloo_particles.py).
     runs-on: ubuntu-24.04
 
     steps:
@@ -120,7 +120,7 @@ jobs:
         run: |
           sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d | xargs -0r sudo rm -f
           sudo apt-get update
-          sudo apt-get install -y gfortran libopenmpi-dev openmpi-bin
+          sudo apt-get install -y gfortran libopenmpi-dev openmpi-bin python3-numpy
 
       - name: Configure
         run: |

@@ -11,10 +11,15 @@
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ solid-box-dcell/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
 #   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
-#   repeatability/      two-sweep gates (twosweep driver): 16 cases
+#   repeatability/      two-sweep gates (twosweep driver): 16 cases; out-sweep, out-sweep-wall, out-sweep-stop (outsweep driver)
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
-#                       exchange-absorb-ord2-off (e2e)
+#                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
+#                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
+#                       offer,offer-ord2,offer-drag,offer-cap,begin,sequence,stages,pop-cells,offer-gas,pop-binary,
+#                       radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,restart,out-tag,
+#                       out-midstep,exit-binary,snapshot,wall,wall-restart}; ta-refuse-* (17 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
+#                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases
 #
 # Run everything via ../test.sh (it builds this tree's IGLOO, which every e2e case runs, and publishes it to bin/).
@@ -316,6 +321,25 @@ set_tests_properties(test_tec_write PROPERTIES
 # 355828 of the 3e6 plausible records; with the compilers' -0.0 rules exchanged, the sign of a value that rounds to
 # zero dropped or the integers' sign dropped: every descriptor the rule touches.
 igloo_unit_test(test_fmt               infrastructure/fmt                "unit;infrastructure;io")
+# The binary particle rows word for word (particle-format = binary): a header and two parcel blocks written through
+# IGLOO_records into ka-outloc.bin, read back as bytes, then through scripts/igloo_particles.py (check_ka.py).
+add_executable(test_particle_bin infrastructure/particle-binary/test_particle_bin.f90)
+target_link_libraries(test_particle_bin PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(test_particle_bin PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(test_particle_bin PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(test_particle_bin PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+add_test(NAME test_particle_bin
+    COMMAND bash -c "rm -rf particle-binary && mkdir particle-binary && cd particle-binary && ${CMAKE_CURRENT_BINARY_DIR}/test_particle_bin && python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/infrastructure/particle-binary/check_ka.py ."
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(test_particle_bin PROPERTIES LABELS "unit;infrastructure;io")
 
 # ---------- two-sweep repeatability harness -----------------------------------
 # Drives one pinned population through solve() TWICE. Every other case in the suite is
@@ -335,6 +359,31 @@ if(USE_OPENMP)
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
+# stepdrive plays a gas solver's coupler against IGLOO's time-accurate population and step interface
+# (src/lib/coupling/IGLOO_Mod_Step.f90) on a frozen gas; its cases are tests/coupling/step-*.
+add_executable(stepdrive support/stepdrive.f90)
+target_link_libraries(stepdrive PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(stepdrive PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(stepdrive PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(stepdrive PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+# A stepdrive case: the driver run(s) and the oracle are the case's check.py (it gets the driver's path).
+function(igloo_step_case name casedir labels)
+    add_test(NAME ${name}
+        COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; python3 -B check.py ${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
+    set_tests_properties(${name} PROPERTIES
+        LABELS "${labels}"
+        ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M;IGLOO_ERROR_STOP_RC=${IGLOO_ERROR_STOP_RC}"
+        TIMEOUT 600)
+endfunction()
 
 # Repeatability case: run the harness in an ISOLATED case dir, then the shared oracle.
 # The dirs under repeatability/ symlink INPUT to their parent e2e case (as khrt-e2e-euler
@@ -481,6 +530,46 @@ igloo_twosweep_case(repeat-burn-box-residue repeatability/burn-box-residue
 # only: sweep 1's euler1 2.6e-2, source 9.4e-5 of the scale from sweep 0's.
 igloo_twosweep_case(repeat-chimera-shift repeatability/chimera-shift
                     "e2e;repeatability;chimera" "")
+# out-sweep, out-sweep-wall: the non-writing sweep of set_output (support/outsweep.f90): sweeps written, not written,
+# written, then a reference run in ref-all/ with every sweep written; the non-writing sweep's arrays and printed lines
+# and the written sweeps' files are the reference's same sweep, byte for byte. One thread: the grid sums are ATOMIC
+# updates. RED with the outloc open ungated (the run aborts), a planted one-ulp source change (S2: 1 value), the
+# sizing pass skipped (S6) and partFileName without its tag (S5: no -s2 or -n particle file).
+add_executable(outsweep support/outsweep.f90)
+target_link_libraries(outsweep PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(outsweep PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(outsweep PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(outsweep PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+igloo_rc_gate(_outsweep_gate outsweep)
+function(igloo_outsweep_case name casedir kinds grids)
+    add_test(NAME ${name}
+        COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT ref-all; mkdir -p OUTPUT ref-all/OUTPUT; ln -s ../INPUT ref-all/INPUT; ln -s ../input.ini ref-all/input.ini; ${CMAKE_CURRENT_BINARY_DIR}/outsweep 1>run_out.txt 2>run_err.txt; ${_outsweep_gate}; cd ref-all; ${CMAKE_CURRENT_BINARY_DIR}/outsweep all 1>run_out.txt 2>run_err.txt; ${_outsweep_gate}; cd ..; python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_outsweep.py A ${kinds} ${grids}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
+    set_tests_properties(${name} PROPERTIES
+        LABELS "e2e;repeatability;io"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+endfunction()
+igloo_outsweep_case(out-sweep repeatability/out-sweep trajectories,outloc,planes,snapshot,scatter,injection source,euler1)
+igloo_outsweep_case(out-sweep-wall repeatability/out-sweep-wall trajectories,outloc,scatter,injection source,wall)
+# out-sweep-stop: a parcel that never leaves stops the run in a sweep without files as in a written one (its rows
+# counted, not stored); the stop is the oracle, so the exit codes go to OUTPUT/rc.txt instead of the rc gate.
+# RED: rec_push and rec_emit returning at once in a sweep without files (the parcel runs on, sweep 1 stops).
+add_test(NAME out-sweep-stop
+    COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT ref-all; mkdir -p OUTPUT ref-all/OUTPUT; ln -s ../INPUT ref-all/INPUT; ln -s ../input.ini ref-all/input.ini; ${CMAKE_CURRENT_BINARY_DIR}/outsweep first 1>run_out.txt 2>run_err.txt; echo $? > OUTPUT/rc.txt; cd ref-all; ${CMAKE_CURRENT_BINARY_DIR}/outsweep all 1>run_out.txt 2>run_err.txt; echo $? > OUTPUT/rc.txt; cd ..; python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_outsweep_stop.py"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/repeatability/out-sweep-stop")
+set_tests_properties(out-sweep-stop PROPERTIES
+    LABELS "e2e;repeatability;io"
+    ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+    TIMEOUT 300)
 # docs/user/reference/registry.md is DocGen OUTPUT that is also TRACKED, so it can silently
 # disagree with the registry it documents. Regenerate
 # into the build tree and diff. Kind 8 (contract meta-test): no physics, no figure.
@@ -897,6 +986,80 @@ foreach(_case absorb-ord2 absorb-ord2-off remove-ord2)
         ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M"
         TIMEOUT 600)
 endforeach()
+# Time-accurate refusals (src/lib/Lib_INI.f90 check_time_accurate, read_time_accurate; obj_IGLOO setup_static, solve)
+igloo_refusal_case(ta-refuse-word      coupling/ta-refuse-word      "IGLOO: [IGLOO-Numerics] time-accurate must be true or false" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-tol       coupling/ta-refuse-tol       "IGLOO: [IGLOO-Numerics] step-tolerance must be a number > 0" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-euler     coupling/ta-refuse-euler     "IGLOO: [IGLOO-Numerics] time-accurate = true writes the coupling source only" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-body      coupling/ta-refuse-body      "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Physics] body-accel" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-probe     coupling/ta-refuse-probe     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-steadypop coupling/ta-refuse-steadypop "IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-wedge     coupling/ta-refuse-wedge     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-time-end  coupling/ta-refuse-time-end  "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end" "unit;coupling;refusal")
+# The time-accurate population (src/lib/IGLOO_Mod_Population.f90; driver support/stepdrive.f90)
+igloo_step_case(step-pop coupling/step-pop "e2e;coupling;time-accurate")
+igloo_refusal_case(ta-refuse-outside coupling/ta-refuse-outside "the parcel lies outside the domain" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-model   coupling/ta-refuse-model   "IGLOO: [IGLOO-Numerics] time-accurate = true takes drag and heat only (ODE model 1)" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-solve   coupling/ta-refuse-solve   "IGLOO: [IGLOO-Numerics] time-accurate = true: solve is the steady sweep" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-group   coupling/ta-refuse-group   "is not a group of material A" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-group-word coupling/ta-refuse-group-word "is not a group of material A" "unit;coupling;refusal")
+igloo_step_case(step-pop-nogroup coupling/step-pop-nogroup "e2e;coupling;time-accurate")
+igloo_refusal_case(ta-refuse-header  coupling/ta-refuse-header  "the header line must be 'material x y z u v w T d N' or 'material group x y z u v w T d N'" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-tokens  coupling/ta-refuse-tokens  "10 tokens (material x y z u v w T d N), found 11" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-comma   coupling/ta-refuse-comma   "blank-separated tokens only" "unit;coupling;refusal")
+# The step interface (src/lib/coupling/IGLOO_Mod_Step.f90): order, books, offer, a step not given, time zero
+igloo_step_case(step-order-slip  coupling/step-order-slip  "e2e;coupling;time-accurate")
+igloo_step_case(step-order-heat  coupling/step-order-heat  "e2e;coupling;time-accurate")
+igloo_step_case(step-books       coupling/step-books       "e2e;coupling;time-accurate")
+igloo_step_case(step-books-ord2  coupling/step-books-ord2  "e2e;coupling;time-accurate")
+igloo_step_case(step-offer       coupling/step-offer       "e2e;coupling;time-accurate")
+# The gas-order-2 offer against the coupled system's spectral radius: dual cells, a block interface, the ghost ring
+igloo_step_case(step-offer-ord2  coupling/step-offer-ord2  "e2e;coupling;time-accurate")
+# The drag factor of the offer under laws other than Stokes: one step's error within the tolerance
+igloo_step_case(step-offer-drag  coupling/step-offer-drag  "e2e;coupling;time-accurate")
+# r1 capped per stage count (the parcel enthalpy within 1 % of the slip kinetic energy per step), with a notice
+igloo_step_case(step-offer-cap   coupling/step-offer-cap   "e2e;coupling;time-accurate")
+igloo_step_case(step-begin       coupling/step-begin       "unit;coupling;refusal")
+# The call sequence: Stage, Events and End each stop when no step has begun (after a completed one)
+igloo_step_case(step-sequence    coupling/step-sequence    "unit;coupling;refusal")
+# The offer and the step share the stage count: a step offered for 3 stages and begun with 1 stops
+igloo_step_case(step-stages      coupling/step-stages      "unit;coupling;refusal")
+# A binary population of another mesh (a cell out of range, a parcel outside its cell) is refused when read
+igloo_step_case(step-pop-cells   coupling/step-pop-cells   "unit;coupling;refusal")
+# The offer stops on a gas it cannot rate (a NaN or non-positive temperature, a NaN conductivity) in a parcel's cell
+igloo_step_case(step-offer-gas   coupling/step-offer-gas   "unit;coupling;refusal")
+# A binary population named by [IGLOO-Parameters] population starts a new run: its exit records replaced
+igloo_step_case(step-pop-binary  coupling/step-pop-binary  "e2e;coupling;time-accurate")
+# A radiating material: the linearised radiation in the offer, the exact one in the stage, the books
+igloo_step_case(step-radiation   coupling/step-radiation   "e2e;coupling;time-accurate")
+# A parcel no cell holds at the end of a step: bc 0 in the exit records and one warning for the step
+igloo_step_case(step-lost        coupling/step-lost        "e2e;coupling;time-accurate")
+# Which gas a stage reads: past a 101 and a 201 face (a replica at gas order 1), the order at gas order 2
+igloo_step_case(step-stage-gas   coupling/step-stage-gas   "e2e;coupling;time-accurate")
+# The run's clock: set_time, run_time, the parcels' simulation time across a restart and the population key
+igloo_step_case(step-clock       coupling/step-clock       "e2e;coupling;time-accurate")
+igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
+# End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
+igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")
+igloo_step_case(step-events-e2   coupling/step-events-e2   "e2e;coupling;time-accurate")
+igloo_step_case(step-events-e2s  coupling/step-events-e2s  "e2e;coupling;time-accurate")
+# Restart identity: 10 + 10 steps through a binary population file = 20 steps in one go (one thread)
+igloo_step_case(step-restart     coupling/step-restart     "e2e;coupling;time-accurate")
+# The outputs of a time-accurate run: set_output's choice and tag (stepdrive out); a writeout inside a step stops
+igloo_step_case(step-out-tag     coupling/step-out-tag     "e2e;coupling;time-accurate")
+igloo_step_case(step-out-midstep coupling/step-out-midstep "unit;coupling;refusal")
+# Binary exit records: one header, rows appended on a continuation, the text file through igloo_particles.py
+igloo_step_case(step-exit-binary coupling/step-exit-binary "e2e;coupling;time-accurate")
+# The parcels in flight at every output (snapshot files), text and binary, against the population and a closed form
+igloo_step_case(step-snapshot    coupling/step-snapshot    "e2e;coupling;time-accurate")
+# The wall file of a time-accurate run: window-averaged rates of [IGLOO-Erosion], conserved, thread-independent, over
+# windows of unequal steps
+igloo_step_case(step-wall        coupling/step-wall        "e2e;coupling;time-accurate")
+# The wall window through a binary population file: a restart inside a window and at a window's end, a version-1 file
+igloo_step_case(step-wall-restart coupling/step-wall-restart "e2e;coupling;time-accurate")
+# Wall impacts on two faces of two blocks (a side face, a rotated block) and on a planar 2-D deck; a window naming a
+# face twice
+igloo_step_case(step-wall-faces  coupling/step-wall-faces  "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")
@@ -1778,9 +1941,28 @@ igloo_e2e_case(traj-variables infrastructure/traj-variables "e2e;infrastructure;
 # A traj-variables token that names no group stops the run.
 igloo_refusal_case(refuse-traj-variables-token infrastructure/traj-variables-token
                    "IGLOO: unknown traj-variables token" "e2e;refusal;infrastructure;io")
+# A particle-format value that names no format stops the run.
+igloo_refusal_case(refuse-particle-format-token infrastructure/refusals/particle-format-token
+                   "IGLOO: [IGLOO-IO] particle-format must be ascii or binary" "e2e;refusal;infrastructure;io")
+# A field-format value that names no format stops the run; field-format = szplt stops a build without TecIO at the
+# input read, and in a build with TecIO writes source.szplt (field-format-szplt).
+igloo_refusal_case(refuse-field-format-token infrastructure/refusals/field-format-token
+                   "IGLOO: [IGLOO-IO] field-format must be ascii or szplt" "e2e;refusal;infrastructure;io")
+if(USE_TECIO)
+    igloo_e2e_case(field-format-szplt infrastructure/refusals/field-format-szplt "e2e;infrastructure;io")
+else()
+    igloo_refusal_case(refuse-field-format-szplt infrastructure/refusals/field-format-szplt
+                       "IGLOO: [IGLOO-IO] field-format = szplt needs a build with TecIO (USE_TECIO=ON)"
+                       "e2e;refusal;infrastructure;io")
+endif()
 # injection-records: wall-flux's box and streams: injection-<mat>.dat, one zone per group, every record its stream's
 # [IGLOO-BC] state, m_p, npdot and ID; ref-off/ (out-injection = off): no injection file, the same exit records.
 igloo_e2e_case(injection-records infrastructure/injection-records "e2e;infrastructure;io")
+# particle-format: tab-e2e's box, every particle stream; its text files against particle-format = binary run into
+# ref-binary/ and, at one thread, ref-binary-omp1/: rows at the text's print precision, zones, --to-tec, size, bytes.
+igloo_e2e_case(particle-format infrastructure/particle-format "e2e;infrastructure;io")
+# three runs (the text deck at 5 threads, the binary siblings at 5 and at 1): threads-tab-e2e's limit
+set_tests_properties(particle-format PROPERTIES TIMEOUT 900)
 
 # vv-order, check-order: the V&V figures (verify.py) and the printouts of the gates that pick parcels (check.py) are
 # the same whatever the order of the records of each zone of the .dat files and of a trajectory file's zones
@@ -1877,6 +2059,15 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
         LABELS "e2e;mpi;combustion;consistency"
         ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
         TIMEOUT 900)
+    # the binary particle files (particle-format = binary) on mpi/consistency's deck: 1 vs 4 ranks, the same bytes
+    add_test(NAME mpi-particle-binary
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
+                                   "$<TARGET_FILE:IGLOO>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/particle-binary")
+    set_tests_properties(mpi-particle-binary PROPERTIES
+        LABELS "e2e;mpi;infrastructure;consistency"
+        ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
     # the same gate on the chimera overlap mirror (chimera-2blk-mollify, and its half-shifted sibling): the fields and
     # the mirrored-total lines the root prints must not depend on the decomposition (the mirror acts on rank-summed fields)
     foreach(_c chimera chimera-shift)
@@ -1893,6 +2084,14 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     # default collectives and with its ring allreduce (I_MPI_ADJUST_ALLREDUCE=8; Open MPI's coll_tuned algorithm 4
     # under use_dynamic_rules), and within 1e-12 of n = 1. Fixture: the 1672-parcel vortex cloud (every cell fed by
     # every rank); check.py sets one thread per rank itself.
+    # A time-accurate run on two ranks: refused at set-up (the step interface runs on one rank); the rank witness first
+    add_test(NAME mpi-ta-refuse-ranks
+        COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 $<TARGET_FILE:IGLOO> 1>run_out.txt 2>run_err.txt; echo $? > rc.txt; python3 -B check.py"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/ta-refuse-ranks")
+    set_tests_properties(mpi-ta-refuse-ranks PROPERTIES
+        LABELS "unit;mpi;refusal"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 120)
     add_test(NAME mpi-determinism
         COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
                                    "$<TARGET_FILE:IGLOO>"

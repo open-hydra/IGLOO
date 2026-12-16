@@ -1,0 +1,1111 @@
+!> One shared time step of a time-accurate IGLOO with a gas solver, stage by stage (ODE model 1: drag and heat).
+!
+!  The gas solver's step, for one coupling step: the gas at t^n handed (as for a sweep) -> next_step -> give_step ->
+!  Shared_Step_Begin -> for k = 1 .. n: [the gas of stage state k-1 handed, k > 1] -> Shared_Step_Stage(k) ->
+!  (k = n: Shared_Step_Events) -> the gas's own stage k -> Shared_Step_End. Every call is made outside parallel
+!  regions and opens its own. After Shared_Step_Stage(k), igloo%source holds stage k's rates on geometry cells
+!  [N, W; mass 0], read through gas_rate and exchange_rate (IGLOO_Mod_Exchange).
+!
+!  Each parcel's conserved state U = (x, P = M v, E = M (h + |v|^2/2)) advances in the gas solver's Shu-Osher rows:
+!  U_k = U_0 + c_k (U_(k-1) - U_0 + dt R(U_(k-1))), c = (1), (1, 1/2), (1, 1/4, 2/3).
+module IGLOO_Mod_Step
+  use, intrinsic :: iso_fortran_env, only: R8 => real64
+  use IGLOO_module, only: obj_IGLOO
+  implicit none
+  private
+  public :: time_accurate, set_time, run_time, next_step, give_step
+  public :: Shared_Step_Begin, Shared_Step_Stage, Shared_Step_Events, Shared_Step_End
+  public :: write_population, read_population, take_removed, relaxation_time, parcel_totals
+
+  !> What the burn-out of a cell removed: mass [kg], momentum [kg m/s], energy [J] (zero: no parcel loses mass)
+  type, public :: removed_t
+    real(R8) :: mass = 0._R8
+    real(R8) :: momentum(3) = 0._R8
+    real(R8) :: energy = 0._R8
+  end type removed_t
+
+  !> The Shu-Osher rows, row n for n stages (MOSE's and ICE's)
+  real(R8), parameter :: RKC(3,3) = reshape([1._R8, 0._R8,  0._R8,        &
+                                             1._R8, 0.5_R8, 0._R8,        &
+                                             1._R8, 0.25_R8, 2._R8/3._R8], [3,3], order=[2,1])
+  !> The gas slots of a sample (rho, u(3), T, mu, gamma, R, k, the material's fraction)
+  integer, parameter :: NG = 10
+  !> The Reynolds number at which a parcel without slip takes its drag time
+  real(R8), parameter :: RE_FLOOR = 1.e-6_R8
+  !> Mirror rounds of a stage lookup or an end-of-step relocation
+  integer, parameter :: MAX_ROUNDS = 3
+  !> The drag factor's table: nodes Re_i = 10**(RE_LG0 + (i - 0.5)/RE_NPD), i = 1 .. RE_NN
+  integer,  parameter :: RE_NPD = 200, RE_NN = 2800
+  real(R8), parameter :: RE_LG0 = -6._R8
+  !> At node i the largest 1 + dln(Cd Re)/dln Re of the drag law over the nodes up to i, at least 1 (first offer)
+  real(R8), allocatable :: dragTab(:)
+  !> The largest r1 per stage count: one step keeps the parcel enthalpy within 1 % of the slip kinetic energy
+  real(R8), parameter :: R1CAP(3) = [0.1_R8, 0.4472135954999579_R8, 0.4631302700374247_R8]
+  !> A notice per stage count when the cap first binds
+  logical :: capTold(3) = .false.
+
+  !> Per geometry cell of a block (dual cell at gas order 2): the largest parcel rate and the sum of the gas-side rates
+  type :: cellRates
+    real(R8), allocatable :: mx(:,:,:,:), sm(:,:,:,:)
+  end type cellRates
+
+contains
+
+  !> [IGLOO-Numerics] time-accurate.
+  logical function time_accurate(igloo)
+    use IGLOO_variables, only: timeAccurate
+    type(obj_IGLOO), intent(in) :: igloo
+    time_accurate = timeAccurate
+  end function time_accurate
+
+
+  !> The run's simulation time [s], given by the parent before the first step (after setup and read_population):
+  !  the clock, and the time of every parcel a text population gave; a binary population's time must agree.
+  subroutine set_time(igloo, time)
+    use IGLOO_variables, only: timeAccurate
+    use IGLOO_Mod_MPI,   only: stop_text
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    type(obj_IGLOO), intent(inout) :: igloo
+    real(R8),        intent(in)    :: time
+    character(len=160) :: msg
+    integer :: m, g, ip
+
+    if (.not. timeAccurate) error stop 'IGLOO: set_time: [IGLOO-Numerics] time-accurate is false'
+    if (.not. (ieee_is_finite(time) .and. time >= 0._R8)) error stop 'IGLOO: set_time: the time must be finite and >= 0'
+    if (igloo%taStep > 0) error stop 'IGLOO: set_time: a step has begun (the clock advances with the steps)'
+    igloo%taTimeSet = .true.
+    if (igloo%taClockFixed) then
+      if (.not. sameTime(time, igloo%taClock)) then
+        write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: set_time: ', time, ' s is not the binary population''s time ', &
+          igloo%taClock, ' s'
+        call stop_text(trim(msg))
+      endif
+      return
+    endif
+    igloo%taClock = time
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          gr%particle(ip)%time = time; gr%particle(ip)%timeOld = time
+        enddo
+        end associate
+      enddo
+    enddo
+  end subroutine set_time
+
+
+  !> The run's clock [s]: set_time's time or the binary population's, advanced by every step that ended.
+  real(R8) function run_time(igloo)
+    type(obj_IGLOO), intent(in) :: igloo
+    run_time = igloo%taClock
+  end function run_time
+
+
+  !> Two times equal to round-off (1e-12 relative).
+  logical function sameTime(a, b)
+    real(R8), intent(in) :: a, b
+    sameTime = abs(a - b) <= 1.e-12_R8*max(abs(a), abs(b))
+  end function sameTime
+
+
+  !> The largest step [s] IGLOO takes with a gas solver of nStages stages, on the gas handed last: r1 / rate_c,
+  !  smallest over the cells parcels load (gas order 2: the cells of their dual cells), rate_c the larger of the slip
+  !  and the heat bound; huge(1._R8) when no parcel bounds it. Writes the offer record and, between steps, part%igas.
+  real(R8) function next_step(igloo, nStages) result(dt)
+    use IGLOO_variables, only: timeAccurate, stepTol, nb, ord2, mesh2D
+    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
+    type(obj_IGLOO), intent(inout) :: igloo
+    integer,         intent(in)    :: nStages
+    real(R8), allocatable :: rt(:,:)
+    type(cellRates), allocatable :: cr(:)
+    integer,  allocatable :: dl(:,:)
+    real(R8) :: r1, rate, q(2), reMax, fd
+    integer  :: m, g, ip, b, i, j, k, n(3)
+    logical  :: fresh
+
+    dt = huge(1._R8)
+    if (.not. timeAccurate) return
+    if (nStages < 1 .or. nStages > 3) error stop 'IGLOO: next_step: the gas solver''s stages must be 1, 2 or 3'
+    r1 = min(1._R8, (real(factorial(nStages + 1), R8)*stepTol)**(1._R8/real(nStages + 1, R8)))
+    if (r1 > R1CAP(nStages)) then
+      r1 = R1CAP(nStages)
+      if (mpi_is_root .and. .not. capTold(nStages)) write(*,'(A,ES10.3,A,I0,A,F6.4,A)') ' [IGLOO] step-tolerance ', &
+        stepTol, ': the step bound of a ', nStages, '-stage step takes r1 = ', r1, &
+        ' (one step keeps the parcel enthalpy within 1 % of the slip kinetic energy)'
+      capTold(nStages) = .true.
+    endif
+    allocate(cr(nb))
+    do b = 1, nb
+      n = [igloo%geoblock(b)%Nx, igloo%geoblock(b)%Ny, igloo%geoblock(b)%Nz]
+      !> at gas order 2 the sums are the dual cells'
+      if (ord2) n = [n(1) + 1, n(2) + 1, merge(1, n(3) + 1, mesh2D)]
+      allocate(cr(b)%mx(2, n(1), n(2), n(3)))
+      allocate(cr(b)%sm(2, n(1), n(2), n(3)))
+      cr(b)%mx = 0._R8; cr(b)%sm = 0._R8
+    enddo
+    !> no step in progress: the parcels are at the start of the step this offer is for
+    fresh = igloo%taStage == 0
+    reMax = -1._R8
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g), mat => igloo%material(m))
+        if (gr%nactive == 0) cycle
+        if (allocated(rt)) deallocate(rt)
+        if (allocated(dl)) deallocate(dl)
+        allocate(rt(5, gr%nactive))
+        allocate(dl(3, gr%nactive))
+        !$OMP PARALLEL DO SCHEDULE(STATIC)
+        do ip = 1, gr%nactive
+          rt(:, ip) = 0._R8
+          dl(:, ip) = gr%particle(ip)%i(2:4)
+          if (gr%particle(ip)%time < 0._R8) cycle
+          rt(:, ip) = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, mat%cpTab, mat%epsTab)
+          if (ord2) then
+            dl(:, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3))
+            if (fresh) gr%particle(ip)%igas = dl(:, ip)
+          endif
+        enddo
+        !$OMP END PARALLEL DO
+        call region_fail_check()
+        !> the cell sums in slot order (dual cells at gas order 2): the same offer at every thread count
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          b = gr%particle(ip)%i(1); i = dl(1, ip); j = dl(2, ip); k = dl(3, ip)
+          cr(b)%mx(1, i, j, k) = max(cr(b)%mx(1, i, j, k), rt(1, ip))
+          cr(b)%mx(2, i, j, k) = max(cr(b)%mx(2, i, j, k), rt(3, ip))
+          cr(b)%sm(1, i, j, k) = cr(b)%sm(1, i, j, k) + rt(2, ip)
+          cr(b)%sm(2, i, j, k) = cr(b)%sm(2, i, j, k) + rt(4, ip)
+          reMax = max(reMax, rt(5, ip))
+        enddo
+        end associate
+      enddo
+    enddo
+    if (ord2) call dualSums(igloo, cr)
+    !> the slip channel's factor, the drag law's upper limit up to the largest Reynolds number of the parcels
+    fd = dragFactor(reMax)
+    !> one loop nest per gas order: a branch on it inside the nest is miscompiled by ifx 2023.1 at -O3
+    if (ord2) then
+      do b = 1, nb
+        do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
+          q = cellBound(igloo%gasblock(b), igloo%geoblock(b), cr(b), i, j, k)
+          rate = max(fd*q(1), q(2))
+          if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
+        enddo; enddo; enddo
+      enddo
+    else
+      do b = 1, nb
+        do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
+          rate = max(fd*(cr(b)%mx(1, i, j, k) + cr(b)%sm(1, i, j, k)), cr(b)%mx(2, i, j, k) + cr(b)%sm(2, i, j, k))
+          if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
+        enddo; enddo; enddo
+      enddo
+    endif
+    igloo%offerDt     = dt
+    igloo%offerStep   = igloo%taStep + 1
+    igloo%offerStages = nStages
+  end function next_step
+
+
+  !> Take dt for the next step, or say why not (why = '' when taken).
+  subroutine give_step(igloo, dt, why)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use IGLOO_variables, only: timeAccurate
+    type(obj_IGLOO), intent(inout) :: igloo
+    real(R8),        intent(in)    :: dt
+    character(len=:), allocatable, intent(out) :: why
+
+    if (.not. timeAccurate) then
+      why = 'IGLOO is not time-accurate'
+    elseif (.not. (ieee_is_finite(dt) .and. dt > 0._R8)) then
+      why = 'the step is not a positive finite number'
+    elseif (igloo%offerStep /= igloo%taStep + 1) then
+      why = 'next_step has not given the step IGLOO can take'
+    elseif (dt - igloo%offerDt > 1.e-12_R8*igloo%offerDt) then
+      why = 'the step is longer than IGLOO can take (next_step)'
+    else
+      why = ''
+      igloo%givenDt   = dt
+      igloo%givenStep = igloo%taStep + 1
+    endif
+  end subroutine give_step
+
+
+  !> Start the step give_step accepted: its index, its stages, each parcel's U_0 and step-start state.
+  subroutine Shared_Step_Begin(igloo, nStages)
+    use IGLOO_variables, only: timeAccurate, absColumns, sourceSwitch, eulerSwitch
+    use IGLOO_Mod_MPI,   only: stop_text
+    type(obj_IGLOO), intent(inout) :: igloo
+    integer,         intent(in)    :: nStages
+    integer :: m, g, ip
+    character(len=120) :: msg
+
+    if (.not. timeAccurate) error stop 'IGLOO: Shared_Step_Begin: [IGLOO-Numerics] time-accurate is false'
+    if (igloo%givenStep /= igloo%taStep + 1) &
+      error stop 'IGLOO: Shared_Step_Begin: give_step has not accepted a step for this step (next_step, give_step first)'
+    if (nStages < 1 .or. nStages > 3) error stop 'IGLOO: Shared_Step_Begin: the stages must be 1, 2 or 3'
+    if (nStages /= igloo%offerStages) then
+      write(msg, '(A,I0,A,I0)') 'IGLOO: Shared_Step_Begin: the step was offered for ', igloo%offerStages, &
+        ' stages (next_step), begun with ', nStages
+      call stop_text(trim(msg))
+    endif
+    if (igloo%taStage /= 0) error stop 'IGLOO: Shared_Step_Begin: the previous step has not ended (Shared_Step_End)'
+    if (absColumns) error stop 'IGLOO: a time-accurate run takes no absorption or removal'
+    igloo%taStep   = igloo%taStep + 1
+    igloo%taDt     = igloo%givenDt
+    igloo%taStages = nStages
+    igloo%taEvents = .false.
+    sourceSwitch = .true.
+    eulerSwitch  = .false.
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        !> no associate on a parcel inside the region: ifx loses its writes there
+        !$OMP PARALLEL DO SCHEDULE(STATIC)
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          gr%particle(ip)%taU0 = gr%particle(ip)%taU
+          gr%particle(ip)%oldstate(1:6) = gr%particle(ip)%stateVar(1:6)
+          gr%particle(ip)%timeOld = gr%particle(ip)%time
+          gr%particle(ip)%iold = gr%particle(ip)%i
+        enddo
+        !$OMP END PARALLEL DO
+        end associate
+      enddo
+    enddo
+  end subroutine Shared_Step_Begin
+
+
+  !> Stage k: every parcel's rates at U_(k-1) against the gas handed last, their deposit into igloo%source (zeroed
+  !  first, geometry cells on return), and U_k.
+  subroutine Shared_Step_Stage(igloo, k)
+    use IGLOO_variables,  only: ord2, nb
+    use IGLOO_data_block, only: fillGhostPartners, combineInterfaceDual
+    use IGLOO_allocation, only: allocateAccumulators
+    use IGLOO_IC,         only: initialize_fields
+    use IGLOO_Mod_MPI,    only: region_fail_check
+    type(obj_IGLOO), intent(inout) :: igloo
+    integer,         intent(in)    :: k
+    integer  :: m, g, ip, b
+    real(R8) :: c
+
+    if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Stage: no step has begun (Shared_Step_Begin first)'
+    if (k /= igloo%taStage + 1 .or. k > igloo%taStages) error stop 'IGLOO: Shared_Step_Stage: stages out of order'
+    c = RKC(igloo%taStages, k)
+    !> the gas of this stage: the ghost ring from the interior the coupler wrote
+    if (ord2) then
+      do b = 1, nb
+        call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
+      enddo
+      call fillGhostPartners(igloo%gasblock, igloo%geoblock)
+    endif
+    !> stage k's deposit from zero, at the deposit shape (dual cells at gas order 2)
+    do b = 1, nb
+      if (allocated(igloo%source(b)%sourceMass)) deallocate(igloo%source(b)%sourceMass)
+      if (allocated(igloo%source(b)%sourceMom))  deallocate(igloo%source(b)%sourceMom)
+      if (allocated(igloo%source(b)%sourceEn))   deallocate(igloo%source(b)%sourceEn)
+    enddo
+    call allocateAccumulators(igloo%source, igloo%euler, .true., .false.)
+    call initialize_fields(igloo%source, igloo%euler, .true., .false.)
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g), mat => igloo%material(m))
+        if (gr%nactive == 0) cycle
+        !> the group's right-hand-side set-up, outside the parallel region
+        call gr%setup_particleODE(1, 0)
+        !$OMP PARALLEL DO SCHEDULE(DYNAMIC)
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          call stageParcel(gr%particle(ip), c, igloo%taDt, k, igloo%geoblock, igloo%gasblock, igloo%source, &
+                           mat%hTab, mat%rhoTab, mat%epsTab)
+        enddo
+        !$OMP END PARALLEL DO
+        call region_fail_check()
+        end associate
+      enddo
+    enddo
+    !> the steady path's reduction to geometry cells, without the mollifier
+    if (allocated(igloo%classes)) call combineInterfaceDual(igloo%source, igloo%euler, igloo%classes, igloo%gasblock)
+    do b = 1, nb
+      call igloo%source(b)%finalize(igloo%geoblock(b))
+    enddo
+    igloo%taStage = k
+  end subroutine Shared_Step_Stage
+
+
+  !> After the last stage: each parcel's boundary events on x^n -> x^(n+1), its time advanced by dt; a parcel that
+  !  leaves frees its slot and writes its exit record (OUTPUT/<prefix>outloc-<material>.dat, .bin: particle-format).
+  subroutine Shared_Step_Events(igloo)
+    use IGLOO_variables, only: IGLOO_phase_prefix, partBin
+    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root, stop_text
+    use IGLOO_records,   only: rec_setup, ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, ps_begin, &
+                               ps_end, ps_close, partIndex, STR_EXIT, L_EXIT_T
+    use IGLOO_Lib_Erosion, only: erosionOn
+    type(obj_IGLOO), intent(inout) :: igloo
+    type(partIndex) :: idx
+    logical, allocatable :: skip(:)
+    !> per slot: the wall cell its parcel left through (block, face, m, n; 0: none), its eroded mass and mass [kg]
+    integer,  allocatable :: hit(:,:)
+    real(R8), allocatable :: dep(:,:)
+    character(len=:), allocatable :: fname, twin, zone, vars, binHead, txtHead
+    character, parameter :: LF = achar(10)
+    integer :: m, g, ip, u, nLost
+    logical :: fresh, there, newFile, twinThere, fits
+
+    if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Events: no step has begun (Shared_Step_Begin first)'
+    if (igloo%taStage /= igloo%taStages .or. igloo%taEvents) &
+      error stop 'IGLOO: Shared_Step_Events: after the last stage, once a step'
+    call rec_setup()
+    nLost = 0
+    !> a new run replaces the files at its first step; a continued one (binary population read) appends rows. At its
+    !  first step the file must begin with this run's header, and the other particle-format's file must not hold
+    !  this run's exit records (a continuation in another format would leave them behind)
+    fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
+    vars = ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","M","Af","ID","time","bc","d<sub>p</sub>"'//LF
+    do m = 1, size(igloo%material)
+      fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(igloo%material(m)%matName)// &
+              merge('.bin', '.dat', partBin)
+      twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(igloo%material(m)%matName)// &
+              merge('.dat', '.bin', partBin)
+      zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' exits"'
+      inquire(file=fname, exist=there)
+      newFile = fresh .or. .not. there
+      if (igloo%taStep == 1 .and. igloo%taContinued) then
+        binHead = ps_head_bin(STR_EXIT, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, L_EXIT_T, zone)
+        txtHead = vars//zone//LF
+        if (there) then
+          if (partBin) then
+            fits = ps_head_fits(fname, binHead)
+          else
+            fits = ps_head_fits(fname, txtHead)
+          endif
+          if (.not. fits) call stop_text('IGLOO: '//fname//' holds no exit records of this run''s columns: '// &
+                                         'a continued run appends to it')
+        endif
+        inquire(file=twin, exist=twinThere)
+        if (twinThere) then
+          if (partBin) then
+            fits = ps_head_fits(twin, txtHead)
+          else
+            fits = ps_head_fits(twin, binHead)
+          endif
+          if (fits) call stop_text('IGLOO: '//twin//' holds exit records of this run in the other particle-format: '// &
+                                   'a continued run appends to '//fname//' (continue in that format, or move '//twin// &
+                                   ' aside)')
+        endif
+      endif
+      if (newFile) then
+        open(newunit=u, file=fname, access='stream', form='unformatted', status='replace')
+      else
+        open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append')
+      endif
+      call ps_open(STR_EXIT, u)
+      if (newFile) then
+        call ps_head(STR_EXIT, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, L_EXIT_T, zone)
+        call ps_text(STR_EXIT, zone//LF, 0, 0)
+      elseif (partBin) then
+        call ps_layout(STR_EXIT, L_EXIT_T)
+      endif
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        if (gr%nactive == 0) cycle
+        if (allocated(skip)) deallocate(skip, hit, dep)
+        allocate(skip(gr%nactive), hit(4, gr%nactive), dep(2, gr%nactive))
+        hit = 0; dep = 0._R8
+        do ip = 1, gr%nactive
+          skip(ip) = gr%particle(ip)%time < 0._R8
+        enddo
+        call ps_begin(1, gr%nactive, skip, g)
+        !$OMP PARALLEL DO SCHEDULE(DYNAMIC) REDUCTION(+:nLost)
+        do ip = 1, gr%nactive
+          if (skip(ip)) cycle
+          call eventsParcel(gr%particle(ip), ip, igloo%taDt, igloo%geoblock, igloo%material(m)%hTab, &
+                            igloo%material(m)%rhoTab, nLost, hit(:, ip), dep(:, ip))
+        enddo
+        !$OMP END PARALLEL DO
+        call region_fail_check()
+        call ps_end()
+        !> the wall impacts into the open window in slot order: the same sums at every thread count
+        if (erosionOn) then
+          do ip = 1, gr%nactive
+            if (hit(1, ip) > 0) call addImpact(igloo%wall, m, hit(:, ip), dep(:, ip))
+          enddo
+        endif
+        gr%nparticles = count(gr%particle(1:gr%nactive)%time >= 0._R8)
+        end associate
+      enddo
+      call ps_close(STR_EXIT, idx)
+    enddo
+    if (mpi_is_root .and. nLost > 0) write(*,'(A,I0,A,I0,A)') ' [WARNING] step ', igloo%taStep, ': ', nLost, &
+      ' parcel(s) whose end position no cell holds: ended, bc 0 in the exit records'
+    igloo%taEvents = .true.
+  end subroutine Shared_Step_Events
+
+
+  !> End the step: the offer and the accepted step are spent, no step is begun, the wall window is dt longer;
+  !  igloo%source keeps the last stage's rates.
+  subroutine Shared_Step_End(igloo)
+    type(obj_IGLOO), intent(inout) :: igloo
+    if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_End: no step has begun (Shared_Step_Begin first)'
+    if (igloo%taStage /= igloo%taStages .or. .not. igloo%taEvents) &
+      error stop 'IGLOO: Shared_Step_End: before the events of the step (Shared_Step_Events)'
+    igloo%taStage = 0
+    igloo%taStages = 0
+    igloo%taEvents = .false.
+    !> the same sum as each parcel's time (timeOld + dt in the events)
+    igloo%taClock = igloo%taClock + igloo%taDt
+    !> the wall window's duration: the steps' own sum (a clock difference would lose the clock's leading digits)
+    igloo%winSpan = igloo%winSpan + igloo%taDt
+  end subroutine Shared_Step_End
+
+
+  !> The population to path (binary, exact) at the run's clock, with [IGLOO-Erosion] the wall window too (version 2);
+  !  time: the parent's clock [s], equal to run_time.
+  subroutine write_population(igloo, path, time)
+    use IGLOO_Mod_Population, only: writePopulation
+    use IGLOO_Mod_MPI,        only: stop_text
+    use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
+    use IGLOO_data_block,     only: obj_wallblock
+    type(obj_IGLOO),  intent(in) :: igloo
+    character(len=*), intent(in) :: path
+    real(R8),         intent(in) :: time
+    type(obj_wallblock), allocatable :: last(:)
+    character(len=160) :: msg
+    if (.not. sameTime(time, igloo%taClock)) then
+      write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: write_population: time ', time, ' s is not the run''s clock ', &
+        igloo%taClock, ' s (run_time)'
+      call stop_text(trim(msg))
+    endif
+    if (.not. erosionOn) then
+      call writePopulation(igloo%material, path, igloo%taClock)
+    elseif (allocated(igloo%wallLast)) then
+      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, igloo%wallLast, igloo%winSpan, &
+                           igloo%lastSpan)
+    else
+      last = igloo%wall
+      call zeroWall(last)
+      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, last, igloo%winSpan, igloo%lastSpan)
+    endif
+  end subroutine write_population
+
+
+  !> The population from path, text or binary by its first bytes, replacing the parcels; time: the binary file's
+  !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
+  !  time is the clock (set_time's, if given before, to 1e-12) and, with [IGLOO-Erosion], its wall window goes on (a
+  !  file without one: the window opens empty here); a text file's parcels take the clock.
+  subroutine read_population(igloo, path, time, why)
+    use IGLOO_Mod_Population, only: readPopulation
+    use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
+    use IGLOO_Mod_MPI,        only: stop_text, mpi_is_root
+    type(obj_IGLOO),  intent(inout) :: igloo
+    character(len=*), intent(in)    :: path
+    real(R8),         intent(out)   :: time
+    character(len=:), allocatable, intent(out) :: why
+    character(len=160) :: msg
+    logical :: binary, hasWin
+    integer :: m, g, ip
+    if (.not. erosionOn) then
+      call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary)
+    else
+      if (.not. allocated(igloo%wallLast)) then
+        igloo%wallLast = igloo%wall
+        call zeroWall(igloo%wallLast)
+      endif
+      call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary, igloo%wall, igloo%wallLast, &
+                          igloo%winSpan, igloo%lastSpan, hasWin)
+      if (len(why) == 0 .and. .not. hasWin) then
+        call zeroWall(igloo%wall)
+        call zeroWall(igloo%wallLast)
+        igloo%winSpan = 0._R8; igloo%lastSpan = 0._R8
+        if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: '//path//' holds no wall window: '// &
+                                        'the wall window opens empty here'
+      endif
+    endif
+    igloo%taContinued = len(why) == 0 .and. binary
+    if (len(why) > 0) return
+    !> a binary file's parcels keep their times and its time is the clock; a text file's take the clock
+    igloo%taClockFixed = binary
+    if (binary) then
+      if (igloo%taTimeSet .and. .not. sameTime(time, igloo%taClock)) then
+        write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: read_population: the binary population''s time ', time, &
+          ' s is not set_time''s ', igloo%taClock, ' s'
+        call stop_text(trim(msg))
+      endif
+      igloo%taClock = time
+      return
+    endif
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          gr%particle(ip)%time = igloo%taClock; gr%particle(ip)%timeOld = igloo%taClock
+        enddo
+        end associate
+      enddo
+    enddo
+  end subroutine read_population
+
+
+  !> What the parcels of material m that left whole in geometry cell (b,i,j,k) took away, then zeroed: none (no
+  !  parcel loses mass).
+  subroutine take_removed(igloo, m, b, i, j, k, x)
+    type(obj_IGLOO), intent(inout) :: igloo
+    integer,         intent(in)    :: m, b, i, j, k
+    type(removed_t), intent(out)   :: x
+    x = removed_t()
+  end subroutine take_removed
+
+
+  !> The parcels in flight of material m: mass [kg], momentum [kg m/s], energy M (h + |v|^2/2) [J] on IGLOO's datum
+  !  (the conserved set); serial, in slot order.
+  subroutine parcel_totals(igloo, m, mass, momentum, energy)
+    type(obj_IGLOO), intent(in)  :: igloo
+    integer,         intent(in)  :: m
+    real(R8),        intent(out) :: mass, momentum(3), energy
+    integer :: g, ip
+
+    mass = 0._R8; momentum = 0._R8; energy = 0._R8
+    if (m < 1 .or. m > size(igloo%material)) error stop 'IGLOO: parcel_totals: no material of that index'
+    do g = 1, igloo%material(m)%ngroups
+      associate(gr => igloo%material(m)%group(g))
+      do ip = 1, gr%nactive
+        if (gr%particle(ip)%time < 0._R8) cycle
+        mass     = mass     + gr%particle(ip)%mdot
+        momentum = momentum + gr%particle(ip)%taU(4:6)
+        energy   = energy   + gr%particle(ip)%taU(7)
+      enddo
+      end associate
+    enddo
+  end subroutine parcel_totals
+
+
+  !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels.
+  real(R8) function relaxation_time(igloo) result(tau)
+    use IGLOO_Mod_MPI, only: region_fail_check
+    type(obj_IGLOO), intent(in) :: igloo
+    real(R8) :: rt(5)
+    integer  :: m, g, ip
+    tau = 0._R8
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          rt = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, &
+                           igloo%material(m)%epsTab)
+          if (rt(1) > 0._R8) tau = max(tau, 1._R8/rt(1))
+        enddo
+        end associate
+      enddo
+    enddo
+    call region_fail_check()
+  end function relaxation_time
+
+
+  ! ---------------------------------------------------------------------------------------------------------------
+
+  !> One parcel's stage: rates at its stage state U_(k-1), deposit, U_k (c the row's coefficient).
+  subroutine stageParcel(part, c, dt, k, geoblock, gasblock, source, hTab, rhoTab, epsTab)
+    use IGLOO_particles,      only: obj_particle
+    use IGLOO_data_block,     only: obj_block, obj_flowblock, obj_sourceblock
+    use IGLOO_variables,      only: ord2, mesh2D
+    use IGLOO_Mod_Population, only: primFromCons
+    use IGLOO_Mod_MPI,        only: region_fail
+    use Lib_RHS,              only: rhsStandard, packAuxVars, nauxvar, nauxstate, ind_sxi
+    type(obj_particle),    intent(inout) :: part
+    real(R8),              intent(in)    :: c, dt
+    integer,               intent(in)    :: k
+    type(obj_block),       intent(in)    :: geoblock(:)
+    type(obj_flowblock),   intent(in)    :: gasblock(:)
+    type(obj_sourceblock), intent(inout) :: source(:)
+    real(R8),              intent(in)    :: hTab(:), rhoTab(:)
+    real(R8), intent(in), optional       :: epsTab(:)
+    real(R8), allocatable :: gas(:,:), gasVert(:,:)
+    real(R8) :: aux(max(1, nauxvar)), auxst(max(1, nauxstate)), gasS(NG), Z(7), F(7)
+    real(R8) :: M, x(3), P(3), E, v(3), xl(3), vl(3), a(3), aL(3), dh, RP(3), RE, nrm(3, MAX_ROUNDS)
+    integer  :: cell(4), dual(3), nNodes, nMir, r, b, s
+    character(len=160) :: msg
+
+    M = part%mdot
+    x = part%taU(1:3); P = part%taU(4:6); E = part%taU(7)
+    v = P/M
+    !> the thermal slot of U_(k-1): primFromCons set it (parcelTemperature) with the parcel's other primitives
+    Z(7) = part%stateVar(7)
+    !> the cell whose gas the stage state sees (stage 1: the step-start state, inside part%i)
+    if (k == 1) then
+      cell = part%i; xl = x; vl = v; nMir = 0
+    else
+      call locateStage(geoblock, part%i, part%taU0(1:3), x, v, cell, xl, vl, nMir, nrm)
+    endif
+    b = cell(1)
+    nNodes = 1
+    if (ord2) nNodes = merge(4, 8, mesh2D)
+    allocate(gas(NG, nNodes), gasVert(3, nNodes))
+    if (ord2) then
+      !> the first stage is the step's start: its dual cell is the one next_step located there, used once
+      if (k == 1 .and. all(part%igas > 0)) then
+        dual = part%igas
+        part%igas = 0
+      else
+        dual = dualCellOf(gasblock(b), cell, xl)
+      endif
+      call gasblock(b)%gasProperties(gas, dual, part%mID)
+      call gasblock(b)%getVertices(dual, gasVert, mesh2D)
+    else
+      dual = cell(2:4)
+      call gasblock(b)%gasProperties(gas, dual, part%mID)
+      gasVert = 0._R8
+    endif
+    gasS = gas(:, 1)
+    call packAuxVars(part, nauxvar, aux(1:nauxvar))
+    auxst = 0._R8
+    if (ind_sxi > 0) auxst(ind_sxi:ind_sxi+2) = 0.5_R8
+    Z(1:3) = xl; Z(4:6) = vl
+    call rhsStandard(7, 0._R8, Z, F, aux(1:nauxvar), nauxvar, auxst(1:max(1, nauxstate)), nauxstate, hTab, rhoTab, &
+                     gas, gasVert, gasS, NG, nNodes, epsTabM=epsTab)
+    if (any(.not. (abs(F) < 1.e30_R8))) then
+      write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate stage: parcel ', part%ID, &
+        ' has no finite right-hand side (T <= 0 or a non-finite state) in cell', cell
+      call region_fail(trim(msg))
+      return
+    endif
+    aL = F(4:6)
+    dh = F(7)
+    if (.not. part%varCp) dh = part%cp*F(7)
+    !> back from the mirror images to the parcel's own frame
+    a = aL
+    do r = nMir, 1, -1
+      a = a - 2._R8*dot_product(a, nrm(:, r))*nrm(:, r)
+    enddo
+    RP = M*a
+    RE = M*(dh + dot_product(v, a))
+    !> what the parcel loses, as rates, in the cell (dual cell at gas order 2) of the lookup state
+    do s = 1, 3
+      !$OMP ATOMIC UPDATE
+      source(b)%sourceMom(s, dual(1), dual(2), dual(3)) = source(b)%sourceMom(s, dual(1), dual(2), dual(3)) - M*aL(s)
+    enddo
+    !$OMP ATOMIC UPDATE
+    source(b)%sourceEn(dual(1), dual(2), dual(3)) = source(b)%sourceEn(dual(1), dual(2), dual(3)) - RE
+    !> U_k
+    part%taU(1:3) = part%taU0(1:3) + c*(x - part%taU0(1:3) + dt*v)
+    part%taU(4:6) = part%taU0(4:6) + c*(P - part%taU0(4:6) + dt*RP)
+    part%taU(7)   = part%taU0(7)   + c*(E - part%taU0(7)   + dt*RE)
+    call primFromCons(part, hTab, rhoTab)
+  end subroutine stageParcel
+
+
+  !> The dual cell of gas block gb holding x, in the neighbourhood of geometry cell `cell` (the nearest one when none
+  !  holds it): findDualCell on a probe parcel.
+  function dualCellOf(gb, cell, x) result(dual)
+    use IGLOO_particles,  only: obj_particle
+    use IGLOO_data_block, only: obj_flowblock
+    type(obj_flowblock), intent(in) :: gb
+    integer,             intent(in) :: cell(4)
+    real(R8),            intent(in) :: x(3)
+    integer :: dual(3)
+    type(obj_particle) :: probe
+    allocate(probe%stateVar(3))
+    probe%stateVar = x
+    probe%i = cell
+    call probe%findDualCell(gb)
+    dual = probe%igas
+  end function dualCellOf
+
+
+  !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes: xs inside the
+  !  domain; past a connection (101, 103) or a periodic face (201) its place in the partner cell; past a symmetry
+  !  plane (300, a 200 that is not a wedge face) its mirror image, the plane normals in nrm(:, 1:nMir); past any other
+  !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and position x0.
+  !  Changes nothing.
+  subroutine locateStage(geoblock, c0, x0, xs, vs, cell, xl, vl, nMir, nrm)
+    use IGLOO_data_block,            only: obj_block
+    use IGLOO_variables,             only: mesh2D
+    use IGLOO_particles,             only: searchInBlock
+    use IGLOO_bcBox,                 only: checkBoundary, periodicTransport
+    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+    type(obj_block), intent(in)  :: geoblock(:)
+    integer,         intent(in)  :: c0(4)
+    real(R8),        intent(in)  :: x0(3), xs(3), vs(3)
+    integer,         intent(out) :: cell(4), nMir
+    real(R8),        intent(out) :: xl(3), vl(3), nrm(3, MAX_ROUNDS)
+    real(R8) :: vert(3,8), org(3), ipt(3), pt(3), nn(3)
+    integer  :: b, ijk(3), f, m, n, loc(3), partner(4), round, step, nStep
+    logical  :: noB, hit
+
+    xl = xs; vl = vs; nMir = 0; nrm = 0._R8
+    b = c0(1); ijk = c0(2:4); org = x0
+    cell = c0
+    do round = 1, MAX_ROUNDS
+      nStep = geoblock(b)%Nx + geoblock(b)%Ny + geoblock(b)%Nz + 2
+      noB = .true.
+      do step = 1, nStep
+        call geoblock(b)%getVertices(ijk, vert)
+        if (isPointInsideCell(xl, vert, mesh2D)) then
+          cell = [b, ijk]
+          return
+        endif
+        f = 0
+        call checkBoundary(geoblock(b), vert, xl, org, vl, ijk(1), ijk(2), ijk(3), ipt, f, m, n, noB, hit)
+        if (.not. noB) exit
+      enddo
+      cell = [b, ijk]
+      if (noB) return                                  ! the walk did not end: the last cell reached
+      associate(bc => geoblock(b)%face(f)%cell(m, n))
+      select case (bc%bcdef)
+      case (101, 103)
+        if (bc%connection(1) > 0) then
+          if (searchInBlock(geoblock(bc%connection(1)), xl, bc%connection(2:4), 0, .false., bc%center, vl, loc)) then
+            cell = [bc%connection(1), loc]
+            return
+          endif
+        endif
+        xl = merge(ipt, bc%center, hit)
+        return
+      case (201)
+        pt = xl
+        call periodicTransport(geoblock, bc, pt, partner)
+        if (searchInBlock(geoblock(partner(1)), pt, partner(2:4), 0, .false., x0, vl, loc)) then
+          cell = [partner(1), loc]; xl = pt
+          return
+        endif
+        xl = merge(ipt, bc%center, hit)
+        return
+      case (200, 300)
+        nn = bc%normal
+        if (norm2(nn) <= 0._R8 .or. round == MAX_ROUNDS) then
+          xl = merge(ipt, bc%center, hit)
+          return
+        endif
+        nn = nn/norm2(nn)
+        nMir = nMir + 1
+        nrm(:, nMir) = nn
+        xl = xl - 2._R8*dot_product(xl - bc%center, nn)*nn
+        vl = vl - 2._R8*dot_product(vl, nn)*nn
+        org = bc%center
+      case default
+        xl = merge(ipt, bc%center, hit)
+        return
+      end select
+      end associate
+    enddo
+  end subroutine locateStage
+
+
+  !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
+  !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state; an
+  !  exit writes the record and frees the slot, an exit through a wall cell gives hit and dep ([IGLOO-Erosion],
+  !  wallHit); a parcel no cell holds adds 1 to nLost.
+  subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost, hit, dep)
+    use IGLOO_particles,             only: obj_particle
+    use IGLOO_data_block,            only: obj_block
+    use IGLOO_variables,             only: mesh2D
+    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+    use IGLOO_Mod_Population,        only: primFromCons
+    use IGLOO_records,               only: recList, rec_push, rec_emit, STR_EXIT, L_EXIT_T
+    use IGLOO_Lib_Erosion,           only: erosionOn
+    type(obj_particle), intent(inout) :: part
+    integer,            intent(in)    :: slot
+    real(R8),           intent(in)    :: dt
+    type(obj_block),    intent(in)    :: geoblock(:)
+    real(R8),           intent(in)    :: hTab(:), rhoTab(:)
+    integer,            intent(inout) :: nLost
+    integer,            intent(out)   :: hit(4)
+    real(R8),           intent(out)   :: dep(2)
+    type(recList) :: lExit
+    real(R8) :: vert(3,8)
+    integer  :: round, b
+    logical  :: refl, wrp, anyRefl, resolved
+
+    hit = 0; dep = 0._R8
+    part%time = part%timeOld + dt
+    part%iold = part%i
+    part%exitFace = 0
+    b = part%i(1)
+    call geoblock(b)%getVertices(part%i(2:4), vert)
+    resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
+    anyRefl = .false.
+    do round = 1, MAX_ROUNDS
+      if (resolved) exit
+      call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true.)
+      if (part%gone .or. .not. refl) then
+        resolved = .true.
+        exit
+      endif
+      anyRefl = .true.
+      !> mirrored about a symmetry plane: the image may lie outside another plane of the same corner
+      b = part%i(1)
+      call geoblock(b)%getVertices(part%i(2:4), vert)
+      resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
+      if (.not. resolved) resolved = part%findParticle(geoblock)
+      if (.not. resolved) then
+        part%oldstate(1:3) = geoblock(b)%center(:, part%i(2), part%i(3), part%i(4))
+        part%iold = part%i
+      endif
+    enddo
+    !> no cell holds the end state (a corner beyond MAX_ROUNDS planes, a lost locator): the parcel ends here
+    if (.not. resolved .or. part%lost) then
+      part%gone = .true.; part%exitCode = 0
+      nLost = nLost + 1
+    endif
+    if (part%gone) then
+      if (erosionOn .and. part%exitCode /= 0) call wallHit(part, geoblock, hit, dep)
+      call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, part%mdot, part%Af, &
+                            real(part%ID, R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
+      part%time = -1._R8
+    else
+      part%taU(1:3) = part%stateVar(1:3)
+      if (anyRefl) part%taU(4:6) = part%mdot*part%stateVar(4:6)
+      call primFromCons(part, hTab, rhoTab)
+    endif
+    call rec_emit(lExit, STR_EXIT, slot, part%ID)
+  end subroutine eventsParcel
+
+
+  !> A parcel that left through a wall cell (Lib_Erosion isWallCode): the cell (block, face, m, n) and what the parcel
+  !  brings it, its eroded mass M E (E the material's law at the crossing velocity and its angle from the face) and its
+  !  mass M [kg]; cell 0 for another exit.
+  subroutine wallHit(part, geoblock, cell, dep)
+    use IGLOO_particles,   only: obj_particle
+    use IGLOO_data_block,  only: obj_block
+    use IGLOO_Lib_Erosion, only: isWallCode, erosionRatio
+    type(obj_particle), intent(in)  :: part
+    type(obj_block),    intent(in)  :: geoblock(:)
+    integer,            intent(out) :: cell(4)
+    real(R8),           intent(out) :: dep(2)
+    real(R8) :: vmag, nmag, sinA, nrm(3)
+    integer  :: b, f, i, j
+
+    cell = 0; dep = 0._R8
+    b = part%exitCell(1); f = part%exitCell(2); i = part%exitCell(3); j = part%exitCell(4)
+    if (b < 1 .or. f < 1) return
+    if (.not. isWallCode(geoblock(b)%face(f)%cell(i, j))) return
+    nrm  = geoblock(b)%face(f)%cell(i, j)%normal
+    vmag = norm2(part%vImp)
+    nmag = norm2(nrm)
+    sinA = 0._R8
+    if (vmag > 0._R8 .and. nmag > 0._R8) sinA = min(1._R8, abs(dot_product(part%vImp, nrm))/(vmag*nmag))
+    cell = [b, f, i, j]
+    dep  = [part%mdot*erosionRatio(part%mID, vmag, asin(sinA), part%d, part%rho), part%mdot]
+  end subroutine wallHit
+
+
+  !> One wall impact into the open window's sums of material m: cell (block, face, m, n), dep (eroded mass, mass).
+  subroutine addImpact(wall, m, cell, dep)
+    use IGLOO_data_block, only: obj_wallblock
+    type(obj_wallblock), intent(inout) :: wall(:)
+    integer,             intent(in)    :: m, cell(4)
+    real(R8),            intent(in)    :: dep(2)
+    wall(cell(1))%face(cell(2))%acc(:, m, cell(3), cell(4)) = wall(cell(1))%face(cell(2))%acc(:, m, cell(3), cell(4)) &
+                                                              + dep
+  end subroutine addImpact
+
+
+  !> A parcel's drag and heat rates on the gas of its cell (the cell value): 1/tau, phi/tau, 1/tau_T, phi_T/tau_T,
+  !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g) (gas order 2: M/tau, M c_p/tau_T); radiation at max(T_g, T_p)^3;
+  !  the drag's Reynolds number.
+  function parcelRates(part, geoblock, gasblock, cpTab, epsTab) result(rt)
+    use IGLOO_particles,       only: obj_particle
+    use IGLOO_data_block,      only: obj_block, obj_flowblock
+    use IGLOO_variables,       only: pi, dragSelect, heatSelect, ord2
+    use IGLOO_Lib_Drag,        only: drag
+    use IGLOO_Lib_Heat,        only: heat, sigmaSB
+    use IGLOO_Lib_Properties,  only: tableValue, Tmin, Tmax
+    use IGLOO_Mod_MPI,         only: region_fail
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    type(obj_particle),  intent(in) :: part
+    type(obj_block),     intent(in) :: geoblock(:)
+    type(obj_flowblock), intent(in) :: gasblock(:)
+    real(R8),            intent(in) :: cpTab(:)
+    real(R8), intent(in), optional  :: epsTab(:)
+    real(R8) :: rt(5)
+    real(R8) :: rhog, ug(3), Tg, mug, gam, Rg, kg, slip, Re, ReE, Ma, Pr, Nu, Cd, hc, cpj, eps, phi, phiT, V
+    real(R8), parameter :: piOver8 = 0.39269908169872415_R8
+    integer  :: b, i, j, k
+    character(len=160) :: msg
+
+    b = part%i(1); i = part%i(2); j = part%i(3); k = part%i(4)
+    associate(gb => gasblock(b))
+    rhog = sum(gb%density(:, i, j, k)); ug = gb%velocity(:, i, j, k); Tg = gb%temperature(i, j, k)
+    mug = gb%mil(i, j, k); gam = gb%gam(i, j, k); Rg = gb%R(i, j, k); kg = gb%kl(i, j, k)
+    end associate
+    rt = 0._R8
+    !> a gas that is not finite, or not above 0 K, stops the run (a cell never drops out of the bound)
+    if (.not. (all(ieee_is_finite([rhog, ug, Tg, mug, gam, Rg, kg])) .and. Tg > 0._R8)) then
+      write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
+        ' sees a gas that is not finite or not above 0 K in cell', part%i
+      call region_fail(trim(msg))
+      return
+    endif
+    if (.not. (rhog > 0._R8 .and. mug > 0._R8)) return
+    slip = norm2(ug - part%stateVar(4:6))
+    Re   = rhog*slip*part%d/mug
+    ReE  = max(Re, RE_FLOOR)
+    Ma   = slip/sqrt(gam*Rg*Tg)
+    Cd   = drag(ReE, Ma, gam, part%tp/Tg, dragSelect)
+    rt(1) = piOver8*Cd*part%d*ReE*mug/part%m
+    Pr = mug*gam*Rg/((gam - 1._R8)*kg)
+    Nu = heat(Re, Pr, Ma, heatSelect)
+    hc = Nu*kg*pi*part%d
+    eps = part%emissivity
+    if (present(epsTab)) eps = tableValue(epsTab, Tmin, Tmax, part%tp)
+    if (eps > 0._R8) hc = hc + 4._R8*eps*sigmaSB*pi*part%d*part%d*max(Tg, part%tp)**3
+    cpj = part%cp
+    if (part%varCp) cpj = tableValue(cpTab, Tmin, Tmax, part%tp)
+    rt(3) = hc/(part%m*cpj)
+    V    = geoblock(b)%cellVol(i, j, k)
+    phi  = part%mdot/(rhog*V)
+    phiT = part%mdot*cpj/(rhog*V*Rg/(gam - 1._R8))
+    if (ord2) then
+      rt(2) = part%mdot*rt(1)
+      rt(4) = part%mdot*cpj*rt(3)
+    else
+      rt(2) = phi*rt(1)
+      rt(4) = phiT*rt(3)
+    endif
+    rt(5) = ReE
+    if (.not. all(ieee_is_finite(rt))) then
+      write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
+        ' has a drag or heat rate that is not finite in cell', part%i
+      call region_fail(trim(msg))
+      rt = 0._R8
+    endif
+  end function parcelRates
+
+
+  !> Gas order 2: sums x2 per axis of interior-filled ghosts first, then vertex classes take their members' sums and maxima
+  subroutine dualSums(igloo, cr)
+    use IGLOO_variables, only: mesh2D
+    type(obj_IGLOO), intent(in)    :: igloo
+    type(cellRates), intent(inout) :: cr(:)
+    real(R8) :: s(2), x(2)
+    integer  :: c, n, b, i, j, k, ni, nj, nk
+
+    do b = 1, size(cr)
+      ni = size(cr(b)%sm, 2); nj = size(cr(b)%sm, 3); nk = size(cr(b)%sm, 4)
+      do k = 1, nk; do j = 1, nj; do i = 1, ni
+        if (i > 1 .and. i < ni .and. j > 1 .and. j < nj .and. (mesh2D .or. (k > 1 .and. k < nk))) cycle
+        cr(b)%sm(:, i, j, k) = ringFactor(igloo%geoblock(b), i, j, k)*cr(b)%sm(:, i, j, k)
+      enddo; enddo; enddo
+    enddo
+    if (allocated(igloo%classes)) then
+      do c = 1, size(igloo%classes)
+        associate(cm => igloo%classes(c)%m)
+        s = 0._R8; x = 0._R8
+        do n = 1, size(cm, 2)
+          s = s + cr(cm(1, n))%sm(:, cm(2, n), cm(3, n), cm(4, n))
+          x = max(x, cr(cm(1, n))%mx(:, cm(2, n), cm(3, n), cm(4, n)))
+        enddo
+        do n = 1, size(cm, 2)
+          cr(cm(1, n))%sm(:, cm(2, n), cm(3, n), cm(4, n)) = s
+          cr(cm(1, n))%mx(:, cm(2, n), cm(3, n), cm(4, n)) = x
+        enddo
+        end associate
+      enddo
+    endif
+  end subroutine dualSums
+
+
+  !> 2 per axis along which dual cell (gi, gj, gk) holds ghost nodes of a face that is not a connection
+  real(R8) function ringFactor(geo, gi, gj, gk) result(f)
+    use IGLOO_data_block, only: obj_block
+    use IGLOO_variables,  only: mesh2D
+    type(obj_block), intent(in) :: geo
+    integer,         intent(in) :: gi, gj, gk
+    f = 1._R8
+    if (gi == 1)          f = f*faceFactor(1, gj, gk)
+    if (gi == geo%Nx + 1) f = f*faceFactor(2, gj, gk)
+    if (gj == 1)          f = f*faceFactor(3, gi, gk)
+    if (gj == geo%Ny + 1) f = f*faceFactor(4, gi, gk)
+    if (.not. mesh2D .and. gk == 1)          f = f*faceFactor(5, gi, gj)
+    if (.not. mesh2D .and. gk == geo%Nz + 1) f = f*faceFactor(6, gi, gj)
+  contains
+    !> 1 when every cell of face fc next to the dual cell is a connection, 2 otherwise
+    real(R8) function faceFactor(fc, ga, gb)
+      integer, intent(in) :: fc, ga, gb
+      integer :: a, c
+      faceFactor = 1._R8
+      do c = max(gb - 1, 1), min(gb, size(geo%face(fc)%cell, 2))
+        do a = max(ga - 1, 1), min(ga, size(geo%face(fc)%cell, 1))
+          select case (geo%face(fc)%cell(a, c)%bcdef)
+          case (101, 103, 201)
+            if (geo%face(fc)%cell(a, c)%connection(1) > 0) cycle
+          end select
+          faceFactor = 2._R8
+        enddo
+      enddo
+    end function faceFactor
+  end function ringFactor
+
+
+  !> Gas order 2: slip and heat bounds of cell (i, j, k), its dual cells' sums shared as finalizeSRC shares a deposit
+  function cellBound(gb, geo, c, i, j, k) result(q)
+    use IGLOO_data_block, only: obj_block, obj_flowblock
+    use IGLOO_variables,  only: toll, mesh2D
+    type(obj_flowblock), intent(in) :: gb
+    type(obj_block),     intent(in) :: geo
+    type(cellRates),     intent(in) :: c
+    integer,             intent(in) :: i, j, k
+    real(R8) :: q(2), sm(2), w, gm, cv
+    integer  :: da, db, dc, oct, gi, gj, gk
+
+    q = 0._R8; sm = 0._R8
+    do dc = 0, 1; do db = 0, 1; do da = 0, 1
+      oct = 1 + da + 2*db + 4*dc
+      gi = i + da; gj = j + db; gk = merge(1, k + dc, mesh2D)
+      if (geo%dualW(gi, gj, gk) > toll) then
+        w = geo%subVol(oct, i, j, k)/geo%dualW(gi, gj, gk)
+        q = max(q, c%mx(:, gi, gj, gk))
+        sm = sm + w*c%sm(:, gi, gj, gk)
+      endif
+    enddo; enddo; enddo
+    gm = sum(gb%density(:, i, j, k))*geo%cellVol(i, j, k)
+    cv = gb%R(i, j, k)/(gb%gam(i, j, k) - 1._R8)
+    if (gm > 0._R8) q(1) = q(1) + sm(1)/gm
+    if (gm*cv > 0._R8) q(2) = q(2) + sm(2)/(gm*cv)
+  end function cellBound
+
+
+  !> The drag factor at the parcels' largest Reynolds number (1: Stokes, NoDrag, no parcel, reMax < 0); table at Mach 0
+  real(R8) function dragFactor(reMax) result(f)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use IGLOO_variables, only: dragSelect, drag_word
+    use IGLOO_Lib_Drag,  only: drag
+    use IGLOO_Mod_MPI,   only: mpi_is_root
+    real(R8), intent(in) :: reMax
+    real(R8), parameter :: H = 1.e-6_R8
+    real(R8) :: re, s, run, den
+    integer  :: i
+
+    f = 1._R8
+    if (dragSelect == 2 .or. dragSelect == 14 .or. reMax < 0._R8) return
+    if (.not. allocated(dragTab)) then
+      allocate(dragTab(RE_NN))
+      den = log(1._R8 + H) - log(1._R8 - H)
+      run = 1._R8
+      do i = 1, RE_NN
+        re = 10._R8**(RE_LG0 + (real(i, R8) - 0.5_R8)/real(RE_NPD, R8))
+        s = (log(drag(re*(1._R8 + H), 0._R8, 1.4_R8, 1._R8, dragSelect)*re*(1._R8 + H)) &
+             - log(drag(re*(1._R8 - H), 0._R8, 1.4_R8, 1._R8, dragSelect)*re*(1._R8 - H)))/den
+        if (ieee_is_finite(s)) run = max(run, 1._R8 + s)
+        dragTab(i) = run
+      enddo
+      if (mpi_is_root .and. dragSelect >= 10 .and. dragSelect <= 13) write(*,'(A)') ' [IGLOO] time-accurate: '// &
+        'the step bound''s drag factor of '//trim(drag_word)//' is taken at Mach 0 (its Mach dependence is not bounded)'
+    endif
+    i = ceiling((log10(max(reMax, RE_FLOOR)) - RE_LG0)*real(RE_NPD, R8) + 0.5_R8)
+    f = dragTab(min(max(i, 1), RE_NN))
+  end function dragFactor
+
+
+  pure integer function factorial(n)
+    integer, intent(in) :: n
+    integer :: i
+    factorial = 1
+    do i = 2, n
+      factorial = factorial*i
+    enddo
+  end function factorial
+
+end module IGLOO_Mod_Step

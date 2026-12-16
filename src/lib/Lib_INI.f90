@@ -56,7 +56,7 @@ contains
   !> Reads input.ini: [IGLOO-Parameters], [IGLOO-IO], [IGLOO-Numerics], [IGLOO-Physics], [IGLOO-BC], [IGLOO-Erosion].
   !  The sections of the constants of the materials are read with the phase file (IGLOO_Material_Constants).
   subroutine read_IGLOO_input(method,srcSwitch,eulSwitch,gasfile,pos0,vel0,temp0,mdot,diam)
-    use IGLOO_variables, only: llen, threshold
+    use IGLOO_variables, only: llen, threshold, timeAccurate, populationFile
     implicit none
     character(len=2),      intent(out) :: method
     logical,               intent(out) :: srcSwitch, eulSwitch
@@ -66,12 +66,85 @@ contains
     call fini%load(filename='input.ini')
     call check_sections()
     call read_parameters()
+    call read_time_accurate()
     call read_io(srcSwitch,eulSwitch,gasfile)
     call read_numerics()
     call read_physics()
     call read_bc(method,pos0,vel0,temp0,mdot,diam)
     call read_erosion()
+    if (timeAccurate) then
+      call check_time_accurate()
+    elseif (len_trim(populationFile) > 0) then
+      error stop 'IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only'
+    endif
   end subroutine read_IGLOO_input
+
+
+  !> [IGLOO-Numerics] time-accurate (true or false, default false) and step-tolerance (> 0, default 1e-3).
+  subroutine read_time_accurate()
+    use IGLOO_variables, only: timeAccurate, stepTol
+    implicit none
+    character(len=100) :: word
+    timeAccurate = .false.
+    word = 'false'
+    call fini%get(section_name='IGLOO-Numerics', option_name='time-accurate', val=word, error=error)
+    if (error /= 0) word = 'false'
+    select case (trim(adjustl(word)))
+    case ('true', 'TRUE', 'True', 'T', '.true.')
+      timeAccurate = .true.
+    case ('false', 'FALSE', 'False', 'F', '.false.')
+      timeAccurate = .false.
+    case default
+      write(*,'(A)') ' [ERROR] [IGLOO-Numerics] time-accurate = '//trim(word)//' is not valid: true or false'
+      error stop 'IGLOO: [IGLOO-Numerics] time-accurate must be true or false'
+    end select
+    stepTol = 1.e-3_R8
+    if (inSection('IGLOO-Numerics', 'step-tolerance')) then
+      call fini%get(section_name='IGLOO-Numerics', option_name='step-tolerance', val=stepTol, error=error)
+      if (error /= 0 .or. .not. (stepTol > 0._R8 .and. stepTol < huge(1._R8))) &
+        error stop 'IGLOO: [IGLOO-Numerics] step-tolerance must be a number > 0'
+    endif
+  end subroutine read_time_accurate
+
+
+  !> What a time-accurate run does not take: a body force, several MPI ranks, probe-ids, time-end and the
+  !  equivalent eulerian field (out-file E, E+S, ALL; out-file absent is S). One notice lists the keys of the steady
+  !  sweep it reads and ignores.
+  subroutine check_time_accurate()
+    use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch
+    use IGLOO_Mod_MPI,     only: mpi_size_, mpi_is_root
+    implicit none
+    character(len=:), allocatable :: txt
+    if (eulerSwitch) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true writes the coupling source only: '// &
+                                'set [IGLOO-IO] out-file = S'
+    if (bodyForce) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Physics] body-accel'
+    if (mpi_size_ > 1) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true runs on one MPI rank'
+    if (probeOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids'
+    if (snapOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end'
+    txt = keysSet('IGLOO-Numerics', [character(len=16) :: 'ode-solver', 'max-steps-ode', 'relative-tol', &
+                  'absolute-tol', 'fail-after', 'max-inner-iter', 'mass-tol', 'mdot-max', 'max-reflections', &
+                  'mollify', 'mollify-passes'])// &
+          keysSet('IGLOO-IO', [character(len=16) :: 'out-traj', 'out-scatter', 'out-injection', 'out-time', &
+                  'traj-variables', 'print-dcell', 'print-dtime', 'print-ds', 'fsample-traj', 'scatter-floor', &
+                  'stokes-length', 'plane-x'])// &
+          keysSet('IGLOO-BC', [character(len=16) :: 'ds', 'ds-degen', 'x', 'y', 'z', 'mdot', 'diam', 'temp0', &
+                  'up', 'vp', 'wp', 'fsample'])
+    if (mpi_is_root .and. len(txt) > 0) write(*,'(A)') ' [IGLOO] time-accurate: keys of the steady sweep, '// &
+                                                       'without effect here:'//txt
+  end subroutine check_time_accurate
+
+
+  !> The keys of the list set in the section, as ' [section] k1 k2 ...'; '' when none is.
+  function keysSet(section, keys) result(txt)
+    character(len=*), intent(in) :: section, keys(:)
+    character(len=:), allocatable :: txt
+    integer :: i
+    txt = ''
+    do i = 1, size(keys)
+      if (inSection(section, trim(keys(i)))) txt = txt//' '//trim(keys(i))
+    enddo
+    if (len(txt) > 0) txt = ' ['//section//']'//txt
+  end function keysSet
 
 
   !> True when the option is set in this section (FiNeR's own presence test searches every section).
@@ -101,6 +174,11 @@ contains
     call fini%get(section_name='IGLOO-Parameters', option_name='time-end', val=tEnd, error=error)
     if (error/=0 .or. .not.(tEnd>0._R8)) tEnd = huge(1._R8)
     snapOn = tEnd < huge(1._R8)
+    !> The initial population of a time-accurate run; absent = empty.
+    populationFile = ''
+    call fini%get(section_name='IGLOO-Parameters', option_name='population', val=populationFile, error=error)
+    if (error /= 0) populationFile = ''
+    populationFile = adjustl(populationFile)
     !> RNG seed for stochastic injection-diameter sampling (optional; default 42)
     call fini%get(section_name='IGLOO-Parameters', option_name='seed', val=rng_seed, error=error)
     if (error/=0) rng_seed = 42
@@ -174,6 +252,8 @@ contains
     requiredOut = 'E+S'
     call fini%get(section_name='IGLOO-IO', option_name='out-file', val=requiredOut, error=error)
     if (error/=0 .or. len_trim(requiredOut)==0) requiredOut = 'E+S'   ! absent or blank = both
+    if ((error/=0 .or. len_trim(requiredOut)==0 .or. trim(requiredOut)=='E+S') .and. timeAccurate .and. &
+        .not. inSection('IGLOO-IO','out-file')) requiredOut = 'S'     ! time-accurate: the source only
     select case (trim(adjustl(requiredOut)))
     case ('E','e')
       eulerSwitch = .true.
@@ -233,6 +313,37 @@ contains
     scatOn = .not.( error==0 .and. is_off_token(word) )
     call fini%get(section_name='IGLOO-IO', option_name='out-injection', val=word, error=error)
     injOn = .not.( error==0 .and. is_off_token(word) )
+    !> particle-format: ascii (absent) or binary, the rows in the host's byte order, which must be little-endian
+    partBin = .false.
+    if (inSection('IGLOO-IO','particle-format')) then
+      word = ''
+      call fini%get(section_name='IGLOO-IO', option_name='particle-format', val=word, error=error)
+      select case (lowercase(trim(adjustl(word))))
+      case ('ascii')
+      case ('binary')
+        partBin = .true.
+        if (iachar(transfer(1, 'a')) /= 1) error stop 'IGLOO: [IGLOO-IO] particle-format = binary needs a little-endian host'
+      case default
+        error stop 'IGLOO: [IGLOO-IO] particle-format must be ascii or binary'
+      end select
+    endif
+    !> field-format: ascii (absent) or szplt, the grid files through ORION's TecIO writer (a build with TecIO only)
+    fieldSzplt = .false.
+    if (inSection('IGLOO-IO','field-format')) then
+      word = ''
+      call fini%get(section_name='IGLOO-IO', option_name='field-format', val=word, error=error)
+      select case (lowercase(trim(adjustl(word))))
+      case ('ascii')
+      case ('szplt')
+#ifdef IGLOO_TECIO
+        fieldSzplt = .true.
+#else
+        error stop 'IGLOO: [IGLOO-IO] field-format = szplt needs a build with TecIO (USE_TECIO=ON)'
+#endif
+      case default
+        error stop 'IGLOO: [IGLOO-IO] field-format must be ascii or szplt'
+      end select
+    endif
     !> traj-variables: the column groups of the trajectory, scatter and snapshot rows (absent = mech thermo). Tokens
     !  mech, thermo, adim, any case.
     rowMech = .true.; rowThermo = .true.; rowAdim = .false.
@@ -348,6 +459,10 @@ contains
     call fini%get(section_name='IGLOO-Numerics', option_name='mollify-passes', val=mollifyPasses, error=error)
     if (error/=0) mollifyPasses = DEFAULT_MOLLIFY_PASSES
     if (.not. mollifyOn) mollifyPasses = 0
+    if (timeAccurate .and. mollifyPasses > 0) then
+      write(*,'(A)') ' [IGLOO] time-accurate: the stage source is not mollified (mollify off)'
+      mollifyOn = .false.; mollifyPasses = 0
+    endif
     if (mollifyPasses > 0) then
       write(*,'(a,i0,a)') '  >> Field mollification ON: ', mollifyPasses, ' binomial pass(es)'
     else

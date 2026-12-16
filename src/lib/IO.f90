@@ -1069,7 +1069,7 @@ contains
     use Lib_Tecplot
     use Lib_ORION_data
     use IGLOO_Mod_TecASCII, only: tec_fast_enabled
-    use IGLOO_variables, only: llen, nm, nfam, IGLOO_phase_prefix
+    use IGLOO_variables, only: llen, nm, nfam, IGLOO_phase_prefix, fieldSzplt
     use IGLOO_data_block, only: obj_block, obj_sourceblock, obj_eulerblock
     use IGLOO_data_phases, only: obj_material
     implicit none
@@ -1082,10 +1082,12 @@ contains
     type(orion_data)    :: orion
     integer(I4P)        :: E_IO, i, fam
     character(len=llen) :: file, varnames
-    character(len=:), allocatable :: sfx, fname
+    character(len=:), allocatable :: sfx, fname, fext
 
     sfx = ''
     if (present(tag)) sfx = tag
+    fext = '.tec'
+    if (fieldSzplt) fext = '.szplt'
 
     if (srcSwitch) then
       file = 'source'
@@ -1095,17 +1097,18 @@ contains
       enddo
       varnames = trim(varnames)//trim('"Fx" "Fy" "Fz" "E"')
       write(*,*)
-      write(*,*)' Writing tec-fomat file: ',trim(file),'.tec'
+      write(*,*)' Writing tec-fomat file: ',trim(file),fext
       write(*,*)
-      fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//'.tec'
+      fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//fext
       E_IO = 1
-      if (tec_fast_enabled()) then
+      if (tec_fast_enabled() .and. .not. fieldSzplt) then
         E_IO = source_fast(geoblock, sourceblock, varnames, fname)
         ! "written by ORION's writer" is test_tec_write's FAIL_REGULAR_EXPRESSION: keep the text
         if (E_IO /= 0) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer failed'
       endif
       if (E_IO /= 0) then
         call source_orion(geoblock, sourceblock, orion)
+        if (fieldSzplt) orion%tec%format = 'binary'
         E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname)
       endif
     endif
@@ -1113,21 +1116,22 @@ contains
     if (allocated(orion%block)) deallocate(orion%block)
     if (eulSwitch) then
       write(*,*)
-      write(*,*)' Writing tec-fomat file: euler.tec (for each family)'
+      write(*,*)' Writing tec-fomat file: euler',fext,' (for each family)'
       write(*,*)
       do fam = 1, nfam
         file = 'euler'//trim(adjustl(str(.true.,fam)))
         varnames = ''
         varnames = trim(varnames)//trim('"rho<sub>p" "u<sub>p" "v<sub>p" "w<sub>p" "T<sub>p" "n<sub>p"')
-        fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//'.tec'
+        fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(file)//sfx//fext
         E_IO = 1
-        if (tec_fast_enabled()) then
+        if (tec_fast_enabled() .and. .not. fieldSzplt) then
           E_IO = euler_fast(geoblock, eulerblock(:,fam), varnames, fname)
           ! "written by ORION's writer" is test_tec_write's FAIL_REGULAR_EXPRESSION: keep the text
           if (E_IO /= 0) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer failed'
         endif
         if (E_IO /= 0) then
           call euler_orion(geoblock, eulerblock(:,fam), orion)
+          if (fieldSzplt) orion%tec%format = 'binary'
           E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname)
         endif
       enddo
@@ -1327,7 +1331,7 @@ contains
     use IR_Precision
     use Lib_Tecplot
     use Lib_ORION_data
-    use IGLOO_variables,             only: nm, IGLOO_phase_prefix
+    use IGLOO_variables,             only: nm, IGLOO_phase_prefix, fieldSzplt
     use IGLOO_data_block,            only: obj_block, obj_wallblock
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_RayFaceIntersection3D, only: computeArea
@@ -1354,6 +1358,7 @@ contains
     orion%tec%node     = .false.
     orion%tec%bc       = .false.
     orion%tec%format   = 'ascii'
+    if (fieldSzplt) orion%tec%format = 'binary'
     orion%solutiontime = -10.d0
     allocate(orion%block(1:z))
     z = 0
@@ -1408,10 +1413,11 @@ contains
     enddo
     varnames = varnames//'"g-ero""rdot"'
     write(*,*)
-    write(*,*)' Writing tec-format file: wall.tec'
+    write(*,*)' Writing tec-format file: wall',trim(merge('.szplt', '.tec  ', fieldSzplt))
     write(*,*)
     E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames, &
-                                           filename='OUTPUT/'//trim(IGLOO_phase_prefix)//'wall'//sfx//'.tec')
+                                           filename='OUTPUT/'//trim(IGLOO_phase_prefix)//'wall'//sfx// &
+                                           trim(merge('.szplt', '.tec  ', fieldSzplt)))
 
   end subroutine write_wallfield
 
@@ -1419,7 +1425,7 @@ contains
   !> Merge the last solve's per-rank particle-output shards into the serial file layout, from the shards' block indices
   !  (pidx(stream, material), gathered on the root rank), and delete them (root only; no-op at one rank).
   subroutine merge_rank_particle_files(material, pidx, tag)
-    use IGLOO_variables,   only: IGLOO_phase_prefix, trajOn, scatOn, snapOn, planeOn, injOn
+    use IGLOO_variables,   only: IGLOO_phase_prefix, trajOn, scatOn, snapOn, planeOn, injOn, partBin
     use IGLOO_data_phases, only: obj_material
     use IGLOO_Mod_MPI,     only: mpi_size_
     use IGLOO_records,     only: partIndex, STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ
@@ -1428,38 +1434,41 @@ contains
     type(partIndex),    intent(in) :: pidx(:,:)
     character(len=*), intent(in), optional :: tag
     character(len=:), allocatable :: sfx, stem
+    character(len=4) :: ext
     integer :: m
 
     if (mpi_size_ <= 1) return
 
     sfx = ''
     if (present(tag)) sfx = trim(tag)
+    ext = merge('.bin', '.dat', partBin)
 
     do m = 1, size(material)
       stem = 'OUTPUT/'//trim(IGLOO_phase_prefix)
       !> same streams and switches as the opens in solve
-      if (trajOn) call merge_one_stream(stem//'trajectories-'//trim(material(m)%matName)//sfx, pidx(STR_TRAJ, m))
-      call merge_one_stream(stem//'outloc-'//trim(material(m)%matName)//sfx, pidx(STR_EXIT, m))
-      if (scatOn) call merge_one_stream(stem//'scatter-'//trim(material(m)%matName)//sfx, pidx(STR_SCAT, m))
-      if (snapOn) call merge_one_stream(stem//'snapshot-'//trim(material(m)%matName)//sfx, pidx(STR_SNAP, m))
-      if (planeOn) call merge_one_stream(stem//'planes-'//trim(material(m)%matName)//sfx, pidx(STR_PLANE, m))
-      if (injOn) call merge_one_stream(stem//'injection-'//trim(material(m)%matName)//sfx, pidx(STR_INJ, m))
+      if (trajOn) call merge_one_stream(stem//'trajectories-'//trim(material(m)%matName)//sfx, pidx(STR_TRAJ, m), ext)
+      call merge_one_stream(stem//'outloc-'//trim(material(m)%matName)//sfx, pidx(STR_EXIT, m), ext)
+      if (scatOn) call merge_one_stream(stem//'scatter-'//trim(material(m)%matName)//sfx, pidx(STR_SCAT, m), ext)
+      if (snapOn) call merge_one_stream(stem//'snapshot-'//trim(material(m)%matName)//sfx, pidx(STR_SNAP, m), ext)
+      if (planeOn) call merge_one_stream(stem//'planes-'//trim(material(m)%matName)//sfx, pidx(STR_PLANE, m), ext)
+      if (injOn) call merge_one_stream(stem//'injection-'//trim(material(m)%matName)//sfx, pidx(STR_INJ, m), ext)
     enddo
 
   end subroutine merge_rank_particle_files
 
 
-  !> Merge `<base>.rank0.dat` ... `<base>.rank<N-1>.dat` into `<base>.dat` in (group, key) order, the order of the
+  !> Merge `<base>.rank0<ext>` ... `<base>.rank<N-1><ext>` into `<base><ext>` (.dat, .bin) in (group, key) order, the order of the
   !  one-rank file: a k-way merge over the shards' indices, each shard read once in its own order. A line every shard
   !  holds (group 0 or key 0: the `variables=` line, the zone lines) is written once, from rank 0, and checked against
   !  every shard; a parcel block (key = its ID) comes from the one rank that integrated it. Each index must tile its
   !  shard and ascend in (group, key). The shards are deleted.
-  subroutine merge_one_stream(base, idx)
+  subroutine merge_one_stream(base, idx, ext)
     use, intrinsic :: iso_fortran_env, only: I8 => int64
     use IGLOO_Mod_MPI, only: mpi_size_, mpi_abort_all
     use IGLOO_records, only: partIndex
     implicit none
     character(len=*), intent(in) :: base
+    character(len=*), intent(in) :: ext
     type(partIndex),  intent(in) :: idx
     integer, allocatable :: u(:), head(:), last(:)
     integer(I8), allocatable :: next(:), pg(:), pk(:)
@@ -1479,15 +1488,15 @@ contains
     next = 1; pg = -1; pk = -1
     do r = 0, mpi_size_-1
       !> opened without action='read' so the unit can later be closed with status='delete'
-      open(newunit=u(r), file=shard_name(base,r), access='stream', form='unformatted', status='old', iostat=ios)
-      if (ios /= 0) call mpi_abort_all('rank-file merge: cannot open shard '//shard_name(base,r))
+      open(newunit=u(r), file=shard_name(base,r,ext), access='stream', form='unformatted', status='old', iostat=ios)
+      if (ios /= 0) call mpi_abort_all('rank-file merge: cannot open shard '//shard_name(base,r,ext))
       inquire(unit=u(r), size=sz)
       if (sz /= sum(idx%rows(4*head(r):4*last(r):4))) &
-        call mpi_abort_all('rank-file merge: the index does not tile the shard '//shard_name(base,r))
+        call mpi_abort_all('rank-file merge: the index does not tile the shard '//shard_name(base,r,ext))
     enddo
-    open(newunit=uo, file=base//'.dat', access='stream', form='unformatted', status='replace', &
+    open(newunit=uo, file=base//ext, access='stream', form='unformatted', status='replace', &
          action='write', iostat=ios)
-    if (ios /= 0) call mpi_abort_all('rank-file merge: cannot write '//base//'.dat')
+    if (ios /= 0) call mpi_abort_all('rank-file merge: cannot write '//base//ext)
 
     do
       !> the smallest (group, key) at the ranks' heads; rank 0 first on a tie
@@ -1545,13 +1554,13 @@ contains
       j = head(r)
       g = idx%rows(4*j-3); k = idx%rows(4*j-2)
       if (idx%rows(4*j-1) /= next(r)) &
-        call mpi_abort_all('rank-file merge: the index does not tile the shard '//shard_name(base,r))
+        call mpi_abort_all('rank-file merge: the index does not tile the shard '//shard_name(base,r,ext))
       if (g < pg(r) .or. (g == pg(r) .and. k <= pk(r))) &
-        call mpi_abort_all('rank-file merge: a shard out of (group, ID) order, '//shard_name(base,r))
+        call mpi_abort_all('rank-file merge: a shard out of (group, ID) order, '//shard_name(base,r,ext))
       pg(r) = g; pk(r) = k
       allocate(character(len=idx%rows(4*j)) :: blk)
       read(u(r), pos=idx%rows(4*j-1), iostat=ios) blk
-      if (ios /= 0) call mpi_abort_all('rank-file merge: block read failed, '//shard_name(base,r))
+      if (ios /= 0) call mpi_abort_all('rank-file merge: block read failed, '//shard_name(base,r,ext))
       next(r) = next(r) + idx%rows(4*j)
       head(r) = j + 1
     end subroutine take
@@ -1559,16 +1568,16 @@ contains
   end subroutine merge_one_stream
 
 
-  !> Per-rank shard file name `<base>.rank<r>.dat`.
-  function shard_name(base, r) result(fn)
+  !> Per-rank shard file name `<base>.rank<r><ext>`.
+  function shard_name(base, r, ext) result(fn)
     implicit none
-    character(len=*), intent(in)  :: base
+    character(len=*), intent(in)  :: base, ext
     integer,          intent(in)  :: r
     character(len=:), allocatable :: fn
     character(len=16) :: buf
 
     write(buf,'(A,I0)') '.rank', r
-    fn = base//trim(buf)//'.dat'
+    fn = base//trim(buf)//ext
   end function shard_name
 
 

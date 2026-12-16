@@ -9,7 +9,7 @@ Citation tags resolve in [../../REFERENCES.md](../../REFERENCES.md).
 
 | id | mode | source | doi | locus | compared | settings_provenance | status |
 |---|---|---|---|---|---|---|---|
-| B1 | analytic | `[RM52]` (Nu=2 limit) | n/a | `Nu=2` zero-slip limit ⇒ `dT/dt=(T_g−T_p)/τ_T`, `τ_T=ρ_p c_p d²/(12 k_g)`; exact exponential `T_p(t)=T_g+(T_p₀−T_g)e^{−t/τ_T}` | `T,vx: relL∞` (adaptive) | zero slip via `u_g=v₀=0` (no Nu=2 selector exists); Tg=400,T0=300 | **PASS** (3.6e-12) |
+| B1 | analytic | `[RM52]` (Nu=2 limit) | n/a | `Nu=2` zero-slip limit ⇒ `dT/dt=(T_g−T_p)/τ_T`, `τ_T=ρ_p c_p d²/(12 k_g)`; exact exponential `T_p(t)=T_g+(T_p₀−T_g)e^{−t/τ_T}` | `T,vx: relL∞` (adaptive) | zero slip via `u_g=v₀=0` (Ranz-Marshall at Re = 0); Tg=400,T0=300 | **PASS** (3.6e-12) |
 | BO | analytic | `[RM52]` (Nu=2) | n/a | order-of-accuracy on the LINEAR (Nu=2) heat RHS, fixed-step SDIRK4 | `p_obs ≈ 4 ± 0.3` over Δt/τ_T={0.4,0.2,0.1} | tend=2τ_T, fixed-step, tight Newton | **PASS** (err 3.5e-4→1.2e-6, p=4.12/4.08) |
 | B2 | analytic + numeric | `[RM52]` full + `[CGW78]` | n/a | full `Nu=2+0.6 Re^½ Pr^⅓` COUPLED to Stokes drag; reference = independent RK4 of the same coupled system (`test_temperature.f90::rhs_heat`, 2e5 substeps) | `vx,T vs RK4 oracle: relL∞` | gas u=10 ⇒ relaxing slip; Tg=400,T0=300 | **PASS** (5.2e-11) |
 | B3a | analytic | derived | n/a | equilibrium: T_p₀ = T_g ⇒ F(7) = 0 exactly, so every SDIRK4 stage equals the state | T = T_g **bit for bit** after every fixed step (one step per driver call, 20 steps at each Δt/τ_T = 0.1, 1, 10) | zero slip (Nu = 2), T_g = 400 K | **PASS** (60 of 60 steps exact). RED with the right-hand side's temperature taken 1e-12 high: 60 of 60 steps move |
@@ -18,8 +18,8 @@ Citation tags resolve in [../../REFERENCES.md](../../REFERENCES.md).
 
 ## Notes
 
-- B1 uses zero slip because IGLOO's heat module exposes no standalone "Nu=2"
-  selector — `Nu=2` is realized via `Re=0` (gas velocity = particle velocity).
+- B1 runs Ranz-Marshall at zero slip (gas velocity = particle velocity), where `Re=0` gives `Nu=2`; the law
+  `Stokes` gives `Nu=2` at any slip (HN9).
 - B2 keeps the full momentum→heat coupling (no frozen velocity) and verifies it
   against an independent RK4 reimplementation of the same coupled system — an
   oracle that shares no code with production (uses production's `Pr`
@@ -44,6 +44,7 @@ Citation tags resolve in [../../REFERENCES.md](../../REFERENCES.md).
   | HN6 | JAXA4 | `[SP8039]` Table II, the last row: [(2 + 0.654 Re^½ Pr^½)^−1 + 3.42 Ma/(Re Pr)]^−1 (`[Shim06]` eq. 50 prints Pr^⅓) | Re × Pr × Ma {0.01, 0.1, 0.5, 1} | Nu, relative | 1e-14 | 1.8e-16 | 0.654 → 0.645: 1.3e-2 |
   | HN7 | Kavanau-Drake | `[SP8039]` Table II ref. 72 = `[Shim06]` eq. 49: N₀/(1 + 3.42 (Ma/(Re Pr)) N₀), N₀ = 2 + 0.459 Re^0.55 Pr^0.33 | as HN6 | Nu, relative | 1e-14 | 0 | Pr^0.33 → Pr^⅓: 6.2e-3; 3.42 → 3.24: 5.3e-2 |
   | HN8 | JAXA4, Kavanau-Drake | the rarefaction identity 1/Nu(Re,Pr,Ma) − 1/Nu(Re,Pr,0) = 3.42 Ma/(Re Pr) (no transcription) | as HN6 | residual over the bound 8ε (1/Nu(Ma) + 1/Nu(0)) | 1 | 9.4e-2 | 3.42 → 3.24 in Kavanau-Drake: 2.9e13 |
+  | HN9 | Stokes | Nu = 2, conduction only (ICE's `heat-transfer = Stokes`), selected by its keyword | Re {0, 0.5, 1, 10, 100, 1000} × Pr {0.7, 1, 7} × Ma {0, 0.01, 0.1, 0.5, 1} | Nu, absolute | 1e-15 | 0 | Nu = 2.5 in its branch: 0.5 |
 
   HN8's bound follows the conditioning: where 3.42 Ma/(Re Pr) ≪ 1/Nu the difference of the two reciprocals loses
   up to ≈ 5e3 in relative terms, so a relative tolerance would fail on correct code. The e2e twins of these

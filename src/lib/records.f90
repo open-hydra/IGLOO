@@ -4,39 +4,42 @@
 !  stream, or else in the stream's spill file. Under MPI each file (a rank's shard) is indexed, one row per header line
 !  and parcel block, and the index is gathered on the root rank for the merge.
 module IGLOO_records
-  use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
-  use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row, fmt_int
+  use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64, I4 => int32
+  use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI
   use IGLOO_Mod_Timing, only: tm_window
   use IGLOO_Mod_MPI, only: mpi_size_, mpi_gather_i8, mpi_abort_all, region_fail
+  use IGLOO_variables, only: partBin
   implicit none
   private
   public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
-            ps_begin, ps_end
+            ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
 
   !> The streams (one file each per material)
   integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5, STR_INJ = 6
   !> The record layouts: trajectory and snapshot rows (t: time, f: frozen fraction, s: surface temperature), exit
-  !  records, plane crossings, scatter rows (their weight last), injection records
+  !  records, plane crossings, scatter rows (their weight last), injection records, a time-accurate run's snapshot rows
   integer, parameter, public :: L_ROW = 1, L_ROW_T = 2, L_ROW_F = 3, L_ROW_TF = 4, L_ROW_S = 5, L_ROW_TS = 6, &
                                 L_EXIT = 7, L_EXIT_T = 8, L_EXIT_F = 9, L_EXIT_TF = 10, L_PLANE = 11, &
-                                L_SCAT = 12, L_SCAT_F = 13, L_INJ = 14
-  integer, parameter :: NLAY = 14
+                                L_SCAT = 12, L_SCAT_F = 13, L_INJ = 14, L_POP = 15
+  integer, parameter :: NLAY = 15
   character(len=72) :: LAYFMT(NLAY) = [character(len=72) :: &
     '(7F12.6,2E13.6E2,I8)', '(7F12.6,2E13.6E2,I8,ES16.8E2)', '(7F12.6,2E13.6E2,I8,F10.6)', &
     '(7F12.6,2E13.6E2,I8,ES16.8E2,F10.6)', '(7F12.6,2E13.6E2,I8,F12.6)', '(7F12.6,2E13.6E2,I8,ES16.8E2,F12.6)', &
     '(6F12.6,2E13.6E2,I8,I5,E13.6E2)', '(6F12.6,2E13.6E2,I8,ES16.8E2,I5,E13.6E2)', &
     '(6F12.6,2E13.6E2,I8,I5,E13.6E2,F10.6)', '(6F12.6,2E13.6E2,I8,ES16.8E2,I5,E13.6E2,F10.6)', &
     '(I3,7F12.6,2E13.6E2,2ES16.8E2,F10.6,2I10,ES16.8E2,I3)', '(7F12.6,2E13.6E2,I8,E13.6E2)', &
-    '(7F12.6,2E13.6E2,I8,F10.6,E13.6E2)', '(7F12.6,2E13.6E2,2ES16.8E2,I8)']
+    '(7F12.6,2E13.6E2,I8,F10.6,E13.6E2)', '(7F12.6,2E13.6E2,2ES16.8E2,I8)', '(7F12.6,2E13.6E2,I8,ES16.8E2)']
   character, parameter :: LF = achar(10)
   !> The largest block of one parcel and stream [characters], 1 GiB: a default integer indexes it with room to spare
   integer(I8), parameter :: MAXBLK = 1073741824_I8
-  character(len=11), parameter :: STRNAME(5) = [character(len=11) :: 'trajectory', 'exit', 'plane', 'snapshot', &
-                                                'scatter']
+  character(len=11), parameter :: STRNAME(6) = [character(len=11) :: 'trajectory', 'exit', 'plane', 'snapshot', &
+                                                'scatter', 'injection']
 
   !> The compiled layouts: written once by rec_setup, outside the parcel loops
   type(fmtSpec) :: spec(NLAY)
   logical :: ready = .false.
+  !> The sweep writes its particle files (solve sets it); off: no row is pushed, formatted or written
+  logical, public :: recOn = .true.
 
   !> One stream's rows of a parcel, v(:, k) row k in the layout lay (integer columns hold exact integers); a trajectory's
   !  images after the first: brk(:, j) = (its first row, its number)
@@ -48,6 +51,8 @@ module IGLOO_records
     integer :: nbrk = 0
     !> the rows reached MAXBLK: the rows after are dropped and the parcel's block fails the run
     logical :: full = .false.
+    !> a sweep without files: its rows and trajectory images counted, not stored, for the same MAXBLK guard
+    integer :: cnt = 0, cbrk = 0, cbrkAt = 0
   end type recList
 
   !> A window slot: no block yet, nothing (left) to write, a block held in memory, a block in the spill file
@@ -76,6 +81,8 @@ module IGLOO_records
     integer(I8) :: pos = 1
     !> trajectories: the current group's zone title, `ZONE T="Mat <mat> Group<g, I3>`
     character(len=:), allocatable :: zone
+    !> binary: the rows' layout, a row's columns, the columns before the layout's (group[, parent, image])
+    integer :: lay = 0, ncol = 0, nlead = 0
   end type partStream
 
   !> A particle file's index gathered on the root rank: rows(4*j-3:4*j) = (group, key, offset, length) of item j, rank
@@ -156,6 +163,15 @@ contains
     integer, intent(in) :: lay
     real(R8), allocatable :: tmp(:,:)
     if (list%full) return
+    if (.not. recOn) then
+      if (int(list%cnt + 1, I8)*(spec(lay)%maxlen + 1) > MAXBLK) then
+        list%full = .true.
+      else
+        list%cnt = list%cnt + 1
+        list%lay = lay
+      endif
+      return
+    endif
     if (int(list%n + 1, I8)*(spec(lay)%maxlen + 1) > MAXBLK) then
       list%full = .true.
       return
@@ -177,6 +193,13 @@ contains
     type(recList), intent(inout) :: list
     integer, intent(in) :: k
     integer, allocatable :: tmp(:,:)
+    if (.not. recOn) then
+      if (list%cbrkAt /= list%cnt + 1) then
+        list%cbrk = list%cbrk + 1
+        list%cbrkAt = list%cnt + 1
+      endif
+      return
+    endif
     if (list%nbrk > 0) then
       if (list%brk(1, list%nbrk) == list%n + 1) then
         list%brk(2, list%nbrk) = k
@@ -203,6 +226,14 @@ contains
     character(len=:), allocatable :: buf
     integer :: k, n, b, r0, r1, img
     integer(I8) :: nbuf
+    if (.not. recOn) then
+      call countEmit(list, STR_TRAJ, id)
+      return
+    endif
+    if (partBin) then
+      call rec_emit_bin(list, STR_TRAJ, slot, id, parent)
+      return
+    endif
     nbuf = int(list%n, I8)*(spec(max(list%lay, 1))%maxlen + 1) + int(list%nbrk + 1, I8)*(len(ps(STR_TRAJ)%zone) + 128)
     if (list%n == 0 .or. list%full .or. nbuf > MAXBLK) then
       if (list%full .or. nbuf > MAXBLK) call tooLarge(STR_TRAJ, id)
@@ -261,6 +292,14 @@ contains
     integer, intent(in) :: stream, slot, id
     character(len=:), allocatable :: buf
     integer :: k, n
+    if (.not. recOn) then
+      call countEmit(list, stream, id)
+      return
+    endif
+    if (partBin) then
+      call rec_emit_bin(list, stream, slot, id, 0)
+      return
+    endif
     if (list%n == 0 .or. list%full) then
       if (list%full) call tooLarge(stream, id)
       call ps_hand(stream, slot, id, '')
@@ -278,6 +317,23 @@ contains
     call ps_hand(stream, slot, id, buf(1:n))
     list%n = 0
   end subroutine rec_emit
+
+
+  !> A sweep without files: the MAXBLK guard of the block the parcel would hand (rec_emit, rec_emit_traj, rec_emit_bin)
+  !  on the counted rows, so it stops on the parcel and the row a writing sweep stops on; the counters are reset.
+  subroutine countEmit(list, stream, id)
+    type(recList), intent(inout) :: list
+    integer, intent(in) :: stream, id
+    integer(I8) :: nb
+    nb = 0
+    if (list%cnt > 0 .and. partBin) then
+      nb = int(8*(merge(3, 1, stream == STR_TRAJ) + spec(list%lay)%nf), I8)*list%cnt
+    elseif (list%cnt > 0 .and. stream == STR_TRAJ) then
+      nb = int(list%cnt, I8)*(spec(list%lay)%maxlen + 1) + int(list%cbrk + 1, I8)*(len(ps(STR_TRAJ)%zone) + 128)
+    endif
+    if (list%full .or. nb > MAXBLK) call tooLarge(stream, id)
+    list%cnt = 0; list%cbrk = 0; list%cbrkAt = 0; list%full = .false.
+  end subroutine countEmit
 
 
   !> A parcel whose records of one stream passed MAXBLK: the loop fails, and the run stops after it with the reason.
@@ -437,6 +493,7 @@ contains
   subroutine ps_text(k, text, group, key)
     integer, intent(in) :: k, group, key
     character(len=*), intent(in) :: text
+    if (.not. recOn .or. partBin) return
     call ps_out(ps(k), text, group, key)
   end subroutine ps_text
 
@@ -521,5 +578,266 @@ contains
     if (held /= 0) call mpi_abort_all('IGLOO: the particle-file window still holds bytes after its loop')
     call tm_window(budget, heldMax, spilled, largest)
   end subroutine ps_end
+
+
+  !> The layout of stream's rows for the material at hand (time: out-time; frozen: a group solidifies; surface: a P2T
+  !  material's surface temperature in the trajectory rows), as trajRow, snapRow and writeExitRow choose it.
+  pure integer function rec_layout(stream, time, frozen, surface) result(lay)
+    integer, intent(in) :: stream
+    logical, intent(in) :: time, frozen, surface
+    select case (stream)
+    case (STR_TRAJ)
+      if (surface) then
+        lay = merge(L_ROW_TS, L_ROW_S, time)
+      elseif (time .and. frozen) then
+        lay = L_ROW_TF
+      elseif (time) then
+        lay = L_ROW_T
+      elseif (frozen) then
+        lay = L_ROW_F
+      else
+        lay = L_ROW
+      endif
+    case (STR_EXIT)
+      lay = L_EXIT
+      if (time .and. frozen) then
+        lay = L_EXIT_TF
+      elseif (time) then
+        lay = L_EXIT_T
+      elseif (frozen) then
+        lay = L_EXIT_F
+      endif
+    case (STR_PLANE)
+      lay = L_PLANE
+    case (STR_SNAP)
+      lay = merge(L_ROW_TF, L_ROW_T, frozen)
+    case (STR_SCAT)
+      lay = merge(L_SCAT_F, L_SCAT, frozen)
+    case default
+      lay = L_INJ
+    end select
+  end function rec_layout
+
+
+  !> Stream k's header (master, outside the parcel loops; text: the `variables=` line, LF included). Text files: the
+  !  line. Binary files: magic, version, stream, sizes, per column a name, a numpy type and the text descriptor, the
+  !  material, the line and the zone line of a file with one zone (the scatter file, a time-accurate run's exit
+  !  records; '' for the others); the columns are group[, parent, image] then layout lay's fields.
+  subroutine ps_head(k, text, matName, ngroups, lay, zone)
+    integer, intent(in) :: k, ngroups, lay
+    character(len=*), intent(in) :: text, matName, zone
+    if (.not. recOn) return
+    if (.not. partBin) then
+      call ps_out(ps(k), text, 0, 0)
+      return
+    endif
+    call ps_layout(k, lay)
+    call ps_out(ps(k), ps_head_bin(k, text, matName, ngroups, lay, zone), 0, 0)
+  end subroutine ps_head
+
+
+  !> The header of stream k's binary particle file (ps_head's bytes; after rec_setup): magic, version, stream,
+  !  header and row sizes, the columns (name, type, descriptor), the material, the variables text and the zone.
+  function ps_head_bin(k, text, matName, ngroups, lay, zone) result(hb)
+    integer, intent(in) :: k, ngroups, lay
+    character(len=*), intent(in) :: text, matName, zone
+    character(len=:), allocatable :: hb
+    character(len=6), parameter :: LEAD(3) = [character(len=6) :: 'group', 'parent', 'image']
+    character(len=16), allocatable :: nm(:)
+    character(len=:), allocatable :: line
+    character(len=16) :: name
+    character(len=8) :: w8, ty, ds
+    character(len=4) :: w4
+    integer :: nlead, nc, c, h, p
+    line = text
+    if (len(line) > 0) then
+      if (line(len(line):) == LF) line = line(:len(line)-1)
+    endif
+    call header_names(line, nm)
+    nlead = 1
+    if (k == STR_TRAJ) nlead = 3
+    nc = nlead + spec(lay)%nf
+    if (size(nm) /= spec(lay)%nf) call mpi_abort_all('IGLOO: the names and the layout of a binary particle file disagree')
+    h = 8*((56 + 32*nc + len_trim(matName) + len(line) + len(zone) + 7)/8)
+    allocate(character(len=h) :: hb)
+    hb = repeat(achar(0), h)
+    hb(1:8)   = 'IGLOOPRT'
+    hb(9:12)  = transfer(1_I4, w4)
+    hb(13:16) = transfer(int(k, I4), w4)
+    hb(17:24) = transfer(int(h, I8), w8)
+    hb(25:32) = transfer(int(8*nc, I8), w8)
+    hb(33:36) = transfer(int(nc, I4), w4)
+    hb(37:40) = transfer(int(ngroups, I4), w4)
+    hb(41:44) = transfer(int(len_trim(matName), I4), w4)
+    hb(45:48) = transfer(int(len(line), I4), w4)
+    hb(49:52) = transfer(int(len(zone), I4), w4)
+    p = 56
+    do c = 1, nc
+      if (c <= nlead) then
+        name = LEAD(c); ty = '<i8'; ds = '-'
+      else
+        name = nm(c - nlead); ty = '<f8'
+        if (spec(lay)%kind(c - nlead) == KI) ty = '<i8'
+        ds = descriptor(spec(lay), c - nlead)
+      endif
+      hb(p+1:p+16) = name; hb(p+17:p+24) = ty; hb(p+25:p+32) = ds
+      p = p + 32
+    enddo
+    hb(p+1:p+len_trim(matName)) = trim(matName); p = p + len_trim(matName)
+    hb(p+1:p+len(line)) = line; p = p + len(line)
+    hb(p+1:p+len(zone)) = zone
+  end function ps_head_bin
+
+
+  !> Stream k's binary rows take layout lay in a file whose header is already written (a file appended to; master,
+  !  outside the parcel loops).
+  subroutine ps_layout(k, lay)
+    integer, intent(in) :: k, lay
+    ps(k)%nlead = merge(3, 1, k == STR_TRAJ)
+    ps(k)%lay   = lay
+    ps(k)%ncol  = ps(k)%nlead + spec(lay)%nf
+  end subroutine ps_layout
+
+
+  !> The file at path begins with head (a particle file's header: ps_head_bin's bytes, or a text file's first lines).
+  logical function ps_head_fits(path, head) result(ok)
+    character(len=*), intent(in) :: path, head
+    character(len=:), allocatable :: got
+    integer(I8) :: n
+    integer :: u, ios
+    ok = .false.
+    open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+    if (ios /= 0) return
+    inquire(unit=u, size=n)
+    if (n >= len(head, kind=I8)) then
+      allocate(character(len=len(head)) :: got)
+      read(u, iostat=ios) got
+      ok = ios == 0 .and. got == head
+    endif
+    close(u)
+  end function ps_head_fits
+
+
+  !> The text descriptor of field j of a layout: Fw.d, Ew.dEe, ESw.dEe or Iw.
+  function descriptor(sp, j) result(ds)
+    type(fmtSpec), intent(in) :: sp
+    integer, intent(in) :: j
+    character(len=8) :: ds
+    select case (sp%kind(j))
+    case (KF)
+      write(ds, '(A,I0,A,I0)') 'F', sp%w(j), '.', sp%d(j)
+    case (KE)
+      write(ds, '(A,I0,A,I0,A,I0)') 'E', sp%w(j), '.', sp%d(j), 'E', sp%e(j)
+    case (KES)
+      write(ds, '(A,I0,A,I0,A,I0)') 'ES', sp%w(j), '.', sp%d(j), 'E', sp%e(j)
+    case default
+      write(ds, '(A,I0)') 'I', sp%w(j)
+    end select
+  end function descriptor
+
+
+  !> The quoted names of a `variables=` line, each a plain name (clean_name).
+  subroutine header_names(line, nm)
+    character(len=*), intent(in) :: line
+    character(len=16), allocatable, intent(out) :: nm(:)
+    integer :: i, j, q
+    q = 0
+    do i = 1, len(line)
+      if (line(i:i) == '"') q = q + 1
+    enddo
+    allocate(nm(q/2))
+    q = 0; j = 1
+    do i = 1, len(line)
+      if (line(i:i) /= '"') cycle
+      q = q + 1
+      if (mod(q, 2) == 1) then
+        j = i + 1
+      else
+        nm(q/2) = clean_name(line(j:i-1))
+      endif
+    enddo
+  end subroutine header_names
+
+
+  !> A Tecplot name as a plain one: <greek>a</greek> -> alpha, <sub> -> _, </sub> dropped.
+  function clean_name(s) result(t)
+    character(len=*), intent(in) :: s
+    character(len=:), allocatable :: t
+    t = swap(swap(swap(s, '<greek>a</greek>', 'alpha'), '<sub>', '_'), '</sub>', '')
+  end function clean_name
+
+
+  !> s with every occurrence of a replaced by b.
+  recursive function swap(s, a, b) result(t)
+    character(len=*), intent(in) :: s, a, b
+    character(len=:), allocatable :: t
+    integer :: i
+    i = index(s, a)
+    if (i == 0) then
+      t = s
+    else
+      t = s(:i-1)//b//swap(s(i+len(a):), a, b)
+    endif
+  end function swap
+
+
+  !> The rows of list as one binary block of stream's file (slot, parcel id; a trajectory's parent): per row the group,
+  !  a trajectory's parent and image, then the layout's fields, an I field as int64 and the others as real64.
+  subroutine rec_emit_bin(list, stream, slot, id, parent)
+    type(recList), intent(inout) :: list
+    integer, intent(in) :: stream, slot, id, parent
+    character(len=:), allocatable :: buf
+    character(len=8) :: w8
+    integer(I8) :: grp
+    integer :: k, c, n, b, img, lay, nc, nlead
+    !> the header's figures and the loop's group, set by the master before the loop
+    lay = ps(stream)%lay; nc = ps(stream)%ncol; nlead = ps(stream)%nlead; grp = int(ps(stream)%group, I8)
+    if (list%n == 0 .or. list%full .or. int(8*nc, I8)*list%n > MAXBLK) then
+      if (list%full .or. int(8*nc, I8)*list%n > MAXBLK) call tooLarge(stream, id)
+      call ps_hand(stream, slot, id, '')
+    elseif (list%lay /= lay .or. spec(lay)%nf + nlead /= nc) then
+      call region_fail('IGLOO: a parcel''s rows do not match the layout of its binary particle file')
+      call ps_hand(stream, slot, id, '')
+    else
+      allocate(character(len=8*nc*list%n) :: buf)
+      n = 0; b = 0; img = 0
+      do k = 1, list%n
+        !> a trajectory's image: that of the last break at or before row k
+        do while (b < list%nbrk)
+          if (list%brk(1, b+1) > k) exit
+          b = b + 1
+          img = list%brk(2, b)
+        enddo
+        call put(transfer(grp, w8))
+        if (nlead == 3) then
+          call put(transfer(int(parent, I8), w8))
+          call put(transfer(int(img, I8), w8))
+        endif
+        do c = 1, spec(lay)%nf
+          if (spec(lay)%kind(c) == KI) then
+            call put(transfer(as_i8(list%v(c, k)), w8))
+          else
+            call put(transfer(list%v(c, k), w8))
+          endif
+        enddo
+      enddo
+      call ps_hand(stream, slot, id, buf)
+    endif
+    list%n = 0; list%nbrk = 0; list%full = .false.
+  contains
+    subroutine put(w)
+      character(len=8), intent(in) :: w
+      buf(n+1:n+8) = w
+      n = n + 8
+    end subroutine put
+  end subroutine rec_emit_bin
+
+
+  !> An I field's value as int64 (each one an int32 cast, so nint = fmt_row's int); NaN, Inf, |x| >= 2**53: -huge.
+  elemental integer(I8) function as_i8(x)
+    real(R8), intent(in) :: x
+    as_i8 = -huge(1_I8)
+    if (abs(x) < 9007199254740992._R8) as_i8 = nint(x, I8)
+  end function as_i8
 
 end module IGLOO_records
