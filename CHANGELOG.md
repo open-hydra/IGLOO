@@ -13,6 +13,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `[IGLOO-IO] particle-format = ascii | binary`: `binary` writes `<kind>-<mat>.bin`, a header then rows of one fixed
   size (integers int64, reals float64, little-endian); `scripts/igloo_particles.py` reads them and writes the text file.
 - `[IGLOO-IO] field-format = ascii | szplt`: the grid files as Tecplot SZL through TecIO (a build with `USE_TECIO=ON`).
+- `[IGLOO-Numerics] time-accurate = true`: the parcels persist and advance with a gas solver in physical time, one
+  shared step at a time, stage by stage with the gas solver's Runge-Kutta rows (1, 2 or 3 stages); drag and heat.
+  The step interface is `IGLOO_Mod_Step` (`next_step`, `give_step`, `Shared_Step_Begin`, `Shared_Step_Stage`,
+  `Shared_Step_Events`, `Shared_Step_End`), described in the coupling page. A steady run is unchanged.
+- `[IGLOO-Parameters] population`: the initial population of a time-accurate run, a text file or the binary file
+  `write_population` writes; `read_population` replaces the population of a run that continues.
+- `set_time`, `run_time`: the parcels carry the run's simulation time, given once by the parent before the first step.
+- `[IGLOO-Numerics] step-tolerance`: the tolerance of the step `next_step` offers. The bound covers the coupled
+  system of the parcels and the gas of a cell, at `gas-order = 2` on the dual cells, with the drag law's factor
+  beyond Stokes.
+- The outputs of a time-accurate run: at each `writeout` the source, a snapshot of the parcels in flight and, with
+  `[IGLOO-Erosion]`, the wall file of the impacts since the previous one, under the tag of `set_output`; the exit
+  records at each step, with the parcel's mass and the simulation time, in either particle format.
+- `relaxation_time`, `parcel_totals`: the largest drag time and the mass, momentum and energy of the parcels in flight.
+- `heat-transfer = Stokes`: Nu = 2, conduction only.
 
 ### Fixed
 
