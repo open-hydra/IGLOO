@@ -24,7 +24,7 @@ is a trajectory. Phase file of `step-wall-faces`, properties of `infrastructure/
 | id | gate | oracle | tolerance |
 | :--- | :--- | :--- | :--- |
 | M1 | NoDrag: exit code 301, the wall cell, the impact position and velocity, every parcel | the straight line folded by the planes it crosses | 1e-10 m; 1e-12 of \|v\| (measured 7e-13 m, 2e-16) |
-| M2 | NoDrag: `wall.tec` per cell, `g-A`, `g-B`, `g-ero` | M and M E at M1's impacts over the step (Oka, Neilson-Gilchrist) | 1e-12 relative (measured 8e-16) |
+| M2 | NoDrag: `wall.tec` per cell, `g-A`, `g-B`, `g-ero` | M and M E at M1's impacts over the step (Oka, Neilson-Gilchrist) | 1e-12 relative (measured 9e-16) |
 | M3 | Stokes: the parcels after one and two planes against their twins | the twin's impact velocity; its position less the translation | 1e-10 of \|v\| and 1e-10 m (measured 2e-16, 6e-13 m) |
 | M4 | Stokes: every impact velocity | the exact relaxation at the exact crossing | 3 (dt/tau)^2/8 \|v0 - u_g\| (0.37 to 0.49 m/s; measured 0.020 to 0.026 m/s) |
 
@@ -42,5 +42,6 @@ every parcel, a plane where there is none: every leg fails M1 and M4 (the parcel
 Stokes fails M4 (1.4 and 1.8 m/s for bounds of 0.41 and 0.49) and M3 (0.11 and 0.09 of \|v\|).
 
 Not seen here: a chord that crosses a cell face before the wall (such a parcel ends without an impact, bc 0, in the
-end-of-step walk; every leg here meets the wall from its step-start cell); gas order 2; a 200 face that is not a
+end-of-step walk; every leg here meets the wall from its step-start cell); more than three boundary faces in one step
+(the walk takes three rounds: three planes and then the wall end with bc 0); gas order 2; a 200 face that is not a
 wedge; thread counts (the case runs at 4 threads; `../step-wall` W6).
