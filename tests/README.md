@@ -45,7 +45,7 @@ No prior build is needed. The script
 A healthy run ends with
 
 ```
-100% tests passed, 0 tests failed out of 487
+100% tests passed, 0 tests failed out of 488
 [report] .../build/verif/tests/verification_report.md: N/N rows PASS, M csv files
 ```
 
@@ -210,12 +210,12 @@ tolerance).
 
 ## Counts
 
-487 tests in a serial build: 415 end-to-end entries (198 solver cases, two more oracles on
+488 tests in a serial build: 416 end-to-end entries (198 solver cases, two more oracles on
 `khrt-e2e`'s run, 153 setup refusals (17 of them a time-accurate run's), one run-time stop, 16 two-sweep gates, two
 three-sweep output gates and the size stop of a sweep without files, 5 thread-count gates, three order gates, seven
-`exchange-*` coupling gates and 27 `step-*` gates of the step interface; with TecIO one refusal,
+`exchange-*` coupling gates and 28 `step-*` gates of the step interface; with TecIO one refusal,
 `refuse-field-format-szplt`, is the solver case `field-format-szplt`)
 and 71 unit entries (seven of them `step-*` cases of the step interface's driver: six refusals and `step-drag-mach`,
 the drag factor's table), plus the optional
 `vortex-cloud-3way`, which runs hydra's three-way comparison and is skipped where hydra or an ICE
-binary is absent. An MPI build registers 32 more `mpi-*` cases, 519 in all.
+binary is absent. An MPI build registers 32 more `mpi-*` cases, 520 in all.
