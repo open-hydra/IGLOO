@@ -733,7 +733,8 @@ contains
   !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes: xs inside the
   !  domain; past a connection (101, 103) or a periodic face (201) its place in the partner cell; past a symmetry
   !  plane (300, a 200 that is not a wedge face) its mirror image, the plane normals in nrm(:, 1:nMir); past any other
-  !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and position x0.
+  !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and position x0; past a face
+  !  between two cells its ray goes on from the crossing (goOn).
   !  Changes nothing.
   subroutine locateStage(geoblock, c0, x0, xs, vs, cell, xl, vl, nMir, nrm)
     use IGLOO_data_block,            only: obj_block
@@ -765,6 +766,8 @@ contains
         f = 0
         call checkBoundary(geoblock(b), vert, xl, org, vl, ijk(1), ijk(2), ijk(3), ipt, f, m, n, noB, hit)
         if (.not. noB) exit
+        !> past a face between two cells: the ray goes on from its crossing, set back into the next cell
+        if (hit) call goOn(org, ipt, xl)
       enddo
       cell = [b, ijk]
       if (noB) return                                  ! the walk did not end: the last cell reached
@@ -807,6 +810,19 @@ contains
       end associate
     enddo
   end subroutine locateStage
+
+
+  !> A ray from org towards x past a crossing c on its segment: org moves to c, set back minDist towards x.
+  subroutine goOn(org, c, x)
+    use IGLOO_bcBox, only: minDist
+    real(R8), intent(inout) :: org(3)
+    real(R8), intent(in)    :: c(3), x(3)
+    real(R8) :: d2, s
+    d2 = dot_product(x - org, x - org)
+    if (d2 <= minDist**2) return
+    s = dot_product(c - org, x - org)/d2
+    if (s > 0._R8 .and. s < 1._R8) org = c + minDist*(x - org)/sqrt(d2)
+  end subroutine goOn
 
 
   !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's

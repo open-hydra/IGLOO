@@ -44,7 +44,7 @@ velocity: NoDrag passes (a constant velocity), Stokes fails M4 (1.4 and 1.8 m/s 
 (0.11 and 0.09 of \|v\|). The chord after a plane from its crossing with the step's start velocity mirrored: NoDrag
 passes, Stokes fails M4 (0.44 and 0.54 m/s, 9.8 times the bounds) and M3 (0.031 and 0.027 of \|v\|).
 
-Not seen here: a chord that crosses a cell face before the wall (such a parcel ends without an impact, bc 0, in the
-end-of-step walk; every leg here meets the wall from its step-start cell); more than three boundary faces in one step
+Not seen here: a chord that crosses a face between two cells before the wall (every leg here meets the wall from its
+step-start cell; `../step-chord-walk`); more than three boundary faces in one step
 (the walk takes three rounds: three planes and then the wall end with bc 0); gas order 2; a 200 face that is not a
 wedge; thread counts (the case runs at 4 threads; `../step-wall` W6).
