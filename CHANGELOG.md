@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The step `next_step` offers under the drag laws that depend on the Mach number (Carlson-Hoglund, Henderson, Crowe,
+  Hermsen) took the drag factor at Mach 0, short of the slope along the slip by up to 2.3 times: one step at the offer
+  could miss the slip by up to 2.8 times the tolerance. The factor is read from a table in the Reynolds and slip Mach
+  numbers, under Henderson in three tiers of Tp/Tg up to 1000; a slip Mach number above 10, or under Henderson a
+  Tp/Tg above 1000, stops the offer.
+
 ## [2.1.0] - 2026-12-16
 
 ### Added

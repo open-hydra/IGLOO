@@ -377,8 +377,10 @@ once, after the last, and a stage, the events or the end of a step not begun sto
 whose gas is not finite or not above 0 K and, under a drag law that depends on the Mach number (Carlson-Hoglund,
 Henderson, Crowe, Hermsen), on a parcel whose slip Mach number exceeds 10, the end of the drag factor's table
 (`IGLOO: time-accurate offer: a parcel's slip Mach number ... exceeds 10.0, the end of the step bound's drag factor
-table of <law>`); under Henderson a parcel above $T_p/T_g = 20$ prints once `[IGLOO] time-accurate: a parcel's Tp/Tg is
-...: the step bound's drag factor of Henderson is tabulated up to Tp/Tg 20 (not proven above)`. After each stage
+table of <law>`) and, under Henderson, on a parcel above $T_p/T_g = 1000$, the end of its last tier (`IGLOO:
+time-accurate offer: a parcel's Tp/Tg ... exceeds 1000.0, the end of the step bound's drag factor tables of
+Henderson`); the first offer that takes Henderson's tier up to $T_p/T_g$ 100 or 1000 prints `[IGLOO] time-accurate: a
+parcel's Tp/Tg is ...: the step bound takes Henderson's drag factor table up to Tp/Tg ...`. After each stage
 `igloo%source` holds that stage's rates on the geometry cells (deposited with the volume partition, not mollified),
 which `gas_rate` returns; each stage allocates them anew. The deposits are atomic updates of shared arrays: one
 thread repeats them bit for bit, more threads can change the last bits of a cell's sum from run to run.
