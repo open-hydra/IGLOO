@@ -7,7 +7,7 @@ Defaults read in [Lib_INI.f90 L308-402](../../src/lib/Lib_INI.f90#L308) (`read_b
 
 A theory review: each model's coded form against its paper; each section names its unit test.
 
-**Verified against the primary PDFs** (`papers/`): Pilch-Erdman and TAB fully verified (every
+**Verified against the primary PDFs** (`literature/BreakupModels/`): Pilch-Erdman and TAB fully verified (every
 constant confirmed, incl. PE87's 0.75/3 velocity poly,
 4.5/1.2/1.64 Oh-override, and TAB's K=10/3 child energy balance). KHRT: KH curve fits and RT
 structure confirmed; the Ohnesorge Z and the Taylor T on the paper's fluid, length and Weber

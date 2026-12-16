@@ -5,7 +5,7 @@
   Technical Paper 860469, 1986 (SAE Trans. 95, pp. 218–227). The RD bag/stripping model.
 - **[RD87]** Reitz, R. D.; Diwakar, R. *"Structure of High-Pressure Fuel Sprays."* SAE
   Technical Paper 870598, 1987 (SAE Trans. 96, pp. 492–509;
-  `papers/Reitz-StructureHighPressureFuel-1987.pdf`). The calibrated form used here.
+  `literature/BreakupModels/Reitz-StructureHighPressureFuel-1987.pdf`). The calibrated form used here.
 - **Reproduced result (Tier P):** the RD breakup rate. RD is model 3 (ODE-path, no
   event); the shed rate reduces (mass conservation, `d ∝ npdot^{-1/3}`) to
   `dd/dt = (dStable − d)/τ`, with the branch chosen per drop state.
