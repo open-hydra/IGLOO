@@ -5,7 +5,6 @@
   diesel fuel sprays (ETAB / Enhanced TAB cascade)
 - **Author(s):** F. X. Tanner
 - **Year:** 1997 (SAE 970050) / 1998 — **Tag:** `[Tan97/98]`
-  (`papers/ETAB-Tanner1997.pdf`, `ETAB-Tanner1998.pdf`)
 - **Reproduced result:** ETAB reuses the TAB damped oscillator (so onset `We_r=6` and
   the first-breakup time `t_bu` are the ORA87 closed form of [tab-e2e](../tab-e2e/INFO.md)), and replaces
   TAB's stochastic Rosin-Rammler product sizing with a **deterministic exponential

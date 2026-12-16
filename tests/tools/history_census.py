@@ -23,8 +23,9 @@ carries one of those markers (the five drop classes below) and exits 1 while one
 The census is necessary, not sufficient: it sees the listed patterns only. A text can carry history in other
 words ("since", "until", "earlier", a past tense), so a file at 0 still has to be read.
 
-Plan tags include the pointers to the working notes (FINDINGS, its D-<topic>-<n> ids) and the plan's
-open-question ids (OQ<n>, Q<n>, Q-<letter>). Chronology includes the RED-on-the-base forms, pre-fix,
+Plan tags include the pointers to the working notes (FINDINGS, its D-<topic>-<n> ids), the plan's
+open-question ids (OQ<n>, Q<n>, Q-<letter>) and a path into the local folder of the source PDFs (literature/,
+papers/): a paper is cited by its tag in tests/REFERENCES.md, never by a file only a developer has. Chronology includes the RED-on-the-base forms, pre-fix,
 "was fixed", "used to", "first validation", "had shipped", "this case found" and "promoted". "used to"
 also matches the present passive ("is used to"): reword such a hit or justify it.
 
@@ -83,7 +84,8 @@ DROP = collections.OrderedDict([
     ("ledger", re.compile(r"(?<![A-Za-z0-9_-])(?:A\d{1,2}[a-h]?|O\d{1,2}|B\d{1,2})(?![A-Za-z0-9_])")),
     ("plantag", re.compile(r"\b(?:B-VAL-?\d*|E-VAL-?\d*[a-z]?|W-plan|W plan|Tier-[12]|tier-[12]|phase M\d|S4-D\d|"
                            r"plan-bucket|BUGS\.md|FINDINGS(?:\.md)?|D-[A-Z]+-\d+|OQ\d+|Q-[A-Z]|Q\d+|"
-                           r"psat-scalar-cleanup|SESSION|skill)\b")),
+                           r"psat-scalar-cleanup|SESSION|skill)\b|"
+                           r"(?<![A-Za-z0-9_/-])(?:literature|papers)/")),
     ("date", re.compile(r"\b20\d\d-\d\d-\d\d\b")),
     ("hash", re.compile(r"(?<![A-Za-z0-9])[0-9a-f]{7,10}(?![A-Za-z0-9])")),
     ("chrono", re.compile(r"\b(?:[Ff]ixed in|[Ff]ound by|[Pp]reviously|used to|[Bb]efore the fix|"

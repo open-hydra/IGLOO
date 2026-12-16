@@ -151,9 +151,9 @@ __pycache__/
 # Paper draft (kept out of the repo)
 open_hydra_1_0/
 
-# Source PDFs of the cited papers (publisher copyright) + digitized CSVs; REFERENCES.md
+# Source PDFs of the cited papers by topic (publisher copyright) + digitized CSVs; REFERENCES.md
 # records DOI + provenance instead. Local-only working copies.
-papers/
+literature/
 
 # Plan/design scratch bucket: local working notes, not shipped.
 plan-bucket/
