@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   could miss the slip by up to 2.8 times the tolerance. The factor is read from a table in the Reynolds and slip Mach
   numbers, under Henderson in three tiers of Tp/Tg up to 1000; a slip Mach number above 10, or under Henderson a
   Tp/Tg above 1000, stops the offer.
+- Henderson's drag law put the −1/S⁴ term of its supersonic branch (Mach 1.75 and above) outside the 1.86 √(Ma/Re)
+  bracket, as the Shimada (2006) catalog prints it; Henderson (1976, eq. 2) has it inside. The drag coefficient was
+  low by up to 27 % from continuum to slip flow (21.5 % below the continuum limit 0.9 + 0.34/Ma² at Mach 1.75, γ 1.4)
+  and high by up to 9 % towards free-molecule flow, and the transonic bridge carried the error down to Mach 1 (up to
+  25 %).
 
 ## [2.1.0] - 2026-12-16
 

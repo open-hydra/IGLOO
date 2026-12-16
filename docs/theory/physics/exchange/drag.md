@@ -87,7 +87,9 @@ Schiller–Naumann below $\mathrm{Re} = 1000$ and the constant plateau $0.43$ ab
 (Shimada 2006, eq. 16).  The low branch evaluates to $\approx 0.4383$ at
 $\mathrm{Re} = 1000$, so a small step remains at the handoff — a property of the published
 form.  Wen–Yu is also the incompressible base $C_{d,0}$ of the Crowe, Hermsen and
-Carlson–Hoglund correlations below.
+Carlson–Hoglund correlations below, as Shimada (2006) takes it: below $\mathrm{Re} = 1000$ it is the base of
+Carlson and Hoglund (1964, eq. 5), $24/\mathrm{Re}\,(1 + 0.15\,\mathrm{Re}^{0.687})$; Crowe (1967) names no
+incompressible curve; the plateau $0.43$ above $\mathrm{Re} = 1000$ is Shimada's choice, not the 1964 and 1967 papers'.
 
 ---
 
@@ -139,7 +141,8 @@ $\approx 3.5\,\%$ step at the handoff.
 
 ### Henderson
 
-Henderson (1976), in the form of the Shimada 2006 catalog (eqs. 20–22).  With $s = \mathrm{Ma}\sqrt{\gamma/2}$, the subsonic branch
+Henderson (1976, eqs. 1–3), fitted for Mach numbers up to 6 and Reynolds numbers up to the laminar–turbulent
+transition.  With $s = \mathrm{Ma}\sqrt{\gamma/2}$, the subsonic branch
 ($\mathrm{Ma} \le 1$) is
 
 $$
@@ -151,10 +154,14 @@ $$
 and the supersonic branch ($\mathrm{Ma} \ge 1.75$) is
 
 $$
-C_{d,2} = \frac{0.9 + \dfrac{0.34}{\mathrm{Ma}^2} + 1.86\sqrt{\dfrac{\mathrm{Ma}}{\mathrm{Re}}}\left(2 + \dfrac{2}{s^2} + \dfrac{1.058\sqrt{T_r}}{s}\right) - \dfrac{1}{s^4}}{1 + 1.86\sqrt{\mathrm{Ma}/\mathrm{Re}}}
+C_{d,2} = \frac{0.9 + \dfrac{0.34}{\mathrm{Ma}^2} + 1.86\sqrt{\dfrac{\mathrm{Ma}}{\mathrm{Re}}}\left(2 + \dfrac{2}{s^2} + \dfrac{1.058\sqrt{T_r}}{s} - \dfrac{1}{s^4}\right)}{1 + 1.86\sqrt{\mathrm{Ma}/\mathrm{Re}}}
 $$
 
-In the transonic interval $1 < \mathrm{Ma} < 1.75$ the two branches are bridged linearly,
+It tends to $0.9 + 0.34/\mathrm{Ma}^2$ in continuum flow ($\mathrm{Re} \to \infty$) and to the bracket in free-molecule
+flow ($\mathrm{Re} \to 0$), as the paper states.  The Shimada 2006 catalog (eq. 20) prints $-1/s^4$ outside the
+bracket: that form falls short of the continuum limit by 21.5 % at Mach 1.75 ($\gamma = 1.4$).
+
+In the transonic interval $1 < \mathrm{Ma} < 1.75$ the two branches are bridged linearly (eq. 3),
 
 $$
 C_d = C_{d,1}(\mathrm{Ma}{=}1) + \tfrac{4}{3}\,(\mathrm{Ma}-1)\,\bigl[C_{d,2}(\mathrm{Ma}{=}1.75) - C_{d,1}(\mathrm{Ma}{=}1)\bigr]
@@ -166,7 +173,8 @@ where $4/3 = 1/(1.75 - 1)$ makes the bridge continuous at both ends.
 
 ### Crowe
 
-Shimada 2006, eq. 23.  With $C_{d,0}$ the Wen–Yu value,
+Crowe (1967, eq. 4), as Shimada (2006, eq. 23) prints it, with $C_{d,0}$ the Wen–Yu value (the paper's
+$C_{D,\mathrm{inc}}$, the drag of a sphere in incompressible flow, for which it names no curve),
 
 $$
 C_d = 2 + (C_{d,0} - 2)\,\exp\!\left(-\frac{3.07\sqrt{\gamma}\,\mathrm{Ma}\,g(\mathrm{Re})}{\mathrm{Re}}\right)
@@ -185,7 +193,8 @@ rarefaction (free-molecular) term, which vanishes for $\mathrm{Re}/\mathrm{Ma} \
 
 ### Hermsen
 
-Shimada 2006, eq. 24.  Same structure as Crowe with
+Hermsen's correlation as Shimada (2006, eq. 24) prints it; the constants below are that printing's.  Same structure
+as Crowe, on the Wen–Yu base, with
 
 $$
 g(\mathrm{Re}) = \frac{1 + \mathrm{Re}\,(12.278 + 0.548\,\mathrm{Re})}{1 + 11.278\,\mathrm{Re}}, \qquad
@@ -196,14 +205,16 @@ $$
 
 ### Carlson-Hoglund
 
-With $C_{d,0}$ the Wen–Yu value,
+Carlson and Hoglund (1964, eq. 9), with $C_{d,0}$ the Wen–Yu value: below $\mathrm{Re} = 1000$ their base,
+$24/\mathrm{Re}\,(1 + 0.15\,\mathrm{Re}^{0.687})$ (eq. 5), above it Shimada's plateau 0.43,
 
 $$
 C_d = C_{d,0}\;\frac{1 + \exp\!\left(-\dfrac{0.427}{\mathrm{Ma}^{4.63}} - \dfrac{3}{\mathrm{Re}^{0.88}}\right)}
 {1 + \dfrac{\mathrm{Ma}}{\mathrm{Re}}\left(3.82 + 1.28\,e^{-1.25\,\mathrm{Re}/\mathrm{Ma}}\right)}
 $$
 
-Compressible correlation valid across the full Mach range.
+Carlson and Hoglund wrote it for the particles of rocket nozzles: Mach numbers below 2, Reynolds numbers from below
+0.1 to above 100.
 
 ## No momentum exchange
 
@@ -232,7 +243,7 @@ Kelvin–Helmholtz branch depends on the slip Weber number only.
 | Chang | — | all | continuous; ≡ Clift-Gauvin |
 | Clift-Gauvin | — | all | continuous |
 | Putnam | — | all | plateau 0.4392 above Re = 1000 |
-| Henderson | yes | all | three Mach regimes, linear transonic bridge |
+| Henderson | yes | up to the laminar–turbulent transition | three Mach regimes (fitted to Mach 6), linear transonic bridge |
 | Crowe | yes | all | continuum + rarefaction terms on Wen–Yu |
 | Hermsen | yes | all | continuum + rarefaction terms on Wen–Yu |
 | Carlson-Hoglund | yes | all | Mach correction on Wen–Yu |
