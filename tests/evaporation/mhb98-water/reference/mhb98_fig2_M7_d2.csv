@@ -1,6 +1,6 @@
 # MHB98 Fig. 2(a) -- MODEL line M7 (Langmuir-Knudsen, uniform-temperature), water droplet.
 # Source: Miller, Harstad, Bellan, Int. J. Multiphase Flow 24(6), 1998, Fig. 2 (p.1038).
-#         literature/EvaporationModels/MillerHarstadBellan.pdf, PDF page 14. DOI:10.1016/S0301-9322(98)00028-7
+#         PDF page 14. DOI:10.1016/S0301-9322(98)00028-7
 # Digitized with WebPlotDigitizer (M7 curve; M8 omitted -- superimposed on M7 in both panels).
 # Conditions: water, Td0=282 K, TG=298 K, Red=0 (quiescent), P=1 atm.
 # NOTE: the plotted curve extrapolates to D0^2_M7 ~ 1.10 mm^2 at t=0 (the figure's own

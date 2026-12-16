@@ -4,7 +4,7 @@
 - **Title:** The TAB method for numerical calculation of spray droplet breakup
 - **Author(s):** P. J. O'Rourke, A. A. Amsden
 - **Year:** 1987 — SAE Technical Paper 872089
-- **Tag:** `[ORA87]` (`literature/BreakupModels/TAB-OrourkeAmsden1987.pdf`)
+- **Tag:** `[ORA87]`
 - **Reproduced result (Tier V):** the damped-oscillator deformation closed form
   (eq. 5): `y(t) = We_Cr·(1 − e^{−t/t_d}(cos ωt + sin ωt/(ω t_d)))` from rest,
   `We_Cr = We_r/12`, `1/t_d = C_d μ_l/(2ρ_l r²)` (C_d=5), `ω² = C_k σ/(ρ_l r³) − 1/t_d²`

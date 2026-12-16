@@ -4,7 +4,7 @@
 - **Title:** Modeling atomization processes in high-pressure vaporizing sprays (KHRT /
   Kelvin-Helmholtz–Rayleigh-Taylor hybrid)
 - **Author(s):** R. D. Reitz (1987); Beale & Reitz (1999) hybrid
-- **Tag:** `[Reitz87]` (`literature/BreakupModels/Reitz-Atomization1987.pdf`)
+- **Tag:** `[Reitz87]`
 - **Reproduced result (Tier V/P):** the **continuous KH-stripping rate**. KHRT (model 3)
   integrates a shed rate that reduces (mass-conservation, `d ∝ npdot^{-1/3}`) to
   ```
