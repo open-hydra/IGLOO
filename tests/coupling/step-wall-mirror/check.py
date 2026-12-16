@@ -37,6 +37,7 @@ import walltec  # noqa: E402
 
 LX, LY, LZ, NX, NY, NZ = 0.15, 0.05, 0.05, 3, 2, 2
 UG, MU = 2.0, 1.8e-5
+assert UG != 0.0, "the Stokes impact bound is proportional to |u_gx/v0x|: it needs a gas moving along x (UG != 0)"
 MATS, RHO = ["A", "B"], {"A": 2950.0, "B": 1000.0}
 RUNS = {"nodrag-plane": ("plane", "NoDrag", 1, 1.0e-3, "pop-plane.txt"),
         "nodrag-corner": ("corner", "NoDrag", 1, 1.0e-3, "pop-corner.txt"),

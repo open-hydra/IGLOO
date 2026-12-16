@@ -56,6 +56,7 @@ import walltec  # noqa: E402
 
 LX, LY, LZ = 0.15, 0.05, 0.05
 UG, MU, RHO = 2.0, 1.8e-5, {"A": 2950.0, "B": 1000.0}
+assert UG != 0.0, "the Stokes impact bound is proportional to |u_gx/v0x|: it needs a gas moving along x (UG != 0)"
 DT, DTS, DTG = 1.0e-3, 2.5e-3, 1.0e-3
 D0, DS = 2.0e-5, 3.0e-5
 U_ROWS = (2.0, 12.0)
