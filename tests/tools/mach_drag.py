@@ -1,8 +1,8 @@
-"""The Mach-dependent drag laws as docs/theory/physics/exchange/drag.md states them (Carlson-Hoglund, Henderson after
-the Shimada 2006 catalog, Crowe and Hermsen after Shimada 2006 eqs. 23-24; Wen-Yu the incompressible base), vectorised
-with numpy, and the slope of the drag force along the slip: 1 + dln(Cd Re)/dln w with Re and Ma both proportional to
-the slip w at a fixed gas state (gamma and Tr = Tp/Tg fixed), by central differences. eps = 1e-20 where the page puts
-it. Independent of src/lib/Lib_Drag.f90: written from the page's formulas."""
+"""The Mach-dependent drag laws as docs/theory/physics/exchange/drag.md states them (Carlson-Hoglund, Henderson as
+his 1976 paper prints it, eqs. (1)-(3), Crowe and Hermsen after Shimada 2006 eqs. 23-24; Wen-Yu the incompressible
+base), vectorised with numpy, and the slope of the drag force along the slip: 1 + dln(Cd Re)/dln w with Re and Ma
+both proportional to the slip w at a fixed gas state (gamma and Tr = Tp/Tg fixed), by central differences.
+eps = 1e-20 where the page puts it. Independent of src/lib/Lib_Drag.f90: written from the page's formulas."""
 import numpy as np
 
 EPS = 1e-20
@@ -29,8 +29,8 @@ def _henderson_sub(Re, Ma, G, Tr):
 def _henderson_sup(Re, Ma, G, Tr):
     s = Ma * np.sqrt(G / 2.0)
     r = 1.86 * np.sqrt(Ma / (Re + EPS))
-    return (0.9 + 0.34 / (Ma ** 2 + EPS) + r * (2.0 + 2.0 / (s ** 2 + EPS) + 1.058 * np.sqrt(Tr) / (s + EPS))
-            - 1.0 / (s ** 4 + EPS)) / (1.0 + r)
+    return (0.9 + 0.34 / (Ma ** 2 + EPS) + r * (2.0 + 2.0 / (s ** 2 + EPS) + 1.058 * np.sqrt(Tr) / (s + EPS)
+                                                 - 1.0 / (s ** 4 + EPS))) / (1.0 + r)
 
 
 def henderson(Re, Ma, G, Tr):

@@ -85,7 +85,7 @@ sampled where the parcel was: both legs then miss the closed form by 3·10³ to 
   DL2 Chang≡Clift-Gauvin identity (24·0.0175=0.42, 4.25e4=42500; forms differ
   only in toll placement, measured 2.7e-16); DL3 Schiller-Naumann≡Wen-Yu low
   branch (identical expression, machine-zero).
-- `test_drag_lit.f90`, against the sources (closed forms typed in the test, 1e-14 relative):
+- `test_drag_lit.f90`, against the sources (closed forms typed in the test, 1e-14 relative; DL9–DL13 as their rows say):
 
   | id | law | source | points | measured | RED (one line of `Lib_Drag.f90`) |
   |---|---|---|---|---|---|
@@ -94,6 +94,11 @@ sampled where the parcel was: both legs then miss the closed form by 3·10³ to 
   | DL6 | Carlson-Hoglund, eq. 19 with C_D0 = Wen-Yu (eq. 16); at Ma = 0 exactly Wen-Yu | `[Shim06]` eqs. 16, 19 | Re = 1, 10, 100, 1000 × Ma = 0.1, 0.5, 1, 2; Ma = 0 | 0, 0 | SP-8039's printed sign, +0.427/M^4.63: Inf |
   | DL7 | Morsi-Alexander, a1 + a2/Re + a3/Re², one Re per band | `[MA72]` appendix (printed p. 207), K1/Re + K2/Re² + K3 | Re = 0.05, 0.5, 5, 50, 500, 2000, 7500, 2×10⁴ | 1.3e-16 | band-4 a2 46.5 → 45.6: 1.2e-2 |
   | DL8 | Chang and Clift-Gauvin, eq. 18 | `[Shim06]` eq. 18 | Re = 1, 10, 100, 1000 | 2.1e-16 | Chang's 0.42 → 0.43: 1.4e-3 (DL2 1.9e-2) |
+  | DL9 | Henderson, Ma ≥ 1.75: its continuum limit 0.9 + 0.34/M² (Re 10²⁴) and free-molecule limit, the bracket 2 + 2/S² + 1.058 √(T_p/T_g)/S − 1/S⁴ (Re 10⁻²⁰); 1e-9 | `[Hen76]` eq. (2) and its text | Ma = 1.75, 2, 3, 6, 10 × γ = 1.4, 1.2 × T_p/T_g = 0.5, 1, 3 | 8.9e-12, 4.3e-11 | −1/S⁴ outside the bracket (`[Shim06]` eq. 20): −21.52 % (Ma 1.75, γ 1.4), −29.29 % (γ 1.2); free molecule +8.86 % |
+  | DL10 | Henderson, Ma ≥ 1.75; 1e-12 | `[Hen76]` eq. (2) | Ma = 1.75, 2, 2.5, 3, 4, 6, 10 × Ma/Re = 10⁻⁴ … 10² (7 decades) × γ × T_p/T_g as DL9: 294 | 3.7e-16 | as DL9: −27.08 % |
+  | DL11 | Henderson's bridge, 1 < Ma < 1.75; 1e-12 | `[Hen76]` eqs. (1)–(3) | Ma = 1.1, 1.25, 1.5, 1.7 × Re = 10, 100, 10³, 10⁴ × γ × T_p/T_g: 96 | 2.1e-16 | as DL9: −25.26 % |
+  | DL12 | Henderson, Ma ≤ 1 (a witness); 1e-12 | `[Hen76]` eq. (1) | Ma = 0.3, 0.8, 1 × Re = 1, 100, 10⁴ (γ 1.4, T_p/T_g 1) | 1.9e-16 | — |
+  | DL13 | the supersonic form with −1/S⁴ outside the bracket misses every DL10 and DL11 point by at least 1e-9 | `[Shim06]` eq. 20 | DL10, DL11 | smallest miss 3.5e-5 | (holds on either code: it keeps DL10 and DL11 able to see the placement at every point) |
 
   The coded Morsi-Alexander fit jumps at its band edges (a property of the published fit, not gated): 8.3e-5
   (Re 0.1), 4.0e-4 (1), 5.3e-5 (10), 1.2e-4 (100), 4.0e-3 (1000), 5.6e-4 (5000), 2.3e-2 (10⁴), relative. The

@@ -85,12 +85,12 @@ against the stability limits 2 (one and two stages) and 2.51 (three stages) of t
   not grow above 20: their one table serves any $T_p/T_g$), with the one-sided slopes at the laws' branch ends
   (Henderson's Mach 1 and 1.75, Wen-Yu's $\mathrm{Re} = 1000$) and 0.5 % over the sampled maximum. Henderson's slope
   grows with $T_p/T_g$ in its transonic bridge: its table comes in three tiers, $T_p/T_g$ up to 20, 100 and 1000
-  (the second up to 1.4 times the first, the third up to 2.8 times), each built at the first offer that needs it,
-  and every offer reads the tier of its own parcels' largest $T_p/T_g$; above 1000 the offer stops. At $\gamma$ 1.4
-  and $T_p/T_g$ 1 the table exceeds the exact running maximum of the slope by 0.5 % at the median, by at most 5 %
-  (Carlson-Hoglund), 12 % (Crowe), 11 % (Hermsen) and 34 % (Henderson, at Mach 1, where the slope rises steeply).
+  (the second up to 1.4 times the first tier, the third up to 2.9 times the first tier), each built at the first
+  offer that needs it, and every offer reads the tier of its own parcels' largest $T_p/T_g$; above 1000 the offer
+  stops. At $\gamma$ 1.4 and $T_p/T_g$ 1 the table exceeds the exact running maximum of the slope by 0.5 % at the
+  median, by at most 5 % (Carlson-Hoglund), 12 % (Crowe), 11 % (Hermsen) and 29 % (Henderson, just above Mach 1.75).
   Over a table built for a parcel's own $\gamma$ and $T_p/T_g$ alone, a tier of Henderson's is 0.04 % larger at the
-  median node at most and, at the median node above Mach 0.3, up to 2 % (first tier), 6 % (second) and 46 % (third,
+  median node at most and, at the median node above Mach 0.3, up to 2.5 % (first tier), 7 % (second) and 52 % (third,
   a parcel between $T_p/T_g$ 100 and 1000). Above $\mathrm{Re} = 10^8$ the slope no longer grows with $\mathrm{Re}$. Above Mach 10,
   at the smallest Reynolds numbers, Henderson's, Crowe's and Hermsen's slope keeps growing towards 2 and passes the
   table's last column by up to 0.7 %, 1.0 % and 1.4 % (Carlson-Hoglund's stays under it): a slip Mach number above 10
