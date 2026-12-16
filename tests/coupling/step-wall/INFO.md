@@ -38,5 +38,5 @@ with the threads); the window emptied at an output that `set_output(.false.)` tu
 
 Not seen here: the impact speed at the crossing against the end-of-step speed (`NoDrag`: they are equal;
 `../step-wall-mirror` under Stokes drag); an impact in a step whose chord crosses a cell row before the wall (the deck
-keeps every last step in its `(j, k)` column); an impact after a reflection on a symmetry plane in the same step (no
-face of this deck reflects: `../step-wall-mirror`); gas order 2; a 103 or 104 wall.
+keeps every last step in its `(j, k)` column; `../step-chord-walk`); an impact after a reflection on a symmetry plane
+in the same step (no face of this deck reflects: `../step-wall-mirror`); gas order 2; a 103 or 104 wall.
