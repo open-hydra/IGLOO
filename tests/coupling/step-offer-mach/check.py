@@ -163,25 +163,30 @@ def stops(tag, word):
 
 
 here0 = os.getcwd()
-# two parcels: B (first slot) the largest slip Mach number, A (last slot) the largest Reynolds number; F(Re_A, Ma_B)
+# two parcels: B the largest slip Mach number, A the largest Reynolds number; F(Re_A, Ma_B), with B in the first slot
+# and then in the last
 deck, gas, U = deck_of(12.0, 0.99 * A0, 600.0)
 a0 = math.sqrt(gas["gam"] * gas["R"] * gas["T"])
 wA = 0.3 * U
 dB, dA = 100.0 * gas["mu"] / (gas["rho"] * U), 3.0e4 * gas["mu"] / (gas["rho"] * wA)
 ReB, ReA = gas["rho"] * U * dB / gas["mu"], gas["rho"] * wA * dA / gas["mu"]
 MaB, MaA = U / a0, wA / a0
-case("two", "Henderson", deck, [(0.02, 0.0, 600.0, dB), (0.05, U - wA, 600.0, dA)],
-     [(ReA, MaB, 1.0), (ReA, MaA, 1.0), (ReB, MaB, 1.0)])
-F3 = factor_here()
-if len(F3) == 3:
+for tag, swap in (("two", False), ("two-swap", True)):
+    pB, pA = (0.02, 0.0, 600.0, dB), (0.05, U - wA, 600.0, dA)
+    case(tag, "Henderson", deck, [pA, pB] if swap else [pB, pA], [(ReA, MaB, 1.0), (ReA, MaA, 1.0), (ReB, MaB, 1.0)])
+    F3 = factor_here()
+    if len(F3) != 3:
+        fails.append("%s: %d factors" % (tag, len(F3)))
+        os.chdir(here0)
+        continue
     F, Fw, Fb = F3
     rates = [md.drag_rate("Henderson", dd_, w, gas) * (1.0 + 1.0e-6 * math.pi / 6 * 2950.0 * dd_ ** 3 /
                                                        (gas["rho"] * VCELL)) for dd_, w in ((dB, U), (dA, wA))]
-    print("  two: Henderson, B (slot 1) Re %.4g Ma %.4f, A (slot 2) Re %.4g Ma %.4f: F(Re_A, Ma_B) %.6f, F(Re_A, Ma_A) "
-          "%.6f, F(Re_B, Ma_B) %.6f; the cell of %s binds" % (ReB, MaB, ReA, MaA, F, Fw, Fb,
-                                                              "B" if rates[0] >= rates[1] else "A"))
+    print("  %s: Henderson, B (slot %d) Re %.4g Ma %.4f, A (slot %d) Re %.4g Ma %.4f: F(Re_A, Ma_B) %.6f, F(Re_A, Ma_A) "
+          "%.6f, F(Re_B, Ma_B) %.6f; the cell of %s binds" % (tag, 2 if swap else 1, ReB, MaB, 1 if swap else 2, ReA,
+                                                              MaA, F, Fw, Fb, "B" if rates[0] >= rates[1] else "A"))
     if not (st.rel(Fw, F) > 0.1 and st.rel(Fb, F) > 0.1):
-        fails.append("two: F(Re_A, Ma_A) %.6f or F(Re_B, Ma_B) %.6f within 10 %% of F(Re_A, Ma_B) %.6f" % (Fw, Fb, F))
+        fails.append("%s: F(Re_A, Ma_A) %.6f or F(Re_B, Ma_B) %.6f within 10 %% of F(Re_A, Ma_B) %.6f" % (tag, Fw, Fb, F))
     for p in (1, 2, 3):
         rc, out, err, log = st.run(drv, ["offer", p], "offer-p%d" % p, fails=fails)
         if rc != 0:
@@ -190,10 +195,8 @@ if len(F3) == 3:
         want = sb.r1(p, EPS) / (F * max(rates))
         print("    p=%d: offer %.12e, closed form with F(Re_A, Ma_B) %.2e off" % (p, off, st.rel(off, want)))
         if st.rel(off, want) > 1e-7:
-            fails.append("two p=%d: offer %.16e, expected %.16e (rel %.2e)" % (p, off, want, st.rel(off, want)))
-else:
-    fails.append("two: %d factors" % len(F3))
-os.chdir(here0)
+            fails.append("%s p=%d: offer %.16e, expected %.16e (rel %.2e)" % (tag, p, off, want, st.rel(off, want)))
+    os.chdir(here0)
 
 # a slip Mach number above 10 stops the offer
 deck, gas, U = deck_of(0.012, 11.0 * A0, 600.0)

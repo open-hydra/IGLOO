@@ -11,6 +11,7 @@ Then the population's numbers and Henderson's tiers, at gas order 1 under Hender
 - two: two parcels in different cells, the first slot (B) at rest at Mach 0.99 and Re 100, the last (A) moving with
   70 % of the gas velocity, Mach 0.297 and Re 3e4: the factor is that of A's Reynolds number and B's slip Mach number
   (4.64; 2.04 at A's own, 2.91 at B's own); the offer is `r1 / (F max_cells a (1 + phi))`.
+- two-swap: the same two parcels, A in the first slot and B in the last: the same factor and offer.
 - ma11: a slip Mach number of 11 (RHO 0.012, Re 0.1): the offer stops (`exceeds 10.0`).
 - tr25, tr150: a gas at 4 K (`--tg 4`, Mach 1.6, Re 10, RHO 12) and the parcel at 100 K and 600 K: Tp/Tg 25 and
   150 take the tiers up to 100 and 1000 (F 2.53 and 5.09 against the first tier's 1.81), with one notice each.
@@ -31,7 +32,7 @@ misses the slip by up to 1.87 tolerances (Carlson-Hoglund, 3 stages), 1.05 (Hend
 stages) and 2.80 (Crowe and Hermsen, 2 stages); the 3-stage step of Crowe and Hermsen at Mach 8 stops (`parcel 1 has
 no finite right-hand side`: the stage drives the parcel temperature below zero). The population's slip Mach number
 taken from the parcel with the largest Reynolds number, or from the last parcel: the two-parcel offer is 2.27 times
-the closed form's. No stop above Mach 10: ma11 runs on. Henderson's table up to Tp/Tg 20 alone: F 1.81 at Tp/Tg 150
-against the slope 2.54, no tier notice, tr1100 runs on. A parcel's Tp/Tg written as Tg/Tp: the offers at Tp/Tg 25 and
-150 are 1.40 and 2.82 times the closed form's. A tier kept once raised: the reread run's second offer is 0.35 of the
-fresh run's.
+the closed form's. Taken from the first parcel: two passes and the two-swap offer is 2.27 times the closed form's. No
+stop above Mach 10: ma11 runs on. Henderson's table up to Tp/Tg 20 alone: F 1.81 at Tp/Tg 150 against the slope 2.54,
+no tier notice, tr1100 runs on. A parcel's Tp/Tg written as Tg/Tp: the offers at Tp/Tg 25 and 150 are 1.40 and 2.82
+times the closed form's. A tier kept once raised: the reread run's second offer is 0.35 of the fresh run's.
