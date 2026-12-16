@@ -178,12 +178,11 @@ Its deposits go to the cell holding the data of the cell it is in (the cell, or 
 is a cut-overlap one, `solve` prints once per sweep, summed over the MPI ranks,
 
 ```
- [IGLOO] cut-overlap: <n> entries into an owner block, <m> exits from it, <r> parcels located in a retired cell or handed to H at a 106 facelet, <l> lost at a 106 facelet
+ [IGLOO] cut-overlap: <n> entries into an owner block, <m> exits from it, <r> parcels located in a retired cell, <l> lost at a 106 facelet
 ```
 
 `<n>` and `<m>` count the steps that take a parcel from G into H and from H into G; `<r>` the retired cells' points
-no cell of H held (placed at the nearest seed): the label's "or handed to H at a 106 facelet" counts nothing, a
-parcel past a 106 facelet being placed by the cell search or lost; `<l>` the parcels lost past a 106 facelet.
+no cell of H held (placed at the nearest seed); `<l>` the parcels lost past a 106 facelet (no block holds the point).
 `<r>` and `<l>` are 0 on every verification mesh. The coupler's queries `owner_of`,
 `cut_class` and `group_volume` (`IGLOO_Mod_Exchange`) answer for each cell of G the cell holding its data, its class and
 the volume its data refer to. Verified by `test_cut_reader`, `test_cut_owner`, the `refuse-cut-*` cases (see

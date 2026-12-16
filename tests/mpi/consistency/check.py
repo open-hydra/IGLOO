@@ -33,7 +33,8 @@ run, on six axes:
   6. CUT OVERLAP -- on a cut-overlap mesh (105/106 faces), every arm prints the 1-rank run's crossings line
      (` [IGLOO] cut-overlap: <n> entries ...`, the same counts: every rank's parcels summed) and its
      deposited-composite line, each value within 1e-12 of the line's largest magnitude (raw and final are
-     sums over the rank-summed fields). Inert where the 1-rank log has no such line.
+     sums over the rank-summed fields). Inert where the 1-rank log has no such line; a log with the
+     composite line and no crossings line fails.
 
 Plus an integration criterion: two runs that both produced nothing would agree perfectly. Every run
 must show particles that actually moved: the records of all its .dat files together span more than
@@ -66,7 +67,7 @@ MIN_MOVE = 1.0e-9         #> metres; a particle that moved less never left its i
 TOL_MIRROR = 1.0e-12      #> axis 5: of the largest magnitude on the line
 MIRROR = re.compile(r"\[IGLOO\] chimera overlap: block (\d+) mirrored source \(mass, momentum, energy\):(.*)")
 CUT_LINES = (re.compile(r"\[IGLOO\] cut-overlap: (\d+) entries into an owner block, (\d+) exits from it, (\d+) "
-                        r"parcels located in a retired cell or handed to H at a 106 facelet, (\d+) lost"),
+                        r"parcels located in a retired cell, (\d+) lost"),
              re.compile(r"\[IGLOO\] cut-overlap: deposited composite \(mass, momentum, energy\): raw(.*) final(.*)"))
 
 
@@ -271,7 +272,9 @@ def main():
                 bad.append(f"block {b} mirrored totals differ beyond {TOL_MIRROR:.0e} of the line's largest "
                            f"value:\n      {label(ref)}: {vref}\n      {label(arm)}: {v}")
 
-    #> Axis 6.
+    #> Axis 6. A cut mesh prints both lines: the composite line alone means the crossings line went unmatched.
+    if 1 in cuts[ref] and 0 not in cuts[ref]:
+        bad.append(f"cut-overlap: composite line without the crossings line at {label(ref)}")
     for arm in ARMS[1:]:
         if sorted(cuts[arm]) != sorted(cuts[ref]):
             bad.append(f"cut-overlap lines {sorted(cuts[arm])} at {label(arm)}, {sorted(cuts[ref])} at {label(ref)}")

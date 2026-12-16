@@ -23,7 +23,7 @@ import make_cut_case as mc  # noqa: E402
 SETUP = re.compile(r"\[IGLOO\] cut-overlap: \d+ pair")
 COMPOSITE = re.compile(r"\[IGLOO\] cut-overlap: deposited composite \(mass, momentum, energy\): raw(.*) final(.*)")
 CROSSINGS = re.compile(r"\[IGLOO\] cut-overlap: (\d+) entries into an owner block, (\d+) exits from it, (\d+) parcels "
-                       r"located in a retired cell or handed to H at a 106 facelet, (\d+) lost at a 106 facelet")
+                       r"located in a retired cell, (\d+) lost at a 106 facelet")
 STUCK = re.compile(r"stuck in cell|no net progress|outer maxIter")
 
 

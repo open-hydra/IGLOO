@@ -1273,8 +1273,7 @@ contains
 
 
   !> A cut-overlap mesh: the sweep's parcels entering and leaving an owner block, located in a retired cell no cell of
-  !  the owner block holds, lost at a 106 facelet; summed over the ranks, printed by the root rank. The third count's
-  !  label keeps its words "or handed to H at a 106 facelet", which no parcel is: scripts read the line by its text.
+  !  the owner block holds, lost at a 106 facelet; summed over the ranks, printed by the root rank.
   subroutine reportCutCrossings()
     use IGLOO_variables, only: nCutEntry, nCutExit, nCutRetired, nCutLost
     use IGLOO_Mod_MPI,   only: mpi_allreduce_sum_i4_array, mpi_is_root
@@ -1283,7 +1282,7 @@ contains
     cnt = [nCutEntry, nCutExit, nCutRetired, nCutLost]
     call mpi_allreduce_sum_i4_array(cnt, 4)
     if (mpi_is_root) write(*,'(A,4(I0,A))') ' [IGLOO] cut-overlap: ', cnt(1), ' entries into an owner block, ', cnt(2), &
-      ' exits from it, ', cnt(3), ' parcels located in a retired cell or handed to H at a 106 facelet, ', cnt(4), &
+      ' exits from it, ', cnt(3), ' parcels located in a retired cell, ', cnt(4), &
       ' lost at a 106 facelet'
   end subroutine reportCutCrossings
 
