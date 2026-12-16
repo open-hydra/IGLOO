@@ -35,6 +35,7 @@
 !                                              population to OUTPUT/popout<tag>.bin; out.bin after the last output;
 !                                              the times are run_time's
 !    midout                                    one step of 1 stage begun, its stage taken, then writeout (stops)
+!    factor <points.txt>                       drag_factor at each line's Re, slip Mach number and Tp/Tg
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 program stepdrive
@@ -44,7 +45,7 @@ program stepdrive
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env
   use IGLOO_Mod_Step,     only: time_accurate, next_step, give_step, Shared_Step_Begin, Shared_Step_Stage, &
                                 Shared_Step_Events, Shared_Step_End, write_population, read_population, &
-                                relaxation_time, parcel_totals, set_time, run_time
+                                relaxation_time, parcel_totals, set_time, run_time, drag_factor
   use IGLOO_Mod_Exchange, only: gas_rate
   implicit none
   type(obj_IGLOO) :: igloo
@@ -67,8 +68,9 @@ program stepdrive
   case ('clockref'); call run_clockref()
   case ('out');   call run_out()
   case ('midout'); call run_midout()
+  case ('factor'); call run_factor()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref|out|midout ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref|out|midout|factor ...'
     error stop 1
   end select
   close(lg)
@@ -270,6 +272,20 @@ contains
     call Shared_Step_End(igloo)
     call give_step(igloo, off, why);                                 call say('stale', why)
   end subroutine run_offer
+
+
+  subroutine run_factor()
+    real(R8) :: re, ma, tr
+    integer  :: u, ios
+    call igloo%setup()
+    open(newunit=u, file=trim(sarg(2)), status='old', action='read')
+    do
+      read(u, *, iostat=ios) re, ma, tr
+      if (ios /= 0) exit
+      write(lg, '(a,4(1x,es24.16e3))') 'FACTOR ', re, ma, tr, drag_factor(re, ma, tr)
+    enddo
+    close(u)
+  end subroutine run_factor
 
 
   subroutine run_begin()

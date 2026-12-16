@@ -7,7 +7,9 @@ then `stepdrive run p <offer> 1`, p = 1, 2, 3, in OUTPUT/<leg>/. tools/step_boun
 table (the running maximum of 1 + dln(Cd Re)/dln Re, 200 nodes per decade) and the slip's exact decay (RK4).
   F  offer = r1 / (F a (1 + phi)) to 1e-7, a the secant drag rate at the parcel's slip, F the table's value at its
      Reynolds number (Stokes: F = 1, the offer of today to 1e-12); leg sn-1000-o2 at gas order 2 (phi / 8: an
-     interior dual cell shares the load among eight cells); leg hd under Henderson (Ma 0.029, its table at Mach 0)
+     interior dual cell shares the load among eight cells); legs ch-933 and hd (Carlson-Hoglund and Henderson, Ma
+     0.029): F is `stepdrive factor` at the parcel's Reynolds and slip Mach numbers (their table in both, checked
+     against the laws in ../step-drag-mach), at least the Mach-0 table's
   H  heat-sn, Schiller-Naumann at Re 1000 with Nu = 2 heat on a gas of conductivity 2 W/m/K: the heat rate b binds
      (b > 1.2 F a): offer = r1 / (b (1 + phi_T)) to 1e-12, b = 12 k / (rho_p c_p d^2): the heat channel takes no F;
      heat-sn-o2 the same at gas order 2 (phi_T / 8)
@@ -15,8 +17,8 @@ table (the running maximum of 1 + dln(Cd Re)/dln Re, 200 nodes per decade) and t
      (Schiller-Naumann at Re 10 and 1000, Newton at 1000, Carlson-Hoglund at 933: 0.31 to 0.76; Stokes 0.93 to 0.99;
      the heat-bound legs 0.03 to 0.16)
   K  Morsi-Alexander at Re 1e5: F = 2.1514, the running maximum, not the local 1 + s = 2.0309
-  N  Carlson-Hoglund and Henderson: the notice that the factor is taken at Mach 0, once in the run
-  Z  Carlson-Hoglund without a parcel (pop.txt of its header only): the offer is huge, no table, no notice
+  N  no law prints a notice of its factor (the Mach-dependent laws have their table in Re and Ma)
+  Z  Carlson-Hoglund without a parcel (pop.txt of its header only): the offer is huge, no notice
 Usage: check.py <stepdrive>"""
 import math
 import os
@@ -41,7 +43,7 @@ LEGS = (("stokes", "Stokes", 1.0e-6, 15.0, 1, None, "NoHeat"),
         ("heat-sn", "Schiller-Naumann", 1.0e-4, 15.0, 1, 2.0, "Stokes"),
         ("heat-sn-o2", "Schiller-Naumann", 1.0e-4, 15.0, 2, 2.0, "Stokes"),
         ("hd", "Henderson", 1.0e-4, 14.0, 1, None, "NoHeat"))
-MACH0 = ("Carlson-Hoglund", "Henderson")
+MACH = ("Carlson-Hoglund", "Henderson")
 fails = []
 worst = {"Stokes": 0.0, "factor": 0.0, "heat": 0.0}
 drv = os.path.abspath(sys.argv[1])
@@ -78,6 +80,12 @@ for tag, law, d, U, order, kl, heat in LEGS:
     os.symlink(os.path.abspath(decks[(U, kl)]), os.path.join(dd, "INPUT"))
     here = os.getcwd()
     os.chdir(dd)
+    if law in MACH:
+        open("points.txt", "w").write("%r %r 1.0\n" % (Re, U / math.sqrt(gas["gam"] * gas["R"] * gas["T"])))
+        rc, out, err, log = st.run(drv, ["factor", "points.txt"], "factor", fails=fails)
+        F0, F = F, ([float(ln.split()[4]) for ln in log if ln.startswith("FACTOR ")] or [float("nan")])[0]
+        if not F >= F0 * (1.0 - 1e-9):
+            fails.append("F %s: the factor %.10f below the Mach-0 table's %.10f" % (tag, F, F0))
     print("  %s: %s, d %g m, slip %g m/s, Re %.6g, F %.10f, gas order %d%s" % (tag, law, d, U, Re, F, order,
           "" if not b else ", heat rate %.6e against F a %.6e" % (b, F * a)))
     if b and not b * (1.0 + phiT) > 1.2 * F * a * (1.0 + phi):
@@ -99,9 +107,9 @@ for tag, law, d, U, order, kl, heat in LEGS:
         if st.rel(off, want) > tol:
             fails.append("%s %s p=%d: offer %.16e, expected %.16e (rel %.2e)" % (chk, tag, p, off, want,
                                                                                  st.rel(off, want)))
-        notices = out.count("is taken at Mach 0")
-        if notices != (1 if law in MACH0 else 0):
-            fails.append("N %s p=%d: %d notices of the Mach-0 factor" % (tag, p, notices))
+        notices = out.count("is taken at Mach 0") + out.count("Tp/Tg")
+        if notices != 0:
+            fails.append("N %s p=%d: %d notices of the factor" % (tag, p, notices))
         rc, out, err, log = st.run(drv, ["run", p, repr(off), 1, "OUTPUT/run-p%d.bin" % p], "run-p%d" % p, fails=fails)
         par = st.parse_log(log)["PARCEL"] if rc == 0 else []
         if len(par) != 1:
@@ -126,10 +134,10 @@ os.chdir(dd)
 rc, out, err, log = st.run(drv, ["offer", 1], "offer-p1", fails=fails)
 os.chdir(here)
 if rc == 0:
-    off, n = st.parse_log(log)["OFFERED"][0], out.count("is taken at Mach 0")
+    off, n = st.parse_log(log)["OFFERED"][0], out.count("is taken at Mach 0") + out.count("Tp/Tg")
     print("  empty: offer %.6e, %d notice(s)" % (off, n))
     if not off > 1e300 or n != 0:
-        fails.append("Z empty: offer %r, %d notices of the Mach-0 factor (expected a huge offer, none)" % (off, n))
+        fails.append("Z empty: offer %r, %d notices of the factor (expected a huge offer, none)" % (off, n))
 print("  offer against its closed form: largest relative difference %.2e (Stokes), %.2e (with the factor), "
       "%.2e (heat)" % (worst["Stokes"], worst["factor"], worst["heat"]))
 
