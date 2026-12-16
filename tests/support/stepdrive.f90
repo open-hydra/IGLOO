@@ -36,6 +36,7 @@
 !                                              the times are run_time's
 !    midout                                    one step of 1 stage begun, its stage taken, then writeout (stops)
 !    factor <points.txt>                       drag_factor at each line's Re, slip Mach number and Tp/Tg
+!    reread <n> <pop>                          next_step(n), read_population(pop) (no step between), next_step(n)
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 program stepdrive
@@ -69,8 +70,10 @@ program stepdrive
   case ('out');   call run_out()
   case ('midout'); call run_midout()
   case ('factor'); call run_factor()
+  case ('reread'); call run_reread()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref|out|midout|factor ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|offer|begin|seq|stages|gas|lost|clockref|out|midout|factor|' // &
+                   'reread ...'
     error stop 1
   end select
   close(lg)
@@ -286,6 +289,23 @@ contains
     enddo
     close(u)
   end subroutine run_factor
+
+
+  subroutine run_reread()
+    character(len=:), allocatable :: why
+    real(R8) :: off, off2, t
+    integer  :: n
+    n = iarg(2)
+    call igloo%setup()
+    off = next_step(igloo, n)
+    call read_population(igloo, trim(sarg(3)), t, why)
+    if (len(why) > 0) then
+      write(lg, '(a)') 'REREAD |'//why//'|'
+      error stop 1
+    endif
+    off2 = next_step(igloo, n)
+    write(lg, '(a,2(1x,es24.16e3))') 'OFFERED ', off, off2
+  end subroutine run_reread
 
 
   subroutine run_begin()
