@@ -8,15 +8,16 @@ y and z (u_g = 2 m/s along x), so a plane's mirror image of a trajectory is a tr
 ../step-wall's.
   M1  NoDrag, 1 stage, dt 1e-3 (pop-plane.txt, pop-corner.txt): per parcel the exit code 301, the wall cell, the impact
       position and velocity against the straight line folded by the planes it crosses (1e-10 m; 1e-12 of |v|), and the
-      angle from the face; legs: no plane, one plane (A, B), two planes (A, B)
+      angle from the face; legs: no plane, one plane (A, B), two planes (A and B y = 0 first, A z = 0 first)
   M2  NoDrag: wall.tec per cell g-<mat> and g-ero against M and M E at M1's closed form (Oka for A, Neilson-Gilchrist
       for B), over the step (1e-12 relative); 0 in every other cell
   M3  Stokes, 3 stages, dt 2.5e-3 (dt/tau 0.31; pop-stokes.txt, deck "corner"): a parcel that crosses one plane and one
       that crosses two against a twin started at their unfolded image translated into the box, which crosses none:
       the same impact velocity (1e-10 of |v|) and position (1e-10 m) up to the translation
-  M4  Stokes: every impact velocity against the exact relaxation at the exact crossing, within 3 (dt/tau)^2/8 |v0 - u_g|
-      (the chord's linear interpolation is second order in dt; the step's end velocity misses it by about
-      (1 - t_c/dt)(dt/tau)|v0 - u_g|, first order)
+  M4  Stokes: every impact velocity against the exact relaxation at the exact crossing, within twice the leading term of
+      the chord's interpolation error, |v0 - u_g| h^2 th (1 - th)/2 |u_gx/v0x| (h = dt/tau, th = t_c/dt: the
+      exponential's time interpolation less the chord fraction's shift from the time fraction; second order in dt);
+      the step's end velocity misses it by about (1 - th) h |v0 - u_g|, first order
 
 Usage: check.py <stepdrive>
 """
@@ -211,12 +212,14 @@ def judge_stokes(imp):
         t, x, v = ex
         T = tau(p)
         slip = math.sqrt((p["v"][0] - UG) ** 2 + p["v"][1] ** 2 + p["v"][2] ** 2)
-        bound = 3.0 * (dt / T) ** 2 / 8.0 * slip
+        h, th = dt / T, t / dt
+        lead = slip * h * h * th * (1.0 - th) / 2.0 * abs(UG / p["v"][0])
+        bound = 2.0 * lead
         err = math.sqrt(sum((got["v"][k] - v[k]) ** 2 for k in range(3)))
-        endv = (1.0 - t / dt) * (dt / T) * slip
+        endv = (1.0 - th) * h * slip
         print("  stokes %s/%d/%d: t_c/dt %.3f, impact v (%.4f, %.4f, %.4f), exact (%.4f, %.4f, %.4f): off %.3e m/s, "
-              "bound %.3e (the end velocity's order %.3e); angle %.4f against %.4f deg" % (
-                  *key, t / dt, *got["v"], *v, err, bound, endv, angle(got["v"]), angle(v)))
+              "%.3f of the bound %.3e (twice the leading term; the end velocity's order %.3e); angle %.4f against %.4f "
+              "deg" % (*key, th, *got["v"], *v, err, err / bound, bound, endv, angle(got["v"]), angle(v)))
         if not err <= bound:
             fails.append("M4 stokes %s/%d/%d: impact velocity off the exact one by %.3e m/s > %.3e" % (*key, err,
                                                                                                     bound))
