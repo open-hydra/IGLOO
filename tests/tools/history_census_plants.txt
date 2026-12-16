@@ -10,6 +10,9 @@ hash	tests/standard/drag-stokes/INFO.md	Green at 3fb668d with the six-argument c
 ledger	tests/standard/drag-stokes/INFO.md	The fold cadence is the one O27 recorded.
 ledger	tests/standard/drag-stokes/INFO.md	See ledger row O27 for the cadence.
 plantag	tests/standard/drag-stokes/INFO.md	The design is in plan-bucket/inert-fixes-housekeeping-plan.md.
+plantag	tests/standard/drag-stokes/INFO.md	The source is `literature/DragModels/crowe1967.pdf`.
+plantag	tests/standard/drag-stokes/INFO.md	Verified against the PDFs in papers/.
+none	tests/standard/drag-stokes/INFO.md	The literature gives 24/Re; see tests/REFERENCES.md.
 chrono	tests/standard/drag-stokes/INFO.md	The gate is RED on the base and green at the tip.
 # Pages: the chronology phrases
 chrono	tests/standard/drag-stokes/INFO.md	Measured on the previous binary: 25 of 25 parcels.

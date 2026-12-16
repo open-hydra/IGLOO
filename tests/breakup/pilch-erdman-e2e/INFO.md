@@ -5,7 +5,7 @@
   size of stable fragments for acceleration-induced breakup of a liquid drop
 - **Author(s):** M. Pilch, C. A. Erdman
 - **Year:** 1987 — *Int. J. Multiphase Flow*, 13(6), pp. 741–757
-- **DOI:** 10.1016/0301-9322(87)90063-2 · **Tag:** `[PE87]` (`papers/PilchErdman1987.pdf`)
+- **DOI:** 10.1016/0301-9322(87)90063-2 · **Tag:** `[PE87]`
 - **Reproduced result:** the dimensionless **total breakup time correlation `T*(We)`**
   (Fig. 7 / p. 748; five regimes, continuous at 18/45/351/2670) — a closed-form model
   output, coded directly (no digitization).
