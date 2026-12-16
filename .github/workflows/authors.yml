@@ -31,14 +31,12 @@ jobs:
           python -m pip install --quiet pyyaml
           python scripts/generate-authors.py
 
-      - name: Commit updated AUTHORS.md
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      - name: Report generated AUTHORS.md changes
         run: |
-          if ! git diff --quiet AUTHORS.md; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-            git add AUTHORS.md
-            git commit -m "chore: update AUTHORS.md"
-            git push
+          if ! git diff --quiet -- AUTHORS.md; then
+            {
+              echo "### Generated AUTHORS.md changes"
+              echo
+              git diff -- AUTHORS.md
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
