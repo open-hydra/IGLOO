@@ -134,7 +134,7 @@ so PASS means PASS and RED means a regression. Three unit tests
 specific correlations at fixed inputs (including deliberately source-faithful
 transcriptions with documented limitations) so that a change to any of them turns red.
 
-Current gate: **488 tests** in a serial build (416 e2e + 71 unit, `self_test`,
+Current gate: **489 tests** in a serial build (417 e2e + 71 unit, `self_test`,
 `registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` among the latter, plus the optional `vortex-cloud-3way`); `USE_MPI=ON` registers 32 more
 `mpi-*` cases.
 One row per entry in `tests/VERIFICATION_MATRIX.md`.

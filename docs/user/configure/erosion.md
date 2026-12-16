@@ -79,8 +79,8 @@ area: `g-<mat>` = $\sum M/(A\,\Delta t)$, `g-ero` = $\sum M E/(A\,\Delta t)$, me
 $(t_{k-1}, t_k]$ between two outputs, not values at $t_k$. An output with no step since the previous one writes the
 previous output's rates again (zeros before the first step). The sums do not depend on the thread count. A restart
 from the binary population file continues the window (the file holds it). The speed and the angle of an impact are
-those of the step's chord at the crossing, the velocity interpolated linearly along it; after a reflection on a
-symmetry plane in the same step (one plane or the two of a corner) the chord goes on from the plane mirrored, so
-the impact is the crossing of the trajectory folded by the planes, its velocity interpolated as on any chord. A
-parcel whose chord, folded, crosses a face between two cells before it reaches the wall, or reaches it after three
-planes, ends with bc 0 and books no impact.
+those of the step's chord at the crossing, the velocity interpolated linearly along it, past any face between two
+cells on the way; after a reflection on a symmetry plane in the same step (one plane or the two of a corner) the
+chord goes on from the plane mirrored, so the impact is the crossing of the trajectory folded by the planes, its
+velocity interpolated as on any chord. A parcel whose chord reaches the wall after three planes ends with bc 0 and
+books no impact.

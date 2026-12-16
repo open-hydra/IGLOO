@@ -800,10 +800,11 @@ contains
     logical, optional,   intent(out)   :: wrapped     !> this relocation transported the particle through a 201 face
     logical, optional,   intent(in)    :: mirror      !> a reflection takes the mirror image of the end state (bcDef)
     real(R8), optional,  intent(out)   :: plane(6)    !> mirror: a point of the plane and its unit normal, else 0
-    real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh, nm
+    real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh, nm, tr
     real(R8)     :: vertices(3,8)
-    integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3)
-    logical      :: found, retry, noBC, gasGeo, refl, wrp, mirrorOn
+    real(R8)     :: told, s, d2   !> the chord's start time; a crossing's fraction of the chord; the chord's length squared
+    integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3), nWalk, walkCap
+    logical      :: found, retry, noBC, gasGeo, refl, wrp, mirrorOn, adv
 
     gasGeo = .false.   !> no declaration initializer: it would imply SAVE
     if (present(lookGas)) gasGeo = lookGas
@@ -837,7 +838,13 @@ contains
     prevTry(:,2) = iold
     p    = self%stateVar(1:3); v    = self%stateVar(4:6)
     pold = self%oldstate(1:3); vold = self%oldstate(4:6)
+    told = self%timeOld
     psave = p
+    !> the faces a straight chord crosses, with a margin: the walk's cap
+    nWalk = 0; walkCap = 8
+    do b = 1, nb
+      walkCap = walkCap + 2*(block(b)%Nx + block(b)%Ny + block(b)%Nz)
+    enddo
 
     do while (retry)
       b = iold(1)
@@ -847,14 +854,21 @@ contains
                         intersectionPoint,f,m,n,noBC,found)
       if (.not.(gasGeo.or.noBC)) then
         if (blk%face(f)%cell(m,n)%bcdef == 201) then
-          !> Periodic: transport to the partner face and relocate.
+          !> Periodic: transport to the partner face and relocate; when no cell of the partner block holds p, the
+          !  chord, transported, goes on from its crossing (below)
+          tr = p
           call periodicTransport(block, blk%face(f)%cell(m,n), p, iold)
+          tr = p - tr
           if (present(wrapped)) wrapped = .true.
-          if (searchInBlock(block(iold(1)), p, iold(2:4), 0, .false., pold, vold, loc)) iold = [iold(1), loc]
-          ind = iold; retry = .false.
+          if (searchInBlock(block(iold(1)), p, iold(2:4), 0, .false., pold, vold, loc)) then
+            iold = [iold(1), loc]
+            ind = iold; retry = .false.
+          else
+            pold = pold + tr; intersectionPoint = intersectionPoint + tr
+          endif
         else
           call bcDef(blk%face(f)%cell(m,n),vertices,pold,vold,  &
-                      intersectionPoint,f,self%d,p,v,self%time,self%timeOld,iold, &
+                      intersectionPoint,f,self%d,p,v,self%time,told,iold, &
                       self%angle,self%Af,found,self%gone,retry,refl,vHit=vh,mirror=mirror,mirrorNormal=nm)
           if (present(reflected)) reflected = reflected .or. refl
           if (present(plane) .and. refl .and. mirrorOn) plane = [blk%face(f)%cell(m,n)%center, nm]
@@ -872,9 +886,29 @@ contains
           endif
         endif
       endif
+      !> past a face between two cells or a connection: the chord goes on from its crossing, set back into the next cell,
+      !  its velocity and time interpolated there; the walk ends in a cell that holds p. A chord that went on cannot
+      !  cycle (its start moves towards p): a cell met again (a periodic wrap) is no flip-flop, the cap ends it
+      adv = .false.
+      if (retry .and. .not. gasGeo) then
+        d2 = dot_product(p - pold, p - pold)
+        s = -1._R8
+        if (found .and. d2 > minDist**2) s = dot_product(intersectionPoint - pold, p - pold)/d2
+        if (s > 0._R8 .and. s < 1._R8) then
+          vold = vold + s*(v - vold)
+          told = told + s*(self%time - told)
+          pold = intersectionPoint + minDist*(p - pold)/sqrt(d2)
+          adv = .true.
+        endif
+        call block(iold(1))%getVertices(iold(2:4), vertices)
+        if (isPointInsideCell(p, vertices, mesh2D)) then
+          ind = iold; retry = .false.
+        endif
+      endif
       if (retry) then
-        if (all(iold==prevTry(:,1))) then
-          !> Flip-flop cycle: no cell owns p; flag the particle lost.
+        nWalk = nWalk + 1
+        if ((all(iold==prevTry(:,1)) .and. .not. adv) .or. nWalk > walkCap) then
+          !> Flip-flop cycle, or a walk past its cap: no cell owns p; flag the particle lost.
           self%lost = .true.
           iold = prevTry(:,2)
           ind  = iold

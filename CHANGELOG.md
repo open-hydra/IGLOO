@@ -13,6 +13,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   impact velocity crossing the plane, the impact angle, the erosion and the impact position were wrong, and in a
   corner of two planes the wall could be met before the second plane. The chord now goes on from the plane
   mirrored: the impact is the crossing of the folded trajectory, its velocity interpolated as on any chord.
+- A time-accurate parcel whose step crossed a face between two cells and then left the domain (a wall, an outlet, a
+  connection followed by a wall, a periodic face, a plane) ended with bc 0 and the warning `parcel(s) whose end
+  position no cell holds`, booking no impact: the end-of-step walk kept the chord's start at the step's start and,
+  past the first face between two cells, stepped back. On `erosion/wall-flux`'s deck, 3000 parcels at 40 m/s, 4.1 %,
+  11.8 % and 37.8 % of the exits at 0.1, 0.3 and 1 cell of displacement per step, each the share of last chords that
+  leave the domain from another cell than their own. A parcel past a periodic face whose image lay beyond a wall was
+  kept in flight outside the domain. The chord now goes on from each crossing, with the velocity and the time
+  interpolated there.
+- A stage state two or more faces from the step-start cell read the gas of the wrong cell and put its force there:
+  the lookup walked back and forth between the start cell and its neighbour and kept the one its step count's parity
+  gave (at gas order 2, the dual cell nearest to it). The force a parent receives from `gas_rate` after each stage
+  went to that cell. The lookup now goes on past each face between two cells to the cell that holds the state.
 
 ## [2.1.1] - 2026-12-16
 
