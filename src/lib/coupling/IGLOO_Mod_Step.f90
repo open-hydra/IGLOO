@@ -15,7 +15,7 @@ module IGLOO_Mod_Step
   private
   public :: time_accurate, set_time, run_time, next_step, give_step
   public :: Shared_Step_Begin, Shared_Step_Stage, Shared_Step_Events, Shared_Step_End
-  public :: write_population, read_population, take_removed, relaxation_time, parcel_totals
+  public :: write_population, read_population, take_removed, relaxation_time, parcel_totals, drag_factor
 
   !> What the burn-out of a cell removed: mass [kg], momentum [kg m/s], energy [J] (zero: no parcel loses mass)
   type, public :: removed_t
@@ -39,6 +39,20 @@ module IGLOO_Mod_Step
   real(R8), parameter :: RE_LG0 = -6._R8
   !> At node i the largest 1 + dln(Cd Re)/dln Re of the drag law over the nodes up to i, at least 1 (first offer)
   real(R8), allocatable :: dragTab(:)
+  !> The Mach-dependent laws' table: Re nodes 10**(-6 + i/MT_NPD), i = 0 .. MT_NR; Ma 0 (j = 0) and nodes
+  !  10**(-4 + (j - 1)/MT_NPD), j = 1 .. MT_NM (Ma 1e-4 .. MA_TOP)
+  integer,  parameter :: MT_NPD = 50, MT_NR = 700, MT_NM = 251
+  !> The table's largest slip Mach number, the largest Tp/Tg of Henderson's tiers, the margin over the sampled maximum
+  real(R8), parameter :: MA_TOP = 10._R8, TR_TOPS(3) = [20._R8, 100._R8, 1000._R8], MT_MARGIN = 1.005_R8
+  !> At node (i, j) the largest 1 + dln(Cd Re)/dln w along the slip over the nodes up to (i, j) and the law's
+  !  (gamma, Tp/Tg) samples, times the margin (built at the first offer that needs it)
+  type :: machTable
+    real(R8), allocatable :: v(:,:)
+  end type machTable
+  !> Tier t: Henderson's samples up to Tp/Tg TR_TOPS(t); the other laws take tier 1 at any Tp/Tg
+  type(machTable) :: machTab(3)
+  !> A notice when a Henderson parcel's Tp/Tg first takes tier 2 or 3
+  logical :: trTold(2:3) = .false.
   !> The largest r1 per stage count: one step keeps the parcel enthalpy within 1 % of the slip kinetic energy
   real(R8), parameter :: R1CAP(3) = [0.1_R8, 0.4472135954999579_R8, 0.4631302700374247_R8]
   !> A notice per stage count when the cap first binds
@@ -121,7 +135,7 @@ contains
     real(R8), allocatable :: rt(:,:)
     type(cellRates), allocatable :: cr(:)
     integer,  allocatable :: dl(:,:)
-    real(R8) :: r1, rate, q(2), reMax, fd
+    real(R8) :: r1, rate, q(2), reMax, maMax, trMax, fd
     integer  :: m, g, ip, b, i, j, k, n(3)
     logical  :: fresh
 
@@ -147,14 +161,14 @@ contains
     enddo
     !> no step in progress: the parcels are at the start of the step this offer is for
     fresh = igloo%taStage == 0
-    reMax = -1._R8
+    reMax = -1._R8; maMax = 0._R8; trMax = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g), mat => igloo%material(m))
         if (gr%nactive == 0) cycle
         if (allocated(rt)) deallocate(rt)
         if (allocated(dl)) deallocate(dl)
-        allocate(rt(5, gr%nactive))
+        allocate(rt(7, gr%nactive))
         allocate(dl(3, gr%nactive))
         !$OMP PARALLEL DO SCHEDULE(STATIC)
         do ip = 1, gr%nactive
@@ -178,13 +192,15 @@ contains
           cr(b)%sm(1, i, j, k) = cr(b)%sm(1, i, j, k) + rt(2, ip)
           cr(b)%sm(2, i, j, k) = cr(b)%sm(2, i, j, k) + rt(4, ip)
           reMax = max(reMax, rt(5, ip))
+          maMax = max(maMax, rt(6, ip))
+          trMax = max(trMax, rt(7, ip))
         enddo
         end associate
       enddo
     enddo
     if (ord2) call dualSums(igloo, cr)
-    !> the slip channel's factor, the drag law's upper limit up to the largest Reynolds number of the parcels
-    fd = dragFactor(reMax)
+    !> the slip channel's factor, the drag law's upper limit up to the parcels' largest Reynolds and slip Mach numbers
+    fd = drag_factor(reMax, maMax, trMax)
     !> one loop nest per gas order: a branch on it inside the nest is miscompiled by ifx 2023.1 at -O3
     if (ord2) then
       do b = 1, nb
@@ -585,7 +601,7 @@ contains
   real(R8) function relaxation_time(igloo) result(tau)
     use IGLOO_Mod_MPI, only: region_fail_check
     type(obj_IGLOO), intent(in) :: igloo
-    real(R8) :: rt(5)
+    real(R8) :: rt(7)
     integer  :: m, g, ip
     tau = 0._R8
     do m = 1, size(igloo%material)
@@ -904,7 +920,7 @@ contains
 
   !> A parcel's drag and heat rates on the gas of its cell (the cell value): 1/tau, phi/tau, 1/tau_T, phi_T/tau_T,
   !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g) (gas order 2: M/tau, M c_p/tau_T); radiation at max(T_g, T_p)^3;
-  !  the drag's Reynolds number.
+  !  the drag's Reynolds number, slip Mach number and Tp/Tg.
   function parcelRates(part, geoblock, gasblock, cpTab, epsTab) result(rt)
     use IGLOO_particles,       only: obj_particle
     use IGLOO_data_block,      only: obj_block, obj_flowblock
@@ -919,7 +935,7 @@ contains
     type(obj_flowblock), intent(in) :: gasblock(:)
     real(R8),            intent(in) :: cpTab(:)
     real(R8), intent(in), optional  :: epsTab(:)
-    real(R8) :: rt(5)
+    real(R8) :: rt(7)
     real(R8) :: rhog, ug(3), Tg, mug, gam, Rg, kg, slip, Re, ReE, Ma, Pr, Nu, Cd, hc, cpj, eps, phi, phiT, V
     real(R8), parameter :: piOver8 = 0.39269908169872415_R8
     integer  :: b, i, j, k
@@ -965,7 +981,9 @@ contains
       rt(4) = phiT*rt(3)
     endif
     rt(5) = ReE
-    if (.not. all(ieee_is_finite(rt))) then
+    rt(6) = Ma
+    rt(7) = part%tp/Tg
+    if (.not. all(ieee_is_finite(rt(1:5)))) then
       write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
         ' has a drag or heat rate that is not finite in cell', part%i
       call region_fail(trim(msg))
@@ -1067,19 +1085,23 @@ contains
   end function cellBound
 
 
-  !> The drag factor at the parcels' largest Reynolds number (1: Stokes, NoDrag, no parcel, reMax < 0); table at Mach 0
-  real(R8) function dragFactor(reMax) result(f)
+  !> The drag factor at the parcels' largest Reynolds number, slip Mach number and Tp/Tg (1: Stokes, NoDrag, no parcel,
+  !  reMax < 0); the Mach-dependent laws read the (Re, Ma) table
+  real(R8) function drag_factor(reMax, maMax, trMax) result(f)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-    use IGLOO_variables, only: dragSelect, drag_word
+    use IGLOO_variables, only: dragSelect
     use IGLOO_Lib_Drag,  only: drag
-    use IGLOO_Mod_MPI,   only: mpi_is_root
-    real(R8), intent(in) :: reMax
+    real(R8), intent(in) :: reMax, maMax, trMax
     real(R8), parameter :: H = 1.e-6_R8
     real(R8) :: re, s, run, den
     integer  :: i
 
     f = 1._R8
     if (dragSelect == 2 .or. dragSelect == 14 .or. reMax < 0._R8) return
+    if (dragSelect >= 10 .and. dragSelect <= 13) then
+      f = machFactor(reMax, maMax, trMax)
+      return
+    endif
     if (.not. allocated(dragTab)) then
       allocate(dragTab(RE_NN))
       den = log(1._R8 + H) - log(1._R8 - H)
@@ -1091,12 +1113,146 @@ contains
         if (ieee_is_finite(s)) run = max(run, 1._R8 + s)
         dragTab(i) = run
       enddo
-      if (mpi_is_root .and. dragSelect >= 10 .and. dragSelect <= 13) write(*,'(A)') ' [IGLOO] time-accurate: '// &
-        'the step bound''s drag factor of '//trim(drag_word)//' is taken at Mach 0 (its Mach dependence is not bounded)'
     endif
     i = ceiling((log10(max(reMax, RE_FLOOR)) - RE_LG0)*real(RE_NPD, R8) + 0.5_R8)
     f = dragTab(min(max(i, 1), RE_NN))
-  end function dragFactor
+  end function drag_factor
+
+
+  !> The factor of a Mach-dependent law (Carlson-Hoglund, Henderson, Crowe, Hermsen) at the parcels' largest Reynolds
+  !  and slip Mach numbers, under Henderson from the tier of their largest Tp/Tg (this offer's alone); a slip Mach
+  !  number above MA_TOP or, under Henderson, a Tp/Tg above the last tier stops the run
+  real(R8) function machFactor(reMax, maMax, trMax) result(f)
+    use IGLOO_variables, only: dragSelect, drag_word
+    use IGLOO_Mod_MPI,   only: mpi_is_root, stop_text
+    real(R8), intent(in) :: reMax, maMax, trMax
+    character(len=200) :: msg
+    integer :: t
+
+    if (maMax > MA_TOP) then
+      write(msg, '(A,ES12.5,A,F4.1,A)') 'IGLOO: time-accurate offer: a parcel''s slip Mach number ', maMax, &
+        ' exceeds ', MA_TOP, ', the end of the step bound''s drag factor table of '//trim(drag_word)
+      call stop_text(trim(msg))
+    endif
+    t = 1
+    if (dragSelect == 11) then
+      if (trMax > TR_TOPS(3)) then
+        write(msg, '(A,ES12.5,A,F6.1,A)') 'IGLOO: time-accurate offer: a parcel''s Tp/Tg ', trMax, ' exceeds ', &
+          TR_TOPS(3), ', the end of the step bound''s drag factor tables of Henderson'
+        call stop_text(trim(msg))
+      endif
+      t = 1 + count(trMax > TR_TOPS(1:2))
+      if (t > 1) then
+        if (.not. trTold(t)) then
+          if (mpi_is_root) write(*,'(A,ES10.3,A,F6.1)') ' [IGLOO] time-accurate: a parcel''s Tp/Tg is ', trMax, &
+            ': the step bound takes Henderson''s drag factor table up to Tp/Tg ', TR_TOPS(t)
+          trTold(t) = .true.
+        endif
+      endif
+    endif
+    if (.not. allocated(machTab(t)%v)) call buildMachTab(t)
+    f = machTab(t)%v(machRow(reMax), machCol(maMax))
+  end function machFactor
+
+
+  !> The table's row of the first Re node at or above re (clamped to the table)
+  integer function machRow(re)
+    real(R8), intent(in) :: re
+    machRow = min(max(ceiling((log10(max(re, RE_FLOOR)) + 6._R8)*real(MT_NPD, R8)), 0), MT_NR)
+  end function machRow
+
+
+  !> The table's column of the first Ma node at or above ma (0: Ma 0; clamped to the table)
+  integer function machCol(ma)
+    real(R8), intent(in) :: ma
+    machCol = 0
+    if (ma > 0._R8) machCol = min(max(ceiling((log10(ma) + 4._R8)*real(MT_NPD, R8)), 0), MT_NM - 1) + 1
+  end function machCol
+
+
+  !> Tier t of the (Re, Ma) table of a Mach-dependent law: the largest slope over its (gamma, Tp/Tg) samples at every
+  !  node, the one-sided slopes at the laws' branch ends merged into the nodes that hold them, the running maximum in
+  !  Re and in Ma, the margin
+  subroutine buildMachTab(t)
+    use IGLOO_variables, only: dragSelect
+    integer, intent(in) :: t
+    !> Henderson's Tp/Tg samples; tier t takes the first NTR(t)
+    integer,  parameter :: NTR(3) = [9, 13, 19]
+    real(R8), parameter :: GAM(3) = [1._R8, 4._R8/3._R8, 5._R8/3._R8]
+    real(R8), parameter :: TRS(19) = [0._R8, 0.1_R8, 0.3_R8, 0.6_R8, 1._R8, 2._R8, 4._R8, 9._R8, 20._R8, &
+                                      30._R8, 45._R8, 67._R8, 100._R8, &
+                                      150._R8, 220._R8, 330._R8, 470._R8, 680._R8, 1000._R8]
+    real(R8), parameter :: H = 1.e-6_R8
+    real(R8), allocatable :: sg(:), st(:), tab(:,:)
+    real(R8) :: re, ma, k1(4)
+    integer  :: i, j, a, c
+
+    !> samples: Carlson-Hoglund none, Crowe and Hermsen gamma x Tp/Tg (0, 1, 20), Henderson gamma x its tier's Tp/Tg
+    select case (dragSelect)
+    case (10)
+      sg = [1.4_R8]; st = [1._R8]
+    case (11)
+      sg = [((GAM(a), c = 1, NTR(t)), a = 1, 3)]; st = [((TRS(c), c = 1, NTR(t)), a = 1, 3)]
+    case default
+      sg = [((GAM(a), c = 1, 3), a = 1, 3)]; st = [([0._R8, 1._R8, 20._R8], a = 1, 3)]
+    end select
+    allocate(tab(0:MT_NR, 0:MT_NM))
+    !$OMP PARALLEL DO PRIVATE(i, j, re, ma) SCHEDULE(DYNAMIC, 4)
+    do i = 0, MT_NR
+      re = 10._R8**(-6._R8 + real(i, R8)/real(MT_NPD, R8))
+      do j = 0, MT_NM
+        ma = 0._R8
+        if (j > 0) ma = 10._R8**(-4._R8 + real(j - 1, R8)/real(MT_NPD, R8))
+        tab(i, j) = sampledSlope(re, ma)
+      enddo
+    enddo
+    !$OMP END PARALLEL DO
+    !> Henderson's branches end at Ma 1 and 1.75: the slope on each side, its points within that side
+    if (dragSelect == 11) then
+      k1 = [1._R8 - 2._R8*H, 1._R8 + 2._R8*H, 1.75_R8*(1._R8 - 2._R8*H), 1.75_R8*(1._R8 + 2._R8*H)]
+      do i = 0, MT_NR
+        re = 10._R8**(-6._R8 + real(i, R8)/real(MT_NPD, R8))
+        do a = 1, 4
+          tab(i, machCol(k1(a))) = max(tab(i, machCol(k1(a))), sampledSlope(re, k1(a)))
+        enddo
+      enddo
+    endif
+    !> Wen-Yu's plateau from Re 1000 (Carlson-Hoglund, Crowe, Hermsen): the slope on each side
+    if (dragSelect /= 11) then
+      k1(1:2) = [1000._R8*(1._R8 - 2._R8*H), 1000._R8*(1._R8 + 2._R8*H)]
+      do j = 0, MT_NM
+        ma = 0._R8
+        if (j > 0) ma = 10._R8**(-4._R8 + real(j - 1, R8)/real(MT_NPD, R8))
+        do a = 1, 2
+          tab(machRow(k1(a)), j) = max(tab(machRow(k1(a)), j), sampledSlope(k1(a), ma))
+        enddo
+      enddo
+    endif
+    do j = 0, MT_NM
+      do i = 0, MT_NR
+        if (i > 0) tab(i, j) = max(tab(i, j), tab(i - 1, j))
+        if (j > 0) tab(i, j) = max(tab(i, j), tab(i, j - 1))
+      enddo
+    enddo
+    call move_alloc(tab, machTab(t)%v)
+    machTab(t)%v = MT_MARGIN*machTab(t)%v
+  contains
+    !> At least 1: the largest 1 + dln(Cd Re)/dln w over the samples, Re and Ma both scaled by 1 +- H
+    real(R8) function sampledSlope(re, ma) result(v)
+      use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+      use IGLOO_Lib_Drag, only: drag
+      real(R8), intent(in) :: re, ma
+      real(R8) :: s, den
+      integer  :: k
+      den = log(1._R8 + H) - log(1._R8 - H)
+      v = 1._R8
+      do k = 1, size(sg)
+        s = (log(drag(re*(1._R8 + H), ma*(1._R8 + H), sg(k), st(k), dragSelect)*re*(1._R8 + H)) &
+             - log(drag(re*(1._R8 - H), ma*(1._R8 - H), sg(k), st(k), dragSelect)*re*(1._R8 - H)))/den
+        if (ieee_is_finite(s)) v = max(v, 1._R8 + s)
+      enddo
+    end function sampledSlope
+  end subroutine buildMachTab
 
 
   pure integer function factorial(n)

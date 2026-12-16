@@ -15,9 +15,9 @@
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
-#                       offer,offer-ord2,offer-drag,offer-cap,begin,sequence,stages,pop-cells,offer-gas,pop-binary,
-#                       radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,restart,out-tag,
-#                       out-midstep,exit-binary,snapshot,wall,wall-restart}; ta-refuse-* (17 refusals)
+#                       offer,offer-ord2,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
+#                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
+#                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}; ta-refuse-* (17 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases
@@ -1017,6 +1017,10 @@ igloo_step_case(step-offer       coupling/step-offer       "e2e;coupling;time-ac
 igloo_step_case(step-offer-ord2  coupling/step-offer-ord2  "e2e;coupling;time-accurate")
 # The drag factor of the offer under laws other than Stokes: one step's error within the tolerance
 igloo_step_case(step-offer-drag  coupling/step-offer-drag  "e2e;coupling;time-accurate")
+# The Mach-dependent laws' factor, a table in Re and Ma, against the laws' slope along the slip (tools/mach_drag.py)
+igloo_step_case(step-drag-mach   coupling/step-drag-mach   "unit;coupling;time-accurate")
+# The offer under the Mach-dependent laws where their slope exceeds the Mach-0 factor: one step within the tolerance
+igloo_step_case(step-offer-mach  coupling/step-offer-mach  "e2e;coupling;time-accurate")
 # r1 capped per stage count (the parcel enthalpy within 1 % of the slip kinetic energy per step), with a notice
 igloo_step_case(step-offer-cap   coupling/step-offer-cap   "e2e;coupling;time-accurate")
 igloo_step_case(step-begin       coupling/step-begin       "unit;coupling;refusal")

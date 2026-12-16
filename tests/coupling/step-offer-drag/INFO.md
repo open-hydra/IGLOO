@@ -14,12 +14,11 @@ among eight cells, phi / 8 and phi_T / 8); the heat-bound offer equals `r1 / (b 
 (rho_p c_p d^2): the heat channel takes no factor; one step at the offer (`stepdrive run p <offer> 1`) misses the
 slip's exact decay (RK4, 20000 substeps) by at most the tolerance, measured 0.26 to 0.76 of it (Stokes 0.93 to 0.99,
 the heat-bound legs 0.03 to 0.16); Morsi-Alexander's factor is the running maximum 2.1514, not its value 2.0309 at Re
-1e5; Carlson-Hoglund and Henderson print once that the factor is taken at Mach 0 (Henderson's law transcribed by hand
-in `../../tools/step_bound.py`, its subsonic branch); without a parcel the offer is huge and neither the table nor the
-notice is made.
+1e5; Carlson-Hoglund and Henderson take F from `stepdrive factor`, their table in the Reynolds and slip Mach numbers
+(`../step-drag-mach`), at least the Mach-0 table's (Henderson's law transcribed by hand in
+`../../tools/step_bound.py`, its subsonic branch); no law prints a notice of its factor; without a parcel the offer is
+huge.
 
 RED: without the factor the error of one step is 1.22 to 3.94 times the tolerance; with the law's slope at the
 parcel's Reynolds number instead of the running maximum the Morsi-Alexander offer is 5.9 % longer; the factor left out
-of the gas-order-2 offer, or applied to the heat channel too, moves those legs' offers by the factor; the Mach-0
-notice limited to Carlson-Hoglund leaves Henderson's leg without it; a table built at the first offer, parcels or
-none, prints the notice on the empty population.
+of the gas-order-2 offer, or applied to the heat channel too, moves those legs' offers by the factor.

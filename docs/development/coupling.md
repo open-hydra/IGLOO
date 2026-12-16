@@ -373,11 +373,17 @@ can take`), one longer than the offer by more than $10^{-12}$ of it (`the step i
 `Shared_Step_Begin` stops on a step `give_step` has not accepted, on a stage count other than the one `next_step`
 was offered for, on a previous step not ended and on a run with an offer through `add_absorption_rate` or
 `add_removal_rate` (the exchange channels of a steady run); the stages must come in order and `Shared_Step_Events`
-once, after the last, and a stage, the events or the end of a step not begun stop. The offer stops on a parcel's
-cell whose gas is not finite or not above 0 K. After each stage `igloo%source` holds that stage's
-rates on the geometry cells (deposited with the volume partition, not mollified), which `gas_rate` returns; each
-stage allocates them anew. The deposits are atomic updates of shared arrays: one thread repeats them bit for bit,
-more threads can change the last bits of a cell's sum from run to run.
+once, after the last, and a stage, the events or the end of a step not begun stop. The offer stops on a parcel's cell
+whose gas is not finite or not above 0 K and, under a drag law that depends on the Mach number (Carlson-Hoglund,
+Henderson, Crowe, Hermsen), on a parcel whose slip Mach number exceeds 10, the end of the drag factor's table
+(`IGLOO: time-accurate offer: a parcel's slip Mach number ... exceeds 10.0, the end of the step bound's drag factor
+table of <law>`) and, under Henderson, on a parcel above $T_p/T_g = 1000$, the end of its last tier (`IGLOO:
+time-accurate offer: a parcel's Tp/Tg ... exceeds 1000.0, the end of the step bound's drag factor tables of
+Henderson`); the first offer that takes Henderson's tier up to $T_p/T_g$ 100 or 1000 prints `[IGLOO] time-accurate: a
+parcel's Tp/Tg is ...: the step bound takes Henderson's drag factor table up to Tp/Tg ...`. After each stage
+`igloo%source` holds that stage's rates on the geometry cells (deposited with the volume partition, not mollified),
+which `gas_rate` returns; each stage allocates them anew. The deposits are atomic updates of shared arrays: one
+thread repeats them bit for bit, more threads can change the last bits of a cell's sum from run to run.
 
 The outputs of a time-accurate run, at the parent's clock: after the last `set_output(.true., tag)` (or none),
 `writeout` writes the last stage's source, the snapshot of the parcels in flight and, with `[IGLOO-Erosion]`, the wall

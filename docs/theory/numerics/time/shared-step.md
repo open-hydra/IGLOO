@@ -73,11 +73,28 @@ against the stability limits 2 (one and two stages) and 2.51 (three stages) of t
   along the slip $w$; the slope is larger by $1 + d\ln(C_D\mathrm{Re})/d\ln\mathrm{Re}$ (1.29 for Schiller-Naumann at
   $\mathrm{Re} = 10$, 1.65 at 1000, 2 in the Newton regime). $F$ is its upper limit over the parcels: the largest
   value of $1 + d\ln(C_D\mathrm{Re})/d\ln\mathrm{Re}$ of the configured law up to the parcels' largest Reynolds
-  number, tabulated once (200 points per decade from $10^{-6}$ to $10^8$); 1 under Stokes drag. The laws that depend
-  on the Mach number (Carlson-Hoglund, Henderson, Crowe, Hermsen) are tabulated at Mach 0: along the slip, where
-  $\mathrm{Re}$ and $\mathrm{Ma}$ grow together, their slope can exceed that factor by about 1.8 (Carlson-Hoglund,
-  near Mach 0.8) and 2.3 (Henderson, near Mach 1), which the offer does not bound; a notice says so. The thermal rate
-  is linear in the temperature and takes no factor.
+  number, tabulated once (200 points per decade from $10^{-6}$ to $10^8$); 1 under Stokes drag. Under the laws that
+  depend on the Mach number (Carlson-Hoglund, Henderson, Crowe, Hermsen) $\mathrm{Re}$ and the slip Mach number grow
+  together along the slip at a fixed gas state, and the slope is larger by $1 + d\ln(C_D\mathrm{Re})/d\ln w = 2 +
+  \partial\ln C_D/\partial\ln\mathrm{Re} + \partial\ln C_D/\partial\ln\mathrm{Ma}$: up to 3.3 (Carlson-Hoglund near
+  Mach 0.8), 4.65 (Henderson just below Mach 1), 2.4 and 2.5 (Crowe and Hermsen near Mach 3), up to 1.8 to 2.3 times
+  its value at Mach 0. $F$ is read from a table in both numbers at the parcels' largest Reynolds and slip Mach
+  numbers (50 points per decade, $\mathrm{Re}$ from $10^{-6}$ to $10^8$, $\mathrm{Ma}$ 0 and from $10^{-4}$ to 10): at
+  each node the largest slope over the nodes at or below it in both numbers and over the gas and parcel states the
+  law takes, the ratio of specific heats from 1 to 5/3 and $T_p/T_g$ from 0 to 20 (Crowe's and Hermsen's slope does
+  not grow above 20: their one table serves any $T_p/T_g$), with the one-sided slopes at the laws' branch ends
+  (Henderson's Mach 1 and 1.75, Wen-Yu's $\mathrm{Re} = 1000$) and 0.5 % over the sampled maximum. Henderson's slope
+  grows with $T_p/T_g$ in its transonic bridge: its table comes in three tiers, $T_p/T_g$ up to 20, 100 and 1000
+  (the second up to 1.4 times the first, the third up to 2.8 times), each built at the first offer that needs it,
+  and every offer reads the tier of its own parcels' largest $T_p/T_g$; above 1000 the offer stops. At $\gamma$ 1.4
+  and $T_p/T_g$ 1 the table exceeds the exact running maximum of the slope by 0.5 % at the median, by at most 5 %
+  (Carlson-Hoglund), 12 % (Crowe), 11 % (Hermsen) and 34 % (Henderson, at Mach 1, where the slope rises steeply).
+  Over a table built for a parcel's own $\gamma$ and $T_p/T_g$ alone, a tier of Henderson's is 0.04 % larger at the
+  median node at most and, at the median node above Mach 0.3, up to 2 % (first tier), 6 % (second) and 46 % (third,
+  a parcel between $T_p/T_g$ 100 and 1000). Above $\mathrm{Re} = 10^8$ the slope no longer grows with $\mathrm{Re}$. Above Mach 10,
+  at the smallest Reynolds numbers, Henderson's, Crowe's and Hermsen's slope keeps growing towards 2 and passes the
+  table's last column by up to 0.7 %, 1.0 % and 1.4 % (Carlson-Hoglund's stays under it): a slip Mach number above 10
+  stops the run. The thermal rate is linear in the temperature and takes no factor.
 - **The cap.** The energy row advances with the stage velocity: one step leaves the parcel enthalpy short by a
   fraction of the slip kinetic energy, $r_1^2$ for one stage and about $r_1^4/4$ for two and three. $\bar r_p = 0.1$,
   $0.447$, $0.463$ keep it within 1 %; at the default it is 0.20 %, 0.03 % and 0.53 %. A tolerance whose $r_1$ passes
