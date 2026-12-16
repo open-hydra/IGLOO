@@ -870,7 +870,6 @@ contains
   !  the cell search, then boundary handling (periodic transport, BC definitions) with a flip-flop
   !  cycle breaker.
   subroutine updateCell(self,block,lookGas,reflected,wrapped)
-    use IGLOO_cut, only: cutMesh
     implicit none
     class(obj_particle), intent(inout) :: self
     class(obj_block),    intent(in)    :: block(nb)
@@ -879,8 +878,8 @@ contains
     logical, optional,   intent(out)   :: wrapped     !> this relocation transported the particle through a 201 face
     real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh
     real(R8)     :: vertices(3,8)
-    integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3), hc(4)
-    logical      :: found, retry, noBC, gasGeo, refl, wrp, handed
+    integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3)
+    logical      :: found, retry, noBC, gasGeo, refl, wrp
 
     gasGeo = .false.   !> no declaration initializer: it would imply SAVE
     if (present(lookGas)) gasGeo = lookGas
@@ -920,16 +919,7 @@ contains
       call checkBoundary(blk,vertices,p,pold,vold,iold(2),iold(3),iold(4), &
                         intersectionPoint,f,m,n,noBC,found)
       if (.not.(gasGeo.or.noBC)) then
-        handed = .false.
-        if (cutMesh) then
-          if (blk%face(f)%cell(m,n)%bcdef == 106) handed = handToOwner(block, blk%face(f)%cell(m,n), p, pold, vold, hc)
-        endif
-        if (handed) then
-          !> Past a facelet of a cut block inside its owner block: the owner block's cell holding the point.
-          iold = hc; ind = hc; retry = .false.
-          !$OMP ATOMIC
-          nCutRetired = nCutRetired + 1
-        elseif (blk%face(f)%cell(m,n)%bcdef == 201) then
+        if (blk%face(f)%cell(m,n)%bcdef == 201) then
           !> Periodic: transport to the partner face and relocate.
           call periodicTransport(block, blk%face(f)%cell(m,n), p, iold)
           if (present(wrapped)) wrapped = .true.
@@ -953,7 +943,8 @@ contains
             !$OMP ATOMIC
             nRimExit = nRimExit + 1
           endif
-          !> a facelet of a cut block inside its owner block past which no cell of the owner block holds the particle
+          !> a facelet of a cut block inside its owner block past which no block holds the particle (the cell search
+          !  above found none)
           if (self%gone .and. blk%face(f)%cell(m,n)%bcdef == 106) then
             !$OMP ATOMIC
             nCutLost = nCutLost + 1
@@ -992,34 +983,6 @@ contains
     endif
 
   end subroutine updateCell
-
-
-  !> A point p past a 106 facelet (a face of the cut block G inside its owner block H): H's cell h = [Hb, Hi, Hj, Hk]
-  !  holding it, searched in H from the facelet's layer-1 donor of the largest weight (a cell of H; one of its first
-  !  ghost layer stands for the cell behind it), every tier, then with the bounding boxes widened.
-  logical function handToOwner(block, cell, p, pold, vold, h)
-    use IGLOO_data_block, only: obj_block, obj_bc_cell
-    implicit none
-    class(obj_block),  intent(in)  :: block(:)
-    type(obj_bc_cell), intent(in)  :: cell
-    real(R8),          intent(in)  :: p(3), pold(3), vold(3)
-    integer,           intent(out) :: h(4)
-    integer :: s(4), found(3), pass
-
-    handToOwner = .false.
-    h = 0
-    if (cell%chimN(1) < 1) return
-    s = cell%chimDonor(maxloc(cell%chimW, dim=1), :)
-    s(2:4) = max(1, min(s(2:4), [block(s(1))%Nx, block(s(1))%Ny, block(s(1))%Nz]))
-    do pass = 1, 2
-      if (searchInBlock(block(s(1)), p, s(2:4), 0, .false., pold, vold, found, pass == 2)) then
-        h = [s(1), found]
-        handToOwner = .true.
-        return
-      endif
-    enddo
-
-  end function handToOwner
 
 
   !> After a step out of the current cell through a connected block face (101/103 with a partner

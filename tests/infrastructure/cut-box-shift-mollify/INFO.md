@@ -13,7 +13,7 @@ holder after them.
 | M1 | target | the deposited composite of the log: final = raw to 1.1e-13 of each component's \|raw\| (a deposit's round-off 1.1e-15 times 100, the bound of `test_mollify_blocks`'s smoothing legs) |
 | M2 | target | Fx summed over H's cells equal to `ref-nomollify`'s to 1.1e-13 relative (H is smoothed alone) |
 | M3 | target | G's retired cells 0 in every field; the group's other member 0 in `source.tec` and its holder's values in `euler1.tec` |
-| K1 | target | the crossings line: 25 entries, 25 exits, 0 retired or handed, 0 lost |
+| K1 | target | the crossings line: 25 entries, 25 exits, 0 retired, 0 lost |
 
 **GREEN** (ifx 2023.1.0, one thread): M1 3.0e-15, M2 0. The same case runs at 1, 2 and 5 threads
 (`threads-cut-box-shift-mollify`), twice in one process (`repeat-cut-shift`) and, in an MPI build, at 1 and 4 ranks

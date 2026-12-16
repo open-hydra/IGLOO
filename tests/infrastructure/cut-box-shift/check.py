@@ -152,7 +152,7 @@ def main():
         print("E1 the cut file is read: 25 groups, 225 retired cells PASS")
     k1 = cc.crossings(log)
     if k1 != (25, 25, 0, 0):
-        rc |= fail(f"K1 crossings {k1}, expected (25 entries, 25 exits, 0 retired or handed, 0 lost)")
+        rc |= fail(f"K1 crossings {k1}, expected (25 entries, 25 exits, 0 retired, 0 lost)")
     else:
         print("K1 25 entries into the owner block, 25 exits from it, 0 retired, 0 lost PASS")
     ex = cc.exits("OUTPUT/outloc-A.dat")

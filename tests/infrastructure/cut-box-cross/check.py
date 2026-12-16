@@ -10,7 +10,7 @@ Targets
   E1  the cut file is read: the set-up line (1 pair, 50 facelets 105, 0 facelets 106, 50 cut cells, 0 groups,
       250 retired cells)
   K1  the crossings line: 25 entries into the owner block, 25 exits from it, 0 parcels located in a retired cell
-      that H does not hold or handed to H at a 106 facelet, 0 lost
+      that H does not hold, 0 lost
   K2  the block-change line: 25 through the connected cell (the exits through H's 105 face 2), 25 through the block
       sweep (each entry: the step out of G's cell 20 lands in its retired cell 21, the owner rule gives it to H)
   X1  the twin: trajectory rows away from x = 20 dx and 30 dx (0.050000, 0.075000) and the exit records equal as
@@ -101,7 +101,7 @@ def main():
 
     k1 = cc.crossings(log)
     if k1 != (25, 25, 0, 0):
-        rc |= fail(f"K1 crossings {k1}, expected (25 entries, 25 exits, 0 retired or handed, 0 lost)")
+        rc |= fail(f"K1 crossings {k1}, expected (25 entries, 25 exits, 0 retired, 0 lost)")
     else:
         print("K1 25 entries into the owner block, 25 exits from it, 0 retired, 0 lost PASS")
     lines = [ln for ln in log.split("\n") if "block changes" in ln]

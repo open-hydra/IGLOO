@@ -170,9 +170,9 @@ Under `gas-order = 1` the parcels are tracked by ownership, a point of G that H 
   moves towards, as a step ends on a cell face; the parcel goes on in H from that point.
 - **105 and 106.** A parcel leaving H through a 105 facelet continues in G: G is searched from the facelet's first
   layer-1 donor, and the owner rule applies to the cell found; a point G does not hold either is a rim exit. A parcel
-  leaving G through a 106 facelet (the owner rule moves it to H before it gets there, so this is a safeguard) goes to
-  the cell of H holding it, searched from the facelet's donor of the largest weight; held by none, it is lost
-  (counted below).
+  leaving G through a 106 facelet (the owner rule moves it to H before it gets there, so this is a safeguard) is
+  placed by the cell search, which tries every block: the cell of H holding it; held by no block, it is lost at the
+  facelet (counted below).
 
 Its deposits go to the cell holding the data of the cell it is in (the cell, or its group's holder). When the mesh
 is a cut-overlap one, `solve` prints once per sweep, summed over the MPI ranks,
@@ -182,8 +182,9 @@ is a cut-overlap one, `solve` prints once per sweep, summed over the MPI ranks,
 ```
 
 `<n>` and `<m>` count the steps that take a parcel from G into H and from H into G; `<r>` the retired cells' points
-no cell of H held (placed at the nearest seed) plus the parcels handed to H past a 106 facelet; `<l>` the parcels
-lost past a 106 facelet. `<r>` and `<l>` are 0 on every verification mesh. The coupler's queries `owner_of`,
+no cell of H held (placed at the nearest seed): the label's "or handed to H at a 106 facelet" counts nothing, a
+parcel past a 106 facelet being placed by the cell search or lost; `<l>` the parcels lost past a 106 facelet.
+`<r>` and `<l>` are 0 on every verification mesh. The coupler's queries `owner_of`,
 `cut_class` and `group_volume` (`IGLOO_Mod_Exchange`) answer for each cell of G the cell holding its data, its class and
 the volume its data refer to. Verified by `test_cut_reader`, `test_cut_owner`, the `refuse-cut-*` cases (see
 [Contracts](../../vv/contracts.md#refusals)), `cut-box-cross` (a parcel crossing G, H and G again, held to the box as

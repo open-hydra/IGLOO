@@ -19,7 +19,7 @@ trajectory, so the twin is the oracle cell for cell (G's cell i is box cell i, H
 | id | kind | assertion |
 |---|---|---|
 | E1 | target | the setup line `1 pair(s), 50 owner facelets (105), 0 cut-block facelets (106), 50 cut cells (0 groups), 250 retired cells` |
-| K1 | target | the crossings line: 25 entries into the owner block, 25 exits from it, 0 retired or handed, 0 lost: each parcel changes block by ownership once each way |
+| K1 | target | the crossings line: 25 entries into the owner block, 25 exits from it, 0 retired, 0 lost: each parcel changes block by ownership once each way |
 | K2 | target | the block-change line: 25 via the connected cell (the exits through H's 105 face), 25 via the block sweep (the entries), 0 rim exits |
 | X1 | target | the twin's trajectory rows away from x = 20 dx and 30 dx, and its exit records, equal as sorted multisets |
 | F1 | target | `source.tec` and `euler1.tec` per owner cell against the twin's box cell to 1e-12 of each field's scale; G's retired cells exactly 0 in every field; the `cut_class` column 1 on G's cells 20 and 31, 2 on 21-30, 0 elsewhere and on H |

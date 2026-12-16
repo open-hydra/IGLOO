@@ -16,7 +16,7 @@ v(x0) = 0.1 u_g at the injection point x0 = 1e-8 m.
 | id | kind | assertion |
 |---|---|---|
 | E1 | target | the setup line: 1 pair, 50 facelets 105, 0 106, 50 cut cells (25 groups), 225 retired cells |
-| K1 | target | the crossings line: 25 entries, 25 exits, 0 retired or handed, 0 lost |
+| K1 | target | the crossings line: 25 entries, 25 exits, 0 retired, 0 lost |
 | S1 | target | every owner cell's share against the closed form to 8.7e-7 (100 x the floor below); H's share printed |
 | S2 | target | G's retired cells 0 in every field; the group's other member (cell 21) 0 in `source.tec` and its holder's values in `euler1.tec` |
 | S3 | target | the deposited composite: raw = final (no smoothing) |

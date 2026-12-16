@@ -37,7 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   injection, the births of a coupler, which are now located by the cell search there) hands it to the owner's cell
   holding it, searched from the cell's seeds (`claimOwner`); a step starting in a cut cell ends where it enters the
   owner, on the nearest piece's plane; a parcel leaving the owner through a 105 facelet continues in the cut block
-  through the facelet's donor, one leaving the cut block through a 106 facelet goes to the owner's cell holding it.
+  through the facelet's donor, one leaving the cut block through a 106 facelet is placed by the cell search (the
+  owner's cell holding it) or, held by no block, lost there.
   The log prints per sweep the entries into and exits from the owner blocks, the retired cells' points no owner cell
   held and the parcels lost at a 106 facelet. Tests `cut-box-cross` (a parcel crossing G, H and G again: the box as
   one block's trajectories and fields), `cut-box-shift` (each owner cell's share against Stokes relaxation),
