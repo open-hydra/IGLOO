@@ -632,7 +632,7 @@ contains
     do move = 1, 5
       if (mesh2D) then
         call gasblock%getVertices(c, verts(:,1:4), .true.)
-        fin = quadExitWithCell(p, verts(:,1:4), c, hi, 0._R8)
+        fin = quadExitWithCell(p, verts(:,1:4), c, hi, quadTol(verts(:,1:4)))
       else
         tol = 0._R8
         call gasblock%getVertices(c, verts, .false., norms, cents, degen, tol)

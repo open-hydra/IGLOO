@@ -1549,14 +1549,14 @@ contains
     !  at the cell's nearest point: interp2ndOrder2D clamps). Outside through a face that has a cell beyond: that face
     !  is the exit face. The two-triangle rule of isInsideHex12Fast; in 2D the edge rule of isPointInsideQuadrilateral.
     subroutine outerFacesOnly(p)
-      use IGLOO_RayFaceIntersection3D, only: quadExitWithCell
+      use IGLOO_RayFaceIntersection3D, only: quadExitWithCell, quadTol
       real(R8), intent(in) :: p(3)
       integer  :: f, q, hi(3)
       real(R8) :: d1, d2
 
       hi = [gasblock(b)%Nx, gasblock(b)%Ny, gasblock(b)%Nz] + 1
       if (mesh2D) then
-        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi, 0._R8)
+        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi, quadTol(gasVert))
         if (part%gasExitFace == 0) newGas = .false.
         return
       endif
@@ -1587,10 +1587,13 @@ contains
     !  20 eps, "stuck in cell" after nMaxCell of them; in 3D computeDs's miss value, 1 m or the distance back to the last
     !  face's plane). Outside by solout's test of the cell.
     real(R8) function ord2Deltat()
-      use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+      use IGLOO_RayFaceIntersection3D, only: isPointInsideCell, isInsideQuadBand, quadTol
+      logical :: inside
       if (atGasBoundary) then
-        if (.not. isPointInsideCell(part%oldState(1:3), gasVert, mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, &
-                                    tol=gasHexTol)) then
+        if (mesh2D) then; inside = isInsideQuadBand(part%oldState(1:3), gasVert, quadTol(gasVert))
+        else; inside = isPointInsideCell(part%oldState(1:3), gasVert, mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, &
+                                         tol=gasHexTol); endif
+        if (.not. inside) then
           ord2Deltat = part%computeDeltat(vert)
           return
         endif
