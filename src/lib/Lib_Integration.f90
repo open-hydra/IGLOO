@@ -1556,7 +1556,7 @@ contains
 
       hi = [gasblock(b)%Nx, gasblock(b)%Ny, gasblock(b)%Nz] + 1
       if (mesh2D) then
-        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi)
+        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi, 0._R8)
         if (part%gasExitFace == 0) newGas = .false.
         return
       endif

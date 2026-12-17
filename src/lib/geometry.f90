@@ -76,14 +76,14 @@ contains
 
     end function isPointInsideQuadrilateral
 
-    !> The first edge of a 2D dual cell c (quad vertices, getVertices order) that pt lies outside of -- the edges and
-    !  the rule of isPointInsideQuadrilateral, in its order -- with a dual cell beyond, hi the last cell index along
-    !  each direction; in the 3D face convention. 0 when pt lies outside through outer edges only (no cell beyond)
-    !  or inside.
-    pure integer function quadExitWithCell(pt, vertices, c, hi) result(face)
+    !> The first edge of a 2D dual cell c (quad vertices, getVertices order) that pt lies beyond by more than tol --
+    !  the edges of isPointInsideQuadrilateral, in its order -- with a dual cell beyond, hi the last cell index along
+    !  each direction; in the 3D face convention. 0 when pt lies beyond outer edges only (no cell beyond) or inside
+    !  within tol (quadTol): a point on an edge stays in its cell, as the 12-plane test keeps it in 3D.
+    pure integer function quadExitWithCell(pt, vertices, c, hi, tol) result(face)
       use IGLOO_VectorModule, only: normal2D
       implicit none
-      real(R8), intent(in) :: pt(3), vertices(3,4)
+      real(R8), intent(in) :: pt(3), vertices(3,4), tol
       integer,  intent(in) :: c(3), hi(3)
       real(R8) :: edge(3), normal(3), diff(3)
       integer  :: e, f, q
@@ -93,7 +93,7 @@ contains
         edge   = vertices(:,mod(e,4)+1) - vertices(:,e)
         normal = normal2D(edge)
         diff   = pt - vertices(:,e)
-        if (.not. dot_product(diff, normal) < 0._R8) cycle
+        if (.not. dot_product(diff, normal) < -tol*norm2(normal)) cycle
         f = faceMap2D(e); q = (f + 1)/2
         if (mod(f,2) == 1 .and. c(q) <= 1) cycle
         if (mod(f,2) == 0 .and. c(q) >= hi(q)) cycle
@@ -102,6 +102,126 @@ contains
       end do
 
     end function quadExitWithCell
+
+    !> Containment band of a 2D cell [m]: hexTol's rule on the quad's diagonal |v3 - v1|.
+    pure real(R8) function quadTol(vertices)
+      implicit none
+      real(R8), intent(in) :: vertices(3,4)
+      quadTol = reachTol(norm2(vertices(:,3) - vertices(:,1)), maxval(abs(vertices)))
+    end function quadTol
+
+    !> Point-in-quadrilateral test within the band tol: an edge rejects pt only when pt lies beyond it by more than tol.
+    pure logical function isInsideQuadBand(pt, vertices, tol)
+      use IGLOO_VectorModule, only: normal2D
+      implicit none
+      real(R8), intent(in) :: pt(3), vertices(3,4), tol
+      real(R8) :: normal(3)
+      integer  :: e
+
+      isInsideQuadBand = .false.
+      do e = 1, 4
+        normal = normal2D(vertices(:,mod(e,4)+1) - vertices(:,e))
+        if (dot_product(pt - vertices(:,e), normal) < -tol*norm2(normal)) return
+      end do
+      isInsideQuadBand = .true.
+    end function isInsideQuadBand
+
+    !> The point the gas interpolation samples for pt: pt in 3D; in 2D its meridian point on an axisymmetric wedge
+    !  (sampleGas2D), with z = 0 (interp2ndOrder2D reads x and y only).
+    pure function tieSample(pt, is2D) result(ps)
+      use IGLOO_variables, only: axisDir, refDir
+      implicit none
+      real(R8), intent(in) :: pt(3)
+      logical,  intent(in) :: is2D
+      real(R8) :: ps(3), s
+      ps = pt
+      if (.not. is2D) return
+      if (axisym) then
+        s = dot_product(pt, cross(axisDir, refDir))
+        if (s /= 0._R8) ps = dot_product(pt, axisDir)*axisDir + hypot(dot_product(pt, refDir), s)*refDir
+      endif
+      ps(3) = 0._R8
+    end function tieSample
+
+    !> Gas dual cell c (its vertices; hi the last dual index along each direction) against pt moving with v, for the
+    !  face rule: held -- pt inside within the containment band tol (2D quadTol; 3D the 12-plane test, hexTol) --;
+    !  near -- pt within 1024 tol of a face with a dual cell of the block beyond (another cell may hold pt) --;
+    !  notOut -- v leaves through none of the faces with a cell beyond that pt lies on within tol (v.n > 1e-12 |v||n|,
+    !  n the outward normal) --; dist -- from the cell's centre, the mean of its nodes (local coordinates 1/2 of the
+    !  interpolation), to the point the interpolation samples (tieSample).
+    subroutine dualTieState(pt, v, c, hi, vertices, is2D, held, near, notOut, dist, tol)
+      use IGLOO_VectorModule, only: normal2D
+      implicit none
+      real(R8), intent(in)  :: pt(3), v(3), vertices(:,:)
+      integer,  intent(in)  :: c(3), hi(3)
+      logical,  intent(in)  :: is2D
+      logical,  intent(out) :: held, near, notOut
+      real(R8), intent(out) :: dist, tol
+      real(R8), parameter :: tauV = 1.e-12_R8, nearBand = 1024._R8
+      real(R8) :: norms(3,2,6), cents(3,2,6), n(3), d, centre(3)
+      logical  :: degen(2,6)
+      integer  :: e, f, q, t, nv
+
+      nv = merge(4, 8, is2D)
+      if (is2D) then
+        tol  = quadTol(vertices(:,1:4))
+        held = isInsideQuadBand(pt, vertices(:,1:4), tol)
+      else
+        held = isPointInsideHexahedron12(pt, vertices(:,1:8))
+        if (held) call precomputeHex12(vertices(:,1:8), norms, cents, degen, tol)
+        if (.not. held) tol = hexTol(vertices(:,1:8))
+      endif
+      centre = sum(vertices(:,1:nv), dim=2)/real(nv, R8)
+      if (is2D) centre(3) = 0._R8
+      dist = norm2(centre - tieSample(pt, is2D))
+      near = .false.; notOut = .true.
+      if (.not. held) return
+      do e = 1, merge(4, 6, is2D)
+        if (is2D) then
+          f = faceMap2D(e)
+          n = -normal2D(vertices(:,mod(e,4)+1) - vertices(:,e))
+          if (norm2(n) == 0._R8) cycle
+          d = abs(dot_product(pt - vertices(:,e), n))/norm2(n)
+        else
+          f = e; n = 0._R8; d = huge(1._R8)
+          do t = 1, 2
+            if (degen(t,f)) cycle
+            d = min(d, abs(dot_product(norms(:,t,f), pt - cents(:,t,f))))
+            n = n + norms(:,t,f)
+          end do
+        endif
+        q = (f + 1)/2
+        if (mod(f,2) == 1 .and. c(q) <= 1) cycle
+        if (mod(f,2) == 0 .and. c(q) >= hi(q)) cycle
+        if (d > nearBand*tol) cycle
+        near = .true.
+        if (d <= tol .and. dot_product(v, n) > tauV*norm2(v)*norm2(n)) notOut = .false.
+      end do
+    end subroutine dualTieState
+
+    !> The face rule's choice among the n dual cells cand that hold a point: those its velocity leaves through none of
+    !  the faces it lies on (notOut; all n when none), then those whose centre is nearest (dist) to within tol, then
+    !  the lowest index, k before j before i (the storage order).
+    pure function pickTie(n, cand, notOut, dist, tol) result(c)
+      implicit none
+      integer,  intent(in) :: n, cand(3,n)
+      logical,  intent(in) :: notOut(n)
+      real(R8), intent(in) :: dist(n), tol
+      integer  :: c(3), m
+      logical  :: sel(n)
+      real(R8) :: dmin
+
+      sel = notOut
+      if (.not. any(sel)) sel = .true.
+      dmin = minval(dist, mask=sel)
+      sel = sel .and. dist <= dmin + tol
+      c = huge(1)
+      do m = 1, n
+        if (.not. sel(m)) cycle
+        if (cand(3,m) < c(3) .or. (cand(3,m) == c(3) .and. (cand(2,m) < c(2) .or. &
+            (cand(2,m) == c(2) .and. cand(1,m) < c(1))))) c = cand(:,m)
+      end do
+    end function pickTie
 
     !> Point-in-hexahedron test with one plane per face (planar faces).
     logical function isPointInsideHexahedron(pt, vertices)
