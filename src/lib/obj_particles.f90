@@ -268,15 +268,32 @@ contains
   end subroutine resolveInjectionRate
 
 
-  !> A database stream's injection fallbacks: the gas velocity for a request >= threshold, the gas temperature for none.
-  pure subroutine dbInjectionFallback(self, gas, iu)
+  !> A database stream's injection fallbacks: the gas velocity for a request >= threshold, the gas temperature for none
+  !  -- the gas at the parcel's point: the cell's value at gas order 1; at gas order 2 (verts: the nodes of the dual
+  !  cell holding the point, gas its node values) the interpolation the integration samples there, the same in every
+  !  dual cell that holds a point on a face, an edge or a node.
+  subroutine dbInjectionFallback(self, gas, iu, verts)
+    use Lib_Equations, only: interp2ndOrder, sampleGas2D
     implicit none
     class(obj_particle), intent(inout) :: self
     real(R8),            intent(in)    :: gas(:,:)
     integer,             intent(in)    :: iu
+    real(R8), optional,  intent(in)    :: verts(:,:)
+    real(R8) :: g(size(gas,1)), xi(3)
 
-    if (any(self%stateVar(4:6)>=threshold)) self%stateVar(4:6) = gas(iu:iu+2,1)
-    if (self%tp==0._R8) self%tp = gas(iu+3,1)
+    if (.not. (any(self%stateVar(4:6)>=threshold) .or. self%tp==0._R8)) return
+    if (present(verts)) then
+      if (size(verts,2) == 4) then
+        call sampleGas2D(verts, gas, self%stateVar(1:3), size(gas,1), g)
+      else
+        xi = 0.5_R8
+        call interp2ndOrder(verts, gas, self%stateVar(1:3), size(gas,1), xi, g)
+      endif
+    else
+      g = gas(:,1)
+    endif
+    if (any(self%stateVar(4:6)>=threshold)) self%stateVar(4:6) = g(iu:iu+2)
+    if (self%tp==0._R8) self%tp = g(iu+3)
 
   end subroutine dbInjectionFallback
 
@@ -288,7 +305,7 @@ contains
     type(obj_block),     intent(in)    :: block(nb)
     type(obj_flowblock), intent(in)    :: gasblock(nb)
     integer, parameter :: iu = 2, ng = iu + 8       !> one species: integrate's gas layout
-    real(R8), allocatable :: gas(:,:)
+    real(R8), allocatable :: gas(:,:), verts(:,:)
 
     if (.not. (any(self%stateVar(4:6)>=threshold) .or. self%tp==0._R8)) return
     self%stateVar(1:3) = self%pInj
@@ -296,13 +313,18 @@ contains
     if (.not. self%findParticle(block)) return
     if (ord2) then
       call self%findDualCell(gasblock(self%i(1)))
-      if (mesh2D) then; allocate(gas(ng,4)); else; allocate(gas(ng,8)); endif
+      if (mesh2D) then; allocate(gas(ng,4), verts(3,4)); else; allocate(gas(ng,8), verts(3,8)); endif
     else
       self%igas = self%i(2:4)
       allocate(gas(ng,1))
     endif
     call gasblock(self%i(1))%gasProperties(gas, self%igas, self%mID)
-    call self%dbInjectionFallback(gas, iu)
+    if (ord2) then
+      call gasblock(self%i(1))%getVertices(self%igas, verts, mesh2D)
+      call self%dbInjectionFallback(gas, iu, verts)
+    else
+      call self%dbInjectionFallback(gas, iu)
+    endif
 
   end subroutine injectionGasState
 

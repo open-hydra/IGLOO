@@ -237,7 +237,13 @@ contains
       call gasblock(b)%gasProperties(gas,part%igas,part%mID)   ! NOT hoistable: consumed just below
       if (all(part%iInj==[0,0,0,0])) then
         part%stateVar(4:6) = part%vInj   ! DB hand-off (pin_particles can't write stateVar pre-allocation)
-        call part%dbInjectionFallback(gas, iu)
+        if (ord2) then
+          !> gas order 2: the gas requested is the gas at the point, interpolated in the dual cell (its nodes)
+          call gasblock(b)%getVertices(part%igas, gasVert, mesh2D)
+          call part%dbInjectionFallback(gas, iu, gasVert)
+        else
+          call part%dbInjectionFallback(gas, iu)
+        endif
       else
         call part%initializePart(geoblock,gasblock,rhoTab,noRatio)
         if (noRatio) then

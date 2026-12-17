@@ -621,9 +621,12 @@ igloo_e2e_case(db-injection infrastructure/db-injection "e2e;infrastructure;inje
 # db-varrho: database streams without temp0 or a velocity on a density table; RED on a scatter pre-pass that skips
 # their injection cell's gas: dNscat 0
 igloo_e2e_case(db-varrho infrastructure/db-varrho "e2e;infrastructure;injection")
-# db-varrho-ord2: db-varrho at gas-order 2, the stream injected at the first node of its dual cell; RED on a
-# scatter pre-pass that skips the injection gas (dNscat 0) or takes another node of the dual cell
+# db-varrho-ord2: db-varrho at gas-order 2, the stream injected at the gas interpolated at its point (a node: its own
+# cell's centre); RED on a scatter pre-pass that skips the injection gas (dNscat 0) or takes the dual cell's first node
 igloo_e2e_case(db-varrho-ord2 infrastructure/db-varrho-ord2 "e2e;infrastructure;injection")
+# db-gas-interp: database streams without a velocity or temp0 take, at gas order 2, the gas interpolated at
+# their point (linear fields; inside a dual cell, on its faces, edges and nodes; both placements on a face)
+igloo_e2e_case(db-gas-interp infrastructure/db-gas-interp "e2e;infrastructure;injection")
 configure_file(infrastructure/ini_pipeline/input.ini ${CMAKE_CURRENT_BINARY_DIR}/input.ini COPYONLY)
 
 # ---------- standard (drag + heat, always-integrated physics) -----------------
