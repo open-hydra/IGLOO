@@ -259,6 +259,10 @@ igloo_unit_test(test_host_assoc        infrastructure/host_assoc         "unit;i
 # 100 m from the origin every point lies in at least one of them (C1; RED at the absolute 1e-15 m: up to 60 % of
 # the face in neither cell), and the two copies of the test decide alike (C2).
 igloo_unit_test(test_containment       infrastructure/containment        "unit;infrastructure;geometry")
+# The face rule of a gas dual cell: a point on a face shared by cells 50-150 m from the origin, rotated, belongs to
+# the one its velocity points into, else the one with the closer centre, else the lowest index; faces and nodes (a
+# sheared node too), equal and unequal widths. W, T: the bits alone would decide (infrastructure/dual_face_rule).
+igloo_unit_test(test_dual_face_rule    infrastructure/dual_face_rule     "unit;infrastructure;geometry")
 # The bucket grid of the 3D injection placement against a linear scan of the same points: whether a query lies at
 # least R/2 from every point, on random clouds, near-ties at R/2, points on the bucket planes and outside the box,
 # and a grid whose edge the bucket cap doubled (infrastructure/pin_grid).
@@ -627,6 +631,10 @@ igloo_e2e_case(db-varrho-ord2 infrastructure/db-varrho-ord2 "e2e;infrastructure;
 # db-gas-interp: database streams without a velocity or temp0 take, at gas order 2, the gas interpolated at
 # their point (linear fields; inside a dual cell, on its faces, edges and nodes; both placements on a face)
 igloo_e2e_case(db-gas-interp infrastructure/db-gas-interp "e2e;infrastructure;injection")
+# dual-face-tie: streams starting on a face, an edge or a node of the gas dual mesh take the dual cell of the face
+# rule (velocity, closer centre, lowest index) at the injection and every crossing, 4 ulp either side alike, on a
+# uniform and a graded deck; RED on the bits deciding (a deposit on the wrong side, a crossing row at the injection)
+igloo_e2e_case(dual-face-tie infrastructure/dual-face-tie "e2e;infrastructure;gas")
 configure_file(infrastructure/ini_pipeline/input.ini ${CMAKE_CURRENT_BINARY_DIR}/input.ini COPYONLY)
 
 # ---------- standard (drag + heat, always-integrated physics) -----------------
@@ -1018,6 +1026,9 @@ igloo_step_case(step-books-ord2  coupling/step-books-ord2  "e2e;coupling;time-ac
 igloo_step_case(step-offer       coupling/step-offer       "e2e;coupling;time-accurate")
 # The gas-order-2 offer against the coupled system's spectral radius: dual cells, a block interface, the ghost ring
 igloo_step_case(step-offer-ord2  coupling/step-offer-ord2  "e2e;coupling;time-accurate")
+# The offer of parcels on dual nodes: each in the dual cell of the face rule, the closed form to 1e-12, the same bytes
+# 4 ulp either side of the node
+igloo_step_case(step-offer-tie   coupling/step-offer-tie   "e2e;coupling;time-accurate")
 # The drag factor of the offer under laws other than Stokes: one step's error within the tolerance
 igloo_step_case(step-offer-drag  coupling/step-offer-drag  "e2e;coupling;time-accurate")
 # The Mach-dependent laws' factor, a table in Re and Ma, against the laws' slope along the slip (tools/mach_drag.py)

@@ -617,7 +617,7 @@ contains
     self%igasOld = self%igas
     p = self%stateVar(1:3)
     if (searchInBlock(gasblock, p, self%igasOld, self%gasExitFace, .true., &
-                      self%oldstate(1:3), self%oldstate(4:6), found)) then
+                      self%oldstate(1:3), self%oldstate(4:6), found, vel=self%stateVar(4:6))) then
       self%igas = found
     elseif (any(self%igas < 1) .or. self%igas(1) > gasblock%Nx + 1 .or. self%igas(2) > gasblock%Ny + 1 .or. &
             self%igas(3) > merge(1, gasblock%Nz + 1, mesh2D)) then
@@ -689,7 +689,7 @@ contains
 
   !> Layered cell search on one block (geometry or gas dual): tier 0 the neighbour across `face`,
   !  tier 1 a +-1 box around `seed` plus a guided ray walk pold -> p, tier 2 a full sweep.
-  logical function searchInBlock(blk, p, seed, face, gasMesh, pold, vold, found, widen)
+  logical function searchInBlock(blk, p, seed, face, gasMesh, pold, vold, found, widen, vel)
     use IGLOO_variables,  only: mesh2D
     use IGLOO_data_block, only: obj_block
     use IGLOO_bcBox,      only: checkBoundary
@@ -702,6 +702,7 @@ contains
     real(R8),         intent(in)  :: pold(3), vold(3)   !> ray endpoints for the guided walk
     integer,          intent(out) :: found(3)
     logical, optional, intent(in) :: widen   !> bounding boxes widened by the containment tolerance
+    real(R8), optional, intent(in) :: vel(3) !> gas mesh: the velocity of the face rule (ruleDualCell)
     real(R8) :: verts(3,8), bpad
     logical  :: wide
     real(R8) :: org(3), dir(3), ipoint(3)
@@ -791,14 +792,31 @@ contains
     logical function accept()
       implicit none
       real(R8) :: pad
+      logical  :: rule, held
+      integer  :: c(3)
       accept = .false.
       call blk%getVertices([ci,cj,ck], verts(:,1:nv), planar)
+      rule = gasMesh .and. present(vel)
       pad = 0._R8
       if (wide .and. nv == 8) pad = hexTol(verts)
+      !> the face rule's band: a point on a face of the cell is the rule's
+      if (rule) then
+        if (planar) then; pad = quadTol(verts(:,1:4))
+        else;             pad = hexTol(verts); endif
+      endif
       if (p(1)<minval(verts(1,1:nv))-pad .or. p(1)>maxval(verts(1,1:nv))+pad .or. &
           p(2)<minval(verts(2,1:nv))-pad .or. p(2)>maxval(verts(2,1:nv))+pad) return
       if (.not.mesh2D) then
         if (p(3)<minval(verts(3,1:nv))-pad .or. p(3)>maxval(verts(3,1:nv))+pad) return
+      endif
+      if (rule) then
+        call ruleDualCell(blk, p, vel, [ci,cj,ck], held, c)
+        if (held) then
+          found = c
+          searchInBlock = .true.
+          accept = .true.
+        endif
+        return
       endif
       if (isPointInsideCell(p, verts(:,1:nv), mesh2D)) then
         found = [ci,cj,ck]
@@ -1049,23 +1067,69 @@ contains
   end function connectedExit
 
 
+  !> The face rule (docs: tracking/following.md) from dual cell c0 of blk for p moving with v. held: c0 holds p within
+  !  its band. c: c0, or, when another cell may hold p (p near a face of c0 with a cell beyond), pickTie over every
+  !  cell of the +-1 neighbourhood of c0 that holds p -- a set that is p's own whichever of its cells c0 is, and so is
+  !  the choice.
+  subroutine ruleDualCell(blk, p, v, c0, held, c)
+    use IGLOO_variables,  only: mesh2D
+    use IGLOO_data_block, only: obj_block
+    implicit none
+    class(obj_block), intent(in)  :: blk
+    real(R8),         intent(in)  :: p(3), v(3)
+    integer,          intent(in)  :: c0(3)
+    logical,          intent(out) :: held
+    integer,          intent(out) :: c(3)
+    integer  :: hi(3), cand(3,27), n, nv, di, dj, dk, cc(3)
+    real(R8) :: verts(3,8), dist(27), d, tolc, tolS
+    logical  :: near, nout, hc, notOut(27)
+
+    c  = c0
+    hi = [blk%Nx, blk%Ny, blk%Nz] + 1
+    nv = merge(4, 8, mesh2D)
+    call blk%getVertices(c0, verts(:,1:nv), mesh2D)
+    call dualTieState(p, v, c0, hi, verts(:,1:nv), mesh2D, held, near, nout, d, tolc)
+    if (.not. (held .and. near)) return
+    n = 0; tolS = 0._R8
+    do dk = merge(0, -1, mesh2D), merge(0, 1, mesh2D)
+      do dj = -1, 1
+        do di = -1, 1
+          cc = c0 + [di, dj, dk]
+          if (any(cc < 1) .or. any(cc > hi)) cycle
+          call blk%getVertices(cc, verts(:,1:nv), mesh2D)
+          call dualTieState(p, v, cc, hi, verts(:,1:nv), mesh2D, hc, near, nout, d, tolc)
+          if (.not. hc) cycle
+          n = n + 1; cand(:,n) = cc; notOut(n) = nout; dist(n) = d; tolS = max(tolS, tolc)
+        end do
+      end do
+    end do
+    c = pickTie(n, cand(:,1:n), notOut(1:n), dist(1:n), tolS)
+  end subroutine ruleDualCell
+
+
   !> Locates the gas dual cell containing the particle in the one-cell neighbourhood of its geometry indices. When
   !  no candidate holds the point (next to an irregular edge of the block topology the dual cells of one block do not
   !  tile its cells), a second pass gives it to the candidate it lies least outside (cellOutDistance), so that igas
-  !  always names a dual cell of this block; counted per sweep in nDualMiss.
-  subroutine findDualCell(self, gasblock, found)
+  !  always names a dual cell of this block; counted per sweep in nDualMiss. A point on a face of the cell found goes
+  !  to the cell of the face rule (ruleDualCell).
+  subroutine findDualCell(self, gasblock, found, vel)
     use IGLOO_variables,  only: mesh2D
     use IGLOO_data_block, only: obj_block, obj_flowblock
     implicit none
     class(obj_particle), intent(inout) :: self
     type(obj_flowblock), intent(in)    :: gasblock
     logical, optional,   intent(out)   :: found   !> a candidate holds the point
-    integer  :: b, i, j, k, imax, jmax, kmax, dkMax, di, dj, dk, ci, cj, ck, pass, best(3)
-    real(R8) :: p(3), d, dBest
+    real(R8), optional,  intent(in)    :: vel(3)  !> the face rule's velocity (absent: the parcel's)
+    integer  :: b, i, j, k, imax, jmax, kmax, dkMax, di, dj, dk, ci, cj, ck, pass, best(3), c(3)
+    real(R8) :: p(3), v(3), d, dBest
+    logical  :: held
     real(R8), allocatable :: verts(:,:)
 
     b = self%i(1); i = self%i(2); j = self%i(3); k = self%i(4)
     p = self%stateVar(1:3)
+    if (present(vel)) then; v = vel; else; v = self%stateVar(4:6); endif
+    !> a stream still at the gas-velocity request (threshold) has no velocity yet: placed at rest
+    if (any(v >= threshold)) v = 0._R8
     imax = gasblock%Nx + 1; jmax = gasblock%Ny + 1; kmax = gasblock%Nz + 1
 
     if (mesh2D) then; dkMax = 0; allocate(verts(3,4))
@@ -1090,8 +1154,9 @@ contains
 
             call gasblock%getVertices([ci, cj, ck], verts, mesh2D)
             if (pass == 1) then
-              if (isPointInsideCell(p, verts, mesh2D)) then
-                self%igas(1) = ci; self%igas(2) = cj; self%igas(3) = ck
+              call ruleDualCell(gasblock, p, v, [ci, cj, ck], held, c)
+              if (held) then
+                self%igas = c
                 return
               endif
             else

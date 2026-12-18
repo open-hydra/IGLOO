@@ -177,7 +177,8 @@ contains
           if (gr%particle(ip)%time < 0._R8) cycle
           rt(:, ip) = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, mat%cpTab, mat%epsTab)
           if (ord2) then
-            dl(:, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3))
+            dl(:, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3), &
+                                   gr%particle(ip)%taU(4:6))
             if (fresh) gr%particle(ip)%igas = dl(:, ip)
           endif
         enddo
@@ -665,7 +666,7 @@ contains
         dual = part%igas
         part%igas = 0
       else
-        dual = dualCellOf(gasblock(b), cell, xl)
+        dual = dualCellOf(gasblock(b), cell, xl, vl)
       endif
       call gasblock(b)%gasProperties(gas, dual, part%mID)
       call gasblock(b)%getVertices(dual, gasVert, mesh2D)
@@ -712,20 +713,21 @@ contains
   end subroutine stageParcel
 
 
-  !> The dual cell of gas block gb holding x, in the neighbourhood of geometry cell `cell` (the nearest one when none
-  !  holds it): findDualCell on a probe parcel.
-  function dualCellOf(gb, cell, x) result(dual)
+  !> The dual cell of gas block gb holding x, moving along v (a velocity or the momentum: the face rule takes its
+  !  direction), in the neighbourhood of geometry cell `cell` (the nearest one when none holds it): findDualCell on a
+  !  probe parcel.
+  function dualCellOf(gb, cell, x, v) result(dual)
     use IGLOO_particles,  only: obj_particle
     use IGLOO_data_block, only: obj_flowblock
     type(obj_flowblock), intent(in) :: gb
     integer,             intent(in) :: cell(4)
-    real(R8),            intent(in) :: x(3)
+    real(R8),            intent(in) :: x(3), v(3)
     integer :: dual(3)
     type(obj_particle) :: probe
     allocate(probe%stateVar(3))
     probe%stateVar = x
     probe%i = cell
-    call probe%findDualCell(gb)
+    call probe%findDualCell(gb, vel=v)
     dual = probe%igas
   end function dualCellOf
 

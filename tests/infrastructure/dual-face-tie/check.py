@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""dual-face-tie: database streams that start on a face, an edge or a node of the gas dual mesh (gas order 2) take the
+dual cell of the face rule (src/lib/obj_particles.f90 ruleDualCell, geometry.f90 dualTieState and pickTie): among the
+cells holding the point, those the velocity points into, then the one whose centre (the mean of its nodes) is closer,
+then the lowest index -- at the injection and at every crossing after it. The deposit therefore lands on one side of
+the face only, and no crossing is written at the injection.
+
+Decks: this case's INPUT (sym-plane-skate's box: 60 x 5 x 5 cells of 2.5 x 10 x 10 mm, gas along +x at 10 m/s, no
+inlet; deck A), a uniform planar deck (tools/make_box_case.py --no-inlet --nz 1; P2D) and a graded planar deck (the
+same with --ygrade 0.8: each row 0.8 times as thick as the one below, 14.87 to 6.09 mm; P2G). One stream of 20 um per
+run, x 0.2 cell past the centre of column 5 unless a node leg, mollify off, print-dcell 1. Rows, columns and layers
+are the geometry cells' (1-based); the stream starts on the dual face through the centre of row 3 (and, in 3-D,
+layer 3). A dual row spans two geometry rows: the upper one through row 3's centre covers rows 3 and 4, the lower one
+rows 2 and 3.
+  P2D-Y+  v (5, 0.5, 0): the upper dual row (velocity): row 2 gets no deposit
+  P2D-Y-  v (5, -0.5, 0): the lower dual row (velocity): row 4 gets none
+  P2D-Y0  v (5, 0, 0): equal centre distances, the lowest index: the lower dual row, row 4 none, rows 2 = 3
+  P2D-N   on the node (centre of cell (5, 3)), v (5, 0.5, 0): column 4 and row 2 get none
+  P2G-Y0  v (5, 0, 0): the upper dual row's centre is closer (4.35 against 5.41 mm): row 2 none
+  P2G-Y-  v (5, -0.5, 0): the velocity before the distance: row 4 none
+  P2G-N   on the node, v (5, 0, 0): the velocity along x, the closer centre along y: column 4 and row 2 none
+  A-E0    this case's own run: v (5, 0, 0) on the dual edge: the lowest index, row 4 and layer 4 none (rows 2 = 3,
+          layers 2 = 3)
+  A-E+-   v (5, 0.5, -0.5) on the edge: row 2 and layer 4 get none
+Every leg at the face and with each coordinate on a face moved by -4 and +4 ulp:
+  F1  the cells named get Fx = 0 exactly; the leg's other side cells Fx > 0 (the leg is not vacuous)
+  F2  rows 2 = 3 (layers 2 = 3) to 1e-12 of the field's largest |Fx| where the leg says so
+  F3  no trajectory row but the injection row within 1e-6 m of the injection point, no two consecutive rows at the
+      same point
+  F4  the three displacements write the same number of rows and the same Fx to 1e-9 of the field's largest |Fx|
+If F4 is GREEN on a solver without the rule for P2D-Y0, the displacement did not reach the solver: raise SHIFT.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
+import datcols  # noqa: E402
+
+IGLOO = os.environ.get("IGLOO_EXE", os.path.abspath(os.path.join(HERE, "..", "..", "..", "bin", "IGLOO")))
+TRAJ, SOURCE = "OUTPUT/trajectories-A.dat", "OUTPUT/source.tec"
+fails = []
+
+
+def read_cells(path):
+    """One-zone BLOCK-packed source.tec: cells (ni, nj, nk) and {cell variable: values, i fastest}."""
+    txt = open(path).read()
+    names = [n.strip('",') for n in re.search(r"VARIABLES\s*=(.*?)\n", txt).group(1).split()]
+    names = [n for n in names if n]
+    head, body = re.split(r"\n\s*ZONE", txt, maxsplit=1)[1].split("\n", 1)
+    I, J, K = (int(re.search(r"\b%s\s*=\s*(\d+)" % c, head).group(1)) for c in "IJK")
+    a, b = (int(x) for x in re.search(r"\[(\d+)-(\d+)\]\s*=\s*CELLCENTERED", head).groups())
+    vals = [float(v) for v in body.split()]
+    nnode, ncell = I * J * K, (I - 1) * (J - 1) * (K - 1)
+    cells, pos = {}, 0
+    for k, name in enumerate(names, 1):
+        n = ncell if a <= k <= b else nnode
+        if a <= k <= b:
+            cells[name] = vals[pos:pos + n]
+        pos += n
+    if pos != len(vals):
+        raise ValueError("%s: %d values, the layout needs %d" % (path, len(vals), pos))
+    ni, nj, nk = I - 1, J - 1, K - 1
+    return np.array(cells["Fx"]).reshape(max(nk, 1), nj, ni)   # [k, j, i], 0-based
+
+
+def shift(x, k):
+    for _ in range(abs(k)):
+        x = float(np.nextafter(x, np.inf if k > 0 else -np.inf))
+    return x
+
+
+def run_leg(tag, deck, pos, vel):
+    """the case's input.ini with the stream at pos, velocity vel, on deck; run in OUTPUT/legs/<tag>/"""
+    d = os.path.join(HERE, "OUTPUT", "legs", tag)
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(os.path.join(d, "OUTPUT"))
+    os.symlink(deck, os.path.join(d, "INPUT"))
+    ini = open(os.path.join(HERE, "input.ini")).read()
+    for key, val in zip(("x", "y", "z", "up", "vp", "wp"), list(pos) + list(vel)):
+        ini, n = re.subn(r"(?m)^%s\s*=.*$" % key, "%-5s = %r" % (key, val), ini)
+        assert n == 1, key
+    open(os.path.join(d, "input.ini"), "w").write(ini)
+    with open(os.path.join(d, "run_out.txt"), "w") as o, open(os.path.join(d, "run_err.txt"), "w") as e:
+        rc = subprocess.run([IGLOO], cwd=d, stdout=o, stderr=e).returncode
+    if rc != 0:
+        fails.append("%s: the run exited %d" % (tag, rc))
+    return d
+
+
+def judge(tag, d, pos, zero, pos_side, equal):
+    """F1-F3 on run directory d; returns (rows, Fx) for F4"""
+    fx = read_cells(os.path.join(d, SOURCE))
+    scale = np.abs(fx).max()
+    for what, sl in zero:
+        if np.any(fx[sl] != 0.0):
+            fails.append("F1 %s: %s gets Fx %.3e (largest |Fx| %.3e), expected none" % (tag, what, np.abs(fx[sl]).max(),
+                                                                                     scale))
+    for what, sl in pos_side:
+        if not np.any(fx[sl] != 0.0):
+            fails.append("F1 %s: %s gets no deposit: the leg is vacuous" % (tag, what))
+    for what, sa, sb in equal:
+        if np.abs(fx[sa] - fx[sb]).max() > 1e-12 * scale:
+            fails.append("F2 %s: %s differ by %.3e of the largest |Fx|" % (tag, what,
+                                                                         np.abs(fx[sa] - fx[sb]).max() / scale))
+    zs = datcols.parcel_zones(os.path.join(d, TRAJ))
+    rows = [(r["X"], r["Y"], r["Z"]) for z in zs for r in z["rows"]]
+    x0 = np.array(rows[0])
+    near = [i for i, r in enumerate(rows[1:], 1) if np.linalg.norm(np.array(r) - x0) < 1e-6]
+    same = [i for i in range(1, len(rows)) if rows[i] == rows[i - 1]]
+    if near or same:
+        fails.append("F3 %s: %d row(s) within 1e-6 m of the injection, %d zero-length pair(s) of rows"
+                     % (tag, len(near), len(same)))
+    return len(rows), fx
+
+
+A = os.path.join(HERE, "INPUT")
+SHIFT = 4                                             # ulp; see the docstring's last line
+import make_box_case as mbc  # noqa: E402
+
+
+def deck(name, extra):
+    d = os.path.join(HERE, "OUTPUT", name)
+    os.makedirs(d, exist_ok=True)
+    subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "make_box_case.py"), d, "--no-inlet",
+                    "--nz", "1"] + extra, check=True, stdout=subprocess.DEVNULL)
+    for f in ("phase.txt", "properties.dat"):
+        if not os.path.lexists(os.path.join(d, f)):
+            os.symlink(os.path.join("..", "..", "..", "..", "common", f), os.path.join(d, f))
+    return d
+
+
+p2d = deck("deck-p2d", [])
+p2g = deck("deck-p2g", ["--ygrade", "0.8"])
+YG3 = (mbc.node_y(2, 5, 0.8, None) + mbc.node_y(3, 5, 0.8, None)) / 2.0     # the centre of row 3, graded deck
+
+R = lambda j: (slice(None), j - 1, slice(None))       # geometry row j, every column and layer
+C = lambda i: (slice(None), slice(None), i - 1)       # column i
+L = lambda k: (k - 1, slice(None), slice(None))       # layer k
+#        tag      deck  position                    velocity          on-face axes  zero              non-zero    equal
+LEGS = [("P2D-Y+", p2d, (0.01175, 0.025, 0.025), (5.0, 0.5, 0.0), (1,), [("row 2", R(2))], [("row 3", R(3))], []),
+        ("P2D-Y-", p2d, (0.01175, 0.025, 0.025), (5.0, -0.5, 0.0), (1,), [("row 4", R(4))], [("row 2", R(2))], []),
+        ("P2D-Y0", p2d, (0.01175, 0.025, 0.025), (5.0, 0.0, 0.0), (1,), [("row 4", R(4))], [("row 2", R(2))],
+         [("rows 2 and 3", R(2), R(3))]),
+        ("P2D-N", p2d, (0.01125, 0.025, 0.025), (5.0, 0.5, 0.0), (0, 1),
+         [("column 4", C(4)), ("row 2", R(2))], [("row 4", R(4))], []),
+        ("P2G-Y0", p2g, (0.01175, YG3, 0.025), (5.0, 0.0, 0.0), (1,), [("row 2", R(2))], [("row 4", R(4))], []),
+        ("P2G-Y-", p2g, (0.01175, YG3, 0.025), (5.0, -0.5, 0.0), (1,), [("row 4", R(4))], [("row 2", R(2))], []),
+        ("P2G-N", p2g, (0.01125, YG3, 0.025), (5.0, 0.0, 0.0), (0, 1),
+         [("column 4", C(4)), ("row 2", R(2))], [("row 4", R(4))], []),
+        ("A-E0", A, (0.01175, 0.025, 0.025), (5.0, 0.0, 0.0), (1, 2), [("row 4", R(4)), ("layer 4", L(4))],
+         [("row 2", R(2)), ("layer 2", L(2))], [("rows 2 and 3", R(2), R(3)), ("layers 2 and 3", L(2), L(3))]),
+        ("A-E+-", A, (0.01175, 0.025, 0.025), (5.0, 0.5, -0.5), (1, 2), [("row 2", R(2)), ("layer 4", L(4))],
+         [("row 4", R(4)), ("layer 2", L(2))], [])]
+
+for tag, deck, pos, vel, axes, zero, side, equal in LEGS:
+    res = {}
+    for k in (0, -SHIFT, SHIFT):
+        p = tuple(shift(c, k) if ax in axes else c for ax, c in enumerate(pos))
+        lab = tag if k == 0 else "%s%+dulp" % (tag, k)
+        d = HERE if (tag == "A-E0" and k == 0) else run_leg(lab, deck, p, vel)
+        if any(f.startswith("%s:" % lab) for f in fails):
+            continue
+        res[k] = judge(lab, d, p, zero, side, equal)
+    if len(res) == 3:
+        n0, f0 = res[0]
+        scale = np.abs(f0).max()
+        for k in (-SHIFT, SHIFT):
+            nk, fk = res[k]
+            if nk != n0 or np.abs(fk - f0).max() > 1e-9 * scale:
+                fails.append("F4 %s: at %+d ulp %d rows (%d at the face), Fx off by %.3e of the largest |Fx|"
+                             % (tag, k, nk, n0, np.abs(fk - f0).max() / scale))
+    print("  %s: %s" % (tag, "judged at -%d, 0, +%d ulp" % (SHIFT, SHIFT) if len(res) == 3 else "runs missing"))
+
+if fails:
+    for f in fails:
+        print("[FAIL] " + f)
+    sys.exit(1)
+print("[PASS] dual-face-tie: streams on a dual face, edge or node take the dual cell of the face rule (velocity, "
+      "closer centre, lowest index), nothing on the other side, no crossing at the injection, the same %d ulp either "
+      "side" % SHIFT)

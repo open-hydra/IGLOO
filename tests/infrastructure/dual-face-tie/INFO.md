@@ -1,0 +1,31 @@
+# dual-face-tie
+
+Database streams that start on a face, an edge or a node of the gas dual mesh (gas order 2) take the dual cell of the
+face rule: among the cells holding the point, those the velocity points into, then the one whose centre (the mean of
+its nodes) is closer, then the lowest index (layer, row, column). At the injection and at every crossing after it.
+The deposit lands on one side of the face only, and no crossing is written at the injection. On the uniform decks the
+lowest index decides along a face; on the graded deck (rows 0.8 times as thick as the one below) the closer centre
+does.
+
+| leg | deck | start | velocity | expected |
+|---|---|---|---|---|
+| P2D-Y+ | planar 60 x 5 x 1 | dual face y = 0.025 m | (5, 0.5, 0) | row 2 gets no deposit |
+| P2D-Y- | planar | dual face y = 0.025 m | (5, -0.5, 0) | row 4 gets none |
+| P2D-Y0 | planar | dual face y = 0.025 m | (5, 0, 0) | equal distances, the lowest index: row 4 none, rows 2 and 3 equal |
+| P2D-N | planar | dual node (centre of cell (5, 3)) | (5, 0.5, 0) | column 4 and row 2 none |
+| P2G-Y0 | planar, graded | dual face through the centre of row 3 (31.53 mm) | (5, 0, 0) | the upper dual row's centre is closer (4.35 against 5.41 mm): row 2 none |
+| P2G-Y- | planar, graded | the same face | (5, -0.5, 0) | the velocity before the distance: row 4 none |
+| P2G-N | planar, graded | dual node (centre of cell (5, 3)) | (5, 0, 0) | the velocity along x, the closer centre along y: column 4 and row 2 none |
+| A-E0 | `drag-stokes`'s box, 60 x 5 x 5 | dual edge y = z = 0.025 m | (5, 0, 0) | the lowest index: row 4 and layer 4 none; rows 2 = 3, layers 2 = 3 |
+| A-E+- | the box | dual edge | (5, 0.5, -0.5) | row 2 and layer 4 none |
+
+Each leg also runs with every on-face coordinate moved by -4 and +4 ulp (`SHIFT` in `check.py`): the rows and the
+deposit must not change (F4). The case's own run is A-E0; `check.py` runs the other legs in `OUTPUT/legs/` from copies of `input.ini`.
+
+Checks: F1 the cells named get `Fx = 0` exactly and the other side a deposit; F2 the equalities to 1e-12 of the
+field's largest value; F3 no trajectory row within 1e-6 m of the injection but the first; F4 the displaced runs equal
+to 1e-9 of scale and in row count.
+
+RED on the solver without the rule: 59 failing lines, F1 26 (the P2D, P2G and A legs: a deposit on the side that
+must read 0, e.g. P2G Y0 row 2 Fx 2.785e-05, A E0 layer 4 Fx 1.155e-05), F2 4, F3 11 (a crossing row within
+1e-6 m of the injection), F4 18.

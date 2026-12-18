@@ -231,19 +231,10 @@ contains
       endif
 
       b = part%i(1)
-      if (ord2) then; call part%findDualCell(gasblock(b)); part%igasOld = part%igas; part%xi0 = 0.5_R8
-                      call setAtGasBoundary()
-      else;                part%igas = part%i(2:4); endif
-      call gasblock(b)%gasProperties(gas,part%igas,part%mID)   ! NOT hoistable: consumed just below
+      !> The injection velocity first: the face rule places a parcel on a dual face by it (initializePart reads the
+      !  injection cell's gas, not the dual cell's)
       if (all(part%iInj==[0,0,0,0])) then
         part%stateVar(4:6) = part%vInj   ! DB hand-off (pin_particles can't write stateVar pre-allocation)
-        if (ord2) then
-          !> gas order 2: the gas requested is the gas at the point, interpolated in the dual cell (its nodes)
-          call gasblock(b)%getVertices(part%igas, gasVert, mesh2D)
-          call part%dbInjectionFallback(gas, iu, gasVert)
-        else
-          call part%dbInjectionFallback(gas, iu)
-        endif
       else
         call part%initializePart(geoblock,gasblock,rhoTab,noRatio)
         if (noRatio) then
@@ -251,6 +242,22 @@ contains
           nInjNoRatio = nInjNoRatio + 1
         endif
       endif
+      if (ord2) then; call part%findDualCell(gasblock(b))
+      else;                part%igas = part%i(2:4); endif
+      call gasblock(b)%gasProperties(gas,part%igas,part%mID)   ! NOT hoistable: consumed just below
+      !> A database stream's gas requests: the gas at its point (gas order 2: interpolated in the dual cell found, the
+      !  same in any dual cell holding the point); a velocity taken from the gas places it again by the face rule
+      if (all(part%iInj==[0,0,0,0])) then
+        if (ord2) then
+          call gasblock(b)%getVertices(part%igas, gasVert, mesh2D)
+          call part%dbInjectionFallback(gas, iu, gasVert)
+          if (any(part%stateVar(4:6) /= part%vInj)) call part%findDualCell(gasblock(b))
+        else
+          call part%dbInjectionFallback(gas, iu)
+        endif
+      endif
+      if (ord2) then; part%igasOld = part%igas; part%xi0 = 0.5_R8
+                      call setAtGasBoundary(); endif
       !> a solidifying parcel integrates T whatever its table
       if (part%varCp .and. .not. mod_isSolid) then; part%stateVar(7) = lookupTab(hTab,part%tp)
       else;                                         part%stateVar(7) = part%tp; endif

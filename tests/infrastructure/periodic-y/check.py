@@ -367,8 +367,10 @@ def cadence_gate():
     the analytic crossings (count exact, x and unwrapped y within TOL_CROSS; crossings closer than 2 TOL_CROSS
     matched in either order, match_rows). At gas order 2 on a box several cells deep in z,
     the parcels of the first and last z rows are left out: they lie on a dual face, and which dual cell they get (a
-    boundary one or not) is a round-off tie (a one-layer box ignores z); every injection point lies on a dual y face,
-    so a crossing row at the injection is taken either way. With print-dcell N a parcel's rows are its print-dcell 1
+    boundary one or not) is the face rule's lower-index choice, which crossings() does not model (a one-layer box
+    ignores z); every injection point lies on a dual y face with no velocity across it, so the face rule keeps the
+    parcel in the lower dual cell and a crossing row at the injection is a defect (counted, refused). With
+    print-dcell N a parcel's rows are its print-dcell 1
     rows' first, every N-th interior row and last, every column and image alike."""
     rc = 0
     box = gas_box()
@@ -411,8 +413,8 @@ def cadence_gate():
             good += ok
             if not ok:
                 print(f"  G4 gas order {order} ID {pid}: {len(inner)} crossing rows, {len(ev)} analytic crossings")
-        ok = good == held > 0 and wraps > 0
-        tie = f"; {ties} with a crossing row at the injection" if order == 2 else ""
+        ok = good == held > 0 and wraps > 0 and ties == 0
+        tie = f"; {ties} with a crossing row at the injection (none allowed)" if order == 2 else ""
         print(f"G4 gas order {order} print-dcell 1: {wraps} wraps; {good} of {held} parcels' rows between the "
               f"injection and the stop are the analytic crossings, a wrap one of them (worst offset {worst:.2e} m "
               f"<= {TOL_CROSS:.0e}; {near} pairs closer than {2 * TOL_CROSS:.0e} m){tie}  {'PASS' if ok else 'FAIL'}")
