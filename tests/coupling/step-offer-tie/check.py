@@ -16,6 +16,8 @@ chosen by the rule (tie_kernels below); its spectral-radius check is step-offer-
   ZERO  the same at rest
   RY0   one parcel at the centre of cell (10, 1[, 3]), at rest: the ring dual cell below it
   RX+   one parcel at the centre of cell (1, 3[, 3]) moving +x: the interior dual cell; RX- moving -x: the ring one
+  RY0-RING  RY0 with every value of the gas ghost ring set to 1e6 after setup (`stepdrive offer p 1e6`): the offer
+        fills the ring from the interior before the face rule reads the gas there, so the closed form is RY0's
 Each leg at the nodes and with every coordinate that lies on a node moved by -4 and +4 ulp:
   T1  r1/offer = the closed form to 1e-12, at every displacement
   T2  the OFFERED line the same at -4, 0 and +4 ulp (the dual cell follows the velocity, not the last bits)
@@ -112,8 +114,8 @@ def shifted(box, x, k):
     return tuple(out)
 
 
-def run_leg(tag, deck, pop, ps=(1, 2, 3)):
-    """{p: (offer, OFFERED line)} of stepdrive offer p on the population [(x, v), ...]"""
+def run_leg(tag, deck, pop, ps=(1, 2, 3), ring=None):
+    """{p: (offer, OFFERED line)} of stepdrive offer p [ring] on the population [(x, v), ...]"""
     d = os.path.join(HERE, "OUTPUT", tag)
     os.makedirs(os.path.join(d, "OUTPUT"), exist_ok=True)
     open(os.path.join(d, "input.ini"), "w").write(ini0)
@@ -126,7 +128,10 @@ def run_leg(tag, deck, pop, ps=(1, 2, 3)):
     os.chdir(d)
     out = {}
     for p in ps:
-        rc, o, e, log = st.run(drv, ["offer", p], "offer-p%d" % p, threads=1, fails=fails)
+        rc, o, e, log = st.run(drv, ["offer", p] + ([] if ring is None else [ring]), "offer-p%d" % p, threads=1,
+                               fails=fails)
+        if ring is not None and not any(ln.split()[:1] == ["RING"] and float(ln.split()[1]) == ring for ln in log):
+            fails.append("%s p=%d: the driver did not set the ghost ring" % (tag, p))
         if rc == 0:
             line = [ln for ln in log if ln.startswith("OFFERED")]
             if line:
@@ -158,15 +163,18 @@ def legs(deck):
     }
 
 
+RING = 1.0e6
 for deck in ("P2D", "A"):
     box = BOX[deck]
-    for name, pop in legs(deck).items():
+    named = legs(deck)
+    named["RY0-RING"] = named["RY0"]
+    for name, pop in named.items():
         B = closed_form(deck, pop)
         lines = {}
         for k in (0, -4, 4):
             popk = [(shifted(box, x, k), v) for x, v in pop]
             tag = "%s-%s%s" % (deck, name, "" if k == 0 else "%+dulp" % k)
-            for p, (off, line) in run_leg(tag, deck, popk).items():
+            for p, (off, line) in run_leg(tag, deck, popk, ring=RING if name == "RY0-RING" else None).items():
                 Bi = sb.r1(p) / off
                 worst[0] = max(worst[0], st.rel(Bi, B))
                 if st.rel(Bi, B) > 1e-12:
@@ -184,4 +192,4 @@ if fails:
         print("[FAIL] " + f)
     sys.exit(1)
 print("[PASS] step-offer-tie: parcels on dual nodes take the dual cell of their velocity, the offer its closed form "
-      "to 1e-12 and the same bytes 4 ulp either side of the node")
+      "to 1e-12 and the same bytes 4 ulp either side of the node, with the gas ghost ring set or not")

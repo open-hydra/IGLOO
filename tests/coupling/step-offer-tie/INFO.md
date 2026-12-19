@@ -10,7 +10,9 @@ points to along each axis, the lower one at zero.
 Decks: P2D (`tools/make_box_case.py --ug 0 --no-inlet --nz 1`, planar 60 x 5) and A (`../step-deck-a`, 60 x 5 x 5),
 gas at rest. Legs: IN (the neighbours of cell (10, 3[, 3]) at their centres, moving toward it), XO (along x only),
 ZERO (at rest), RY0 (the centre of cell (10, 1[, 3]) at rest), RX+ and RX- (the centre of cell (1, 3[, 3]) moving +x
-and -x). Each leg on the nodes and with every on-node coordinate moved by -4 and +4 ulp.
+and -x), RY0-RING (RY0 with every value of the gas ghost ring set to 1e6 after setup, `stepdrive offer p 1e6`: the
+offer fills the ring from the interior before the face rule reads the gas there, so its bound is RY0's). Each leg on
+the nodes and with every on-node coordinate moved by -4 and +4 ulp.
 
 T1: `r1/offer` equals the closed form (`tools/step_bound.py`'s bound with each parcel's dual cell chosen by the rule)
 to 1e-12 at every displacement. T2: the OFFERED line is the same at -4, 0 and +4 ulp.
@@ -25,4 +27,6 @@ to 1e-12 at every displacement. T2: the OFFERED line is the same at -4, 0 and +4
 
 RED on the solver without the rule: 75 failing lines, T1 on P2D IN, XO, RY0, RX+, RX- and A IN, XO, RX+ (P2D IN:
 r1/offer 5.6822937008762688e+02 against 1.0311855557873628e+03, rel 4.49e-01), T2 on the six P2D legs (three
-different OFFERED lines at -4, 0 and +4 ulp).
+different OFFERED lines at -4, 0 and +4 ulp). RED on the solver whose offer reads the ring unfilled: 12 lines, T1 on
+P2D and A RY0-RING at -4 ulp (r1/offer 3.3112493895105371e+02 against 5.1510325041716521e+02, rel 3.57e-01;
+A 4.1594794059797732e+02 against 9.7046999044969266e+02, rel 5.71e-01), T2 on both.
