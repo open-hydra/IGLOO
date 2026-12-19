@@ -1240,12 +1240,13 @@ contains
 
 
   !> Estimated residence time in the cell: distance to the exit face over the speed.
-    function computeDeltat (self, vertices, endPoint, miss) result(dt)
+    function computeDeltat (self, vertices, endPoint, miss, origin) result(dt)
     implicit none
     class(obj_particle), intent(in) :: self
     real(R8),            intent(in) :: vertices(:,:)
     real(R8), optional,  intent(in) :: endPoint(3)
     logical,  optional,  intent(out) :: miss   !> the ray met no face (edge in 2D) of the cell
+    real(R8), optional,  intent(in) :: origin(3)   !> the ray's start (absent: the checkpoint position)
     real(R8)     :: dt, v(3), normVel
     logical      :: hit
 
@@ -1259,17 +1260,18 @@ contains
     if (normVel <= eps) then; dt = dtMax; return; endif
 
     v = v/normVel
-    dt = max(abs(self%computeDs(vertices,v,hit)), eps)/normVel
+    dt = max(abs(self%computeDs(vertices,v,hit,origin)), eps)/normVel
     if (present(miss)) miss = .not. hit
 
   end function computeDeltat
 
   !> Distance along `dir` from the checkpoint position to the cell's exit face (exit edge in 2D).
-  function computeDs (self, vertices, dir, hit) result(ds)
+  function computeDs (self, vertices, dir, hit, origin) result(ds)
     implicit none
     class(obj_particle), intent(in) :: self
     real(R8),            intent(in) :: vertices(:,:), dir(3)
     logical, optional,   intent(out) :: hit   !> the ray met a face (edge in 2D)
+    real(R8), optional,  intent(in)  :: origin(3)   !> the ray's start (absent: the checkpoint position)
     type(Ray_t)         :: ray
     type(Quadrilateral) :: face
     real(R8)     :: intersectionPoint(3)
@@ -1279,6 +1281,7 @@ contains
 
     ds = 0d0
     ray%origin    = self%oldState(1:3)
+    if (present(origin)) ray%origin = origin
     ray%direction = dir
     intersect = .false.
     f = 0

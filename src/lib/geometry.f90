@@ -126,6 +126,22 @@ contains
       isInsideQuadBand = .true.
     end function isInsideQuadBand
 
+    !> pt moved inside the quadrilateral to tol from every edge it lies beyond or within tol of.
+    pure function intoQuad(pt, vertices, tol) result(q)
+      use IGLOO_VectorModule, only: normal2D
+      implicit none
+      real(R8), intent(in) :: pt(3), vertices(3,4), tol
+      real(R8) :: q(3), normal(3), d
+      integer  :: e
+
+      q = pt
+      do e = 1, 4
+        normal = normal2D(vertices(:,mod(e,4)+1) - vertices(:,e)); normal = normal/norm2(normal)
+        d = dot_product(q - vertices(:,e), normal)
+        if (d < tol) q = q + (tol - d)*normal
+      end do
+    end function intoQuad
+
     !> The point the gas interpolation samples for pt: pt in 3D; in 2D its meridian point on an axisymmetric wedge
     !  (sampleGas2D), with z = 0 (interp2ndOrder2D reads x and y only).
     pure function tieSample(pt, is2D) result(ps)

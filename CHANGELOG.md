@@ -42,7 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   within the containment tolerance of a dual cell's edge stays in that cell, as in 3D.
 - At gas order 2 in 2D a parcel moving along the edge of a dual cell that held it only within the containment
   tolerance had no residence estimate in that cell (its ray meets no edge): its steps fell to 1e-8 m and it was given
-  up ("stuck in cell"). The step now takes its length from the geometry cell there.
+  up ("stuck in cell"). The step now takes the residence in that dual cell from the point moved inside the
+  tolerance, as for a parcel inside it.
 
 ## [2.1.1] - 2026-12-16
 
