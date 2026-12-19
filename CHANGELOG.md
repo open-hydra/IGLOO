@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The point-in-cell test of a hexahedron had two arithmetics, one with the planes computed in place and one with the
+  planes cached at cell entry: an optimiser that fuses the operations differently in the two (ifx 2024.1 at -O3)
+  could put a point within half a unit in the last place of the containment tolerance inside one and outside the
+  other. Both now use the cached planes' arithmetic, and so do the distance that ranks the candidates of a search no
+  cell accepts and the choice of the face a point lies beyond.
+
 - A time-accurate parcel that crossed a symmetry plane and then a wall in the same step recorded the impact on the
   step's chord from the boundary cell's centre with its unmirrored start velocity: the normal component of the
   impact velocity crossing the plane, the impact angle, the erosion and the impact position were wrong, and in a

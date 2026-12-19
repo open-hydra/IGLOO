@@ -192,9 +192,8 @@ contains
         tol  = quadTol(vertices(:,1:4))
         held = isInsideQuadBand(pt, vertices(:,1:4), tol)
       else
-        held = isPointInsideHexahedron12(pt, vertices(:,1:8))
-        if (held) call precomputeHex12(vertices(:,1:8), norms, cents, degen, tol)
-        if (.not. held) tol = hexTol(vertices(:,1:8))
+        call precomputeHex12(vertices(:,1:8), norms, cents, degen, tol)
+        held = isInsideHex12Fast(pt, norms, cents, degen, tol=tol)
       endif
       centre = sum(vertices(:,1:nv), dim=2)/real(nv, R8)
       if (is2D) centre(3) = 0._R8
@@ -300,56 +299,24 @@ contains
     end function isPointInsideHexahedron
 
     !> Point-in-hexahedron test with each face split into two triangles (12 planes); a face rejects the
-    !  point when it lies beyond both triangle planes by more than hexTol(vertices).
+    !  point when it lies beyond both triangle planes by more than hexTol(vertices). The planes of precomputeHex12 and
+    !  the distances of isInsideHex12Fast: one arithmetic for both tests.
     logical function isPointInsideHexahedron12(pt, vertices, face)
       implicit none
       real(R8), intent(in) :: pt(3)
       real(R8), intent(in) :: vertices(3,8)
       integer, optional, intent(out) :: face  !> crossed guide face 1..6 on miss, 0 if inside
-      real(R8) :: v(3,3), facePlane(3,2), vert(3,4)
-      real(R8), parameter :: toll=1e-20
-      integer :: f, t, vertstart
-      logical :: isDegenerate
-      real(R8) :: distance(2), eps
+      real(R8) :: norms(3,2,6), cents(3,2,6), tol
+      logical  :: degen(2,6)
 
-      eps = hexTol(vertices)
-      do f = 1, 6
-        vert(:,1) = vertices(:,guide(f,1))
-        vert(:,2) = vertices(:,guide(f,2))
-        vert(:,3) = vertices(:,guide(f,3))
-        vert(:,4) = vertices(:,guide(f,4))
-        vertstart = chooseVector(vert)
-        isDegenerate = .false.
-        do t = 1, 2
-          v(:,1) = vertices(:,guide(f,vertstart))
-          v(:,2) = vertices(:,guide(f,1+mod(vertstart+t-1,4)))
-          v(:,3) = vertices(:,guide(f,1+mod(vertstart+t,4)))
-          facePlane = computeTrianglePlanes(v)
-          if (norm2(facePlane(:,1))<toll) then
-            distance(t) = 1.0_R8
-            if (t==1) then
-                isDegenerate = .true.
-            else
-                if (isDegenerate) distance(t) = -1.0_R8
-            endif
-          else
-            distance(t) = dot_product(facePlane(:,1), pt - facePlane(:,2))
-          endif
-        enddo
-        if (distance(1) > eps .and. distance(2) > eps) then
-          isPointInsideHexahedron12 = .false.
-          if (present(face)) face = f
-          return
-        endif
-      end do
-      isPointInsideHexahedron12 = .true.
-      if (present(face)) face = 0
+      call precomputeHex12(vertices, norms, cents, degen, tol)
+      isPointInsideHexahedron12 = isInsideHex12Fast(pt, norms, cents, degen, face, tol)
 
     end function isPointInsideHexahedron12
 
     !> How far pt lies outside a cell by its containment test [m]: in 3D the largest, over the six faces, of the
-    !  smaller of the two triangle distances of isPointInsideHexahedron12 (which rejects through a face when both
-    !  exceed hexTol); in 2D the largest distance beyond an edge of isPointInsideQuadrilateral. Not positive (3D:
+    !  smaller of the two triangle distances of isInsideHex12Fast (which rejects through a face when both exceed
+    !  hexTol); in 2D the largest distance beyond an edge of isPointInsideQuadrilateral. Not positive (3D:
     !  not above hexTol) for a point the test accepts. Ranks the candidates of a search that no cell accepts.
     real(R8) function cellOutDistance(pt, vertices, is2D)
       use IGLOO_VectorModule, only: normal2D
@@ -357,10 +324,10 @@ contains
       real(R8), intent(in) :: pt(3)
       real(R8), intent(in) :: vertices(:,:)  !> (3,4) or (3,8)
       logical,  intent(in) :: is2D
-      real(R8) :: v(3,3), facePlane(3,2), vert(3,4), edge(3), normal(3), distance(2), len
+      real(R8) :: edge(3), normal(3), len, norms(3,2,6), cents(3,2,6), d1, d2
       real(R8), parameter :: toll=1e-20
-      integer :: f, t, vertstart
-      logical :: isDegenerate
+      integer :: f
+      logical :: degen(2,6)
 
       cellOutDistance = -huge(1._R8)
       if (is2D) then
@@ -373,30 +340,18 @@ contains
         end do
         return
       endif
+      call precomputeHex12(vertices(:,1:8), norms, cents, degen)
       do f = 1, 6
-        vert(:,1) = vertices(:,guide(f,1))
-        vert(:,2) = vertices(:,guide(f,2))
-        vert(:,3) = vertices(:,guide(f,3))
-        vert(:,4) = vertices(:,guide(f,4))
-        vertstart = chooseVector(vert)
-        isDegenerate = .false.
-        do t = 1, 2
-          v(:,1) = vertices(:,guide(f,vertstart))
-          v(:,2) = vertices(:,guide(f,1+mod(vertstart+t-1,4)))
-          v(:,3) = vertices(:,guide(f,1+mod(vertstart+t,4)))
-          facePlane = computeTrianglePlanes(v)
-          if (norm2(facePlane(:,1))<toll) then
-            distance(t) = 1.0_R8
-            if (t==1) then
-                isDegenerate = .true.
-            else
-                if (isDegenerate) distance(t) = -1.0_R8
-            endif
-          else
-            distance(t) = dot_product(facePlane(:,1), pt - facePlane(:,2))
-          endif
-        enddo
-        cellOutDistance = max(cellOutDistance, min(distance(1), distance(2)))
+        if (degen(1,f)) then
+          d1 = 1._R8
+          if (degen(2,f)) then; d2 = -1._R8
+          else; d2 = dot_product(norms(:,2,f), pt - cents(:,2,f)); end if
+        else
+          d1 = dot_product(norms(:,1,f), pt - cents(:,1,f))
+          if (degen(2,f)) then; d2 = 1._R8
+          else; d2 = dot_product(norms(:,2,f), pt - cents(:,2,f)); end if
+        end if
+        cellOutDistance = max(cellOutDistance, min(d1, d2))
       end do
 
     end function cellOutDistance
@@ -483,40 +438,24 @@ contains
         real(R8), intent(in) :: vertices(3,8)
         real(R8), intent(in) :: p(3)
         integer              :: face
-        real(R8) :: v(3,3), facePlane(3,2), vert(3,4)
-        real(R8), parameter :: toll=1e-20
-        integer  :: f, t, vertstart, faceOut, bestFace
-        logical  :: isDegenerate
+        real(R8) :: norms(3,2,6), cents(3,2,6)
+        integer  :: f, t, faceOut, bestFace
+        logical  :: degen(2,6)
         real(R8) :: minDist, oldminDist, distance(2), raw(2), eps, minOut, bestRaw
 
         face = 0
-        eps = hexTol(vertices)
+        call precomputeHex12(vertices, norms, cents, degen, eps)
         minOut = 1.e3_R8
         faceOut = 0
         oldminDist = 1.e3_R8
         bestRaw = -huge(1._R8)
         bestFace = 0
         do f = 1, 6
-            vert(:,1) = vertices(:,guide(f,1))
-            vert(:,2) = vertices(:,guide(f,2))
-            vert(:,3) = vertices(:,guide(f,3))
-            vert(:,4) = vertices(:,guide(f,4))
-            vertstart = chooseVector(vert)
-            isDegenerate = .false.
             do t = 1, 2
-                v(:,1) = vertices(:,guide(f,vertstart))
-                v(:,2) = vertices(:,guide(f,1+mod(vertstart+t-1,4)))
-                v(:,3) = vertices(:,guide(f,1+mod(vertstart+t,4)))
-                facePlane = computeTrianglePlanes(v)
-                if (norm2(facePlane(:,1))<toll) then
+                if (degen(t,f)) then
                     distance(t) = 1.e3_R8
-                    if (t==1) then
-                        isDegenerate = .true.
-                    else
-                        if (isDegenerate) distance(t) = 1.e3_R8
-                    endif
                 else
-                    distance(t) = dot_product(facePlane(:,1), p - facePlane(:,2))
+                    distance(t) = dot_product(norms(:,t,f), p - cents(:,t,f))
                     if (distance(t) > bestRaw) then
                         bestRaw = distance(t)
                         bestFace = f
@@ -561,27 +500,6 @@ contains
         area = area/2
 
     end function computeArea
-
-    !> Unit normal (zero if degenerate) and centroid of a triangle: faceplane(:,1), (:,2).
-     function computeTrianglePlanes(vertices) result(faceplane)
-        implicit none
-        real(R8), intent(in) :: vertices(3,3)
-        real(R8) :: faceplane(3,2)
-        real(R8) :: v1(3), v2(3), n(3)
-        real(R8), parameter :: toll=1e-20
-
-        v1 = vertices(:,2) - vertices(:,1)
-        v2 = vertices(:,3) - vertices(:,2)
-        n = cross(v1, v2)
-        if (norm2(n)<toll) then
-            faceplane(:,1) = 0.0_R8
-        else
-            faceplane(:,1) = n / norm2(n)
-        endif
-        faceplane(:,2) = (vertices(:,1)+vertices(:,2)+vertices(:,3))/3._R8
-
-    end function computeTrianglePlanes
-
 
     !> Precomputes the 12 triangle planes (unit normals, centroids, degenerate flags) for isInsideHex12Fast,
     !  and the cell's containment tolerance hexTol.
