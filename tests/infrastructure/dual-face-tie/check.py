@@ -29,6 +29,9 @@ rows 2 and 3.
   A-E0    this case's own run: v (5, 0, 0) on the dual edge: the lowest index, row 4 and layer 4 none (rows 2 = 3,
           layers 2 = 3)
   A-E+-   v (5, 0.5, -0.5) on the edge: row 2 and layer 4 get none
+  P2R-C9, P2R-C5  the uniform planar deck with rows of 5 mm and the gas at rest: blown from the wall y = 0 at
+          1.67 m/s along +y from the centre of column 9 (5), a stream comes to rest on that column's dual face, held
+          there within the containment band only (on the centre of column 5, inside its cell)
 Every leg at the face and with each coordinate on a face moved by -4 and +4 ulp:
   F1  the cells named get Fx = 0 exactly; the leg's other side cells Fx > 0 (the leg is not vacuous)
   F2  rows 2 = 3 (layers 2 = 3) to 1e-12 of the field's largest |Fx| where the leg says so
@@ -37,6 +40,12 @@ Every leg at the face and with each coordinate on a face moved by -4 and +4 ulp:
   F4  the three displacements write the same number of rows and the same Fx to F4_TOL of the field's largest |Fx|:
       7 times the largest response measured to the 4-ulp shift with the same cells (1.4e-6, P2D-Y0); a wrong cell
       moves Fx by 0.92 to 1.0 of it or changes the row count
+The P2R legs, once each:
+  R1  the run ends without the record guard's stop
+  R2  one exit record, at x0 and at y0 + v0 tau to 1e-6 m (the record's digits): Stokes drag in the gas at rest,
+      tau = rho_p d^2 / (18 mu)
+  R3  its time between t_r = tau ln(v0 / 1e-8 m/s), when the speed reaches the solver's rest speed, and t_r plus 15
+      segments of 20 rest steps (1e-3 s): the stuck ending comes 11 segments after it
 If F4 is GREEN on a solver without the rule for P2D-Y0, the displacement did not reach the solver: raise SHIFT.
 """
 import os
@@ -183,6 +192,7 @@ p2v = deck("deck-p2v", [])
 set_cells(os.path.join(p2v, "solfile.tec"), "V", 1.0)
 p2x = deck("deck-p2x", [])
 set_top_of_row4(os.path.join(p2x, "solfile.tec"), 0.044, 0.036, 20)
+p2r = deck("deck-p2r", ["--ny", "10", "--ug", "0"])     # rows of 5 mm, the gas at rest
 YG3 = (mbc.node_y(2, 5, 0.8, None) + mbc.node_y(3, 5, 0.8, None)) / 2.0     # the centre of row 3, graded deck
 
 R = lambda j: (slice(None), j - 1, slice(None))       # geometry row j, every column and layer
@@ -227,6 +237,35 @@ for tag, deck, pos, vel, axes, zero, side, equal in LEGS:
                 fails.append("F4 %s: at %+d ulp %d rows (%d at the face), Fx off by %.3e of the largest |Fx|"
                              % (tag, k, nk, n0, np.abs(fk - f0).max() / scale))
     print("  %s: %s" % (tag, "judged at -%d, 0, +%d ulp" % (SHIFT, SHIFT) if len(res) == 3 else "runs missing"))
+
+# P2R: blown from the wall y = 0 along +y into the gas at rest, a stream comes to rest at y0 + v0 tau (Stokes)
+MU = dict(mbc.GAS_VARS)["MIL"]
+RHO_P = float(open(os.path.join(HERE, "..", "..", "common", "properties.dat")).read().split("\n")[4].split()[2])
+DIAM = float(re.search(r"(?m)^diam\s*=\s*(\S+)", open(os.path.join(HERE, "input.ini")).read()).group(1))
+TAU = RHO_P * DIAM ** 2 / (18.0 * MU)
+V_REST, DT_REST, SEG = 1e-8, 1e-3, 20                 # the solver's rest speed, rest step, steps per segment
+for tag, x0 in (("P2R-C9", 0.02125), ("P2R-C5", 0.01125)):
+    y0, v0 = 1e-7, 1.67
+    d = run_leg(tag, p2r, (x0, y0, 0.025), (0.0, v0, 0.0))
+    log = open(os.path.join(d, "run_out.txt")).read()
+    if "GiB of" in log:
+        fails.append("R1 %s: the run stops on the record guard: %s"
+                     % (tag, re.search(r"parcel .*? records", log).group(0)))
+    ends = datcols.rows(os.path.join(d, "OUTPUT", "outloc-A.dat")) if os.path.exists(
+        os.path.join(d, "OUTPUT", "outloc-A.dat")) else []
+    if len(ends) != 1:
+        fails.append("R2 %s: %d exit records, expected 1" % (tag, len(ends)))
+        continue
+    e, y_rest = ends[0], y0 + v0 * TAU
+    t_rest = TAU * np.log(v0 / V_REST)
+    if abs(e["Y"] - y_rest) > 1e-6 or abs(e["X"] - x0) > 1e-6:          # the exit record prints 1e-6 m
+        fails.append("R2 %s: the parcel ends at (%.6f, %.6f), the closed form (%.6f, %.6f)" % (tag, e["X"], e["Y"], x0,
+                                                                                            y_rest))
+    if not t_rest <= e["time"] <= t_rest + 15 * SEG * DT_REST:
+        fails.append("R3 %s: the exit record's time %.6e s, expected %.4f to %.4f s (the speed falls to %.0e m/s at "
+                     "%.4f s, then %d segments of %g s at most)" % (tag, e["time"], t_rest, t_rest + 15 * SEG * DT_REST,
+                                                                 V_REST, t_rest, 15, SEG * DT_REST))
+    print("  %s: ends at y %.6f (closed form %.6f), time %.4e s" % (tag, e["Y"], y_rest, e["time"]))
 
 if fails:
     for f in fails:
