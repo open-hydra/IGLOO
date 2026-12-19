@@ -22,7 +22,39 @@ The search starts from the face the parcel left through and steps into the neigh
 connectivity: no scan of the mesh. After a boundary event (a reflection) the search is wider, around the last known
 cell. A block, and a cell in it, is tried only when its bounding box holds the point. When no block holds the point,
 the search runs once more with every box widened by the containment tolerance, so that a point that rounding left a
-few units outside the domain boundary is still found in its cell. The gas dual-cell search keeps the exact boxes.
+few units outside the domain boundary is still found in its cell.
+
+## A parcel on a face of a gas dual cell
+
+A point within the containment tolerance of a face shared by gas dual cells (a parcel injected at a cell centre, or
+one moving along such a face, edge or node) belongs to one of the cells that hold it, chosen in four steps:
+
+1. the cells the parcel's velocity points into: those it leaves through none of the faces the point lies on (a
+   component along a face's outward normal above $\tau$ of the speed leaves through it, $\tau$ the containment
+   tolerance over the cell's diagonal: the relative rounding of a normal built from nodes far from the origin stays
+   below it);
+2. where the velocity has no component across a face the point lies on (the parcel at rest or moving along the
+   face), among them the cells the gas velocity at the point leaves through none of those faces, by the same test;
+   the gas velocity is the interpolation the integration samples, taken in the lowest-index cell holding the point
+   (continuous across the faces, so the same in each of them; on an axisymmetric wedge rotated to the parcel's
+   azimuth, as the parcel's velocity is);
+3. among them, the cell whose centre is closer to the point, the centre being the mean of the cell's nodes, where
+   the interpolation's local coordinates are one half (on an axisymmetric wedge the distance is taken to the point's
+   meridian position, the one the interpolation samples); two distances that differ by no more than the containment
+   tolerance are equal;
+4. among those, the cell of lowest index, the layer index first, then the row, then the column (the storage order).
+
+The choice is made once over every cell that holds the point, so it does not depend on the cell the search reached
+first. On a uniform mesh the centres around a face are equally far and the lowest index decides when neither the
+velocity nor the gas has a component across the face. The gas is interpolated only when more than one cell holds the
+point and the velocity has no component across one of its faces. Every choice of a dual cell takes this rule: at the injection (after the injection
+velocity is set; a stream that takes the gas velocity is placed at rest, takes the gas interpolated at its point -- the
+same in every dual cell that holds the point -- and is placed again with that velocity), after a crossing, at a child's birth, and in each stage of a time-accurate step (from the stage
+state's velocity, mirrored with it past a symmetry plane). A parcel already in a dual cell stays in it while it lies
+within the tolerance of its faces, so no crossing is taken where no choice is made. In 2D, when such a parcel moves
+along the edge of a dual cell that holds it only within the tolerance, a ray from it meets no edge of that cell: the
+step then takes its length from the residence in the geometry cell, as past an outermost dual cell's outer edges.
+The geometry cells keep their own tests: the rule concerns the gas dual mesh of the second gas order.
 
 ## Crossing a block interface
 

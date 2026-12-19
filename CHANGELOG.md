@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- At gas order 2 a database stream without a velocity (none of `up`, `vp`, `wp`) or without `temp0` takes the gas
+  velocity and temperature interpolated at its injection point, as the integration samples the gas, in place of the
+  values at the first node of its dual cell: its injection state moves by up to the gas's variation across one dual
+  cell.
+
 ### Fixed
 
 - A time-accurate parcel that crossed a symmetry plane and then a wall in the same step recorded the impact on the
@@ -25,6 +32,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the lookup walked back and forth between the start cell and its neighbour and kept the one its step count's parity
   gave (at gas order 2, the dual cell nearest to it). The force a parent receives from `gas_rate` after each stage
   went to that cell. The lookup now goes on past each face between two cells to the cell that holds the state.
+- At gas order 2 a parcel on a face, an edge or a node of the gas dual cells (a parcel started at a cell centre, or one
+  moving along such a face) was given a dual cell by the last bits of its position, which differ between compilers
+  and optimisation levels: its deposit could land on either side and a crossing could be written at its injection.
+  It now takes a cell its velocity points into (a component across a face counts above the containment tolerance
+  over the cell's diagonal, of the speed), then, where its velocity has no component across the face, one the gas
+  velocity at its point points into, then the one whose centre is closer, then the one of lowest index, wherever it
+  is placed (injection, crossing, a child's or a residue's birth, each stage of a time-accurate step); in 2D a parcel
+  within the containment tolerance of a dual cell's edge stays in that cell, as in 3D.
+- At gas order 2 in 2D a parcel moving along the edge of a dual cell that held it only within the containment
+  tolerance had no residence estimate in that cell (its ray meets no edge): its steps fell to 1e-8 m and it was given
+  up ("stuck in cell"). The step now takes its length from the geometry cell there.
 
 ## [2.1.1] - 2026-12-16
 
