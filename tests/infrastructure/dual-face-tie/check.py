@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """dual-face-tie: database streams that start on a face, an edge or a node of the gas dual mesh (gas order 2) take the
 dual cell of the face rule (src/lib/obj_particles.f90 ruleDualCell, geometry.f90 dualTieState and pickTie): among the
-cells holding the point, those the velocity points into, then the one whose centre (the mean of its nodes) is closer,
-then the lowest index -- at the injection and at every crossing after it. The deposit therefore lands on one side of
-the face only, and no crossing is written at the injection.
+cells holding the point, those the velocity points into, then, where it has no component across a face, those the gas
+velocity at the point points into, then the one whose centre (the mean of its nodes) is closer, then the lowest index
+-- at the injection and at every crossing after it. The deposit therefore lands on one side of the face only, and no
+crossing is written at the injection.
 
 Decks: this case's INPUT (sym-plane-skate's box: 60 x 5 x 5 cells of 2.5 x 10 x 10 mm, gas along +x at 10 m/s, no
 inlet; deck A), a uniform planar deck (tools/make_box_case.py --no-inlet --nz 1; P2D) and a graded planar deck (the
-same with --ygrade 0.8: each row 0.8 times as thick as the one below, 14.87 to 6.09 mm; P2G). One stream of 20 um per
+same with --ygrade 0.8: each row 0.8 times as thick as the one below, 14.87 to 6.09 mm; P2G) and the uniform planar
+deck with the gas velocity (10, 1, 0) m/s in every cell (P2V). One stream of 20 um per
 run, x 0.2 cell past the centre of column 5 unless a node leg, mollify off, print-dcell 1. Rows, columns and layers
 are the geometry cells' (1-based); the stream starts on the dual face through the centre of row 3 (and, in 3-D,
 layer 3). A dual row spans two geometry rows: the upper one through row 3's centre covers rows 3 and 4, the lower one
@@ -19,6 +21,7 @@ rows 2 and 3.
   P2G-Y0  v (5, 0, 0): the upper dual row's centre is closer (4.35 against 5.41 mm): row 2 none
   P2G-Y-  v (5, -0.5, 0): the velocity before the distance: row 4 none
   P2G-N   on the node, v (5, 0, 0): the velocity along x, the closer centre along y: column 4 and row 2 none
+  P2V-G+  at rest on the dual face: the gas (v = 1 m/s up) before the distance and the index: row 2 none
   A-E0    this case's own run: v (5, 0, 0) on the dual edge: the lowest index, row 4 and layer 4 none (rows 2 = 3,
           layers 2 = 3)
   A-E+-   v (5, 0.5, -0.5) on the edge: row 2 and layer 4 get none
@@ -127,6 +130,22 @@ F4_TOL = 1e-5                                         # F4, of the largest |Fx|;
 import make_box_case as mbc  # noqa: E402
 
 
+def set_cells(path, name, value):
+    """every cell value of variable name of a make_box_case solfile (one block, BLOCK packing) set to value"""
+    lines = open(path).read().split("\n")
+    h = next(i for i, ln in enumerate(lines) if "VARLOCATION" in ln) + 1
+    names = re.findall(r'"([^"]+)"', next(ln for ln in lines if "VARIABLES" in ln))
+    zl = next(ln for ln in lines if ln.strip().upper().startswith("ZONE"))
+    I, J, K = (int(re.search(r"\b%s\s*=\s*(\d+)" % c, zl).group(1)) for c in "IJK")
+    toks = [v for ln in lines[h:] for v in ln.split()]
+    nn, nc = I * J * K, (I - 1) * (J - 1) * (K - 1)
+    assert len(toks) == 3 * nn + (len(names) - 3) * nc, "solfile layout"
+    off = 3 * nn + (names.index(name) - 3) * nc
+    toks[off:off + nc] = ["%.17e" % value] * nc
+    with open(path, "w") as o:
+        o.write("\n".join(lines[:h]) + "\n" + "\n".join(toks) + "\n")
+
+
 def deck(name, extra):
     d = os.path.join(HERE, "OUTPUT", name)
     os.makedirs(d, exist_ok=True)
@@ -140,6 +159,8 @@ def deck(name, extra):
 
 p2d = deck("deck-p2d", [])
 p2g = deck("deck-p2g", ["--ygrade", "0.8"])
+p2v = deck("deck-p2v", [])
+set_cells(os.path.join(p2v, "solfile.tec"), "V", 1.0)
 YG3 = (mbc.node_y(2, 5, 0.8, None) + mbc.node_y(3, 5, 0.8, None)) / 2.0     # the centre of row 3, graded deck
 
 R = lambda j: (slice(None), j - 1, slice(None))       # geometry row j, every column and layer
@@ -156,6 +177,7 @@ LEGS = [("P2D-Y+", p2d, (0.01175, 0.025, 0.025), (5.0, 0.5, 0.0), (1,), [("row 2
         ("P2G-Y-", p2g, (0.01175, YG3, 0.025), (5.0, -0.5, 0.0), (1,), [("row 4", R(4))], [("row 2", R(2))], []),
         ("P2G-N", p2g, (0.01125, YG3, 0.025), (5.0, 0.0, 0.0), (0, 1),
          [("column 4", C(4)), ("row 2", R(2))], [("row 4", R(4))], []),
+        ("P2V-G+", p2v, (0.01175, 0.025, 0.025), (0.0, 0.0, 0.0), (1,), [("row 2", R(2))], [("row 4", R(4))], []),
         ("A-E0", A, (0.01175, 0.025, 0.025), (5.0, 0.0, 0.0), (1, 2), [("row 4", R(4)), ("layer 4", L(4))],
          [("row 2", R(2)), ("layer 2", L(2))], [("rows 2 and 3", R(2), R(3)), ("layers 2 and 3", L(2), L(3))]),
         ("A-E+-", A, (0.01175, 0.025, 0.025), (5.0, 0.5, -0.5), (1, 2), [("row 2", R(2)), ("layer 4", L(4))],
@@ -185,5 +207,5 @@ if fails:
         print("[FAIL] " + f)
     sys.exit(1)
 print("[PASS] dual-face-tie: streams on a dual face, edge or node take the dual cell of the face rule (velocity, "
-      "closer centre, lowest index), nothing on the other side, no crossing at the injection, the same %d ulp either "
+      "gas velocity, closer centre, lowest index), nothing on the other side, no crossing at the injection, the same %d ulp either "
       "side" % SHIFT)

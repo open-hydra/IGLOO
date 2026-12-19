@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """step-offer-tie: the gas-order-2 offer of parcels ON dual nodes (cell centres), each in the dual cell the face rule
-gives it (src/lib/obj_particles.f90 ruleDualCell through findDualCell): the cells the velocity points into, then the
-closer centre, then the lowest index. Both decks are uniform, so the centres around a node are equally far and the
+gives it (src/lib/obj_particles.f90 ruleDualCell through findDualCell): the cells the velocity points into, then,
+where it has no component across a face, those the gas velocity points into, then the closer centre, then the lowest
+index. The gas of both decks is at rest and both are uniform, so the centres around a node are equally far and the
 rule reduces to: along each axis the side the velocity points to, the lower one when it has no component along that
 axis.
 

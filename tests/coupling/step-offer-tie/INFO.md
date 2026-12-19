@@ -1,10 +1,11 @@
 # step-offer-tie
 
 The gas-order-2 offer (`stepdrive offer p`, p = 1, 2, 3) of parcels on dual nodes (cell centres), each in the dual
-cell the face rule gives it: among the cells holding the point, those its velocity points into, then the one whose
-centre is closer, then the lowest index. Both decks are uniform, so the centres around a node are equally far and,
-along an axis where the velocity has no component, the lowest index decides: the side the velocity points to along
-each axis, the lower one at zero.
+cell the face rule gives it: among the cells holding the point, those its velocity points into, then, where it has
+no component across a face, those the gas velocity at the point points into, then the one whose centre is closer,
+then the lowest index. The gas of both decks is at rest and both are uniform, so the centres around a node are
+equally far and, along an axis where the velocity has no component, the lowest index decides: the side the velocity
+points to along each axis, the lower one at zero.
 
 Decks: P2D (`tools/make_box_case.py --ug 0 --no-inlet --nz 1`, planar 60 x 5) and A (`../step-deck-a`, 60 x 5 x 5),
 gas at rest. Legs: IN (the neighbours of cell (10, 3[, 3]) at their centres, moving toward it), XO (along x only),
