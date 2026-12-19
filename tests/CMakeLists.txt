@@ -260,7 +260,8 @@ igloo_unit_test(test_host_assoc        infrastructure/host_assoc         "unit;i
 # the face in neither cell), and the two copies of the test decide alike (C2).
 igloo_unit_test(test_containment       infrastructure/containment        "unit;infrastructure;geometry")
 # The face rule of a gas dual cell: a point on a face shared by cells 50-150 m from the origin, rotated, belongs to
-# the one its velocity points into, else the one with the closer centre, else the lowest index; faces and nodes (a
+# the one its velocity points into, else the one the gas velocity points into, else the one with the closer centre,
+# else the lowest index; a point that is not finite gets one of them; faces and nodes (a
 # sheared node too), equal and unequal widths. W, T: the bits alone would decide (infrastructure/dual_face_rule).
 igloo_unit_test(test_dual_face_rule    infrastructure/dual_face_rule     "unit;infrastructure;geometry")
 # The bucket grid of the 3D injection placement against a linear scan of the same points: whether a query lies at
@@ -632,7 +633,7 @@ igloo_e2e_case(db-varrho-ord2 infrastructure/db-varrho-ord2 "e2e;infrastructure;
 # their point (linear fields; inside a dual cell, on its faces, edges and nodes; both placements on a face)
 igloo_e2e_case(db-gas-interp infrastructure/db-gas-interp "e2e;infrastructure;injection")
 # dual-face-tie: streams starting on a face, an edge or a node of the gas dual mesh take the dual cell of the face
-# rule (velocity, closer centre, lowest index) at the injection and every crossing, 4 ulp either side alike, on a
+# rule (velocity, gas velocity, closer centre, lowest index) at the injection and every crossing, 4 ulp either side alike, on a
 # uniform and a graded deck; RED on the bits deciding (a deposit on the wrong side, a crossing row at the injection)
 igloo_e2e_case(dual-face-tie infrastructure/dual-face-tie "e2e;infrastructure;gas")
 # ord2-births: residues and breakup children born at gas order 2 far from their parents' last geometry cell take a
