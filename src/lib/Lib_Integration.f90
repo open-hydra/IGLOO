@@ -1598,10 +1598,11 @@ contains
     !  its outer faces (edges in 2D), where outerFacesOnly keeps the parcel -- the geometry cell's alone: a ray leaving
     !  the dual cell meets none of its faces, and the dual estimate is no residence (in 2D eps over the speed: steps of
     !  20 eps, "stuck in cell" after nMaxCell of them; in 3D computeDs's miss value, 1 m or the distance back to the last
-    !  face's plane). Outside by solout's test of the cell.
+    !  face's plane). Outside by solout's test of the cell. In 2D the same when the dual cell holds the point within its
+    !  band only and the ray along the face it lies on meets no edge.
     real(R8) function ord2Deltat()
       use IGLOO_RayFaceIntersection3D, only: isPointInsideCell, isInsideQuadBand, quadTol
-      logical :: inside
+      logical :: inside, miss
       if (atGasBoundary) then
         if (mesh2D) then; inside = isInsideQuadBand(part%oldState(1:3), gasVert, quadTol(gasVert))
         else; inside = isPointInsideCell(part%oldState(1:3), gasVert, mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, &
@@ -1611,7 +1612,11 @@ contains
           return
         endif
       endif
-      ord2Deltat = part%computeDeltat(gasVert)
+      ord2Deltat = part%computeDeltat(gasVert, miss=miss)
+      if (miss .and. mesh2D) then
+        ord2Deltat = part%computeDeltat(vert)
+        return
+      endif
       if (atGasBoundary .or. geoTrack) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
     end function ord2Deltat
 

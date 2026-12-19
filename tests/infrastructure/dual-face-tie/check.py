@@ -27,7 +27,9 @@ Every leg at the face and with each coordinate on a face moved by -4 and +4 ulp:
   F2  rows 2 = 3 (layers 2 = 3) to 1e-12 of the field's largest |Fx| where the leg says so
   F3  no trajectory row but the injection row within 1e-6 m of the injection point, no two consecutive rows at the
       same point
-  F4  the three displacements write the same number of rows and the same Fx to 1e-9 of the field's largest |Fx|
+  F4  the three displacements write the same number of rows and the same Fx to F4_TOL of the field's largest |Fx|:
+      7 times the largest response measured to the 4-ulp shift with the same cells (1.4e-6, P2D-Y0); a wrong cell
+      moves Fx by 0.92 to 1.0 of it or changes the row count
 If F4 is GREEN on a solver without the rule for P2D-Y0, the displacement did not reach the solver: raise SHIFT.
 """
 import os
@@ -121,6 +123,7 @@ def judge(tag, d, pos, zero, pos_side, equal):
 
 A = os.path.join(HERE, "INPUT")
 SHIFT = 4                                             # ulp; see the docstring's last line
+F4_TOL = 1e-5                                         # F4, of the largest |Fx|; see the docstring
 import make_box_case as mbc  # noqa: E402
 
 
@@ -172,7 +175,7 @@ for tag, deck, pos, vel, axes, zero, side, equal in LEGS:
         scale = np.abs(f0).max()
         for k in (-SHIFT, SHIFT):
             nk, fk = res[k]
-            if nk != n0 or np.abs(fk - f0).max() > 1e-9 * scale:
+            if nk != n0 or np.abs(fk - f0).max() > F4_TOL * scale:
                 fails.append("F4 %s: at %+d ulp %d rows (%d at the face), Fx off by %.3e of the largest |Fx|"
                              % (tag, k, nk, n0, np.abs(fk - f0).max() / scale))
     print("  %s: %s" % (tag, "judged at -%d, 0, +%d ulp" % (SHIFT, SHIFT) if len(res) == 3 else "runs missing"))

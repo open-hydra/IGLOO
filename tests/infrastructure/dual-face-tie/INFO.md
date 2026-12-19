@@ -24,7 +24,10 @@ deposit must not change (F4). The case's own run is A-E0; `check.py` runs the ot
 
 Checks: F1 the cells named get `Fx = 0` exactly and the other side a deposit; F2 the equalities to 1e-12 of the
 field's largest value; F3 no trajectory row within 1e-6 m of the injection but the first; F4 the displaced runs equal
-to 1e-9 of scale and in row count.
+in row count and in `Fx` to 1e-5 of scale: 7 times the largest response to the 4-ulp shift measured with the cells
+unchanged (1.4e-6, P2D Y0; the others 4e-8 to 1e-6: the integration restarts from the shifted point), where a wrong
+cell moves `Fx` by 0.92 to 1.0 of scale (P2D Y0, P2G Y0 and N at +4 ulp, A E0 on the solver without the rule) or
+changes the row count.
 
 RED on the solver without the rule: 59 failing lines, F1 26 (the P2D, P2G and A legs: a deposit on the side that
 must read 0, e.g. P2G Y0 row 2 Fx 2.785e-05, A E0 layer 4 Fx 1.155e-05), F2 4, F3 11 (a crossing row within
