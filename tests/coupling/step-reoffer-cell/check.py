@@ -18,6 +18,15 @@ each at gas order 1 and 2.
 The drag time `relaxation_time` returns, before the step and after its first stage (`stepdrive midrates 3 1e-3`,
 legs T-S0, T-S1, T-S4, T-B2 as S0 .. B2, gas order 1 and 2): rho_p d^2 / (18 mu) of the cell holding x0, then x1,
 to 1e-13 (some ten roundings of 1.1e-16 and the viscosity's 16 printed digits: a few 1e-16).
+Past a symmetry plane (`midrates`, gas order 1, Schiller-Naumann): the same box with its face y = 0 a symmetry plane
+(--sym-face 3), the viscosity by row, MU0 (1 + 0.5 j), the gas velocity (0, -15, 0) in row 0 and (0, 5, 0) above;
+one parcel (N 1e3) at x0 = 10.137 cells, v0 = (0, -15, 0), the gas's own velocity in row 0 (no slip: v1 = v0). The
+stage state past the plane is rated at its mirror image, (x1, -y1) with (0, 15, 0), in the cell holding it:
+a = 0.75 C_D(Re) Re mu / (rho_p d^2), Re = rho |u_g - v| d / mu; drag time 1/a to 1e-13, offer r1 / (F a (1 + M /
+(rho V))) to 1e-7 (F the drag factor's table at Re, tools/step_bound.py, as step-offer-drag).
+  M-C0  y0 8.7 mm, dt 2e-4: x1 in row 0, no plane (a control)
+  M-V0  y0 8.7 mm, dt 1e-3: the image in row 0 (slip 30 m/s; without its velocity's mirror 0)
+  M-C1  y0 3 mm, dt 1e-3: the image in row 1 (slip 10 m/s against the crossing point's cell's 0)
 Usage: check.py <stepdrive>"""
 import math
 import os
@@ -171,6 +180,79 @@ for order in (1, 2):
               1e-13, wt)
         judge(lab, "offer inside the step", got["inside"][0], closed([x1], order), 1e-12, worst)
 print("  relaxation times against the closed form: largest relative difference %.2e" % wt[0])
+
+# past a symmetry plane: the deck, then the legs
+VROW, NM, LAW = (-15.0, 5.0, 5.0, 5.0, 5.0), 1.0e3, "Schiller-Naumann"
+
+
+def mu_row(j):
+    """the viscosity of row j (0-based) of the plane deck"""
+    return MU0 * (1.0 + 0.5 * j)
+
+
+dp = os.path.join(HERE, "OUTPUT", "deck-plane")
+os.makedirs(dp, exist_ok=True)
+subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "make_box_case.py"), dp, "--ug", "0",
+                "--no-inlet", "--nx", str(NX), "--ny", str(NY), "--nz", str(NZ), "--sym-face", "3"], check=True,
+               stdout=subprocess.DEVNULL)
+p = os.path.join(dp, "solfile.tec")
+L = open(p).read().split("\n")
+z0 = next(i for i, ln in enumerate(L) if ln.lstrip().startswith("Zone"))
+for var, val, old in ((2, lambda j: VROW[j], 0.0), (6, mu_row, MU0), (10, mu_row, MU0)):   # V, MIL, MIT
+    v0 = z0 + 2 + 3 * NN + var * C
+    for k in range(NZ):
+        for j in range(NY):
+            for i in range(NX):
+                c = v0 + i + NX * (j + NY * k)
+                assert abs(float(L[c]) - old) < 1e-20, L[c]
+                L[c] = "  %.15E" % val(j)
+open(p, "w").write("\n".join(L))
+for f in ("phase.txt", "properties.dat"):
+    os.symlink(os.path.join("..", "..", "..", "..", "common", f), os.path.join(dp, f))
+bp = st.read_solfile(p)
+assert all(bp[0]["V"][i + NX * j] == VROW[j] and abs(bp[0]["MIL"][i + NX * j] - mu_row(j)) <= 1e-15 * mu_row(j)
+           for j in range(NY) for i in range(NX))
+dy = box.h[1][0]
+assert "300" in open(os.path.join(dp, "bc.txt")).read()
+tab = sb.factor_table(LAW)
+VOL = dx * dy * box.h[2][0]
+MP = NM * math.pi / 6.0 * RHO_P * D ** 3
+iniM = ini0.replace("gas-order      = 2", "gas-order      = 1").replace("drag          = Stokes", "drag          = " + LAW)
+assert iniM.count(LAW) == 1
+
+
+def row(y):
+    j = int(math.floor(y / dy))
+    assert 0.1 < y / dy - j < 0.9, y / dy
+    return j
+
+
+def rated(y, vy):
+    """(drag time, offer) of the parcel at (x, y) moving (0, vy, 0) in the cell holding it, gas order 1"""
+    j = row(y)
+    g = dict(gas, mu=mu_row(j))
+    w = abs(VROW[j] - vy)
+    a = sb.drag_rate(LAW, D, w, g, rho_p=RHO_P)
+    re = max(g["rho"] * w * D / g["mu"], 1e-6)
+    return 1.0 / a, sb.r1(NST) / (sb.factor(tab, re) * a * (1.0 + MP / (g["rho"] * VOL)))
+
+
+wo = [0.0]
+for tag, y0, dt in (("M-C0", 0.0087, 2.0e-4), ("M-V0", 0.0087, 1.0e-3), ("M-C1", 0.003, 1.0e-3)):
+    y1 = y0 + dt * VROW[0]
+    got = midrates(tag, dp, iniM, "material x y z u v w T d N\nA %r %r %r  0.0 %r 0.0  600.0 %r %r\n"
+                   % (X0, y0, Z0, VROW[0], D, NM), dt)
+    if got is None:
+        continue
+    t0, o0 = rated(y0, VROW[0])
+    t1, o1 = rated(abs(y1), -VROW[0] if y1 < 0 else VROW[0])
+    print("  %s: x1 at y %.4f m%s" % (tag, y1, ", past the plane: its image in row %d" % row(-y1) if y1 < 0 else ""))
+    judge(tag, "relaxation time before the step", got["before"][1], t0, 1e-13, wt)
+    judge(tag, "offer before the step", got["before"][0], o0, 1e-7, wo)
+    judge(tag, "relaxation time inside the step", got["inside"][1], t1, 1e-13, wt)
+    judge(tag, "offer inside the step", got["inside"][0], o1, 1e-7, wo)
+print("  largest relative differences: offers %.2e (Stokes), %.2e (with the factor); drag times %.2e"
+      % (worst[0], wo[0], wt[0]))
 
 if fails:
     for f in fails:
