@@ -1,3 +1,10 @@
+!> ifx 2024.1 (-fiopenmp -auto-scalar) crashes on a main-program allocatable an internal procedure references
+module pin_grid_vars
+  use, intrinsic :: iso_fortran_env, only: real64
+  implicit none
+  real(real64), allocatable :: slab(:,:), cube(:,:)
+end module pin_grid_vars
+
 program test_pin_grid
     !
     ! The bucket grid of the 3D injection placement (pinGrid, initialization.f90) against this test's own linear
@@ -17,13 +24,13 @@ program test_pin_grid
     !
     use, intrinsic :: iso_fortran_env, only: real64
     use IGLOO_IC, only: pinGrid, pinGridInit, pinGridAdd, pinGridFar, pinGridBucket, NBMAX
+    use pin_grid_vars
     implicit none
 
     integer, parameter :: NP = 20000, NQ = 20000, NT = 10000
     real(real64), parameter :: HSLAB = 3.3e-4_real64, HCUBE = 2.0e-3_real64
     integer(8) :: seed
     integer :: nfail
-    real(real64), allocatable :: slab(:,:), cube(:,:)
 
     nfail = 0
     seed = 20261109_8

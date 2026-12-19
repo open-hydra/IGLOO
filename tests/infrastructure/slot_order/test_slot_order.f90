@@ -1,3 +1,10 @@
+!> ifx 2024.1 (-fiopenmp -auto-scalar) crashes on a main-program allocatable an internal procedure references
+module slot_order_vars
+  use, intrinsic :: iso_fortran_env, only: R8 => real64
+  implicit none
+  real(R8), allocatable :: aux(:)
+end module slot_order_vars
+
 program test_slot_order
     !
     ! The packed property slots of the right-hand sides. setupRHS lays out the auxiliary array
@@ -24,10 +31,10 @@ program test_slot_order
                                      ialphaE, ikLiq, imuLiq
     use IGLOO_Lib_Combustion,  only: nmp, imKb, imN, imXe, imBeta, imShare, imTig, imHf, imCps, imQc, imRhoC, imCpC, imStr, imYld, &
                                      imLaw, imLv, imDr, imDir
+    use slot_order_vars
     implicit none
 
     type(obj_particle)    :: p
-    real(R8), allocatable :: aux(:)
     logical  :: propFlags(7)
     integer  :: nAux, nAuxSt, nEvV, nbad
 
