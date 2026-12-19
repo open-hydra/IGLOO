@@ -24,6 +24,7 @@ thick as the one below) and the gas on P2V.
 | A-E+- | the box | dual edge | (5, 0.5, -0.5) | row 2 and layer 4 none |
 | P2R-C9 | planar 60 x 10 x 1, the gas at rest | the wall y = 0, the centre of column 9 | (0, 1.67, 0) | comes to rest on the dual face x = 21.25 mm, held within the band only: R1-R3 |
 | P2R-C5 | the same | the centre of column 5 | (0, 1.67, 0) | the same inside its cell: R1-R3 |
+| P2R-C9+4ulp, P2R-C5+4ulp | the same | 4 ulp right of the centre of column 9 (5) | (0, 1.67, 0) | the left dual cell, the lowest index, holds the point within the band only: R1-R3 |
 
 Each leg also runs with every on-face coordinate moved by -4 and +4 ulp (`SHIFT` in `check.py`): the rows and the
 deposit must not change (F4). The case's own run is A-E0; `check.py` runs the other legs in `OUTPUT/legs/` from copies of `input.ini`.
@@ -45,5 +46,7 @@ must read 0, e.g. P2G Y0 row 2 Fx 2.785e-05, A E0 layer 4 Fx 1.155e-05), F2 4, F
 gets `Fx` 6.727e-08, the largest 1.046e-04) and F3 (a crossing row at the injection). With the search at a crossing (`advanceGasCell`) not
 given the velocity, so that it takes the neighbour across the exit face: 21 lines, A-E0 at 0 and +4 ulp, P2D-Y0 at +4,
 P2G-Y0 and P2G-N at -4, P2X-Y0 at -4, 0 and +4 (row 4 gets no deposit past the step). On the solver that took the geometry cell's
-estimate for a point the dual cell holds within its band only: P2R-C9 3 lines, the run exits 1 on the record guard
-(R1) and the record's time is 2.345e+07 s (R3); the position stays the closed form's (the parcel is at rest there).
+estimate for a point the dual cell holds within its band only: 9 lines, 3 for each of P2R-C9, P2R-C9+4ulp and
+P2R-C5+4ulp: the run exits 1 on the record guard (R1) and the record's time is 2.345e+07 s (R3); the position stays
+the closed form's (the parcel is at rest there). P2R-C9 at the face reaches that state through the last bits of the
+centres (with ifx 2024.1); the +4 ulp legs through the rule.

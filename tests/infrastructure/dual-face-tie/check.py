@@ -31,7 +31,9 @@ rows 2 and 3.
   A-E+-   v (5, 0.5, -0.5) on the edge: row 2 and layer 4 get none
   P2R-C9, P2R-C5  the uniform planar deck with rows of 5 mm and the gas at rest: blown from the wall y = 0 at
           1.67 m/s along +y from the centre of column 9 (5), a stream comes to rest on that column's dual face, held
-          there within the containment band only (on the centre of column 5, inside its cell)
+          there within the containment band only (on the centre of column 5, inside its cell); P2R-C9+4ulp and
+          P2R-C5+4ulp start 4 ulp right of the face: the left dual cell (the lowest index) holds them within the band
+          only, whatever the last bits of the centres
 Every leg at the face and with each coordinate on a face moved by -4 and +4 ulp:
   F1  the cells named get Fx = 0 exactly; the leg's other side cells Fx > 0 (the leg is not vacuous)
   F2  rows 2 = 3 (layers 2 = 3) to 1e-12 of the field's largest |Fx| where the leg says so
@@ -244,7 +246,10 @@ RHO_P = float(open(os.path.join(HERE, "..", "..", "common", "properties.dat")).r
 DIAM = float(re.search(r"(?m)^diam\s*=\s*(\S+)", open(os.path.join(HERE, "input.ini")).read()).group(1))
 TAU = RHO_P * DIAM ** 2 / (18.0 * MU)
 V_REST, DT_REST, SEG = 1e-8, 1e-3, 20                 # the solver's rest speed, rest step, steps per segment
-for tag, x0 in (("P2R-C9", 0.02125), ("P2R-C5", 0.01125)):
+# the +4 ulp legs: right of the face, held by the left dual cell (the lowest index) within the band only, whatever the
+# last bits of the centres
+for tag, x0 in (("P2R-C9", 0.02125), ("P2R-C5", 0.01125), ("P2R-C9+4ulp", shift(0.02125, SHIFT)),
+                ("P2R-C5+4ulp", shift(0.01125, SHIFT))):
     y0, v0 = 1e-7, 1.67
     d = run_leg(tag, p2r, (x0, y0, 0.025), (0.0, v0, 0.0))
     log = open(os.path.join(d, "run_out.txt")).read()
