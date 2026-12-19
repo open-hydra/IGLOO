@@ -146,8 +146,9 @@ contains
     !> Gas dual cell c (its vertices; hi the last dual index along each direction) against pt moving with v, for the
     !  face rule: held -- pt inside within the containment band tol (2D quadTol; 3D the 12-plane test, hexTol) --;
     !  near -- pt within 1024 tol of a face with a dual cell of the block beyond (another cell may hold pt) --;
-    !  notOut -- v leaves through none of the faces with a cell beyond that pt lies on within tol (v.n > 1e-12 |v||n|,
-    !  n the outward normal) --; dist -- from the cell's centre, the mean of its nodes (local coordinates 1/2 of the
+    !  notOut -- v leaves through none of the faces with a cell beyond that pt lies on within tol (v.n > tauV |v||n|,
+    !  n the outward normal, tauV = tol / |diagonal|: the band's relative size, above the rounding of a normal built
+    !  from the nodes) --; dist -- from the cell's centre, the mean of its nodes (local coordinates 1/2 of the
     !  interpolation), to the point the interpolation samples (tieSample).
     subroutine dualTieState(pt, v, c, hi, vertices, is2D, held, near, notOut, dist, tol)
       use IGLOO_VectorModule, only: normal2D
@@ -157,8 +158,8 @@ contains
       logical,  intent(in)  :: is2D
       logical,  intent(out) :: held, near, notOut
       real(R8), intent(out) :: dist, tol
-      real(R8), parameter :: tauV = 1.e-12_R8, nearBand = 1024._R8
-      real(R8) :: norms(3,2,6), cents(3,2,6), n(3), d, centre(3)
+      real(R8), parameter :: nearBand = 1024._R8
+      real(R8) :: norms(3,2,6), cents(3,2,6), n(3), d, centre(3), tauV
       logical  :: degen(2,6)
       integer  :: e, f, q, t, nv
 
@@ -176,6 +177,7 @@ contains
       dist = norm2(centre - tieSample(pt, is2D))
       near = .false.; notOut = .true.
       if (.not. held) return
+      tauV = tol/max(norm2(vertices(:,merge(3, 7, is2D)) - vertices(:,1)), tiny(1._R8))
       do e = 1, merge(4, 6, is2D)
         if (is2D) then
           f = faceMap2D(e)

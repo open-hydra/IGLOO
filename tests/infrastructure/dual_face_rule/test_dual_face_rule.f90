@@ -7,8 +7,8 @@ program test_dual_face_rule
     !
     !   R1  3D, two boxes sharing a face (edge h = 1e-2, 1e-4, 1e-6 m), NROT orientations x NPTS points on the face,
     !       1 % of h clear of its edges (a point there lies on a side face too); the upper box as wide as the lower
-    !       one, then 0.7 as wide: the box the velocity points into (random directions), else (one point in ten moves
-    !       along the face or rests) the narrower box, the lower one when they are equal
+    !       one, then 0.7 as wide: the box the velocity points into (random directions at least 1e-5 off the face),
+    !       else (one point in ten moves along the face or rests) the narrower box, the lower one when they are equal
     !   R2  2D, two quads sharing an edge, the same
     !   R3  3D, the eight boxes around a node, the 27 velocity patterns of components -1, 0, +1, the upper boxes as
     !       wide as the lower ones, then 0.7 as wide along each axis: along each axis the side of the component, at 0
@@ -324,7 +324,8 @@ contains
         endif
     end subroutine witness
 
-    !> A velocity for R1: kind 0 a random direction; 1 along the face (no component across it); 2 at rest.
+    !> A velocity for R1: kind 0 a random direction at least 1e-5 off the face (closer, the rule's threshold decides,
+    !  not the sign: kind 1's case); 1 along the face (no component across it); 2 at rest.
     subroutine velocity3(M, v, kind)
         real(real64), intent(in)  :: M(3,3)
         real(real64), intent(out) :: v(3)
@@ -336,7 +337,11 @@ contains
         elseif (u < 0.1_real64) then
             kind = 2; v = 0._real64
         else
-            kind = 0; v = [gauss(), gauss(), gauss()]
+            kind = 0
+            do
+                v = [gauss(), gauss(), gauss()]
+                if (abs(dot_product(v, M(:,1))) > 1.e-5_real64*norm2(v)) exit
+            enddo
         endif
     end subroutine velocity3
 
@@ -352,7 +357,11 @@ contains
         elseif (u < 0.1_real64) then
             kind = 2; v = 0._real64
         else
-            kind = 0; v = [gauss(), gauss(), 0._real64]
+            kind = 0
+            do
+                v = [gauss(), gauss(), 0._real64]
+                if (abs(dot_product(v, R(:,1))) > 1.e-5_real64*norm2(v)) exit
+            enddo
         endif
     end subroutine velocity2
 
