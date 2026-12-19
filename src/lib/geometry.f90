@@ -149,8 +149,9 @@ contains
     !  notOut -- v leaves through none of the faces with a cell beyond that pt lies on within tol (v.n > tauV |v||n|,
     !  n the outward normal, tauV = tol / |diagonal|: the band's relative size, above the rounding of a normal built
     !  from the nodes) --; dist -- from the cell's centre, the mean of its nodes (local coordinates 1/2 of the
-    !  interpolation), to the point the interpolation samples (tieSample).
-    subroutine dualTieState(pt, v, c, hi, vertices, is2D, held, near, notOut, dist, tol)
+    !  interpolation), to the point the interpolation samples (tieSample); tang -- one of those faces has v with no
+    !  normal component (|v.n| <= tauV |v||n|) --; notOutG -- the gas velocity vg leaves through none of those faces.
+    subroutine dualTieState(pt, v, c, hi, vertices, is2D, held, near, notOut, dist, tol, vg, tang, notOutG)
       use IGLOO_VectorModule, only: normal2D
       implicit none
       real(R8), intent(in)  :: pt(3), v(3), vertices(:,:)
@@ -158,8 +159,10 @@ contains
       logical,  intent(in)  :: is2D
       logical,  intent(out) :: held, near, notOut
       real(R8), intent(out) :: dist, tol
+      real(R8), optional, intent(in)  :: vg(3)
+      logical,  optional, intent(out) :: tang, notOutG
       real(R8), parameter :: nearBand = 1024._R8
-      real(R8) :: norms(3,2,6), cents(3,2,6), n(3), d, centre(3), tauV
+      real(R8) :: norms(3,2,6), cents(3,2,6), n(3), d, centre(3), tauV, vn
       logical  :: degen(2,6)
       integer  :: e, f, q, t, nv
 
@@ -176,6 +179,8 @@ contains
       if (is2D) centre(3) = 0._R8
       dist = norm2(centre - tieSample(pt, is2D))
       near = .false.; notOut = .true.
+      if (present(tang)) tang = .false.
+      if (present(notOutG)) notOutG = .true.
       if (.not. held) return
       tauV = tol/max(norm2(vertices(:,merge(3, 7, is2D)) - vertices(:,1)), tiny(1._R8))
       do e = 1, merge(4, 6, is2D)
@@ -197,24 +202,38 @@ contains
         if (mod(f,2) == 0 .and. c(q) >= hi(q)) cycle
         if (d > nearBand*tol) cycle
         near = .true.
-        if (d <= tol .and. dot_product(v, n) > tauV*norm2(v)*norm2(n)) notOut = .false.
+        if (d > tol) cycle
+        vn = dot_product(v, n)
+        if (vn > tauV*norm2(v)*norm2(n)) then
+          notOut = .false.
+        elseif (vn >= -tauV*norm2(v)*norm2(n)) then
+          if (present(tang)) tang = .true.
+          if (present(vg) .and. present(notOutG)) then
+            if (dot_product(vg, n) > tauV*norm2(vg)*norm2(n)) notOutG = .false.
+          endif
+        endif
       end do
     end subroutine dualTieState
 
     !> The face rule's choice among the n dual cells cand that hold a point: those its velocity leaves through none of
-    !  the faces it lies on (notOut; all n when none), then those whose centre is nearest (dist) to within tol, then
-    !  the lowest index, k before j before i (the storage order).
-    pure function pickTie(n, cand, notOut, dist, tol) result(c)
+    !  the faces it lies on (notOut; all n when none), then those the gas velocity leaves through none of the faces
+    !  the velocity has no component across (notOutG, when given; unchanged when none), then those whose centre is
+    !  nearest (dist) to within tol, then the lowest index, k before j before i (the storage order).
+    pure function pickTie(n, cand, notOut, dist, tol, notOutG) result(c)
       implicit none
       integer,  intent(in) :: n, cand(3,n)
       logical,  intent(in) :: notOut(n)
       real(R8), intent(in) :: dist(n), tol
+      logical,  optional, intent(in) :: notOutG(n)
       integer  :: c(3), m
       logical  :: sel(n)
       real(R8) :: dmin
 
       sel = notOut
       if (.not. any(sel)) sel = .true.
+      if (present(notOutG)) then
+        if (any(sel .and. notOutG)) sel = sel .and. notOutG
+      endif
       dmin = minval(dist, mask=sel)
       sel = sel .and. dist <= dmin + tol
       c = huge(1)

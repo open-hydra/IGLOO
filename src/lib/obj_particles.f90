@@ -1070,19 +1070,22 @@ contains
   !> The face rule (docs: tracking/following.md) from dual cell c0 of blk for p moving with v. held: c0 holds p within
   !  its band. c: c0, or, when another cell may hold p (p near a face of c0 with a cell beyond), pickTie over every
   !  cell of the +-1 neighbourhood of c0 that holds p -- a set that is p's own whichever of its cells c0 is, and so is
-  !  the choice.
+  !  the choice. Where v has no component across a face p lies on, the gas velocity at p decides next: the
+  !  integration's interpolation in the lowest-index cell of the set (continuous across the faces).
   subroutine ruleDualCell(blk, p, v, c0, held, c)
     use IGLOO_variables,  only: mesh2D
-    use IGLOO_data_block, only: obj_block
+    use IGLOO_data_block, only: obj_block, obj_flowblock
+    use Lib_Equations,    only: interp2ndOrder, sampleGas2D
     implicit none
     class(obj_block), intent(in)  :: blk
     real(R8),         intent(in)  :: p(3), v(3)
     integer,          intent(in)  :: c0(3)
     logical,          intent(out) :: held
     integer,          intent(out) :: c(3)
-    integer  :: hi(3), cand(3,27), n, nv, di, dj, dk, cc(3)
-    real(R8) :: verts(3,8), dist(27), d, tolc, tolS
-    logical  :: near, nout, hc, notOut(27)
+    integer, parameter :: NGV = 10   !> the rows gasProperties fills; the velocity is 2:4
+    integer  :: hi(3), cand(3,27), n, nv, di, dj, dk, cc(3), m, m0
+    real(R8) :: verts(3,8), vc(3,8,27), dist(27), d, tolc, tolS, gn(NGV,8), gp(NGV), xi(3), vg(3)
+    logical  :: near, nout, hc, notOut(27), tg, tang(27), notG(27), gasOn
 
     c  = c0
     hi = [blk%Nx, blk%Ny, blk%Nz] + 1
@@ -1097,13 +1100,41 @@ contains
           cc = c0 + [di, dj, dk]
           if (any(cc < 1) .or. any(cc > hi)) cycle
           call blk%getVertices(cc, verts(:,1:nv), mesh2D)
-          call dualTieState(p, v, cc, hi, verts(:,1:nv), mesh2D, hc, near, nout, d, tolc)
+          call dualTieState(p, v, cc, hi, verts(:,1:nv), mesh2D, hc, near, nout, d, tolc, tang=tg)
           if (.not. hc) cycle
-          n = n + 1; cand(:,n) = cc; notOut(n) = nout; dist(n) = d; tolS = max(tolS, tolc)
+          n = n + 1; cand(:,n) = cc; notOut(n) = nout; dist(n) = d; tolS = max(tolS, tolc); tang(n) = tg
+          vc(:,1:nv,n) = verts(:,1:nv)
         end do
       end do
     end do
-    c = pickTie(n, cand(:,1:n), notOut(1:n), dist(1:n), tolS)
+    gasOn = .false.
+    if (n > 1) gasOn = any(tang(1:n))
+    if (gasOn) then
+      !> the lowest-index cell of the set (pickTie's level 3 over all of it)
+      notG(1:n) = .true.
+      c = pickTie(n, cand(:,1:n), notG(1:n), dist(1:n), huge(1._R8))
+      m0 = findloc([(all(cand(:,m) == c), m = 1, n)], .true., dim=1)
+      gasOn = .false.
+      select type (blk)
+      class is (obj_flowblock)
+        call blk%gasProperties(gn(:,1:nv), cand(:,m0), 1)
+        if (mesh2D) then
+          call sampleGas2D(vc(:,1:4,m0), gn(:,1:4), p, NGV, gp)
+        else
+          xi = 0.5_R8
+          call interp2ndOrder(vc(:,1:8,m0), gn(:,1:8), p, NGV, xi, gp)
+        endif
+        vg = gp(2:4); gasOn = .true.
+      end select
+    endif
+    if (gasOn) then
+      do m = 1, n
+        call dualTieState(p, v, cand(:,m), hi, vc(:,1:nv,m), mesh2D, hc, near, nout, d, tolc, vg=vg, notOutG=notG(m))
+      end do
+      c = pickTie(n, cand(:,1:n), notOut(1:n), dist(1:n), tolS, notG(1:n))
+    else
+      c = pickTie(n, cand(:,1:n), notOut(1:n), dist(1:n), tolS)
+    endif
   end subroutine ruleDualCell
 
 

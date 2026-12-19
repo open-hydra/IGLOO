@@ -1,7 +1,8 @@
 program test_dual_face_rule
     !
     ! The face rule of a gas dual cell (geometry.f90 dualTieState, pickTie): among the cells that hold a point on a
-    ! face, (1) those its velocity leaves through none of the faces it lies on, (2) the one whose centre (the mean of
+    ! face, (1) those its velocity leaves through none of the faces it lies on, then, across a face the velocity has
+    ! no component across, those the gas velocity leaves through none of them, (2) the one whose centre (the mean of
     ! its nodes) is closer, to within the containment band, (3) the lowest index, k then j then i. Cells 50-150 m from
     ! the origin, rotated at random, their nodes computed once as a mesh holds them.
     !
@@ -20,6 +21,9 @@ program test_dual_face_rule
     !   W   witness (R2's points): the strict 2D edge test puts some point of the shared edge in neither or both quads
     !   T   witness (R1's equal boxes): the two centre distances differ in floating point for some point -- exact
     !       equality would let the bits decide; the band does not
+    !   V   R1's boxes and R2's quads, the point on the face moving along it or at rest, the gas velocity at least 1e-5
+    !       off the face in nine points of ten: the cell the gas points into; else (the gas along the face too) R1's
+    !       answer
     !   I   the gas interpolation is the same in both cells on their shared face: random node values (the face's
     !       nodes shared), interp2ndOrder in two boxes, interp2ndOrder2D in two quads, at the R1/R2 points: equal to
     !       4 x (the band / h) x the node values' range -- the Newton inverse stops within the band -- plus round-off;
@@ -45,6 +49,8 @@ program test_dual_face_rule
             call faces3D(hs(ih), ws(iw))
             call edges2D(hs(ih), ws(iw))
             call interpFaces(hs(ih), ws(iw))
+            call gasFaces(hs(ih), ws(iw), .false.)
+            call gasFaces(hs(ih), ws(iw), .true.)
             if (iw == 1) call shearedNode(hs(ih))
         enddo
         call nodes3D(ws(iw))
@@ -65,25 +71,33 @@ contains
 
     !> The face rule over the nc cells of verts (cell indices idx): the position in the list of the cell chosen, 0 when
     !  no cell holds p; dists returns each cell's centre distance.
-    integer function choose(p, v, nc, idx, verts, is2D, dists)
+    integer function choose(p, v, nc, idx, verts, is2D, dists, vg)
         integer,      intent(in)  :: nc, idx(3, nc)
         real(real64), intent(in)  :: p(3), v(3), verts(:,:,:)
         logical,      intent(in)  :: is2D
         real(real64), intent(out) :: dists(nc)
+        real(real64), optional, intent(in) :: vg(3)   !> the gas velocity at p
         integer      :: m, n, cand(3, nc), c(3), pos(nc)
-        logical      :: held, near, notOut(nc), nout
-        real(real64) :: d, tol, dist(nc), tolS
+        logical      :: held, near, notOut(nc), nout, tg, tang(nc), notG(nc)
+        real(real64) :: d, tol, dist(nc), tolS, g(3)
 
         n = 0; tolS = 0._real64; choose = 0
+        g = 0._real64
+        if (present(vg)) g = vg
         do m = 1, nc
-            call dualTieState(p, v, idx(:, m), HI, verts(:, :, m), is2D, held, near, nout, d, tol)
+            call dualTieState(p, v, idx(:, m), HI, verts(:, :, m), is2D, held, near, nout, d, tol, vg=g, tang=tg, &
+                              notOutG=notG(n + 1))
             dists(m) = d
             if (.not. held) cycle
-            n = n + 1; cand(:, n) = idx(:, m); notOut(n) = nout; dist(n) = d; pos(n) = m
+            n = n + 1; cand(:, n) = idx(:, m); notOut(n) = nout; dist(n) = d; pos(n) = m; tang(n) = tg
             tolS = max(tolS, tol)
         enddo
         if (n == 0) return
-        c = pickTie(n, cand(:, 1:n), notOut(1:n), dist(1:n), tolS)
+        if (present(vg) .and. n > 1 .and. any(tang(1:n))) then
+            c = pickTie(n, cand(:, 1:n), notOut(1:n), dist(1:n), tolS, notG(1:n))
+        else
+            c = pickTie(n, cand(:, 1:n), notOut(1:n), dist(1:n), tolS)
+        endif
         do m = 1, n
             if (all(cand(:, m) == c)) choose = pos(m)
         enddo
@@ -246,6 +260,66 @@ contains
         enddo
         call verdict('R3', h, w, bad, ntry)
     end subroutine nodes3D
+
+    !> V at edge h, the upper cell w times as wide: two boxes (is2D false) or two quads sharing a face, the point on
+    !  it moving along it or at rest, the gas velocity deciding.
+    subroutine gasFaces(h, w, is2D)
+        real(real64), intent(in) :: h, w
+        logical,      intent(in) :: is2D
+        real(real64) :: M(3,3), Xc(3), V(3, 8, 2), p(3), vp(3), vgas(3), nrm(3), dd(2), th
+        integer :: ir, s, c, bad, want, got, nv
+        integer, parameter :: IDX3(3, 2) = reshape([2,2,2, 3,2,2], [3, 2]), IDX2(3, 2) = reshape([2,2,1, 3,2,1], [3, 2])
+        integer, parameter :: QC(2, 4) = reshape([0,0, 1,0, 1,1, 0,1], [2, 4])
+
+        bad = 0; nv = merge(4, 8, is2D)
+        do ir = 1, NROT
+            if (is2D) then
+                th = 6.283185307179586_real64*uniform()
+                M = 0._real64
+                M(1,:) = [cos(th), -sin(th), 0._real64]; M(2,:) = [sin(th), cos(th), 0._real64]; M(3,3) = 1._real64
+                Xc = [X0*(0.5_real64 + uniform()), X0*(0.5_real64 + uniform()), 0._real64]
+                do c = 1, 4
+                    V(:, c, 1) = place(M, Xc, [QC(1, c)*h, QC(2, c)*h, 0._real64])
+                    V(:, c, 2) = place(M, Xc, [h + QC(1, c)*w*h, QC(2, c)*h, 0._real64])
+                enddo
+            else
+                call rotation(M)
+                Xc = X0*[0.5_real64 + uniform(), 0.5_real64 + uniform(), 0.5_real64 + uniform()]
+                do c = 1, 8
+                    V(:, c, 1) = place(M, Xc, [CORN(1, c)*h, CORN(2, c)*h, CORN(3, c)*h])
+                    V(:, c, 2) = place(M, Xc, [h + CORN(1, c)*w*h, CORN(2, c)*h, CORN(3, c)*h])
+                enddo
+            endif
+            nrm = M(:,1)
+            do s = 1, NPTS/10
+                if (is2D) then
+                    p = V(:, 2, 1) + (0.01_real64 + 0.98_real64*uniform())*(V(:, 3, 1) - V(:, 2, 1))
+                    vp = M(:,2)*(uniform() - 0.5_real64)
+                else
+                    p = place(M, Xc, [h, (0.01_real64 + 0.98_real64*uniform())*h, (0.01_real64 + 0.98_real64*uniform())*h])
+                    vp = M(:,2)*(uniform() - 0.5_real64) + M(:,3)*(uniform() - 0.5_real64)
+                endif
+                if (uniform() < 0.5_real64) vp = 0._real64
+                if (uniform() < 0.1_real64) then
+                    vgas = M(:,2)*(uniform() - 0.5_real64)
+                    want = merge(1, 2, w == 1._real64)
+                else
+                    do
+                        vgas = [gauss(), gauss(), merge(0._real64, gauss(), is2D)]
+                        if (abs(dot_product(vgas, nrm)) > 1.e-5_real64*norm2(vgas)) exit
+                    enddo
+                    want = merge(2, 1, dot_product(vgas, nrm) > 0._real64)
+                endif
+                if (is2D) then
+                    got = choose(p, vp, 2, IDX2, V(:, 1:nv, :), .true., dd, vgas)
+                else
+                    got = choose(p, vp, 2, IDX3, V(:, 1:nv, :), .false., dd, vgas)
+                endif
+                if (got /= want) bad = bad + 1
+            enddo
+        enddo
+        call verdict(merge('V2', 'V3', is2D), h, w, bad, NROT*(NPTS/10))
+    end subroutine gasFaces
 
     !> I at edge h, the upper cell w times as wide: the interpolation of both cells at points of their shared face.
     subroutine interpFaces(h, w)
