@@ -150,8 +150,11 @@ contains
     !  n the outward normal, tauV = tol / |diagonal|: the band's relative size, above the rounding of a normal built
     !  from the nodes) --; dist -- from the cell's centre, the mean of its nodes (local coordinates 1/2 of the
     !  interpolation), to the point the interpolation samples (tieSample); tang -- one of those faces has v with no
-    !  normal component (|v.n| <= tauV |v||n|) --; notOutG -- the gas velocity vg leaves through none of those faces.
-    subroutine dualTieState(pt, v, c, hi, vertices, is2D, held, near, notOut, dist, tol, vg, tang, notOutG)
+    !  normal component (|v.n| <= tauV |v||n|) --; notOutG -- the gas velocity vg leaves through none of those faces;
+    !  nearF -- per face (1-6: -x, +x, -y, +y, -z, +z) whether pt is near it; tauOut, nTan(:,1:mTan) -- tauV and the
+    !  normals of the faces pt lies on that v has no component across (those notOutG tests).
+    subroutine dualTieState(pt, v, c, hi, vertices, is2D, held, near, notOut, dist, tol, vg, tang, notOutG, nearF, &
+                            tauOut, nTan, mTan)
       use IGLOO_VectorModule, only: normal2D
       implicit none
       real(R8), intent(in)  :: pt(3), v(3), vertices(:,:)
@@ -160,7 +163,9 @@ contains
       logical,  intent(out) :: held, near, notOut
       real(R8), intent(out) :: dist, tol
       real(R8), optional, intent(in)  :: vg(3)
-      logical,  optional, intent(out) :: tang, notOutG
+      logical,  optional, intent(out) :: tang, notOutG, nearF(6)
+      real(R8), optional, intent(out) :: tauOut, nTan(3,6)
+      integer,  optional, intent(out) :: mTan
       real(R8), parameter :: nearBand = 1024._R8
       real(R8) :: norms(3,2,6), cents(3,2,6), n(3), d, centre(3), tauV, vn
       logical  :: degen(2,6)
@@ -181,8 +186,11 @@ contains
       near = .false.; notOut = .true.
       if (present(tang)) tang = .false.
       if (present(notOutG)) notOutG = .true.
+      if (present(nearF)) nearF = .false.
+      if (present(mTan)) mTan = 0
       if (.not. held) return
       tauV = tol/max(norm2(vertices(:,merge(3, 7, is2D)) - vertices(:,1)), tiny(1._R8))
+      if (present(tauOut)) tauOut = tauV
       do e = 1, merge(4, 6, is2D)
         if (is2D) then
           f = faceMap2D(e)
@@ -202,12 +210,16 @@ contains
         if (mod(f,2) == 0 .and. c(q) >= hi(q)) cycle
         if (d > nearBand*tol) cycle
         near = .true.
+        if (present(nearF)) nearF(f) = .true.
         if (d > tol) cycle
         vn = dot_product(v, n)
         if (vn > tauV*norm2(v)*norm2(n)) then
           notOut = .false.
         elseif (vn >= -tauV*norm2(v)*norm2(n)) then
           if (present(tang)) tang = .true.
+          if (present(mTan)) then
+            mTan = mTan + 1; nTan(:,mTan) = n
+          endif
           if (present(vg) .and. present(notOutG)) then
             if (dot_product(vg, n) > tauV*norm2(vg)*norm2(n)) notOutG = .false.
           endif

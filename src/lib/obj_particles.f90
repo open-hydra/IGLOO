@@ -810,7 +810,7 @@ contains
         if (p(3)<minval(verts(3,1:nv))-pad .or. p(3)>maxval(verts(3,1:nv))+pad) return
       endif
       if (rule) then
-        call ruleDualCell(blk, p, vel, [ci,cj,ck], held, c)
+        call ruleDualCell(blk, p, vel, [ci,cj,ck], held, c, verts(:,1:nv))
         if (held) then
           found = c
           searchInBlock = .true.
@@ -1073,7 +1073,7 @@ contains
   !  unless two holders lie two indices apart (a degenerate cell) or c0 holds p farther than 1024 bands from its faces
   !  while another cell holds it too. Where v has no component across a face p lies on, the gas velocity at p decides next: the
   !  integration's interpolation in the lowest-index cell of the set (continuous across the faces).
-  subroutine ruleDualCell(blk, p, v, c0, held, c)
+  subroutine ruleDualCell(blk, p, v, c0, held, c, verts0)
     use IGLOO_variables,  only: mesh2D
     use IGLOO_data_block, only: obj_block, obj_flowblock
     use Lib_Equations,    only: interp2ndOrder, sampleGas2D
@@ -1083,28 +1083,42 @@ contains
     integer,          intent(in)  :: c0(3)
     logical,          intent(out) :: held
     integer,          intent(out) :: c(3)
+    real(R8), optional, intent(in) :: verts0(:,:)   !> c0's nodes, when the caller has them
     integer, parameter :: NGV = 10   !> the rows gasProperties fills; the velocity is 2:4
-    integer  :: hi(3), cand(3,27), n, nv, di, dj, dk, cc(3), m, m0
+    integer  :: hi(3), cand(3,27), n, nv, di, dj, dk, cc(3), m, m0, lo(3), up(3), e, mt, mt0, mtc(27)
     real(R8) :: verts(3,8), vc(3,8,27), dist(27), d, tolc, tolS, gn(NGV,8), gp(NGV), xi(3), vg(3)
-    logical  :: near, nout, hc, notOut(27), tg, tang(27), notG(27), gasOn
+    real(R8) :: d0, tolc0, tau, tau0, tauc(27), nt(3,6), nt0(3,6), ntc(3,6,27), v0(3,8)
+    logical  :: near, nout, hc, notOut(27), tg, tang(27), notG(27), gasOn, nf(6), nout0, tg0
 
     c  = c0
     hi = [blk%Nx, blk%Ny, blk%Nz] + 1
     nv = merge(4, 8, mesh2D)
-    call blk%getVertices(c0, verts(:,1:nv), mesh2D)
-    call dualTieState(p, v, c0, hi, verts(:,1:nv), mesh2D, held, near, nout, d, tolc)
+    if (present(verts0)) then; verts(:,1:nv) = verts0(:,1:nv)
+    else; call blk%getVertices(c0, verts(:,1:nv), mesh2D); endif
+    call dualTieState(p, v, c0, hi, verts(:,1:nv), mesh2D, held, near, nout0, d0, tolc0, tang=tg0, nearF=nf, &
+                      tauOut=tau0, nTan=nt0, mTan=mt0)
     if (.not. (held .and. near)) return
+    v0(:,1:nv) = verts(:,1:nv)
+    !> only the neighbours across the faces p is near can hold it too
+    lo = merge(-1, 0, nf(1:5:2)); up = merge(1, 0, nf(2:6:2))
     n = 0; tolS = 0._R8
-    do dk = merge(0, -1, mesh2D), merge(0, 1, mesh2D)
-      do dj = -1, 1
-        do di = -1, 1
+    do dk = lo(3), up(3)
+      do dj = lo(2), up(2)
+        do di = lo(1), up(1)
           cc = c0 + [di, dj, dk]
           if (any(cc < 1) .or. any(cc > hi)) cycle
-          call blk%getVertices(cc, verts(:,1:nv), mesh2D)
-          call dualTieState(p, v, cc, hi, verts(:,1:nv), mesh2D, hc, near, nout, d, tolc, tang=tg)
+          if (all(cc == c0)) then
+            !> c0's state from the call above
+            hc = .true.; nout = nout0; d = d0; tolc = tolc0; tg = tg0; tau = tau0; mt = mt0; nt = nt0
+            verts(:,1:nv) = v0(:,1:nv)
+          else
+            call blk%getVertices(cc, verts(:,1:nv), mesh2D)
+            call dualTieState(p, v, cc, hi, verts(:,1:nv), mesh2D, hc, near, nout, d, tolc, tang=tg, &
+                              tauOut=tau, nTan=nt, mTan=mt)
+          endif
           if (.not. hc) cycle
           n = n + 1; cand(:,n) = cc; notOut(n) = nout; dist(n) = d; tolS = max(tolS, tolc); tang(n) = tg
-          vc(:,1:nv,n) = verts(:,1:nv)
+          vc(:,1:nv,n) = verts(:,1:nv); tauc(n) = tau; mtc(n) = mt; ntc(:,1:mt,n) = nt(:,1:mt)
         end do
       end do
     end do
@@ -1129,8 +1143,12 @@ contains
       end select
     endif
     if (gasOn) then
+      !> dualTieState's test of the gas velocity on the faces each cell found tangential
       do m = 1, n
-        call dualTieState(p, v, cand(:,m), hi, vc(:,1:nv,m), mesh2D, hc, near, nout, d, tolc, vg=vg, notOutG=notG(m))
+        notG(m) = .true.
+        do e = 1, mtc(m)
+          if (dot_product(vg, ntc(:,e,m)) > tauc(m)*norm2(vg)*norm2(ntc(:,e,m))) notG(m) = .false.
+        end do
       end do
       c = pickTie(n, cand(:,1:n), notOut(1:n), dist(1:n), tolS, notG(1:n))
     else
@@ -1192,7 +1210,7 @@ contains
 
             call gasblock%getVertices([ci, cj, ck], verts, mesh2D)
             if (pass == 1) then
-              call ruleDualCell(gasblock, p, v, [ci, cj, ck], held, c)
+              call ruleDualCell(gasblock, p, v, [ci, cj, ck], held, c, verts)
               if (held) then
                 self%igas = c
                 return
