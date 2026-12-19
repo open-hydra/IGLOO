@@ -128,8 +128,9 @@ contains
   !  smallest over the cells parcels load (gas order 2: the cells of their dual cells), rate_c the larger of the slip
   !  and the heat bound; huge(1._R8) when no parcel bounds it. Writes the offer record and, between steps, part%igas.
   real(R8) function next_step(igloo, nStages) result(dt)
-    use IGLOO_variables, only: timeAccurate, stepTol, nb, ord2, mesh2D
-    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
+    use IGLOO_variables,  only: timeAccurate, stepTol, nb, ord2, mesh2D
+    use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root
+    use IGLOO_data_block, only: fillGhostPartners
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     real(R8), allocatable :: rt(:,:)
@@ -161,6 +162,13 @@ contains
     enddo
     !> no step in progress: the parcels are at the start of the step this offer is for
     fresh = igloo%taStage == 0
+    !> the ghost ring from the interior, as each stage takes it: the face rule's gas velocity reads it
+    if (ord2 .and. fresh) then
+      do b = 1, nb
+        call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
+      enddo
+      call fillGhostPartners(igloo%gasblock, igloo%geoblock)
+    endif
     reMax = -1._R8; maMax = 0._R8; trMax = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
