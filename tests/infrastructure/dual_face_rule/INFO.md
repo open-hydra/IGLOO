@@ -27,6 +27,7 @@ Cells 50–150 m from the origin, rotated at random, their nodes computed once a
 | T | witness (R1's equal boxes): the two centre distances differ in floating point for some point — the tolerance, not exact equality, decides | 599995 points |
 | V | R1's boxes and R2's quads, h and widths as R1, 200 orientations × 100 points of the face moving along it or at rest, the gas velocity at least 1e-5 off the face in nine points of ten: the cell the gas points into; else (the gas along the face too) R1's answer | GREEN, 0 of 20000 at every edge and width, 3D and 2D |
 | I | the gas interpolation on a shared face: random node values (the face's nodes shared), `interp2ndOrder` in two boxes and `interp2ndOrder2D` in two quads at the R1/R2 points, equal to 4 × (the tolerance / h) × the node values' range plus round-off; non-vacuous: the two cells' first nodes differ by more than that on at least half the points | GREEN, 0 apart in 3D and in 2D; first nodes apart on every point |
+| N | a point that is not finite: every centre distance NaN, three cells, with and without the gas level: the lowest-index cell | GREEN, (5, 5, 5) both |
 
 ## RED
 
@@ -36,6 +37,8 @@ Cells 50–150 m from the origin, rotated at random, their nodes computed once a
 - **Level 2 removed from `pickTie`** (the distance selection skipped): the graded legs of R1 and R2 fail on the
   points that move along the face or rest, and R3's graded leg on its zero-component axes: R1 20098 to 20226 and R2 19958 to 19981 of 200000,
   R3 3800 of 5400.
+- **No guard on the distance level** (`sel = sel .and. dist <= dmin + tol` whatever it leaves): N fails, both
+  choices the indices `huge(1)` (2147483647), outside the block.
 - **Exact equality in place of the tolerance** (`dist <= dmin`): the equal-width legs of R1, R2 and R3 fail where the
   bits put the upper centre nearer: R1 9362 to 9870 and R2 9920 to 10404 of 200000, R3 2312 of 5400.
 - **The gas level removed** (`pickTie` without `notOutG`): V fails where the gas points to the side the distance

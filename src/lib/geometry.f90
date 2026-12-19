@@ -218,7 +218,8 @@ contains
     !> The face rule's choice among the n dual cells cand that hold a point: those its velocity leaves through none of
     !  the faces it lies on (notOut; all n when none), then those the gas velocity leaves through none of the faces
     !  the velocity has no component across (notOutG, when given; unchanged when none), then those whose centre is
-    !  nearest (dist) to within tol, then the lowest index, k before j before i (the storage order).
+    !  nearest (dist) to within tol (all of them when none is), then the lowest index, k before j before i (the storage
+    !  order): always one of cand.
     pure function pickTie(n, cand, notOut, dist, tol, notOutG) result(c)
       implicit none
       integer,  intent(in) :: n, cand(3,n)
@@ -235,7 +236,8 @@ contains
         if (any(sel .and. notOutG)) sel = sel .and. notOutG
       endif
       dmin = minval(dist, mask=sel)
-      sel = sel .and. dist <= dmin + tol
+      !> none within tol of the nearest (distances not finite): the set as the velocity levels left it
+      if (any(sel .and. dist <= dmin + tol)) sel = sel .and. dist <= dmin + tol
       c = huge(1)
       do m = 1, n
         if (.not. sel(m)) cycle

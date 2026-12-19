@@ -28,8 +28,11 @@ program test_dual_face_rule
     !       nodes shared), interp2ndOrder in two boxes, interp2ndOrder2D in two quads, at the R1/R2 points: equal to
     !       4 x (the band / h) x the node values' range -- the Newton inverse stops within the band -- plus round-off;
     !       non-vacuous: the two cells' first nodes (an injection at the first node) differ by more than that on every point
+    !   N   a point that is not finite (every centre distance NaN), with and without the gas level: the lowest index of
+    !       the cells, never an index outside them
     !
     use, intrinsic :: iso_fortran_env, only: real64
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
     use IGLOO_RayFaceIntersection3D, only: dualTieState, pickTie, isPointInsideQuadrilateral, hexTol
     use Lib_Equations, only: interp2ndOrder, interp2ndOrder2D
     implicit none
@@ -58,6 +61,7 @@ program test_dual_face_rule
     call witness('W: the strict 2D edge test, points of a shared edge in neither or both quads', nwit)
     call witness('T: equal boxes, centre distances not equal in floating point', nneq)
     call witness('G: sheared nodes whose two x-faces decide apart', nsplit)
+    call nanPoint()
 
     print '(a)', ''
     if (nfail == 0) then
@@ -377,6 +381,25 @@ contains
             nfail = nfail + 1
         endif
     end subroutine interpFaces
+
+    !> N: every centre distance NaN (a point that is not finite): one of the cells, the lowest index
+    subroutine nanPoint()
+        integer :: cand(3, 3), c(3), cg(3), bad
+        logical :: notOut(3), notG(3)
+        real(real64) :: dist(3)
+        cand = reshape([5,5,6, 6,5,5, 5,5,5], [3, 3])
+        notOut = .true.; notG = .true.
+        dist = ieee_value(1._real64, ieee_quiet_nan)
+        c = pickTie(3, cand, notOut, dist, 1.e-9_real64)
+        cg = pickTie(3, cand, notOut, dist, 1.e-9_real64, notG)
+        bad = count([any(c /= [5,5,5]), any(cg /= [5,5,5])])
+        print '(a,3(1x,i0),a,3(1x,i0))', '  N  every centre distance NaN: cell', c, '; with the gas level', cg
+        if (bad > 0) then
+            nfail = nfail + 1
+            print '(a,i0,a)', '  [FAIL] N: ', bad, ' choice(s) not the lowest-index cell (5, 5, 5)'
+        endif
+    end subroutine nanPoint
+
 
     subroutine verdict(tag, h, w, bad, ntot)
         character(*), intent(in) :: tag
