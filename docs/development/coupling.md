@@ -326,7 +326,7 @@ loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `
 | `logical function time_accurate(igloo)` | `igloo` in | the key |
 | `subroutine set_time(igloo, time)` | inout, in | the run's simulation time [s] before the first step: the clock, and the time of every parcel a text population gave |
 | `real(R8) function run_time(igloo)` | in | the run's clock [s]: every live parcel's time |
-| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer and, between steps at `gas-order = 2`, the dual cell each parcel's first stage then uses |
+| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer and, between steps at `gas-order = 2`, the dual cell each parcel's first stage then uses; inside a step (after a stage) it rates each parcel at its stage state, in the cell the next stage locates that state in |
 | `subroutine give_step(igloo, dt, why)` | inout, in, `character(:), allocatable` out | takes `dt` for the next step, `why = ''`, or says why not |
 | `subroutine Shared_Step_Begin(igloo, nStages)` | inout, in | starts the step `give_step` took |
 | `subroutine Shared_Step_Stage(igloo, k)` | inout, in | stage `k`: every parcel's rates at the stage's input state against the gas handed last, their deposit, the parcels' new state |
