@@ -997,6 +997,11 @@ contains
                 kid%igas    = src%igas
                 kid%igasOld = src%igas
                 kid%xi0     = 0.5_R8
+                !> at gas order 2 the dual cell of the face rule at the child's own position and velocity
+                if (ord2) then
+                  call kid%findDualCell(self%gasblock(src%ipos(1)), seed=src%igas)
+                  kid%igasOld = kid%igas
+                endif
                 !> fresh trajectory bookkeeping
                 kid%Ncell = 0; kid%gone = .false.; kid%wasin = .false.; kid%angle = 0._R8
                 kid%lost  = .false.; kid%exitCode = 0; kid%exitCell = 0
@@ -1086,7 +1091,8 @@ contains
           call ps_end()
           !> The residues of this group's parcels join its carried material's group, on this rank.
           if (gr%resOn) call drainResidues(self%material(gr%carriedID)%group(1), gr, &
-                                           self%material(gr%carriedID)%hTab, self%material(gr%carriedID)%rhoTab)
+                                           self%material(gr%carriedID)%hTab, self%material(gr%carriedID)%rhoTab, &
+                                           self%gasblock)
           call tm_phase(TM_SOLVE)
         endif
         end associate group
@@ -1506,13 +1512,15 @@ contains
 
   !> The residue records of a burning group's parcels become parcels of its carried material's group pg
   !  (rank-local; hTab, rhoTab the carried material's tables): the particle array grows, the new range is set up and
-  !  each takes its birth state; ID = resBase + the parent's ID.
-  subroutine drainResidues(pg, gr, hTab, rhoTab)
+  !  each takes its birth state; ID = resBase + the parent's ID. At gas order 2 each finds its gas dual cell.
+  subroutine drainResidues(pg, gr, hTab, rhoTab, gasblock)
     use IGLOO_data_phases, only: obj_group, birthParcel
+    use IGLOO_variables,   only: ord2
     implicit none
-    type(obj_group), intent(inout) :: pg
-    type(obj_group), intent(inout) :: gr
-    real(R8),        intent(in)    :: hTab(:), rhoTab(:)
+    type(obj_group),     intent(inout) :: pg
+    type(obj_group),     intent(inout) :: gr
+    real(R8),            intent(in)    :: hTab(:), rhoTab(:)
+    type(obj_flowblock), intent(in)    :: gasblock(:)
     integer :: ip, e, k, nNew, start, nEnd
 
     nNew = 0
@@ -1531,6 +1539,10 @@ contains
         k = k + 1
         call birthParcel(pg%particle(k), gr%resid(ip)%item(e), gr%resBase + gr%resid(ip)%item(e)%parent, gr%dRes, &
                          hTab, rhoTab)
+        if (ord2) then
+          call pg%particle(k)%findDualCell(gasblock(gr%resid(ip)%item(e)%ipos(1)), seed=gr%resid(ip)%item(e)%igas)
+          pg%particle(k)%igasOld = pg%particle(k)%igas
+        endif
       enddo
     enddo
     pg%nparticles = nEnd

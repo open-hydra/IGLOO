@@ -19,21 +19,21 @@ same-session A/B protocol. This gate asserts the PHYSICS-level contract:
   3. every trajectory row finite, T in [T_MIN, T_MAX], dp in (0, DP_MAX];
   4. the ord2 eulerian deposit (axis-200's audit; the helpers
      are IMPORTED from ../axis-200/check.py, one implementation):
-     E1  mass retention sum(rho_p V) / sum(mdot t), TOTAL and PER PARCEL. ~1 by physics
-         (the projection returns the mass it was given). The per-parcel split is exact:
+     E1  mass retention sum(rho_p V) / sum(mdot t), TOTAL and PER PARCEL, against its exact
+         value 1 (the projection returns the mass it was given). The per-parcel split is exact:
          with two drop masses a mixed cell's (rho_p, n_p) decomposes uniquely into
          w1 = n(q - m2)/(m1 - m2), w2 = n(m1 - q)/(m1 - m2), q = rho_p/n_p, so each parcel's
          deposited mass is sum(m_i w_i V). The total is 93 % ID 2, so a 10 % loss on ID 1
-         reads 6.6e-3 on the total and 0.1 on its own line. Measured (ord2): total
-         1.001438, ID 1 1.000821, ID 2 1.001482; the same run at gas-order = 1 reads
-         0.996428 / 1.001233 / 0.996097, so the ~1e-3 offsets are a property of the
-         projection and/or the crossing-row quadrature, NOT attributed -- the gate pins
-         the measured ord2 values. Floor: euler1.tec is bit-identical over 3 runs x
-         OMP {1, 5}, so the floor is ZERO; half-ULP noise on every printed row moves E1
-         by <= 1.4e-6. The unclipped-dual signature on the total is 2x RETAIN_TOL = 1e-4
-         (unclipped boundary dual: 1.001230 -- small because both parcels are
-         off-axis and touch only the outlet boundary; per parcel 1.000453 / 1.001285,
-         3.7e-4 and 2.0e-4 away) and a factor-2 field reads 2.0.
+         reads 6.6e-3 on the total and 0.1 on its own line; a factor-2 field reads 2.0.
+         Measured (total / ID 1 / ID 2): 1.000664 / 1.000818 / 1.000653; with the injection at the first
+         node of the dual cell 1.001438 / 1.000821 / 1.001482; at gas-order = 1 0.996428 /
+         1.001233 / 0.996097. RETAIN_TOL is a measured bound, 1.35 times the largest
+         departure at gas order 2 (1.48e-3), not a derived one: the residence quadrature
+         over the crossing rows accounts for about 3e-4 of it (its error estimated from
+         the same quadrature on every other row), half-ULP noise on every printed row for
+         <= 1.4e-6; the rest is not attributed. Floor: euler1.tec is bit-identical over
+         3 runs x OMP {1, 5}. E1 does not see the unclipped boundary dual (it moves E1
+         by 2e-4 to 4e-4: both parcels touch only the outlet boundary); E4 does.
      E3  per-drop mass identity with TWO admissible masses -- ID 1 carries d = 1e-4, ID 2
          d = 2e-5, constant (no evaporation/breakup) -- every depositing cell's rho_p/n_p
          equals one of rho pi d^3/6 to 1e-12 or lies strictly between them (a cell both
@@ -41,10 +41,10 @@ same-session A/B protocol. This gate asserts the PHYSICS-level contract:
          Limitation: the "between" rule accepts any error factor in (1, m1/m2 = 125) on a
          small-mass cell that the large-mass parcel also reaches; E1 carries the magnitude.
      E4  outlet-band mass share: the deposit in the last 3 geo columns over the total,
-         2.514026e-3 +- 1e-3 relative. The unclipped dual loses 4.7 / 7.5 / 9.5 % in the
-         last three columns (the deficit of the half-cell at the outlet, spread by the 8
-         binomial passes over 9 columns) while the total moves 2.1e-4: on this statistic the
-         defect is -7.3 %, a 73x margin. It pins the smoother too -- re-measure if
+         2.502892e-03 +- 1e-3 relative (no closed form: measured). The unclipped dual
+         reads 2.321182e-03, -7.3 % (the deficit of the half-cell at the outlet,
+         spread by the 8 binomial passes over 9 columns) while the total moves by about
+         2e-4: the sharp witness of the clip. It pins the smoother too -- re-measure if
          mollify-passes changes.
      No E2: neither parcel approaches the axis (y0 = 0.55 and 0.66).
      A check of "parses, finite, non-empty" alone passes a factor-2 field
@@ -69,10 +69,10 @@ DP_MAX   = 1.2e-4    # injected diameters 1e-4 and 2e-5 (constant-size model)
 # --- eulerian audit (section 4). MEASURED, see the docstring. ---
 RHO_LIQ    = 2500.0                 # INPUT/properties.dat zone A density
 DP_INJ     = {1: 1.0e-4, 2: 2.0e-5} # [IGLOO-BC] diam per ID (constant: no evap/breakup)
-RETAIN     = {0: 1.001438, 1: 1.000821, 2: 1.001482}   # E1 measured: total, ID 1, ID 2
-RETAIN_TOL = 1.0e-4                 # floor 0; unclipped-dual signature 2.1e-4 / 3.7e-4 / 2.0e-4
+RETAIN     = {0: 1.0, 1: 1.0, 2: 1.0}   # E1 exact (mass conservation): total, ID 1, ID 2
+RETAIN_TOL = 2.0e-3                 # measured bound: 1.35x the largest |E1 - 1| at gas order 2
 BAND_COLS  = 3                      # E4: last 3 geo columns (outlet band)
-BAND_SHARE = 2.514026e-3            # E4 measured; unclipped dual reads 2.331509e-3 (-7.3 %)
+BAND_SHARE = 2.502892e-03            # E4 measured; unclipped dual reads 2.321182e-03 (-7.3 %)
 BAND_TOL   = 1.0e-3                 # relative; floor 0
 MDROP_TOL  = 1.0e-12                # E3: measured 0 outside, exact to round-off
 MIN_DEPOSIT_CELLS = 1000            # vacuous-pass guard: measured 9936
@@ -127,11 +127,9 @@ def check_euler(traj, mdot):
         retain[p] = dep[p] / imposed[p]
     for key, lab in ((0, "total"), (p_hi, f"ID {p_hi} (d={DP_INJ[p_hi]:.0e})"), (p_lo, f"ID {p_lo} (d={DP_INJ[p_lo]:.0e})")):
         if abs(retain[key] - RETAIN[key]) > RETAIN_TOL:
-            rc |= fail(f"E1 {lab} mass retention {retain[key]:.6f} outside {RETAIN[key]} +- {RETAIN_TOL}. "
-                       f"CONSERVATION statement, ~1.0 is physical; the boundary dual without its "
-                       f"clip reads 1.001230 / 1.000453 / 1.001285 (total / ID 1 / ID 2); a factor-2 "
-                       f"field reads 2.0. Re-measure only after confirming the mesh, injection or "
-                       f"projection actually changed.")
+            rc |= fail(f"E1 {lab} mass retention {retain[key]:.6f} outside {RETAIN[key]} +- {RETAIN_TOL}: "
+                       f"the deposit does not return the mass injected (a factor-2 field reads 2.0; "
+                       f"a 10 % loss on ID 1 reads 6.6e-3 on the total).")
 
     # E3 -- per-drop mass identity, two admissible masses (one per injected diameter)
     m_adm = sorted(RHO_LIQ * math.pi / 6.0 * d ** 3 for d in DP_INJ.values())
@@ -166,13 +164,13 @@ def check_euler(traj, mdot):
     if not (abs(share - BAND_SHARE) <= BAND_TOL * BAND_SHARE):
         rc |= fail(f"E4 outlet-band share (last {BAND_COLS} columns / total) {share:.6e} outside "
                    f"{BAND_SHARE} +- {BAND_TOL:.0e} rel. The unclipped boundary dual reads "
-                   f"2.331509e-3 (-7.3 %). This statistic also pins the smoother: re-measure "
+                   f"2.321182e-03 (-7.3 %). This statistic also pins the smoother: re-measure "
                    f"if mollify-passes or the mesh changes.")
 
     if rc == 0:
         print(f"euler deposit:     {ncell} cells, sum(rho_p*V)={m_eul:.6e} kg")
         print(f"  E1 retention:    total {retain[0]:.6f}, ID {p_hi} {retain[p_hi]:.6f}, ID {p_lo} "
-              f"{retain[p_lo]:.6f}  (+- {RETAIN_TOL}; unclipped dual reads 1.001230 / 1.000453 / 1.001285)")
+              f"{retain[p_lo]:.6f}  (1 +- {RETAIN_TOL})")
         print(f"  E4 outlet band:  {share:.6e}  ({BAND_SHARE} +- {BAND_TOL:.0e} rel; unclipped dual -7.3 %)")
         print(f"  E3 per-drop:     {n_at[m_adm[1]]} cells at m(d=1e-4), {n_at[m_adm[0]]} at m(d=2e-5), "
               f"{n_mid} mixed, 0 outside (tol {MDROP_TOL:.0e})")

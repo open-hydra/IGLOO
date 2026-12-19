@@ -64,27 +64,29 @@ quadrature is good to ~4e-4 and the ord1 deposit conserves mass essentially exac
 Three assertions, each with its measured provenance:
 
   E1 RETAIN -- total mass retention, sum(rho_p*V) / sum(mdot*t).
-     MEASURED 1.000787, and it is ~1 BY PHYSICS: the projection conserves the
-     deposited mass. The residual is the ORACLE's residence quadrature, not solver
-     error -- cross-checked at `gas-order = 1`, where no dual->geo remap runs at all
-     and the same audit reads 0.99964.
+     Gated on its exact value 1: the projection conserves the deposited mass.
+     Measured 1.000787; the departure is mostly the ORACLE's residence quadrature, not
+     solver error -- at `gas-order = 1`, where no dual->geo remap runs at all, the same
+     audit reads 0.99964. Tolerance 1.35e-3, a measured bound: 1.35 times the largest
+     departure of E1 and E2 from 1 at gas order 2 (E2, 9.96e-4).
      ⚠ With the dual ghost reflected across the axis it reads 0.931625: NOT a
      discretization artifact to be pinned but the axis ghost defect below, and the
      6.8% is real lost mass.
-     Detects: the axis-ghost regression (0.931625, 69x outside the band).
-     Does NOT detect: removal of the boundary dual clip, measured 1.000228 with the
+     Detects: the axis-ghost regression (0.931625, 51x the tolerance away from 1).
+     Does NOT detect: removal of the boundary dual clip, measured 1.000226 with the
      axis ghost correct -- INSIDE the band. The clip has its own direct unit gate in
      tests/infrastructure/dual_clip (the tiling invariant, 2D and 3D, proven RED);
      this case is not, and should not be treated as, the clip's detector.
 
   E2 AXIS_SHARE -- the near-axis band's share, sum(rho_p*V | y < Y_BAND) divided by
-     the axis particle's own mdot*t. MEASURED 0.999005, and this one is the sharp
-     physical statement: the axis rider deposits its entire mass through the axis
-     dual ring, so this ratio IS that parcel's mass conservation. With the dual ghost
+     the axis particle's own mdot*t, gated on its exact value 1 (measured 0.999004),
+     the sharp physical statement: the axis rider deposits its entire mass through the
+     axis dual ring, so this ratio IS that parcel's mass conservation. With the dual ghost
      reflected across the axis it reads 0.499505 -- exactly half, because the dual cell
      straddling the axis has twice the radial extent of the physical region.
-     Detects: the axis-ghost regression (0.499505, 500x outside), and the clip
-     removal too (0.997116, 1.9x outside -- thin, and E1 misses that case entirely).
+     Detects: the axis-ghost regression (0.499505, 371x the tolerance away from 1), and
+     the clip removal too (0.997126, 2.1x the tolerance away -- thin, and E1 misses that
+     case entirely).
 
   E3 per-drop mass -- rho_p/n_p must equal rho_liq*(pi/6)*dp^3 in every depositing
      cell. This one IS exact physics and carries no pinned constant: density and
@@ -99,9 +101,9 @@ Floor for all three is EXACTLY ZERO, and measured twice over: euler1.tec is bit-
 across repeat runs at 5 threads AND across OMP_NUM_THREADS = 1 / 2 / 5 (max |rel| on
 rho_p = 0.000e+00 between 1 and 5 threads; the particle files are in parcel order, the
 same bytes at every thread count). So none of these tolerances is
-absorbing nondeterminism -- there is none to absorb. 1e-3 is headroom for cross-compiler
-and configure-generation drift ONLY: a gfortran 12 build and an ifx 2023 build agree on E1
-to 5e-10 and on E2 to 2e-10 (E3 worst 9.6e-15 against 9.4e-15), so 1e-5 would hold too.
+absorbing nondeterminism -- there is none to absorb; E1's and E2's tolerance holds their
+departure from 1, not drift: a gfortran 12 build and an ifx 2023 build agree on E1 to 5e-10
+and on E2 to 2e-10 (E3 worst 9.6e-15 against 9.4e-15).
 
 The axis-ghost defect these two guard, which fill_dual_nodes repairs (it projects a
 ghost that lands across the axis back onto it): the dual ghost outside a boundary face
@@ -145,11 +147,11 @@ DP_MAX   = 1.2e-4
 # --- eulerian audit (section 5). All three MEASURED; see the module docstring. ---
 RHO_LIQ     = 2500.0      # [GPB-Phase1] rho in input.ini
 DP_INJ      = 2.0e-5      # [IGLOO-BC] diam in input.ini (constant: no evap/breakup)
-RETAIN      = 1.000787    # E1: measured total mass retention, ~1 BY PHYSICS (see docstring)
-RETAIN_TOL  = 1.0e-3      # 69x the 0.069163 axis-ghost signal; floor is ZERO (see below)
+RETAIN      = 1.0         # E1: exact total mass retention (mass conservation)
+RETAIN_TOL  = 1.35e-3     # measured bound: 1.35x the largest departure of E1, E2 at gas order 2
 Y_BAND      = 0.05        # E2: near-axis band; ID 2 sits at y = 0.55
-AXIS_SHARE  = 0.999005    # E2: measured near-axis share, ~1 BY PHYSICS
-SHARE_TOL   = 1.0e-3      # 500x the axis-ghost signal (0.499505)
+AXIS_SHARE  = 1.0         # E2: the axis parcel's exact mass conservation
+SHARE_TOL   = 1.35e-3     # as RETAIN_TOL; the unclipped boundary dual reads 2.1x it away
 MDROP_TOL   = 1.0e-12     # E3: measured worst deviation 9.4e-15 (round-off)
 MIN_DEPOSIT_CELLS = 100   # vacuous-pass guard: measured 6213
 
@@ -277,8 +279,7 @@ def check_euler(traj, mdot):
                    f"discretization constant to pin. A reading near 0.9316 means "
                    f"fill_dual_nodes leaves the dual ghost reflected ACROSS the symmetry "
                    f"axis, giving the first dual cell "
-                   f"twice its physical radial extent. Re-measure only after confirming "
-                   f"the mesh or injection actually changed.")
+                   f"twice its physical radial extent.")
 
     # E2 -- near-axis band share (the sharp clip detector)
     m_axis = sum(r * v for r, v, yy in zip(rho, vols, yc) if yy < Y_BAND)

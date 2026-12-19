@@ -231,13 +231,10 @@ contains
       endif
 
       b = part%i(1)
-      if (ord2) then; call part%findDualCell(gasblock(b)); part%igasOld = part%igas; part%xi0 = 0.5_R8
-                      call setAtGasBoundary()
-      else;                part%igas = part%i(2:4); endif
-      call gasblock(b)%gasProperties(gas,part%igas,part%mID)   ! NOT hoistable: consumed just below
+      !> The injection velocity first: the face rule places a parcel on a dual face by it (initializePart reads the
+      !  injection cell's gas, not the dual cell's)
       if (all(part%iInj==[0,0,0,0])) then
         part%stateVar(4:6) = part%vInj   ! DB hand-off (pin_particles can't write stateVar pre-allocation)
-        call part%dbInjectionFallback(gas, iu)
       else
         call part%initializePart(geoblock,gasblock,rhoTab,noRatio)
         if (noRatio) then
@@ -245,6 +242,22 @@ contains
           nInjNoRatio = nInjNoRatio + 1
         endif
       endif
+      if (ord2) then; call part%findDualCell(gasblock(b))
+      else;                part%igas = part%i(2:4); endif
+      call gasblock(b)%gasProperties(gas,part%igas,part%mID)   ! NOT hoistable: consumed just below
+      !> A database stream's gas requests: the gas at its point (gas order 2: interpolated in the dual cell found, the
+      !  same in any dual cell holding the point); a velocity taken from the gas places it again by the face rule
+      if (all(part%iInj==[0,0,0,0])) then
+        if (ord2) then
+          call gasblock(b)%getVertices(part%igas, gasVert, mesh2D)
+          call part%dbInjectionFallback(gas, iu, gasVert)
+          if (any(part%stateVar(4:6) /= part%vInj)) call part%findDualCell(gasblock(b))
+        else
+          call part%dbInjectionFallback(gas, iu)
+        endif
+      endif
+      if (ord2) then; part%igasOld = part%igas; part%xi0 = 0.5_R8
+                      call setAtGasBoundary(); endif
       !> a solidifying parcel integrates T whatever its table
       if (part%varCp .and. .not. mod_isSolid) then; part%stateVar(7) = lookupTab(hTab,part%tp)
       else;                                         part%stateVar(7) = part%tp; endif
@@ -1549,14 +1562,14 @@ contains
     !  at the cell's nearest point: interp2ndOrder2D clamps). Outside through a face that has a cell beyond: that face
     !  is the exit face. The two-triangle rule of isInsideHex12Fast; in 2D the edge rule of isPointInsideQuadrilateral.
     subroutine outerFacesOnly(p)
-      use IGLOO_RayFaceIntersection3D, only: quadExitWithCell
+      use IGLOO_RayFaceIntersection3D, only: quadExitWithCell, quadTol
       real(R8), intent(in) :: p(3)
       integer  :: f, q, hi(3)
       real(R8) :: d1, d2
 
       hi = [gasblock(b)%Nx, gasblock(b)%Ny, gasblock(b)%Nz] + 1
       if (mesh2D) then
-        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi)
+        part%gasExitFace = quadExitWithCell(p, gasVert, part%igas, hi, quadTol(gasVert))
         if (part%gasExitFace == 0) newGas = .false.
         return
       endif
@@ -1585,17 +1598,24 @@ contains
     !  its outer faces (edges in 2D), where outerFacesOnly keeps the parcel -- the geometry cell's alone: a ray leaving
     !  the dual cell meets none of its faces, and the dual estimate is no residence (in 2D eps over the speed: steps of
     !  20 eps, "stuck in cell" after nMaxCell of them; in 3D computeDs's miss value, 1 m or the distance back to the last
-    !  face's plane). Outside by solout's test of the cell.
+    !  face's plane). Outside by solout's test of the cell. In 2D a point the dual cell holds within its band only, moving
+    !  along the edge it lies beyond, meets no edge either: its residence is the dual cell's from the point moved inside
+    !  by the band.
     real(R8) function ord2Deltat()
-      use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+      use IGLOO_RayFaceIntersection3D, only: isPointInsideCell, isInsideQuadBand, quadTol, intoQuad
+      logical :: inside, miss
       if (atGasBoundary) then
-        if (.not. isPointInsideCell(part%oldState(1:3), gasVert, mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, &
-                                    tol=gasHexTol)) then
+        if (mesh2D) then; inside = isInsideQuadBand(part%oldState(1:3), gasVert, quadTol(gasVert))
+        else; inside = isPointInsideCell(part%oldState(1:3), gasVert, mesh2D, gasHexNorms, gasHexCentroids, gasHexDegen, &
+                                         tol=gasHexTol); endif
+        if (.not. inside) then
           ord2Deltat = part%computeDeltat(vert)
           return
         endif
       endif
-      ord2Deltat = part%computeDeltat(gasVert)
+      ord2Deltat = part%computeDeltat(gasVert, miss=miss)
+      if (miss .and. mesh2D) &
+        ord2Deltat = part%computeDeltat(gasVert, origin=intoQuad(part%oldState(1:3), gasVert, quadTol(gasVert)))
       if (atGasBoundary .or. geoTrack) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
     end function ord2Deltat
 

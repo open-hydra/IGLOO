@@ -362,7 +362,8 @@ call Shared_Step_End(igloo)
 In a time-accurate run `reset_state` re-imports the gas and drops the faces `set_ghost_face` provided, and keeps the
 population; `solve` stops. A parent that owns the gas arrays takes the other route, hydra's coupler's: `setup` once,
 never `reset_state`, the gas written into the interior cells of `igloo%gasblock` (the fields `import_gas` sets) before
-`next_step` and before each stage $k > 1$. Each stage fills the ghost ring from the interior at `gas-order = 2`; on
+`next_step` and before each stage $k > 1$. At `gas-order = 2` the offer at a step's start and each stage fill the
+ghost ring from the interior; on
 this route the faces `set_ghost_face` provided stay in force, with the values last given, until the parent gives
 them again, since only `reset_state` drops them. Every routine is called outside a parallel region and opens its
 own.

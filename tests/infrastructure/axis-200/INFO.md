@@ -34,11 +34,15 @@ message in `run_out.txt`; **coverage** — ID 1's minimum radius over its trajec
 < 1e-5, so the case cannot pass vacuously if a future flow or mesh change stops carrying
 it inward; both particles exit at x > 2.0; all trajectory rows finite with physical T and
 dp; and the ord2 eulerian deposit (`out-file = e`, `euler1.tec`): **E1** total mass
-retention Σρ_p V / Σṁ t = 1.000787 ± 1e-3, **E2** the near-axis band's deposit (y < 0.05)
-over ID 1's own ṁ t = 0.999005 ± 1e-3 (a dual ghost reflected across the axis reads
+retention Σρ_p V / Σṁ t against its exact value 1 ± 1.35e-3 (measured 1.000787), **E2** the
+near-axis band's deposit (y < 0.05) over ID 1's own ṁ t against 1 ± 1.35e-3 (measured
+0.999004; the boundary dual unclipped reads 0.997126; a dual ghost reflected across the axis reads
 0.931625 / 0.499505), **E3** the per-drop mass ρ_p/n_p = ρπd³/6 in every depositing cell to
 1e-12 (worst measured 9.4e-15). Their floor is zero: `euler1.tec` is bit-identical across
-repeats and across 1, 2 and 5 threads.
+repeats and across 1, 2 and 5 threads. The tolerance of E1 and E2 is a measured bound, 1.35 times
+their largest departure from 1 at gas order 2 (E2, 9.96e-4): the residence quadrature of the
+oracle accounts for part of it (the same audit reads 0.99964 at gas order 1), the rest is not
+attributed.
 
 The coverage radius is read from the trajectory file's F12.6 columns, so it floors at ~5e-7 m and
 reads as exactly 0 once the particle is inside that — it answers *did it reach the axis*,

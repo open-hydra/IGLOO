@@ -11,7 +11,8 @@
 !                                              step 2 given against that offer (no next_step of its own)
 !    impact <n> <dt> <steps> <out.bin>          run, then writeout (the wall file) and, per slot freed by an exit, its
 !                                              exit code and cell, position and impact velocity (IMPACT lines)
-!    offer <n>                                 the offer's records and give_step's answers
+!    offer <n> [<ghost>]                       the offer's records and give_step's answers; with <ghost>, every
+!                                              value of the gas ghost ring (gas order 2) set to it after setup
 !    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
 !                                              Shared_Step_Begin (stops)
@@ -265,6 +266,7 @@ contains
     integer  :: n, k
     n = iarg(2)
     call igloo%setup()
+    if (command_argument_count() >= 3) call setRing(rarg(3))
     call give_step(igloo, 1.e-6_R8, why);                           call say('before-next', why)
     call write_population(igloo, 'OUTPUT/pre.bin', 0._R8)
     off  = next_step(igloo, n)
@@ -290,6 +292,25 @@ contains
     call Shared_Step_End(igloo)
     call give_step(igloo, off, why);                                 call say('stale', why)
   end subroutine run_offer
+
+
+  !> Every gas block's ghost ring (gas order 2: the arrays' layer 0 and N+1) set to v, the fields a ring fill writes.
+  subroutine setRing(v)
+    real(R8), intent(in) :: v
+    integer :: b, i, j, k, n(3), k0
+    do b = 1, size(igloo%gasblock)
+      associate(gb => igloo%gasblock(b))
+      if (lbound(gb%velocity, 2) /= 0) cycle
+      n = [ubound(gb%velocity, 2), ubound(gb%velocity, 3), ubound(gb%velocity, 4)]; k0 = lbound(gb%velocity, 4)
+      do k = k0, n(3); do j = 0, n(2); do i = 0, n(1)
+        if (i > 0 .and. i < n(1) .and. j > 0 .and. j < n(2) .and. (k0 == 1 .or. (k > 0 .and. k < n(3)))) cycle
+        gb%density(:, i, j, k) = v; gb%velocity(:, i, j, k) = v; gb%temperature(i, j, k) = v
+        gb%mil(i, j, k) = v; gb%kl(i, j, k) = v; gb%gam(i, j, k) = v; gb%R(i, j, k) = v
+      enddo; enddo; enddo
+      end associate
+    enddo
+    write(lg, '(a,es24.16e3)') 'RING ', v
+  end subroutine setRing
 
 
   subroutine run_factor()

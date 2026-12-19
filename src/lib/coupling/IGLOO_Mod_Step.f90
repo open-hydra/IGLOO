@@ -128,8 +128,9 @@ contains
   !  smallest over the cells parcels load (gas order 2: the cells of their dual cells), rate_c the larger of the slip
   !  and the heat bound; huge(1._R8) when no parcel bounds it. Writes the offer record and, between steps, part%igas.
   real(R8) function next_step(igloo, nStages) result(dt)
-    use IGLOO_variables, only: timeAccurate, stepTol, nb, ord2, mesh2D
-    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
+    use IGLOO_variables,  only: timeAccurate, stepTol, nb, ord2, mesh2D
+    use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root
+    use IGLOO_data_block, only: fillGhostPartners
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     real(R8), allocatable :: rt(:,:)
@@ -161,6 +162,13 @@ contains
     enddo
     !> no step in progress: the parcels are at the start of the step this offer is for
     fresh = igloo%taStage == 0
+    !> the ghost ring from the interior, as each stage takes it: the face rule's gas velocity reads it
+    if (ord2 .and. fresh) then
+      do b = 1, nb
+        call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
+      enddo
+      call fillGhostPartners(igloo%gasblock, igloo%geoblock)
+    endif
     reMax = -1._R8; maMax = 0._R8; trMax = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
@@ -177,7 +185,8 @@ contains
           if (gr%particle(ip)%time < 0._R8) cycle
           rt(:, ip) = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, mat%cpTab, mat%epsTab)
           if (ord2) then
-            dl(:, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3))
+            dl(:, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3), &
+                                   gr%particle(ip)%taU(4:6))
             if (fresh) gr%particle(ip)%igas = dl(:, ip)
           endif
         enddo
@@ -665,7 +674,7 @@ contains
         dual = part%igas
         part%igas = 0
       else
-        dual = dualCellOf(gasblock(b), cell, xl)
+        dual = dualCellOf(gasblock(b), cell, xl, vl)
       endif
       call gasblock(b)%gasProperties(gas, dual, part%mID)
       call gasblock(b)%getVertices(dual, gasVert, mesh2D)
@@ -712,20 +721,21 @@ contains
   end subroutine stageParcel
 
 
-  !> The dual cell of gas block gb holding x, in the neighbourhood of geometry cell `cell` (the nearest one when none
-  !  holds it): findDualCell on a probe parcel.
-  function dualCellOf(gb, cell, x) result(dual)
+  !> The dual cell of gas block gb holding x, moving along v (a velocity or the momentum: the face rule takes its
+  !  direction), in the neighbourhood of geometry cell `cell` (the nearest one when none holds it): findDualCell on a
+  !  probe parcel.
+  function dualCellOf(gb, cell, x, v) result(dual)
     use IGLOO_particles,  only: obj_particle
     use IGLOO_data_block, only: obj_flowblock
     type(obj_flowblock), intent(in) :: gb
     integer,             intent(in) :: cell(4)
-    real(R8),            intent(in) :: x(3)
+    real(R8),            intent(in) :: x(3), v(3)
     integer :: dual(3)
     type(obj_particle) :: probe
     allocate(probe%stateVar(3))
     probe%stateVar = x
     probe%i = cell
-    call probe%findDualCell(gb)
+    call probe%findDualCell(gb, vel=v)
     dual = probe%igas
   end function dualCellOf
 
