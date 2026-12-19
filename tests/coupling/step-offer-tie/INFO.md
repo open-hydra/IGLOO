@@ -14,6 +14,10 @@ and -x), RY0-RING (RY0 with every value of the gas ghost ring set to 1e6 after s
 offer fills the ring from the interior before the face rule reads the gas there, so its bound is RY0's). Each leg on
 the nodes and with every on-node coordinate moved by -4 and +4 ulp.
 
+On these decks the gas level and the closer centre never decide: the gas is at rest and the centres around a node
+are equally far, so the offer's dual cell is the velocity's side or the lowest index. Those two levels are gated in
+the steady sweep (`dual-face-tie`: P2V-G+, P2G, P2X-Y0) and in `test_dual_face_rule`.
+
 T1: `r1/offer` equals the closed form (`tools/step_bound.py`'s bound with each parcel's dual cell chosen by the rule)
 to 1e-12 at every displacement. T2: the OFFERED line is the same at -4, 0 and +4 ulp.
 
