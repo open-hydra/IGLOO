@@ -19,6 +19,7 @@ thick as the one below) and the gas on P2V.
 | P2G-Y- | planar, graded | the same face | (5, -0.5, 0) | the velocity before the distance: row 4 none |
 | P2G-N | planar, graded | dual node (centre of cell (5, 3)) | (5, 0, 0) | the velocity along x, the closer centre along y: column 4 and row 2 none |
 | P2V-G+ | planar, the gas (10, 1, 0) m/s | dual face y = 0.025 m | at rest | the gas before the distance and the index: row 2 none |
+| P2X-Y0 | planar, the top of row 4 at y = 44 mm up to x = 0.05 m, 36 mm beyond | dual face y = 0.025 m | (5, 0, 0) | the closer centre at the crossings: the lower dual row before (5 against 6 mm), the upper one after (4 against 5 mm): row 4 none in columns 6-18, row 2 none in 24-60 |
 | A-E0 | `sym-plane-skate`'s box, 60 x 5 x 5 | dual edge y = z = 0.025 m | (5, 0, 0) | the lowest index: row 4 and layer 4 none; rows 2 = 3, layers 2 = 3 |
 | A-E+- | the box | dual edge | (5, 0.5, -0.5) | row 2 and layer 4 none |
 
@@ -32,7 +33,9 @@ unchanged (1.4e-6, P2D Y0; the others 4e-8 to 1e-6: the integration restarts fro
 cell moves `Fx` by 0.92 to 1.0 of scale (P2D Y0, P2G Y0 and N at +4 ulp, A E0 on the solver without the rule) or
 changes the row count.
 
-RED on the solver without the rule: 59 failing lines, F1 26 (the P2D, P2G and A legs: a deposit on the side that
+RED on the solver without the rule: 59 failing lines (the legs before P2X-Y0), F1 26 (the P2D, P2G and A legs: a deposit on the side that
 must read 0, e.g. P2G Y0 row 2 Fx 2.785e-05, A E0 layer 4 Fx 1.155e-05), F2 4, F3 11 (a crossing row within
 1e-6 m of the injection), F4 18. On the solver without the gas level: P2V-G+ 6 lines, at 0 and +-4 ulp F1 (row 2
-gets `Fx` 6.727e-08, the largest 1.046e-04) and F3 (a crossing row at the injection).
+gets `Fx` 6.727e-08, the largest 1.046e-04) and F3 (a crossing row at the injection). With the search at a crossing (`advanceGasCell`) not
+given the velocity, so that it takes the neighbour across the exit face: 21 lines, A-E0 at 0 and +4 ulp, P2D-Y0 at +4,
+P2G-Y0 and P2G-N at -4, P2X-Y0 at -4, 0 and +4 (row 4 gets no deposit past the step).

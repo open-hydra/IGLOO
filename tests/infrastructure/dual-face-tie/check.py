@@ -22,6 +22,10 @@ rows 2 and 3.
   P2G-Y-  v (5, -0.5, 0): the velocity before the distance: row 4 none
   P2G-N   on the node, v (5, 0, 0): the velocity along x, the closer centre along y: column 4 and row 2 none
   P2V-G+  at rest on the dual face: the gas (v = 1 m/s up) before the distance and the index: row 2 none
+  P2X-Y0  v (5, 0, 0) on the uniform planar deck with the top of row 4 at y = 44 mm up to x = 0.05 m and 36 mm
+          beyond: the lower dual row's centre is the closer one before (5 against 6 mm), the upper one's after (4
+          against 5 mm), so the rule at the crossings moves the stream up: row 4 none in columns 6-18, row 2 none in
+          24-60 (the neighbour across the exit face, the same row, would keep it below)
   A-E0    this case's own run: v (5, 0, 0) on the dual edge: the lowest index, row 4 and layer 4 none (rows 2 = 3,
           layers 2 = 3)
   A-E+-   v (5, 0.5, -0.5) on the edge: row 2 and layer 4 get none
@@ -146,6 +150,22 @@ def set_cells(path, name, value):
         o.write("\n".join(lines[:h]) + "\n" + "\n".join(toks) + "\n")
 
 
+def set_top_of_row4(path, y_lo, y_hi, i_split):
+    """the nodes of node row 4 (the top of geometry row 4) of a one-block make_box_case solfile moved to y_lo at node
+    columns 0..i_split and to y_hi beyond, every layer"""
+    lines = open(path).read().split("\n")
+    h = next(i for i, ln in enumerate(lines) if "VARLOCATION" in ln) + 1
+    zl = next(ln for ln in lines if ln.strip().upper().startswith("ZONE"))
+    I, J, K = (int(re.search(r"\b%s\s*=\s*(\d+)" % c, zl).group(1)) for c in "IJK")
+    toks = [v for ln in lines[h:] for v in ln.split()]
+    nn = I * J * K
+    for k in range(K):
+        for i in range(I):
+            toks[nn + i + I * (4 + J * k)] = "%.17e" % (y_lo if i <= i_split else y_hi)
+    with open(path, "w") as o:
+        o.write("\n".join(lines[:h]) + "\n" + "\n".join(toks) + "\n")
+
+
 def deck(name, extra):
     d = os.path.join(HERE, "OUTPUT", name)
     os.makedirs(d, exist_ok=True)
@@ -161,11 +181,14 @@ p2d = deck("deck-p2d", [])
 p2g = deck("deck-p2g", ["--ygrade", "0.8"])
 p2v = deck("deck-p2v", [])
 set_cells(os.path.join(p2v, "solfile.tec"), "V", 1.0)
+p2x = deck("deck-p2x", [])
+set_top_of_row4(os.path.join(p2x, "solfile.tec"), 0.044, 0.036, 20)
 YG3 = (mbc.node_y(2, 5, 0.8, None) + mbc.node_y(3, 5, 0.8, None)) / 2.0     # the centre of row 3, graded deck
 
 R = lambda j: (slice(None), j - 1, slice(None))       # geometry row j, every column and layer
 C = lambda i: (slice(None), slice(None), i - 1)       # column i
 L = lambda k: (k - 1, slice(None), slice(None))       # layer k
+RC = lambda j, a, b: (slice(None), j - 1, slice(a - 1, b))   # row j, columns a..b
 #        tag      deck  position                    velocity          on-face axes  zero              non-zero    equal
 LEGS = [("P2D-Y+", p2d, (0.01175, 0.025, 0.025), (5.0, 0.5, 0.0), (1,), [("row 2", R(2))], [("row 3", R(3))], []),
         ("P2D-Y-", p2d, (0.01175, 0.025, 0.025), (5.0, -0.5, 0.0), (1,), [("row 4", R(4))], [("row 2", R(2))], []),
@@ -178,6 +201,9 @@ LEGS = [("P2D-Y+", p2d, (0.01175, 0.025, 0.025), (5.0, 0.5, 0.0), (1,), [("row 2
         ("P2G-N", p2g, (0.01125, YG3, 0.025), (5.0, 0.0, 0.0), (0, 1),
          [("column 4", C(4)), ("row 2", R(2))], [("row 4", R(4))], []),
         ("P2V-G+", p2v, (0.01175, 0.025, 0.025), (0.0, 0.0, 0.0), (1,), [("row 2", R(2))], [("row 4", R(4))], []),
+        ("P2X-Y0", p2x, (0.01175, 0.025, 0.025), (5.0, 0.0, 0.0), (1,),
+         [("row 4, columns 6-18", RC(4, 6, 18)), ("row 2, columns 24-60", RC(2, 24, 60))],
+         [("row 2, columns 6-18", RC(2, 6, 18)), ("row 4, columns 24-60", RC(4, 24, 60))], []),
         ("A-E0", A, (0.01175, 0.025, 0.025), (5.0, 0.0, 0.0), (1, 2), [("row 4", R(4)), ("layer 4", L(4))],
          [("row 2", R(2)), ("layer 2", L(2))], [("rows 2 and 3", R(2), R(3)), ("layers 2 and 3", L(2), L(3))]),
         ("A-E+-", A, (0.01175, 0.025, 0.025), (5.0, 0.5, -0.5), (1, 2), [("row 2", R(2)), ("layer 4", L(4))],
