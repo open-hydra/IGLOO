@@ -127,6 +127,8 @@ contains
   !> The largest step [s] IGLOO takes with a gas solver of nStages stages, on the gas handed last: r1 / rate_c,
   !  smallest over the cells parcels load (gas order 2: the cells of their dual cells), rate_c the larger of the slip
   !  and the heat bound; huge(1._R8) when no parcel bounds it. Writes the offer record and, between steps, part%igas.
+  !  Between steps a parcel is rated in its cell; inside a step at its stage state, in the cell (gas order 2: the dual
+  !  cell) the next stage locates that state in (stageRates), which its rates load.
   real(R8) function next_step(igloo, nStages) result(dt)
     use IGLOO_variables,  only: timeAccurate, stepTol, nb, ord2, mesh2D
     use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root
@@ -177,17 +179,21 @@ contains
         if (allocated(rt)) deallocate(rt)
         if (allocated(dl)) deallocate(dl)
         allocate(rt(7, gr%nactive))
-        allocate(dl(3, gr%nactive))
+        allocate(dl(4, gr%nactive))
         !$OMP PARALLEL DO SCHEDULE(STATIC)
         do ip = 1, gr%nactive
           rt(:, ip) = 0._R8
-          dl(:, ip) = gr%particle(ip)%i(2:4)
+          dl(:, ip) = gr%particle(ip)%i
           if (gr%particle(ip)%time < 0._R8) cycle
+          if (.not. fresh) then
+            call stageRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, mat%cpTab, rt(:, ip), dl(:, ip), mat%epsTab)
+            cycle
+          endif
           rt(:, ip) = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, mat%cpTab, mat%epsTab)
           if (ord2) then
-            dl(:, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3), &
-                                   gr%particle(ip)%taU(4:6))
-            if (fresh) gr%particle(ip)%igas = dl(:, ip)
+            dl(2:4, ip) = dualCellOf(igloo%gasblock(gr%particle(ip)%i(1)), gr%particle(ip)%i, gr%particle(ip)%taU(1:3), &
+                                     gr%particle(ip)%taU(4:6))
+            gr%particle(ip)%igas = dl(2:4, ip)
           endif
         enddo
         !$OMP END PARALLEL DO
@@ -195,7 +201,7 @@ contains
         !> the cell sums in slot order (dual cells at gas order 2): the same offer at every thread count
         do ip = 1, gr%nactive
           if (gr%particle(ip)%time < 0._R8) cycle
-          b = gr%particle(ip)%i(1); i = dl(1, ip); j = dl(2, ip); k = dl(3, ip)
+          b = dl(1, ip); i = dl(2, ip); j = dl(3, ip); k = dl(4, ip)
           cr(b)%mx(1, i, j, k) = max(cr(b)%mx(1, i, j, k), rt(1, ip))
           cr(b)%mx(2, i, j, k) = max(cr(b)%mx(2, i, j, k), rt(3, ip))
           cr(b)%sm(1, i, j, k) = cr(b)%sm(1, i, j, k) + rt(2, ip)
@@ -606,20 +612,26 @@ contains
   end subroutine parcel_totals
 
 
-  !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels.
+  !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels. Inside a step
+  !  each parcel at its stage state, in the cell the next stage locates that state in (stageRates).
   real(R8) function relaxation_time(igloo) result(tau)
     use IGLOO_Mod_MPI, only: region_fail_check
     type(obj_IGLOO), intent(in) :: igloo
     real(R8) :: rt(7)
-    integer  :: m, g, ip
+    integer  :: m, g, ip, dl(4)
     tau = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         do ip = 1, gr%nactive
           if (gr%particle(ip)%time < 0._R8) cycle
-          rt = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, &
-                           igloo%material(m)%epsTab)
+          if (igloo%taStage > 0) then
+            call stageRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, rt, dl, &
+                            igloo%material(m)%epsTab)
+          else
+            rt = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, &
+                             igloo%material(m)%epsTab)
+          endif
           if (rt(1) > 0._R8) tau = max(tau, 1._R8/rt(1))
         enddo
         end associate
@@ -970,10 +982,35 @@ contains
   end subroutine addImpact
 
 
+  !> Inside a step: a parcel's rates (parcelRates) at its stage state, on the gas of the cell locateStage finds that
+  !  state in, as the next stage does (past a plane: its mirror image's velocity), and the cell they load, dl = (block,
+  !  cell; gas order 2: the dual cell the next stage takes there).
+  subroutine stageRates(part, geoblock, gasblock, cpTab, rt, dl, epsTab)
+    use IGLOO_particles,  only: obj_particle
+    use IGLOO_data_block, only: obj_block, obj_flowblock
+    use IGLOO_variables,  only: ord2
+    type(obj_particle),  intent(in)  :: part
+    type(obj_block),     intent(in)  :: geoblock(:)
+    type(obj_flowblock), intent(in)  :: gasblock(:)
+    real(R8),            intent(in)  :: cpTab(:)
+    real(R8),            intent(out) :: rt(7)
+    integer,             intent(out) :: dl(4)
+    real(R8), intent(in), optional   :: epsTab(:)
+    real(R8) :: xl(3), vl(3), nrm(3, MAX_ROUNDS)
+    integer  :: cell(4), nMir
+
+    call locateStage(geoblock, part%i, part%taU0(1:3), part%taU(1:3), part%taU(4:6)/part%mdot, cell, xl, vl, nMir, nrm)
+    rt = parcelRates(part, geoblock, gasblock, cpTab, epsTab, cell, vl)
+    dl = cell
+    if (ord2) dl(2:4) = dualCellOf(gasblock(cell(1)), cell, xl, vl)
+  end subroutine stageRates
+
+
   !> A parcel's drag and heat rates on the gas of its cell (the cell value): 1/tau, phi/tau, 1/tau_T, phi_T/tau_T,
   !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g) (gas order 2: M/tau, M c_p/tau_T); radiation at max(T_g, T_p)^3;
-  !  the drag's Reynolds number, slip Mach number and Tp/Tg.
-  function parcelRates(part, geoblock, gasblock, cpTab, epsTab) result(rt)
+  !  the drag's Reynolds number, slip Mach number and Tp/Tg. cell, vel: the cell and the parcel velocity rated (absent:
+  !  part%i, the parcel's own velocity).
+  function parcelRates(part, geoblock, gasblock, cpTab, epsTab, cell, vel) result(rt)
     use IGLOO_particles,       only: obj_particle
     use IGLOO_data_block,      only: obj_block, obj_flowblock
     use IGLOO_variables,       only: pi, dragSelect, heatSelect, ord2
@@ -987,13 +1024,19 @@ contains
     type(obj_flowblock), intent(in) :: gasblock(:)
     real(R8),            intent(in) :: cpTab(:)
     real(R8), intent(in), optional  :: epsTab(:)
+    integer,  intent(in), optional  :: cell(4)
+    real(R8), intent(in), optional  :: vel(3)
     real(R8) :: rt(7)
-    real(R8) :: rhog, ug(3), Tg, mug, gam, Rg, kg, slip, Re, ReE, Ma, Pr, Nu, Cd, hc, cpj, eps, phi, phiT, V
+    real(R8) :: rhog, ug(3), Tg, mug, gam, Rg, kg, slip, Re, ReE, Ma, Pr, Nu, Cd, hc, cpj, eps, phi, phiT, V, vp(3)
     real(R8), parameter :: piOver8 = 0.39269908169872415_R8
-    integer  :: b, i, j, k
+    integer  :: b, i, j, k, c(4)
     character(len=160) :: msg
 
-    b = part%i(1); i = part%i(2); j = part%i(3); k = part%i(4)
+    c = part%i
+    if (present(cell)) c = cell
+    vp = part%stateVar(4:6)
+    if (present(vel)) vp = vel
+    b = c(1); i = c(2); j = c(3); k = c(4)
     associate(gb => gasblock(b))
     rhog = sum(gb%density(:, i, j, k)); ug = gb%velocity(:, i, j, k); Tg = gb%temperature(i, j, k)
     mug = gb%mil(i, j, k); gam = gb%gam(i, j, k); Rg = gb%R(i, j, k); kg = gb%kl(i, j, k)
@@ -1002,12 +1045,12 @@ contains
     !> a gas that is not finite, or not above 0 K, stops the run (a cell never drops out of the bound)
     if (.not. (all(ieee_is_finite([rhog, ug, Tg, mug, gam, Rg, kg])) .and. Tg > 0._R8)) then
       write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
-        ' sees a gas that is not finite or not above 0 K in cell', part%i
+        ' sees a gas that is not finite or not above 0 K in cell', c
       call region_fail(trim(msg))
       return
     endif
     if (.not. (rhog > 0._R8 .and. mug > 0._R8)) return
-    slip = norm2(ug - part%stateVar(4:6))
+    slip = norm2(ug - vp)
     Re   = rhog*slip*part%d/mug
     ReE  = max(Re, RE_FLOOR)
     Ma   = slip/sqrt(gam*Rg*Tg)
@@ -1037,7 +1080,7 @@ contains
     rt(7) = part%tp/Tg
     if (.not. all(ieee_is_finite(rt(1:5)))) then
       write(msg, '(A,I0,A,4(1X,I0))') 'IGLOO: time-accurate offer: parcel ', part%ID, &
-        ' has a drag or heat rate that is not finite in cell', part%i
+        ' has a drag or heat rate that is not finite in cell', c
       call region_fail(trim(msg))
       rt = 0._R8
     endif

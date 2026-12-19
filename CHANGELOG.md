@@ -15,6 +15,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- An offer `next_step` makes inside a step (after a stage) rated every parcel on the gas of its step-start cell and
+  summed its rates there, while its stage state may lie faces away: the offer was too long where the gas at the stage
+  state relaxes the parcel faster and too short where it relaxes it slower (by 27 % and 13 %, four and two cells away,
+  on a viscosity that grows by 6.7 % per cell). Each parcel is now rated in the cell its stage state lies in, as the
+  next stage locates it, and loads that cell (at gas order 2 the dual cell the next stage takes there). The offer
+  between steps is unchanged. `relaxation_time` called inside a step read the step-start cell too and now takes the
+  stage state's cell in the same way.
 - The point-in-cell test of a hexahedron had two arithmetics, one with the planes computed in place and one with the
   planes cached at cell entry: an optimiser that fuses the operations differently in the two (ifx 2024.1 at -O3)
   could put a point within half a unit in the last place of the containment tolerance inside one and outside the

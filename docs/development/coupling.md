@@ -326,7 +326,7 @@ loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `
 | `logical function time_accurate(igloo)` | `igloo` in | the key |
 | `subroutine set_time(igloo, time)` | inout, in | the run's simulation time [s] before the first step: the clock, and the time of every parcel a text population gave |
 | `real(R8) function run_time(igloo)` | in | the run's clock [s]: every live parcel's time |
-| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer and, between steps at `gas-order = 2`, the dual cell each parcel's first stage then uses |
+| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer and, between steps at `gas-order = 2`, the dual cell each parcel's first stage then uses; inside a step (after a stage) it rates each parcel at its stage state, in the cell the next stage locates that state in |
 | `subroutine give_step(igloo, dt, why)` | inout, in, `character(:), allocatable` out | takes `dt` for the next step, `why = ''`, or says why not |
 | `subroutine Shared_Step_Begin(igloo, nStages)` | inout, in | starts the step `give_step` took |
 | `subroutine Shared_Step_Stage(igloo, k)` | inout, in | stage `k`: every parcel's rates at the stage's input state against the gas handed last, their deposit, the parcels' new state |
@@ -335,7 +335,7 @@ loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `
 | `subroutine write_population(igloo, path, time)` | in, in, in | the population to exactly `path` (binary) at the run's clock; `time`, the parent's clock, must equal `run_time` |
 | `subroutine read_population(igloo, path, time, why)` | inout, in, out, out | replaces the population from a text or binary file; `time` the binary file's time, then the run's clock (0 for text, whose parcels take the clock); a binary file whose parcel names a cell outside the mesh or lies outside its cell is refused |
 | `subroutine take_removed(igloo, m, b, i, j, k, x)` | inout, in ×5, `type(removed_t)` out | what the parcels of material `m` that ended whole in a geometry cell took away: zero (no parcel loses mass) |
-| `real(R8) function relaxation_time(igloo)` | in | the largest drag time of the parcels in flight, on the gas handed last; 0 without parcels |
+| `real(R8) function relaxation_time(igloo)` | in | the largest drag time of the parcels in flight, on the gas handed last (inside a step at their stage states, in the cells the next stage locates them in); 0 without parcels |
 | `subroutine parcel_totals(igloo, m, mass, momentum, energy)` | in, in, out, out(3), out | the parcels in flight of material `m`: $\sum M$, $\sum M v$, $\sum M(h + \lvert v\rvert^2/2)$ on IGLOO's enthalpy datum, summed in slot order |
 
 The parent gives the run's simulation time once, after `setup` and `read_population` and before the first step:

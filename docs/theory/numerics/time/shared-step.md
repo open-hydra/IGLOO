@@ -50,7 +50,10 @@ $$
 the maxima over the parcels that load $c$, and the offer is $\Delta t \le r_1/\max_c \lambda_c$,
 $r_1 = \min\left(\bar r_p, ((p+1)!\,\varepsilon)^{1/(p+1)}\right)$, $\varepsilon$ the `step-tolerance`. The bound is
 one of accuracy: at $\varepsilon = 10^{-3}$, $\Delta t\,\lambda = r_1 = 0.045$, $0.18$, $0.39$ for $p = 1, 2, 3$,
-against the stability limits 2 (one and two stages) and 2.51 (three stages) of the rows.
+against the stability limits 2 (one and two stages) and 2.51 (three stages) of the rows. Between steps a parcel is
+rated on the gas of its cell; an offer inside a step (after a stage) rates it at its stage state, on the gas of the
+cell the next stage locates that state in, and the parcel loads that cell (at gas order 2 the dual cell the next
+stage takes there).
 
 - **A bound.** For the linear slip system of the parcels and the gas (and the heat one) $\lambda_c$ bounds the
   spectral radius. An eigenvalue $-\mu$ gives $u = K(\mu)\,u$ on the gas cells, $K_{cc'} = \sum_j D_{cj}\varphi_{cj}
