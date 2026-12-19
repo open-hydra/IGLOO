@@ -13,6 +13,9 @@ of the cell's eight nodes):
 A trilinear (bilinear) interpolation reproduces a linear field, so the injected state is the field at the point the
 interpolation samples (the stream's point; on a one-layer deck its x, y and the centres' z).
   BOX  60 x 5 x 5: streams inside a dual cell, on a dual face (x on a cell centre), on a dual edge (x, y), on a node
+  BOXQ BOX's deck and streams with u += 4000 x^2 + 3000 y^2 + 2000 z^2 and T += 20000 x^2 + 10000 y^2 + 8000 z^2 in
+       the cells: the injected state is the trilinear interpolation of the eight cell values around the point (the
+       dual cell that holds it; on its faces either one), which a neighbouring dual cell's extrapolation misses
   P2D  60 x 5 x 1: inside, on a y face, on a node; at rest the face rule places the face and node streams in the lower
        dual cell (equal centre distances: the lower index), where the interpolation is taken
   P2G  the same with rows 0.8 times the one below: on the y face through row 3's centre and on the node there; at rest
@@ -44,16 +47,38 @@ TOL_ABS, TOL_REL = 0.5e-6, 1.0e-9
 fails = []
 
 
-def field(x, y, z, planar):
-    """the linear gas field [u, v, w, T] at (x, y, z)"""
+def field(x, y, z, planar, quad=False):
+    """the gas field [u, v, w, T] at (x, y, z): linear, with quad the quadratic terms in u and T"""
     u = 10.0 + 200.0 * x + 40.0 * y + 30.0 * z
     v = 1.0 + 20.0 * x - 30.0 * y + 10.0 * z
     w = 0.0 if planar else -0.5 + 10.0 * x + 20.0 * y - 40.0 * z
     T = 600.0 + 1000.0 * x + 500.0 * y + 300.0 * z
+    if quad:
+        u += 4000.0 * x * x + 3000.0 * y * y + 2000.0 * z * z
+        T += 20000.0 * x * x + 10000.0 * y * y + 8000.0 * z * z
     return [u, v, w, T]
 
 
-def linearise(path, planar):
+def trilinear(p, h, quad):
+    """the trilinear interpolation at p of the cell-centre values of field (uniform cells h, centres at (n + 1/2) h)"""
+    lo, t = [], []
+    for a in range(3):
+        s = p[a] / h[a] - 0.5
+        n = int(s // 1)
+        lo.append(n)
+        t.append(s - n)
+    out = [0.0] * 4
+    for c in range(8):
+        e = [(c >> a) & 1 for a in range(3)]
+        w = 1.0
+        for a in range(3):
+            w *= t[a] if e[a] else 1.0 - t[a]
+        f = field(*[(lo[a] + e[a] + 0.5) * h[a] for a in range(3)], False, quad)
+        out = [o + w * v for o, v in zip(out, f)]
+    return out
+
+
+def linearise(path, planar, quad=False):
     """rewrite the cell values of U, V, W, T of a make_box_case solfile (one block, BLOCK packing) as the linear field
     at each cell's centre, every other value kept as written (the node coordinates read as on the unedited deck);
     returns the z of the centres (one-layer decks)"""
@@ -77,7 +102,7 @@ def linearise(path, planar):
                 cy = sum(Y[q] for q in ids) / 8.0
                 cz = sum(Z[q] for q in ids) / 8.0
                 zc = cz
-                f = field(cx, cy, cz, planar)
+                f = field(cx, cy, cz, planar, quad)
                 c = i + (I - 1) * (j + (J - 1) * k)
                 for n, v in zip(("U", "V", "W", "T"), f):
                     toks[off[n] + c] = "%.17e" % v
@@ -86,7 +111,7 @@ def linearise(path, planar):
     return zc
 
 
-def deck(name, extra, planar):
+def deck(name, extra, planar, quad=False):
     d = os.path.join(HERE, "OUTPUT", "decks", name)
     os.makedirs(d, exist_ok=True)
     subprocess.run([sys.executable, os.path.join(TOOLS, "make_box_case.py"), d, "--no-inlet"] + extra, check=True,
@@ -94,7 +119,7 @@ def deck(name, extra, planar):
     for f in ("phase.txt", "properties.dat"):
         if not os.path.lexists(os.path.join(d, f)):
             os.symlink(os.path.join("..", "..", "..", "..", "..", "common", f), os.path.join(d, f))
-    return d, linearise(os.path.join(d, "solfile.tec"), planar)
+    return d, linearise(os.path.join(d, "solfile.tec"), planar, quad)
 
 
 def run(tag, d, pts, extra=None):
@@ -150,6 +175,9 @@ box, _ = deck("box", [], False)
 pts = [(cx5 + 0.31 * dx, cy3 + 0.27 * dy, cy3 + 0.43 * dy), (cx5, cy3 + 0.27 * dy, cy3 + 0.43 * dy),
        (cx5, cy3, cy3 + 0.43 * dy), (cx5, cy3, cy3)]
 judge("BOX", run("box", box, pts), pts, ["IN", "FACE", "EDGE", "NODE"], [field(*p, False) for p in pts])
+boxq, _ = deck("boxq", [], False, True)
+H3 = (dx, dy, mbc.LZ / mbc.NZ)
+judge("BOXQ", run("boxq", boxq, pts), pts, ["IN", "FACE", "EDGE", "NODE"], [trilinear(p, H3, True) for p in pts])
 
 p2d, z2 = deck("p2d", ["--nz", "1"], True)
 pts = [(cx5 + 0.31 * dx, cy3 + 0.27 * dy, 0.025), (cx5 + 0.31 * dx, cy3, 0.025), (cx5, cy3, 0.025)]

@@ -16,6 +16,7 @@ T = 600 + 1000 x + 500 y + 300 z):
 | leg | deck | streams |
 |---|---|---|
 | BOX | 60 x 5 x 5 | inside a dual cell; on a dual face (x on a cell centre); on a dual edge (x, y); on a node |
+| BOXQ | BOX's deck, u += 4000 x² + 3000 y² + 2000 z², T += 20000 x² + 10000 y² + 8000 z² in the cells | BOX's streams; the expected state is the trilinear interpolation of the eight cell values around the point, which a neighbouring dual cell's extrapolation misses (a linear field it reproduces) |
 | P2D | 60 x 5 x 1 | inside; on a y face; on a node: placed at rest in the lower dual cell (equal centre distances) |
 | P2G | the same, rows 0.8 times the one below | on the y face through row 3's centre and on the node there: placed at rest in the upper dual cell (the closer centre) |
 | P2T | P2D's deck | P2D's face point twice, `up = 0`, `wp = 0`, `vp = +0.5` and `-0.5`, no `temp0`: placed in the upper and the lower dual cell by the velocity |
@@ -34,3 +35,7 @@ up to 1.2 m/s and 10.5 K; a node stream only if the search does not return the d
 itself (the upper one along every axis). Measured: 11 of the 15 lines fail, the four I0 lines pass; u off by
 0.263 to 1.2 m/s and T by 2.125 to 10.5 K (P2T: T by 5.775 K), the node streams included (the search returns a
 dual cell whose first node is not the node).
+
+The interpolation taken in the next dual cell along i (node values and nodes alike): BOX passes (a linear field is
+extrapolated exactly), BOXQ fails on its four streams (u 0.0345 to 0.05 m/s and T 0.1725 to 0.25 K off), the
+one-layer legs fail too.
