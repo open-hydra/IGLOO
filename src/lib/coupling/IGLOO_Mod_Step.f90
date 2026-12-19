@@ -612,20 +612,26 @@ contains
   end subroutine parcel_totals
 
 
-  !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels.
+  !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels. Inside a step
+  !  each parcel at its stage state, in the cell the next stage locates that state in (stageRates).
   real(R8) function relaxation_time(igloo) result(tau)
     use IGLOO_Mod_MPI, only: region_fail_check
     type(obj_IGLOO), intent(in) :: igloo
     real(R8) :: rt(7)
-    integer  :: m, g, ip
+    integer  :: m, g, ip, dl(4)
     tau = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         do ip = 1, gr%nactive
           if (gr%particle(ip)%time < 0._R8) cycle
-          rt = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, &
-                           igloo%material(m)%epsTab)
+          if (igloo%taStage > 0) then
+            call stageRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, rt, dl, &
+                            igloo%material(m)%epsTab)
+          else
+            rt = parcelRates(gr%particle(ip), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, &
+                             igloo%material(m)%epsTab)
+          endif
           if (rt(1) > 0._R8) tau = max(tau, 1._R8/rt(1))
         enddo
         end associate

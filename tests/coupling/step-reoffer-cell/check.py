@@ -15,6 +15,9 @@ cells). The step's first offer takes x0, the offer inside the step x1; each equa
   B2  v0 -5 m/s: two faces along -x (a smaller viscosity: a longer step)
   P3  two parcels from x0, at rest and at 7.5 m/s: one stays, one three faces along +x (each loads its own cell)
 each at gas order 1 and 2.
+The drag time `relaxation_time` returns, before the step and after its first stage (`stepdrive midrates 3 1e-3`,
+legs T-S0, T-S1, T-S4, T-B2 as S0 .. B2, gas order 1 and 2): rho_p d^2 / (18 mu) of the cell holding x0, then x1,
+to 1e-13 (some ten roundings of 1.1e-16 and the viscosity's 16 printed digits: a few 1e-16).
 Usage: check.py <stepdrive>"""
 import math
 import os
@@ -120,8 +123,58 @@ for order in (1, 2):
                              "(ratio %.6f)" % (lab, what, got, want, got / want))
 print("  offers against the closed form: largest relative difference %.2e" % worst[0])
 
+
+def midrates(tag, deck, ini, pop, dt):
+    """`stepdrive midrates 3 dt` in OUTPUT/<tag>: {before, inside: (offer, relaxation time)} (None on a failure)"""
+    d = os.path.join(HERE, "OUTPUT", tag)
+    os.makedirs(os.path.join(d, "OUTPUT"), exist_ok=True)
+    open(os.path.join(d, "input.ini"), "w").write(ini)
+    open(os.path.join(d, "pop.txt"), "w").write(pop)
+    os.symlink(os.path.relpath(deck, d), os.path.join(d, "INPUT"))
+    here = os.getcwd()
+    os.chdir(d)
+    rc, out, err, log = st.run(drv, ["midrates", NST, dt], "midrates", threads=1, fails=fails)
+    os.chdir(here)
+    got = {}
+    for ln in out.splitlines():
+        for k in ("before", "inside"):
+            if "[stepdrive] %s step 1" % k in ln:
+                got[k] = tuple(float(w) for w in ln.split()[-2:])
+    if rc != 0 or len(got) != 2:
+        fails.append("%s: the driver printed %d of the 2 lines (exit %d)" % (tag, len(got), rc))
+        return None
+    return got
+
+
+def judge(lab, what, got, want, tol, wk):
+    r = st.rel(got, want)
+    wk[0] = max(wk[0], r)
+    print("  %s %-34s %.16e, closed form %.16e (rel %.2e)" % (lab, what, got, want, r))
+    if r > tol:
+        fails.append("%s: the %s %.16e, the closed form %.16e (ratio %.6f)" % (lab, what, got, want, got / want))
+
+
+# the drag time inside a step: Stokes, the cell of x0 before the step, of x1 after its first stage
+wt = [0.0]
+for order in (1, 2):
+    for tag, vs, nf in LEGS[:4]:
+        lab = "T-%s o%d" % (tag, order)
+        x1 = X0 + DT * vs[0]
+        got = midrates("T-%s-o%d" % (tag, order), dk, ini0.replace("gas-order      = 2", "gas-order      = %d" % order),
+                       "material x y z u v w T d N\nA %r %r %r  %r 0.0 0.0  600.0 %r %r\n" % (X0, Y0, Z0, vs[0], D, NP),
+                       DT)
+        if got is None:
+            continue
+        judge(lab, "relaxation time before the step", got["before"][1], RHO_P * D * D / (18.0 * mu(column(X0))),
+              1e-13, wt)
+        judge(lab, "relaxation time inside the step", got["inside"][1], RHO_P * D * D / (18.0 * mu(column(x1))),
+              1e-13, wt)
+        judge(lab, "offer inside the step", got["inside"][0], closed([x1], order), 1e-12, worst)
+print("  relaxation times against the closed form: largest relative difference %.2e" % wt[0])
+
 if fails:
     for f in fails:
         print("[FAIL] " + f)
     sys.exit(1)
-print("[PASS] step-reoffer-cell: an offer inside a step rates each parcel on the gas of its stage state's cell")
+print("[PASS] step-reoffer-cell: an offer and the drag time inside a step rate each parcel on the gas of its stage "
+      "state's cell")

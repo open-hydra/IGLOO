@@ -24,6 +24,15 @@ quarter each). The step's first offer takes x0, the offer inside the step x1; ea
 
 each at gas order 1 and 2. The first offers and S0 check the step-start offer and the oracle.
 
-RED: the offer inside a step rated on the gas of the step-start cell and summed there: S1, S4, B2 and P3 fail at
-both gas orders, the offer 1.0667, 1.2667 and 0.8667 times the closed form on S1, S4 and B2, and 0.9856 (gas
-order 1) and 1.1268 (gas order 2) on P3; S0 and every first offer pass.
+The drag time `relaxation_time` returns, before the step and after its first stage (`stepdrive midrates 3 1e-3`,
+which prints both offers and both drag times): legs T-S0, T-S1, T-S4 and T-B2 as S0 … B2, gas order 1 and 2,
+against ρ_p d² / (18 μ) of the cell holding x0, then x1, to 1e-13 (some ten roundings of 1.1e-16 and the
+viscosity's 16 printed digits; measured ≤ 4.0e-16).
+
+RED:
+
+- The offer inside a step rated on the gas of the step-start cell and summed there: S1, S4, B2 and P3 fail at
+  both gas orders, the offer 1.0667, 1.2667 and 0.8667 times the closed form on S1, S4 and B2, and 0.9856 (gas
+  order 1) and 1.1268 (gas order 2) on P3; S0 and every first offer pass.
+- The drag time inside a step taken on the gas of the step-start cell: T-S1, T-S4 and T-B2 fail at both gas
+  orders, 1.0667, 1.2667 and 0.8667 times the closed form; T-S0 and the drag times before the step pass.
