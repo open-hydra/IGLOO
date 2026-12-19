@@ -1069,8 +1069,9 @@ contains
 
   !> The face rule (docs: tracking/following.md) from dual cell c0 of blk for p moving with v. held: c0 holds p within
   !  its band. c: c0, or, when another cell may hold p (p near a face of c0 with a cell beyond), pickTie over every
-  !  cell of the +-1 neighbourhood of c0 that holds p -- a set that is p's own whichever of its cells c0 is, and so is
-  !  the choice. Where v has no component across a face p lies on, the gas velocity at p decides next: the
+  !  cell of the +-1 neighbourhood of c0 that holds p -- the same set from any of its cells, and so the same choice,
+  !  unless two holders lie two indices apart (a degenerate cell) or c0 holds p farther than 1024 bands from its faces
+  !  while another cell holds it too. Where v has no component across a face p lies on, the gas velocity at p decides next: the
   !  integration's interpolation in the lowest-index cell of the set (continuous across the faces).
   subroutine ruleDualCell(blk, p, v, c0, held, c)
     use IGLOO_variables,  only: mesh2D

@@ -45,7 +45,9 @@ one moving along such a face, edge or node) belongs to one of the cells that hol
 4. among those, the cell of lowest index, the layer index first, then the row, then the column (the storage order).
 
 The choice is made once over every cell that holds the point, so it does not depend on the cell the search reached
-first. On a uniform mesh the centres around a face are equally far and the lowest index decides when neither the
+first, except where cells overlap: a degenerate dual cell whose holders lie two indices apart, or a cell that holds the
+point farther than 1024 containment tolerances from its faces while another holds it too (the search then keeps the
+cell it reached). On a uniform mesh the centres around a face are equally far and the lowest index decides when neither the
 velocity nor the gas has a component across the face. The gas is interpolated only when more than one cell holds the
 point and the velocity has no component across one of its faces. Every choice of a dual cell takes this rule: at the injection (after the injection
 velocity is set; a stream that takes the gas velocity is placed at rest, takes the gas interpolated at its point -- the
