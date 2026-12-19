@@ -1087,6 +1087,8 @@ igloo_step_case(step-wall-mirror coupling/step-wall-mirror "e2e;coupling;time-ac
 # The end-of-step chord past faces between cells, connections, periodic faces and planes before the face it leaves
 # through; the stage lookup past a plane beyond a face between cells
 igloo_step_case(step-chord-walk coupling/step-chord-walk "e2e;coupling;time-accurate")
+# An offer inside a step: each parcel rated on the gas of the cell its stage state lies in (a viscosity by column)
+igloo_step_case(step-reoffer-cell coupling/step-reoffer-cell "e2e;coupling;time-accurate")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")

@@ -8,7 +8,8 @@
 !                                              (Shared_Step_Events after the last), Shared_Step_End; the gas books kept
 !                                              with the same rows; the parcels' books from parcel_totals; t = run_time
 !    reoffer <n> <dt> <steps> <out.bin>         run, with a second next_step inside step 1 (after its first stage) and
-!                                              step 2 given against that offer (no next_step of its own)
+!                                              step 2 given against that offer (no next_step of its own); that
+!                                              offer printed (stdout)
 !    impact <n> <dt> <steps> <out.bin>          run, then writeout (the wall file) and, per slot freed by an exit, its
 !                                              exit code and cell, position and impact velocity (IMPACT lines)
 !    offer <n> [<ghost>]                       the offer's records and give_step's answers; with <ghost>, every
@@ -209,7 +210,10 @@ contains
       Gb0 = Gb
       do k = 1, n
         call Shared_Step_Stage(igloo, k)
-        if (reoffer .and. s == 1 .and. k == 1) off2 = next_step(igloo, n)
+        if (reoffer .and. s == 1 .and. k == 1) then
+          off2 = next_step(igloo, n)
+          write(*,'(a,es24.16e3)') ' [stepdrive] offer inside step 1 ', off2
+        endif
         Gb = Gb0 + RKC(n, k)*(Gb - Gb0 + dt*gasTotals())
         if (k == n) call Shared_Step_Events(igloo)
       enddo

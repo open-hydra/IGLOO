@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""step-reoffer-cell: an offer inside a step rates each parcel on the gas of the cell its stage state lies in.
+
+Deck: a planar 2-D box at rest at 600 K (tools/make_box_case.py --ug 0 --no-inlet --nz 1: 60 x 5 cells of 2.5 mm x
+1 cm), its viscosity by column, mu = MU0 (0.5 + 0.1 i) in column i = 0 .. 59. Parcels of 30 um, Stokes drag, NoHeat
+(../step-books-ord2/input.ini with the leg's gas order), N 1e4 each, starting at x0 = 10.137 cells, y 0.0237;
+`stepdrive reoffer 3 1e-3 1`: one step of three stages at dt 1e-3 and, after its first stage, the offer inside the
+step. The stage state is x1 = x0 + dt v0. Under Stokes drag a parcel's rate is a = 18 mu/(rho_p d^2) whatever its
+slip, so the offer is closed: r1 / max_c (a_c + sum_j D_cj M_j a_j / (rho V)), a_j from the viscosity of the cell
+holding the parcel (tools/step_bound.py's bound; gas order 1: the parcel's own cell, gas order 2: its dual cell's
+cells). The step's first offer takes x0, the offer inside the step x1; each equals its closed form to 1e-12.
+  S0  v0 0.5 m/s: x1 in the start cell (a control)
+  S1  v0 2.5 m/s: x1 one face along +x
+  S4  v0 10 m/s: four faces along +x (a larger viscosity: a shorter step)
+  B2  v0 -5 m/s: two faces along -x (a smaller viscosity: a longer step)
+  P3  two parcels from x0, at rest and at 7.5 m/s: one stays, one three faces along +x (each loads its own cell)
+each at gas order 1 and 2.
+Usage: check.py <stepdrive>"""
+import math
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
+import step_tools as st  # noqa: E402
+import step_bound as sb  # noqa: E402
+
+D, NP, RHO_P, DT, NST = 3.0e-5, 1.0e4, 2950.0, 1.0e-3, 3
+MU0, NX, NY, NZ = 1.8e-5, 60, 5, 1
+X0, Y0, Z0 = (10 + 0.137) * 0.15 / NX, 0.0237, 0.025
+LEGS = [("S0", [0.5], 0), ("S1", [2.5], 1), ("S4", [10.0], 4), ("B2", [-5.0], 2), ("P3", [0.0, 7.5], 3)]
+fails = []
+worst = [0.0]
+drv = os.path.abspath(sys.argv[1])
+ini0 = open(os.path.join(HERE, "..", "step-books-ord2", "input.ini")).read()
+assert ini0.count("gas-order      = 2") == 1 and ini0.count("heat-transfer = Stokes") == 1
+ini0 = ini0.replace("heat-transfer = Stokes", "heat-transfer = NoHeat")
+
+
+def mu(i):
+    """the viscosity of column i (0-based)"""
+    return MU0 * (0.5 + 0.1 * i)
+
+
+# the deck: the box at rest, MIL and MIT set by column
+dk = os.path.join(HERE, "OUTPUT", "deck-mu")
+os.makedirs(dk, exist_ok=True)
+subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "tools", "make_box_case.py"), dk, "--ug", "0",
+                "--no-inlet", "--nx", str(NX), "--ny", str(NY), "--nz", str(NZ)], check=True, stdout=subprocess.DEVNULL)
+p = os.path.join(dk, "solfile.tec")
+L = open(p).read().split("\n")
+z0 = next(i for i, ln in enumerate(L) if ln.lstrip().startswith("Zone"))
+NN, C = (NX + 1) * (NY + 1) * (NZ + 1), NX * NY * NZ
+for var in (6, 10):                    # MIL, MIT: the 7th and 11th cell-centred variables
+    v0 = z0 + 2 + 3 * NN + var * C
+    for k in range(NZ):
+        for j in range(NY):
+            for i in range(NX):
+                c = v0 + i + NX * (j + NY * k)
+                assert abs(float(L[c]) - MU0) < 1e-20, L[c]
+                L[c] = "  %.15E" % mu(i)
+open(p, "w").write("\n".join(L))
+for f in ("phase.txt", "properties.dat"):
+    os.symlink(os.path.join("..", "..", "..", "..", "common", f), os.path.join(dk, f))
+blk = st.read_solfile(p)
+assert all(abs(blk[0]["MIL"][i + NX * j] - mu(i)) <= 1e-15 * mu(i) for j in range(NY) for i in range(NX))
+box = sb.box_of(blk)
+gas = sb.gas_of(blk)
+dx = box.h[0][0]
+
+
+def column(x):
+    i = int(math.floor(x / dx))
+    assert 0.1 < x / dx - i < 0.9, x / dx     # off the faces and the dual faces
+    return i
+
+
+def closed(xs, order):
+    """r1 / the closed-form bound of parcels at xs (NoHeat: the slip channel)"""
+    ps = []
+    for x in xs:
+        q = sb.parcel(box, (x, Y0, Z0), D, NP, dict(gas, mu=mu(column(x))), rho_p=RHO_P)
+        q["b"] = 0.0
+        ps.append(q)
+    return sb.r1(NST) / sb.bound(box, ps, gas, order)
+
+
+for order in (1, 2):
+    for tag, vs, nf in LEGS:
+        lab = "%s o%d" % (tag, order)
+        x1 = [X0 + DT * v for v in vs]
+        faces = max(abs(column(x) - column(X0)) for x in x1)
+        if faces != nf:
+            fails.append("%s: the stage state %d faces from the start cell, the leg wants %d" % (lab, faces, nf))
+        d = os.path.join(HERE, "OUTPUT", "%s-o%d" % (tag, order))
+        os.makedirs(os.path.join(d, "OUTPUT"), exist_ok=True)
+        open(os.path.join(d, "input.ini"), "w").write(ini0.replace("gas-order      = 2", "gas-order      = %d" % order))
+        open(os.path.join(d, "pop.txt"), "w").write("material x y z u v w T d N\n" + "".join(
+            "A %r %r %r  %r 0.0 0.0  600.0 %r %r\n" % (X0, Y0, Z0, v, D, NP) for v in vs))
+        os.symlink(os.path.relpath(dk, d), os.path.join(d, "INPUT"))
+        here = os.getcwd()
+        os.chdir(d)
+        rc, out, err, log = st.run(drv, ["reoffer", NST, DT, 1, "OUTPUT/end.bin"], "reoffer", threads=1, fails=fails)
+        os.chdir(here)
+        if rc != 0:
+            continue
+        inside = [float(ln.split()[-1]) for ln in out.splitlines() if "offer inside step 1" in ln]
+        first = st.parse_log(log)["STEP"][0][1][1]
+        if len(inside) != 1:
+            fails.append("%s: %d offers inside the step printed" % (lab, len(inside)))
+            continue
+        for what, got, want in (("first offer", first, closed([X0] * len(vs), order)),
+                                ("offer inside the step", inside[0], closed(x1, order))):
+            r = st.rel(got, want)
+            worst[0] = max(worst[0], r)
+            print("  %s %-22s %.16e, closed form %.16e (rel %.2e)" % (lab, what, got, want, r))
+            if r > 1e-12:
+                fails.append("%s: the %s %.16e, the closed form from the gas of the stage state's cell %.16e "
+                             "(ratio %.6f)" % (lab, what, got, want, got / want))
+print("  offers against the closed form: largest relative difference %.2e" % worst[0])
+
+if fails:
+    for f in fails:
+        print("[FAIL] " + f)
+    sys.exit(1)
+print("[PASS] step-reoffer-cell: an offer inside a step rates each parcel on the gas of its stage state's cell")
