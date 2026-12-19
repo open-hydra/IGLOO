@@ -217,7 +217,8 @@ contains
           end select
           if (sumOv > EPS_OVL*v24) then
             ovl%blk(b)%n(c)   = ovl%blk(b)%n(c) + 1
-            ovl%blk(b)%cov(c) = ovl%blk(b)%cov(c) + sumOv/v24
+            !> a cell covered whole counts exactly 1 (the quotient of equal volumes is not 1 under every optimiser)
+            ovl%blk(b)%cov(c) = ovl%blk(b)%cov(c) + merge(1._R8, sumOv/v24, sumOv == v24)
             r = 0
             if (sumOv >= (1._R8 - EPS_OVL)*v24) then
               npair(b, t) = npair(b, t) + 1
@@ -374,7 +375,8 @@ contains
           end select
           if (sumOv > EPS_OVL*v24) then
             ovl%blk(b)%n(d)   = ovl%blk(b)%n(d) + 1
-            ovl%blk(b)%cov(d) = ovl%blk(b)%cov(d) + sumOv/v24
+            !> a cell covered whole counts exactly 1 (the quotient of equal volumes is not 1 under every optimiser)
+            ovl%blk(b)%cov(d) = ovl%blk(b)%cov(d) + merge(1._R8, sumOv/v24, sumOv == v24)
             r = 0
             if (sumOv >= (1._R8 - EPS_OVL)*v24) then
               npair(b, t) = npair(b, t) + 1

@@ -61,6 +61,8 @@ through `binomial_smooth`, 8 passes each.
   record): the four U-T′ cases fail, the weights off by 0.5 (0.3 on the 0.3 shift), cov by the same.
 - **The weights swapped** in the map: U-T′ fails on the 0.3 shift (0.4) and, by 6.9e-12, at twice the tie
   tolerance.
+- **A cell covered whole adding the quotient of its two equal volumes** (built by ifx 2024.1 at -O3, which
+  takes the quotient through a reciprocal: 1 − 2⁻⁵²): U-M (i) fails, cov off in 50 cells.
 - **The mirror adding the target's own deposits** (one line in `mirrorSource` and one in `mirrorEuler`):
   U-M (i) fails — 160 of 160 overlap cells of the source, the eulerian fields off by 0.999 of the scale,
   12 mirrored totals.
