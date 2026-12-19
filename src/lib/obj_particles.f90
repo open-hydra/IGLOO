@@ -268,15 +268,32 @@ contains
   end subroutine resolveInjectionRate
 
 
-  !> A database stream's injection fallbacks: the gas velocity for a request >= threshold, the gas temperature for none.
-  pure subroutine dbInjectionFallback(self, gas, iu)
+  !> A database stream's injection fallbacks: the gas velocity for a request >= threshold, the gas temperature for none
+  !  -- the gas at the parcel's point: the cell's value at gas order 1; at gas order 2 (verts: the nodes of the dual
+  !  cell holding the point, gas its node values) the interpolation the integration samples there, the same in every
+  !  dual cell that holds a point on a face, an edge or a node.
+  subroutine dbInjectionFallback(self, gas, iu, verts)
+    use Lib_Equations, only: interp2ndOrder, sampleGas2D
     implicit none
     class(obj_particle), intent(inout) :: self
     real(R8),            intent(in)    :: gas(:,:)
     integer,             intent(in)    :: iu
+    real(R8), optional,  intent(in)    :: verts(:,:)
+    real(R8) :: g(size(gas,1)), xi(3)
 
-    if (any(self%stateVar(4:6)>=threshold)) self%stateVar(4:6) = gas(iu:iu+2,1)
-    if (self%tp==0._R8) self%tp = gas(iu+3,1)
+    if (.not. (any(self%stateVar(4:6)>=threshold) .or. self%tp==0._R8)) return
+    if (present(verts)) then
+      if (size(verts,2) == 4) then
+        call sampleGas2D(verts, gas, self%stateVar(1:3), size(gas,1), g)
+      else
+        xi = 0.5_R8
+        call interp2ndOrder(verts, gas, self%stateVar(1:3), size(gas,1), xi, g)
+      endif
+    else
+      g = gas(:,1)
+    endif
+    if (any(self%stateVar(4:6)>=threshold)) self%stateVar(4:6) = g(iu:iu+2)
+    if (self%tp==0._R8) self%tp = g(iu+3)
 
   end subroutine dbInjectionFallback
 
@@ -288,7 +305,7 @@ contains
     type(obj_block),     intent(in)    :: block(nb)
     type(obj_flowblock), intent(in)    :: gasblock(nb)
     integer, parameter :: iu = 2, ng = iu + 8       !> one species: integrate's gas layout
-    real(R8), allocatable :: gas(:,:)
+    real(R8), allocatable :: gas(:,:), verts(:,:)
 
     if (.not. (any(self%stateVar(4:6)>=threshold) .or. self%tp==0._R8)) return
     self%stateVar(1:3) = self%pInj
@@ -296,13 +313,18 @@ contains
     if (.not. self%findParticle(block)) return
     if (ord2) then
       call self%findDualCell(gasblock(self%i(1)))
-      if (mesh2D) then; allocate(gas(ng,4)); else; allocate(gas(ng,8)); endif
+      if (mesh2D) then; allocate(gas(ng,4), verts(3,4)); else; allocate(gas(ng,8), verts(3,8)); endif
     else
       self%igas = self%i(2:4)
       allocate(gas(ng,1))
     endif
     call gasblock(self%i(1))%gasProperties(gas, self%igas, self%mID)
-    call self%dbInjectionFallback(gas, iu)
+    if (ord2) then
+      call gasblock(self%i(1))%getVertices(self%igas, verts, mesh2D)
+      call self%dbInjectionFallback(gas, iu, verts)
+    else
+      call self%dbInjectionFallback(gas, iu)
+    endif
 
   end subroutine injectionGasState
 
@@ -595,7 +617,7 @@ contains
     self%igasOld = self%igas
     p = self%stateVar(1:3)
     if (searchInBlock(gasblock, p, self%igasOld, self%gasExitFace, .true., &
-                      self%oldstate(1:3), self%oldstate(4:6), found)) then
+                      self%oldstate(1:3), self%oldstate(4:6), found, vel=self%stateVar(4:6))) then
       self%igas = found
     elseif (any(self%igas < 1) .or. self%igas(1) > gasblock%Nx + 1 .or. self%igas(2) > gasblock%Ny + 1 .or. &
             self%igas(3) > merge(1, gasblock%Nz + 1, mesh2D)) then
@@ -632,7 +654,7 @@ contains
     do move = 1, 5
       if (mesh2D) then
         call gasblock%getVertices(c, verts(:,1:4), .true.)
-        fin = quadExitWithCell(p, verts(:,1:4), c, hi)
+        fin = quadExitWithCell(p, verts(:,1:4), c, hi, quadTol(verts(:,1:4)))
       else
         tol = 0._R8
         call gasblock%getVertices(c, verts, .false., norms, cents, degen, tol)
@@ -667,7 +689,7 @@ contains
 
   !> Layered cell search on one block (geometry or gas dual): tier 0 the neighbour across `face`,
   !  tier 1 a +-1 box around `seed` plus a guided ray walk pold -> p, tier 2 a full sweep.
-  logical function searchInBlock(blk, p, seed, face, gasMesh, pold, vold, found, widen)
+  logical function searchInBlock(blk, p, seed, face, gasMesh, pold, vold, found, widen, vel)
     use IGLOO_variables,  only: mesh2D
     use IGLOO_data_block, only: obj_block
     use IGLOO_bcBox,      only: checkBoundary
@@ -680,6 +702,7 @@ contains
     real(R8),         intent(in)  :: pold(3), vold(3)   !> ray endpoints for the guided walk
     integer,          intent(out) :: found(3)
     logical, optional, intent(in) :: widen   !> bounding boxes widened by the containment tolerance
+    real(R8), optional, intent(in) :: vel(3) !> gas mesh: the velocity of the face rule (ruleDualCell)
     real(R8) :: verts(3,8), bpad
     logical  :: wide
     real(R8) :: org(3), dir(3), ipoint(3)
@@ -769,14 +792,31 @@ contains
     logical function accept()
       implicit none
       real(R8) :: pad
+      logical  :: rule, held
+      integer  :: c(3)
       accept = .false.
       call blk%getVertices([ci,cj,ck], verts(:,1:nv), planar)
+      rule = gasMesh .and. present(vel)
       pad = 0._R8
       if (wide .and. nv == 8) pad = hexTol(verts)
+      !> the face rule's band: a point on a face of the cell is the rule's
+      if (rule) then
+        if (planar) then; pad = quadTol(verts(:,1:4))
+        else;             pad = hexTol(verts); endif
+      endif
       if (p(1)<minval(verts(1,1:nv))-pad .or. p(1)>maxval(verts(1,1:nv))+pad .or. &
           p(2)<minval(verts(2,1:nv))-pad .or. p(2)>maxval(verts(2,1:nv))+pad) return
       if (.not.mesh2D) then
         if (p(3)<minval(verts(3,1:nv))-pad .or. p(3)>maxval(verts(3,1:nv))+pad) return
+      endif
+      if (rule) then
+        call ruleDualCell(blk, p, vel, [ci,cj,ck], held, c, verts(:,1:nv))
+        if (held) then
+          found = c
+          searchInBlock = .true.
+          accept = .true.
+        endif
+        return
       endif
       if (isPointInsideCell(p, verts(:,1:nv), mesh2D)) then
         found = [ci,cj,ck]
@@ -1027,23 +1067,125 @@ contains
   end function connectedExit
 
 
-  !> Locates the gas dual cell containing the particle in the one-cell neighbourhood of its geometry indices. When
+  !> The face rule (docs: tracking/following.md) from dual cell c0 of blk for p moving with v. held: c0 holds p within
+  !  its band. c: c0, or, when another cell may hold p (p near a face of c0 with a cell beyond), pickTie over every
+  !  cell of the +-1 neighbourhood of c0 that holds p -- the same set from any of its cells, and so the same choice,
+  !  unless two holders lie two indices apart (a degenerate cell) or c0 holds p farther than 1024 bands from its faces
+  !  while another cell holds it too. Where v has no component across a face p lies on, the gas velocity at p decides next: the
+  !  integration's interpolation in the lowest-index cell of the set (continuous across the faces).
+  subroutine ruleDualCell(blk, p, v, c0, held, c, verts0)
+    use IGLOO_variables,  only: mesh2D
+    use IGLOO_data_block, only: obj_block, obj_flowblock
+    use Lib_Equations,    only: interp2ndOrder, sampleGas2D
+    implicit none
+    class(obj_block), intent(in)  :: blk
+    real(R8),         intent(in)  :: p(3), v(3)
+    integer,          intent(in)  :: c0(3)
+    logical,          intent(out) :: held
+    integer,          intent(out) :: c(3)
+    real(R8), optional, intent(in) :: verts0(:,:)   !> c0's nodes, when the caller has them
+    integer, parameter :: NGV = 10   !> the rows gasProperties fills; the velocity is 2:4
+    integer  :: hi(3), cand(3,27), n, nv, di, dj, dk, cc(3), m, m0, lo(3), up(3), e, mt, mt0, mtc(27)
+    real(R8) :: verts(3,8), vc(3,8,27), dist(27), d, tolc, tolS, gn(NGV,8), gp(NGV), xi(3), vg(3)
+    real(R8) :: d0, tolc0, tau, tau0, tauc(27), nt(3,6), nt0(3,6), ntc(3,6,27), v0(3,8)
+    logical  :: near, nout, hc, notOut(27), tg, tang(27), notG(27), gasOn, nf(6), nout0, tg0
+
+    c  = c0
+    hi = [blk%Nx, blk%Ny, blk%Nz] + 1
+    nv = merge(4, 8, mesh2D)
+    if (present(verts0)) then; verts(:,1:nv) = verts0(:,1:nv)
+    else; call blk%getVertices(c0, verts(:,1:nv), mesh2D); endif
+    call dualTieState(p, v, c0, hi, verts(:,1:nv), mesh2D, held, near, nout0, d0, tolc0, tang=tg0, nearF=nf, &
+                      tauOut=tau0, nTan=nt0, mTan=mt0)
+    if (.not. (held .and. near)) return
+    v0(:,1:nv) = verts(:,1:nv)
+    !> only the neighbours across the faces p is near can hold it too
+    lo = merge(-1, 0, nf(1:5:2)); up = merge(1, 0, nf(2:6:2))
+    n = 0; tolS = 0._R8
+    do dk = lo(3), up(3)
+      do dj = lo(2), up(2)
+        do di = lo(1), up(1)
+          cc = c0 + [di, dj, dk]
+          if (any(cc < 1) .or. any(cc > hi)) cycle
+          if (all(cc == c0)) then
+            !> c0's state from the call above
+            hc = .true.; nout = nout0; d = d0; tolc = tolc0; tg = tg0; tau = tau0; mt = mt0; nt = nt0
+            verts(:,1:nv) = v0(:,1:nv)
+          else
+            call blk%getVertices(cc, verts(:,1:nv), mesh2D)
+            call dualTieState(p, v, cc, hi, verts(:,1:nv), mesh2D, hc, near, nout, d, tolc, tang=tg, &
+                              tauOut=tau, nTan=nt, mTan=mt)
+          endif
+          if (.not. hc) cycle
+          n = n + 1; cand(:,n) = cc; notOut(n) = nout; dist(n) = d; tolS = max(tolS, tolc); tang(n) = tg
+          vc(:,1:nv,n) = verts(:,1:nv); tauc(n) = tau; mtc(n) = mt; ntc(:,1:mt,n) = nt(:,1:mt)
+        end do
+      end do
+    end do
+    gasOn = .false.
+    if (n > 1) gasOn = any(tang(1:n))
+    if (gasOn) then
+      !> the lowest-index cell of the set (pickTie's level 3 over all of it)
+      notG(1:n) = .true.
+      c = pickTie(n, cand(:,1:n), notG(1:n), dist(1:n), huge(1._R8))
+      m0 = findloc([(all(cand(:,m) == c), m = 1, n)], .true., dim=1)
+      gasOn = .false.
+      select type (blk)
+      class is (obj_flowblock)
+        call blk%gasProperties(gn(:,1:nv), cand(:,m0), 1)
+        if (mesh2D) then
+          call sampleGas2D(vc(:,1:4,m0), gn(:,1:4), p, NGV, gp)
+        else
+          xi = 0.5_R8
+          call interp2ndOrder(vc(:,1:8,m0), gn(:,1:8), p, NGV, xi, gp)
+        endif
+        vg = gp(2:4); gasOn = .true.
+      end select
+    endif
+    if (gasOn) then
+      !> dualTieState's test of the gas velocity on the faces each cell found tangential
+      do m = 1, n
+        notG(m) = .true.
+        do e = 1, mtc(m)
+          if (dot_product(vg, ntc(:,e,m)) > tauc(m)*norm2(vg)*norm2(ntc(:,e,m))) notG(m) = .false.
+        end do
+      end do
+      c = pickTie(n, cand(:,1:n), notOut(1:n), dist(1:n), tolS, notG(1:n))
+    else
+      c = pickTie(n, cand(:,1:n), notOut(1:n), dist(1:n), tolS)
+    endif
+  end subroutine ruleDualCell
+
+
+  !> Locates the gas dual cell containing the particle in the one-cell neighbourhood of its geometry indices (of the
+  !  dual cell seed, when given: a parcel born where its parent's geometry cell was not followed). When
   !  no candidate holds the point (next to an irregular edge of the block topology the dual cells of one block do not
   !  tile its cells), a second pass gives it to the candidate it lies least outside (cellOutDistance), so that igas
-  !  always names a dual cell of this block; counted per sweep in nDualMiss.
-  subroutine findDualCell(self, gasblock, found)
+  !  always names a dual cell of this block; counted per sweep in nDualMiss. A point on a face of the cell found goes
+  !  to the cell of the face rule (ruleDualCell).
+  subroutine findDualCell(self, gasblock, found, vel, seed)
     use IGLOO_variables,  only: mesh2D
     use IGLOO_data_block, only: obj_block, obj_flowblock
     implicit none
     class(obj_particle), intent(inout) :: self
     type(obj_flowblock), intent(in)    :: gasblock
     logical, optional,   intent(out)   :: found   !> a candidate holds the point
-    integer  :: b, i, j, k, imax, jmax, kmax, dkMax, di, dj, dk, ci, cj, ck, pass, best(3)
-    real(R8) :: p(3), d, dBest
+    real(R8), optional,  intent(in)    :: vel(3)  !> the face rule's velocity (absent: the parcel's)
+    integer,  optional,  intent(in)    :: seed(3) !> a dual cell whose neighbours are searched (absent: the geometry cell's)
+    integer  :: b, i, j, k, imax, jmax, kmax, dk0, dkMax, di, dj, dk, ci, cj, ck, pass, best(3), c(3)
+    real(R8) :: p(3), v(3), d, dBest
+    logical  :: held
     real(R8), allocatable :: verts(:,:)
 
     b = self%i(1); i = self%i(2); j = self%i(3); k = self%i(4)
+    dk0 = 0
+    if (present(seed)) then
+      i = seed(1); j = seed(2); k = seed(3); dk0 = -1
+    endif
     p = self%stateVar(1:3)
+    if (present(vel)) then; v = vel; else; v = self%stateVar(4:6); endif
+    !> a stream still at the gas-velocity request (threshold) has no velocity yet: placed at rest
+    if (any(v >= threshold)) v = 0._R8
     imax = gasblock%Nx + 1; jmax = gasblock%Ny + 1; kmax = gasblock%Nz + 1
 
     if (mesh2D) then; dkMax = 0; allocate(verts(3,4))
@@ -1052,7 +1194,7 @@ contains
     if (present(found)) found = .true.
     dBest = huge(1._R8); best = 0
     do pass = 1, 2
-      do dk = 0, dkMax
+      do dk = merge(0, dk0, mesh2D), dkMax
         if (mesh2D) then; ck = 1
         else;             ck = k + dk
           if (ck < 1 .or. ck > kmax) cycle 
@@ -1068,8 +1210,9 @@ contains
 
             call gasblock%getVertices([ci, cj, ck], verts, mesh2D)
             if (pass == 1) then
-              if (isPointInsideCell(p, verts, mesh2D)) then
-                self%igas(1) = ci; self%igas(2) = cj; self%igas(3) = ck
+              call ruleDualCell(gasblock, p, v, [ci, cj, ck], held, c, verts)
+              if (held) then
+                self%igas = c
                 return
               endif
             else
@@ -1083,7 +1226,7 @@ contains
       enddo
     enddo
 
-    !> no candidate holds the point: the nearest one (the geometry cell's own indices for a point that is not finite)
+    !> no candidate holds the point: the nearest one (the searched indices themselves for a point that is not finite)
     if (present(found)) found = .false.
     if (all(best > 0)) then
       self%igas = best
@@ -1097,13 +1240,17 @@ contains
 
 
   !> Estimated residence time in the cell: distance to the exit face over the speed.
-    function computeDeltat (self, vertices, endPoint) result(dt)
+    function computeDeltat (self, vertices, endPoint, miss, origin) result(dt)
     implicit none
     class(obj_particle), intent(in) :: self
     real(R8),            intent(in) :: vertices(:,:)
     real(R8), optional,  intent(in) :: endPoint(3)
+    logical,  optional,  intent(out) :: miss   !> the ray met no face (edge in 2D) of the cell
+    real(R8), optional,  intent(in) :: origin(3)   !> the ray's start (absent: the checkpoint position)
     real(R8)     :: dt, v(3), normVel
-   
+    logical      :: hit
+
+    if (present(miss)) miss = .false.
     if (present(endPoint)) then
       v = endPoint - self%oldState(1:3)
     else
@@ -1113,15 +1260,18 @@ contains
     if (normVel <= eps) then; dt = dtMax; return; endif
 
     v = v/normVel
-    dt = max(abs(self%computeDs(vertices,v)), eps)/normVel
+    dt = max(abs(self%computeDs(vertices,v,hit,origin)), eps)/normVel
+    if (present(miss)) miss = .not. hit
 
   end function computeDeltat
 
   !> Distance along `dir` from the checkpoint position to the cell's exit face (exit edge in 2D).
-  function computeDs (self, vertices, dir) result(ds)
+  function computeDs (self, vertices, dir, hit, origin) result(ds)
     implicit none
     class(obj_particle), intent(in) :: self
     real(R8),            intent(in) :: vertices(:,:), dir(3)
+    logical, optional,   intent(out) :: hit   !> the ray met a face (edge in 2D)
+    real(R8), optional,  intent(in)  :: origin(3)   !> the ray's start (absent: the checkpoint position)
     type(Ray_t)         :: ray
     type(Quadrilateral) :: face
     real(R8)     :: intersectionPoint(3)
@@ -1131,6 +1281,7 @@ contains
 
     ds = 0d0
     ray%origin    = self%oldState(1:3)
+    if (present(origin)) ray%origin = origin
     ray%direction = dir
     intersect = .false.
     f = 0
@@ -1154,6 +1305,7 @@ contains
         intersect = intersectRayQuadrilateral(ray, face, intersectionPoint, ds)
       enddo
     endif
+    if (present(hit)) hit = intersect
 
   end function computeDs
 

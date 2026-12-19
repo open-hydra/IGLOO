@@ -18,7 +18,9 @@ epsilon. The first term scales the test with the cell. The second covers the rou
 origin: with a fixed $10^{-15}$ m, a point on a face shared by two cells 100 m from the origin could lie in neither.
 
 A degenerate triangle (zero area) never rejects a point, so nearly flat cells are not refused by mistake. The 12 planes
-of a cell are computed once when a parcel enters it. In 2D the cell is a quadrilateral bounded by its four edges.
+of a cell are computed once when a parcel enters it. In 2D the cell is a quadrilateral bounded by its four edges; a
+gas dual cell's edge rejects a point only beyond the same tolerance, taken on the quadrilateral's diagonal (the
+geometry cells of a 2D mesh keep the exact edges).
 
 ## Cell volumes
 

@@ -37,9 +37,10 @@ Giving any of `x`, `y`, `z` places the parcels at those points instead, and igno
 | `x`, `y`, `z` | the injection points [m], one value or a list |
 | `mdot` | the mass flow of each parcel [kg/s] |
 | `diam` | the diameter of each parcel [m] |
-| `temp0` | the initial temperature [K]; default: the gas temperature where the parcel starts |
-| `up`, `vp`, `wp` | the initial velocity [m/s] |
+| `temp0` | the initial temperature [K]; default: the gas temperature at the parcel's point |
+| `up`, `vp`, `wp` | the initial velocity [m/s]; a component not given is 0; none of the three given: the gas velocity at the parcel's point |
 
-`mdot` and `diam` are required. One value stands for every point.
+`mdot` and `diam` are required. One value stands for every point. The gas at the parcel's point is its cell's value
+at gas order 1 and, at gas order 2, the gas interpolated at the point, as the integration samples it.
 
 How the parcels fill an inlet: [Placing the Parcels](../../theory/numerics/injection/index.md).

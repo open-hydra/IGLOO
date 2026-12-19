@@ -194,8 +194,9 @@ Module `IGLOO_RayFaceIntersection3D` (`geometry.f90`):
 - `guide(6,4)`: the 4 nodes of each of the 6 faces,
   `reshape([1,2,3,4, 7,6,5,8, 6,2,1,5, 4,3,7,8, 5,1,4,8, 3,2,6,7], [6,4], order=[2,1])`.
 - `isPointInsideCell`: the dispatcher. 2D: `isPointInsideQuadrilateral` (faces through `faceMap2D`). 3D with the cache:
-  `isInsideHex12Fast`; without: `isPointInsideHexahedron12` (`chooseVector` picks a non-degenerate start node; a
-  degenerate triangle returns `distance = -1`).
+  `isInsideHex12Fast`; without: `isPointInsideHexahedron12`, which computes the planes with `precomputeHex12` and
+  tests them with `isInsideHex12Fast` (`chooseVector` picks a non-degenerate start node; a degenerate triangle
+  returns `distance = -1`); `cellOutDistance` and `closestFace` take the same planes and distances.
 - `precomputeHex12`: at every cell entry and after a boundary event, caches `geoHexNorms(3,2,6)`,
   `geoHexCentroids(3,2,6)`, `geoHexDegen(2,6)` and the tolerance `geoHexTol` (`hexTol`); `gasHex*` for the dual cell.
 - `obj_particles.f90`: `updateCell` (from `exitFace`), `findParticle` (after a boundary event), `advanceGasCell`

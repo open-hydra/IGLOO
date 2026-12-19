@@ -100,8 +100,8 @@ the region holds, as $n_p V$ does cell by cell with the Eulerian number density 
   $\Delta N = \dot N\, \tau_\mathrm{ref} / (\texttt{fsample-traj} \cdot n_\mathrm{streams})$, with $\dot N$ the
   material's number flow at injection, $n_\mathrm{streams}$ its stream count, and $\tau_\mathrm{ref}$ the diagonal of
   the mesh's bounding box over the streams' mean injection speed. The run prints it: `scatter cloud [<mat>]: dNscat=`.
-  A stream at an assigned position without `temp0` or a velocity counts at the gas state of the cell that holds its
-  injection point, as it is injected.
+  A stream at an assigned position without `temp0` or a velocity counts at the gas state at its injection point (at
+  gas order 2 interpolated there), as it is injected.
 
 **Where they fall.** The k-th marker falls at $t_b + (k - \mathrm{frac}(\mathrm{ID}\,\varphi))\,\Delta N/\dot n_\mathrm{ref}$,
 with $t_b$ the parcel's birth time and $\varphi = 0.618…$ the fractional part of the golden ratio. This is inside a step

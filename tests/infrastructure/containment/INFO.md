@@ -6,8 +6,10 @@ point only when the point lies beyond both triangle planes by more than the cell
 `hexTol = max(1e-12·h, 64·ε·L)`, with `h` the cell diagonal |v7 − v1|, `L` the largest coordinate magnitude of
 its nodes and ε the machine epsilon. The first term scales the test with the cell; the second covers the
 rounding of a triangle distance `n·(p − c)` far from the origin, where `p` and `c` carry coordinates of
-magnitude `L`. `isPointInsideHexahedron12` computes the planes and the tolerance from the vertices;
-`precomputeHex12` caches both for `isInsideHex12Fast`, the hot path of the ODE step (`solout`).
+magnitude `L`. `precomputeHex12` computes the planes and the tolerance from the vertices and caches them for
+`isInsideHex12Fast`, the hot path of the ODE step (`solout`); `isPointInsideHexahedron12` calls the two in
+turn, so both entries share one arithmetic (C2 witnesses it: with the planes computed in place, an optimiser
+can round the centroid in one copy and not in the other).
 
 ## Tests (`test_containment.f90`, ctest `test_containment`, labels `unit;infrastructure;geometry;t1`)
 
@@ -25,3 +27,6 @@ magnitude `L`. `isPointInsideHexahedron12` computes the planes and the tolerance
 - **The slow copy back at 1e-15 m, the fast copy at the tolerance**: C1 fails for the slow copy (the same
   numbers), the fast copy passes, and C2 fails on the box at the origin, the warped cell, the thin cell and
   the box at 100 m (4848, 920, 5791 and 6156 of 1e5 points decided differently).
+- **The slow copy computing its planes in place** (built by ifx 2024.1 at -O3, which fuses the centroid into
+  the distance there and not in the cached planes): C2 fails on the warped cell (6 of 1e5 points) and the box
+  at 100 m (10).
