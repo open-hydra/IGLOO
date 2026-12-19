@@ -1138,12 +1138,13 @@ contains
   end subroutine ruleDualCell
 
 
-  !> Locates the gas dual cell containing the particle in the one-cell neighbourhood of its geometry indices. When
+  !> Locates the gas dual cell containing the particle in the one-cell neighbourhood of its geometry indices (of the
+  !  dual cell seed, when given: a parcel born where its parent's geometry cell was not followed). When
   !  no candidate holds the point (next to an irregular edge of the block topology the dual cells of one block do not
   !  tile its cells), a second pass gives it to the candidate it lies least outside (cellOutDistance), so that igas
   !  always names a dual cell of this block; counted per sweep in nDualMiss. A point on a face of the cell found goes
   !  to the cell of the face rule (ruleDualCell).
-  subroutine findDualCell(self, gasblock, found, vel)
+  subroutine findDualCell(self, gasblock, found, vel, seed)
     use IGLOO_variables,  only: mesh2D
     use IGLOO_data_block, only: obj_block, obj_flowblock
     implicit none
@@ -1151,12 +1152,17 @@ contains
     type(obj_flowblock), intent(in)    :: gasblock
     logical, optional,   intent(out)   :: found   !> a candidate holds the point
     real(R8), optional,  intent(in)    :: vel(3)  !> the face rule's velocity (absent: the parcel's)
-    integer  :: b, i, j, k, imax, jmax, kmax, dkMax, di, dj, dk, ci, cj, ck, pass, best(3), c(3)
+    integer,  optional,  intent(in)    :: seed(3) !> a dual cell whose neighbours are searched (absent: the geometry cell's)
+    integer  :: b, i, j, k, imax, jmax, kmax, dk0, dkMax, di, dj, dk, ci, cj, ck, pass, best(3), c(3)
     real(R8) :: p(3), v(3), d, dBest
     logical  :: held
     real(R8), allocatable :: verts(:,:)
 
     b = self%i(1); i = self%i(2); j = self%i(3); k = self%i(4)
+    dk0 = 0
+    if (present(seed)) then
+      i = seed(1); j = seed(2); k = seed(3); dk0 = -1
+    endif
     p = self%stateVar(1:3)
     if (present(vel)) then; v = vel; else; v = self%stateVar(4:6); endif
     !> a stream still at the gas-velocity request (threshold) has no velocity yet: placed at rest
@@ -1169,7 +1175,7 @@ contains
     if (present(found)) found = .true.
     dBest = huge(1._R8); best = 0
     do pass = 1, 2
-      do dk = 0, dkMax
+      do dk = merge(0, dk0, mesh2D), dkMax
         if (mesh2D) then; ck = 1
         else;             ck = k + dk
           if (ck < 1 .or. ck > kmax) cycle 
@@ -1201,7 +1207,7 @@ contains
       enddo
     enddo
 
-    !> no candidate holds the point: the nearest one (the geometry cell's own indices for a point that is not finite)
+    !> no candidate holds the point: the nearest one (the searched indices themselves for a point that is not finite)
     if (present(found)) found = .false.
     if (all(best > 0)) then
       self%igas = best

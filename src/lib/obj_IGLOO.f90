@@ -999,7 +999,7 @@ contains
                 kid%xi0     = 0.5_R8
                 !> at gas order 2 the dual cell of the face rule at the child's own position and velocity
                 if (ord2) then
-                  call kid%findDualCell(self%gasblock(src%ipos(1)))
+                  call kid%findDualCell(self%gasblock(src%ipos(1)), seed=src%igas)
                   kid%igasOld = kid%igas
                 endif
                 !> fresh trajectory bookkeeping
@@ -1540,7 +1540,7 @@ contains
         call birthParcel(pg%particle(k), gr%resid(ip)%item(e), gr%resBase + gr%resid(ip)%item(e)%parent, gr%dRes, &
                          hTab, rhoTab)
         if (ord2) then
-          call pg%particle(k)%findDualCell(gasblock(gr%resid(ip)%item(e)%ipos(1)))
+          call pg%particle(k)%findDualCell(gasblock(gr%resid(ip)%item(e)%ipos(1)), seed=gr%resid(ip)%item(e)%igas)
           pg%particle(k)%igasOld = pg%particle(k)%igas
         endif
       enddo
