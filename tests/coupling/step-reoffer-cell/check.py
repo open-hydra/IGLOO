@@ -12,11 +12,11 @@ cells). The step's first offer takes x0, the offer inside the step x1; each equa
   S0  v0 0.5 m/s: x1 in the start cell (a control)
   S1  v0 2.5 m/s: x1 one face along +x
   S4  v0 10 m/s: four faces along +x (a larger viscosity: a shorter step)
-  B2  v0 -5 m/s: two faces along -x (a smaller viscosity: a longer step)
+  U2  v0 -5 m/s: two faces along -x (a smaller viscosity: a longer step)
   P3  two parcels from x0, at rest and at 7.5 m/s: one stays, one three faces along +x (each loads its own cell)
 each at gas order 1 and 2.
 The drag time `relaxation_time` returns, before the step and after its first stage (`stepdrive midrates 3 1e-3`,
-legs T-S0, T-S1, T-S4, T-B2 as S0 .. B2, gas order 1 and 2): rho_p d^2 / (18 mu) of the cell holding x0, then x1,
+legs T-S0, T-S1, T-S4, T-U2 as S0 .. U2, gas order 1 and 2): rho_p d^2 / (18 mu) of the cell holding x0, then x1,
 to 1e-13 (some ten roundings of 1.1e-16 and the viscosity's 16 printed digits: a few 1e-16).
 Past a symmetry plane (`midrates`, gas order 1, Schiller-Naumann): the same box with its face y = 0 a symmetry plane
 (--sym-face 3), the viscosity by row, MU0 (1 + 0.5 j), the gas velocity (0, -15, 0) in row 0 and (0, 5, 0) above;
@@ -41,7 +41,7 @@ import step_bound as sb  # noqa: E402
 D, NP, RHO_P, DT, NST = 3.0e-5, 1.0e4, 2950.0, 1.0e-3, 3
 MU0, NX, NY, NZ = 1.8e-5, 60, 5, 1
 X0, Y0, Z0 = (10 + 0.137) * 0.15 / NX, 0.0237, 0.025
-LEGS = [("S0", [0.5], 0), ("S1", [2.5], 1), ("S4", [10.0], 4), ("B2", [-5.0], 2), ("P3", [0.0, 7.5], 3)]
+LEGS = [("S0", [0.5], 0), ("S1", [2.5], 1), ("S4", [10.0], 4), ("U2", [-5.0], 2), ("P3", [0.0, 7.5], 3)]
 fails = []
 worst = [0.0]
 drv = os.path.abspath(sys.argv[1])

@@ -19,13 +19,13 @@ quarter each). The step's first offer takes x0, the offer inside the step x1; ea
 | S0 | 0.5 | in the start cell (a control) |
 | S1 | 2.5 | one face along +x |
 | S4 | 10 | four faces along +x: a larger viscosity, a shorter step |
-| B2 | −5 | two faces along −x: a smaller viscosity, a longer step |
+| U2 | −5 | two faces along −x: a smaller viscosity, a longer step |
 | P3 | 0 and 7.5 | two parcels from x0: one stays, one three faces along +x, each loading its own cell |
 
 each at gas order 1 and 2. The first offers and S0 check the step-start offer and the oracle.
 
 The drag time `relaxation_time` returns, before the step and after its first stage (`stepdrive midrates 3 1e-3`,
-which prints both offers and both drag times): legs T-S0, T-S1, T-S4 and T-B2 as S0 … B2, gas order 1 and 2,
+which prints both offers and both drag times): legs T-S0, T-S1, T-S4 and T-U2 as S0 … U2, gas order 1 and 2,
 against ρ_p d² / (18 μ) of the cell holding x0, then x1, to 1e-13 (some ten roundings of 1.1e-16 and the
 viscosity's 16 printed digits; measured ≤ 4.0e-16).
 
@@ -46,10 +46,10 @@ offer r1 / (F a (1 + M / (ρ V))) to 1e-7, F the drag factor's table at Re (`../
 
 RED:
 
-- The offer inside a step rated on the gas of the step-start cell and summed there: S1, S4, B2 and P3 fail at
-  both gas orders, the offer 1.0667, 1.2667 and 0.8667 times the closed form on S1, S4 and B2, and 0.9856 (gas
+- The offer inside a step rated on the gas of the step-start cell and summed there: S1, S4, U2 and P3 fail at
+  both gas orders, the offer 1.0667, 1.2667 and 0.8667 times the closed form on S1, S4 and U2, and 0.9856 (gas
   order 1) and 1.1268 (gas order 2) on P3; S0 and every first offer pass.
-- The drag time inside a step taken on the gas of the step-start cell: T-S1, T-S4 and T-B2 fail at both gas
+- The drag time inside a step taken on the gas of the step-start cell: T-S1, T-S4 and T-U2 fail at both gas
   orders, 1.0667, 1.2667 and 0.8667 times the closed form; T-S0 and the drag times before the step pass.
 - No mirror in the stage lookup (a symmetry plane taken as any other face: the crossing point in the boundary
   cell): M-V0 and M-C1 fail, the drag time 3.4985 and 2.8335 times the closed form, the offer 5.2183 and 3.7516
