@@ -1,3 +1,10 @@
+!> ifx 2024.1 (-fiopenmp -auto-scalar) crashes on a main-program allocatable that an internal procedure references
+module tec_read_vars
+  implicit none
+  integer, allocatable :: tlist(:)
+  character(len=:), allocatable :: txt
+end module tec_read_vars
+
 !> The gas file's one-pass reader (IGLOO_Mod_TecASCII) against ORION's reader in the same executable: every tracked
 !  .tec input of the suite and a synthetic set written here, every value compared bit for bit, at every chunk size and
 !  thread count.
@@ -11,6 +18,7 @@ program test_tec_read
   use Lib_ORION_data, only: orion_data
   use Lib_Tecplot, only: tec_read_structured_multiblock, tec_write_structured_multiblock
   use IGLOO_Mod_TecASCII, only: tec_read_ascii_fast
+  use tec_read_vars
   !$ use omp_lib, only: omp_get_max_threads
   implicit none
 
@@ -28,9 +36,7 @@ program test_tec_read
   integer, parameter :: REPEATS = 5           !> the synthetic set's reads at 7 threads, per chunk size
   character, parameter :: LF = achar(10)
   integer :: nfail = 0, nread = 0, nrep7 = 1, nthr = 1
-  integer, allocatable :: tlist(:)
   character(len=4096) :: arg
-  character(len=:), allocatable :: txt
   integer :: i
 
   !$ nthr = size(THREADS)

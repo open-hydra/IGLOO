@@ -1,3 +1,10 @@
+!> ifx 2024.1 (-fiopenmp -auto-scalar) crashes on a main-program allocatable that an internal procedure references
+module cell_volume_vars
+  use, intrinsic :: iso_fortran_env, only: real64
+  implicit none
+  real(real64), allocatable :: volV2(:,:,:)
+end module cell_volume_vars
+
 program test_cell_volume
     !
     ! A cell's volume (cellVol, precomputeMetric) and its octant volumes (subVol, compute_geometry) are the integral of
@@ -26,13 +33,13 @@ program test_cell_volume
     use, intrinsic :: iso_fortran_env, only: real64, int64
     use IGLOO_data_block, only: obj_block                  ! PRODUCTION type
     use IGLOO_variables,  only: ord2, mesh2D
+    use cell_volume_vars
     implicit none
 
     real(real64), parameter :: TOL = 1.0e-13_real64
     integer,      parameter :: N = 6
     real(real64), parameter :: LBOX(3) = [1.2_real64, 0.9_real64, 0.6_real64]
     integer :: nfail
-    real(real64), allocatable :: volV2(:,:,:)
 
     nfail = 0
     ord2   = .true.      ! subVol is allocated only under ord2: must precede compute_geometry

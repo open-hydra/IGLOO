@@ -1,3 +1,9 @@
+!> ifx 2024.1 (-fiopenmp -auto-scalar) crashes on a main-program allocatable that an internal procedure references
+module tec_write_vars
+  implicit none
+  integer, allocatable :: tlist(:)
+end module tec_write_vars
+
 !> The grid files' stream writer (IGLOO_Mod_TecASCII's tec_write_ascii_fast) against ORION's ASCII writer in the same
 !  executable: orion_data shaped as the grid files, written by both and compared byte for byte at every chunk size and
 !  thread count, a longer file at the same name before every write of the stream writer (part A); then write_outfield
@@ -17,6 +23,7 @@ program test_tec_write
   use IGLOO_variables, only: nb, nm, nfam, IGLOO_phase_prefix
   use IGLOO_data_block, only: obj_block, obj_sourceblock, obj_eulerblock
   use IGLOO_data_phases, only: obj_material
+  use tec_write_vars
   !$ use omp_lib, only: omp_get_max_threads
   implicit none
 
@@ -35,7 +42,6 @@ program test_tec_write
   integer, parameter :: EXTRA = 4096                           !> bytes the junk file holds beyond ORION's file
   character, parameter :: LF = achar(10)
   integer :: nfail = 0, ncmp = 0, nthr = 1, i
-  integer, allocatable :: tlist(:)
   character(len=4096) :: arg
   type(orion_data) :: o
   character(len=LLEN) :: vn

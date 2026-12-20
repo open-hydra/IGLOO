@@ -14,6 +14,10 @@ accepted in the same order.
 
 The reference is the test's own linear scan of the stored points (`scanFar`); every query's two booleans are compared,
 and a leg with no query near a stored point fails as vacuous. P3 runs first, and its P3b before any point is filed.
+The comparison at an exact tie (P2's k = 0) needs the scan to round `norm2(p − q)` as the grid does: under ifx the
+test is compiled without vectorisation (`tests/CMakeLists.txt`), since the vectorised scan rounds an ulp off the grid's
+(ifx 2024.1: 7, 21 and 1 mismatches in the three P2 legs, every decisive point within one ulp of R/2 and inside the
+grid's search range).
 
 | id | compared | status |
 |---|---|---|
