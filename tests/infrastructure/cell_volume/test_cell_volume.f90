@@ -1,4 +1,4 @@
-!> ifx 2024.1 (-fiopenmp -auto-scalar) crashes on a main-program allocatable an internal procedure references
+!> ifx 2024.1 (-fiopenmp -auto-scalar) crashes on a main-program allocatable that an internal procedure references
 module cell_volume_vars
   use, intrinsic :: iso_fortran_env, only: real64
   implicit none
