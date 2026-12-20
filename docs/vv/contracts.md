@@ -57,7 +57,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 
 ## Solver failures {#solver-failures}
 
-`tests/infrastructure/solver-fail-*`, `inner-loop-cap`, `stuck-cell` · contract + audit
+`tests/infrastructure/solver-fail-*`, `inner-loop-cap`, `stuck-cell`, `rest-stop` · contract + audit + closed form
 
 - **`solver-fail-consumed`**, **`-m4`** — an ODE tolerance double precision cannot meet forces every
   parcel out by a solver failure; each still hands its remaining mass to the gas, so the summed source
@@ -69,6 +69,9 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
   `max-inner-iter` once and ends at its last accepted step; the Eulerian mass within $10^{-5}$, and an
   evaporating sibling hands the gas its whole flow within $10^{-10}$.
 - **`stuck-cell`** — the give-up guards of a parcel that does not move.
+- **`rest-stop`** — 251 streams the Stokes drag stops in a gas at rest, at both gas orders in a 3-D
+  and a planar box: each at $y_0 + v_0\tau$, its exit time within $\tau + 0.2$ s of
+  $\tau \ln(v_0/10^{-8})$, the time its speed reaches the rest speed.
 
 ---
 
