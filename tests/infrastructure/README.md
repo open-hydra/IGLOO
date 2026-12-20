@@ -104,6 +104,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`plane-back/`](plane-back/INFO.md) | Plane crossings in both directions |
 | [`psd-bare-token/`](psd-bare-token/INFO.md) | A size-distribution file named without '.' or '/' |
 | [`rc-gate/`](rc-gate/INFO.md) | The e2e harness fails a non-zero exit |
+| [`rest-stop/`](rest-stop/INFO.md) | Streams the drag stops in a gas at rest end at the closed-form stop and time |
 | [`rot-2blk/`](rot-2blk/INFO.md) | An ATLAS two-block boundary file with a rotated interface |
 | [`solver-fail-consumed/`](solver-fail-consumed/INFO.md) | `err < 0` exit hands the remnant to the gas |
 | [`solver-fail-consumed-m4/`](solver-fail-consumed-m4/INFO.md) | `err < 0` exit hands the remnant to the gas, model 4 |

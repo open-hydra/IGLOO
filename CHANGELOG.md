@@ -15,6 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A parcel the drag stops in a gas at rest ran its last segments to 20 times the distance to the cell's exit face
+  over its speed, a speed about to vanish: a 20 µm stream that stops 0.07 s after its start, crossing a face just
+  before its stop, ended up to 142 s later (in 3-D a ray that meets no face made it 1 m over the speed). Where every
+  gas value of the cell is within the rest speed (10⁻⁸ m/s) and no body force acts, a segment now ends one
+  relaxation time after the time the drag, at its segment-start relaxation time, takes to bring the speed to the
+  rest speed. Under Stokes drag that is the stop plus one relaxation time, and the exit time adds the stuck ending's
+  rest segments; a law whose relaxation time grows as the parcel slows closes on the stop over a few segments. A
+  moving gas or a body force leaves the segments as they were.
 - An offer `next_step` makes inside a step (after a stage) rated every parcel on the gas of its step-start cell and
   summed its rates there, while its stage state may lie faces away: the offer was too long where the gas at the stage
   state relaxes the parcel faster and too short where it relaxes it slower (by 27 % and 13 %, four and two cells away,

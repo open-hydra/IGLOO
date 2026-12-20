@@ -20,7 +20,7 @@ contains
     use IGLOO_variables,  only: iprint,dtprint,dsprint,dcellSet,tEnd,timeOn,snapOn,frozenOn,nMaxRefl, &
                                 nb,toll,ord2,mesh2D,                      &
                                 eulerSwitch,sourceSwitch, phaseChange,     &
-                                bodyAccel, srcBodyForce, axisym,           &
+                                bodyAccel, srcBodyForce, axisym, bodyForce, dragSelect, &
                                 nSectorFold, nMultiFold, nStencilRefresh,  &
                                 nInjNoCell, nInjMoved, nInjNoRatio,        &
                                 trajOn, scatOn, injOn, dNscat, npFloor, sixOverPi, pi, &
@@ -159,7 +159,7 @@ contains
     logical  :: solidEv
     real(R8) :: sEv
     integer  :: whichEv
-    real(R8) :: timeLocal, din, dout, deltaS(3), dir(3), taup, tEvt, rhoEvt
+    real(R8) :: timeLocal, din, dout, deltaS(3), dir(3), taup, tEvt, rhoEvt, tRest
     real(R8) :: xiEntry(3)    ! gas order 2, 3D: the local-coordinate seed of the entry sample (part%xi0 is left as it is)
     real(R8) :: zEnd          ! the law's carried mass at burnout over m_p0 (unused here)
     integer  :: err, nDL, innerIter, jSlot
@@ -363,6 +363,9 @@ contains
 
       tStart = part%time
       t2     = min(tStart + segSteps * deltat, tEnd)
+      !> A parcel the drag brings to rest ends the segment one relaxation time past the rest speed
+      tRest  = restTime()
+      if (tRest < huge(tRest)) t2 = min(t2, tStart + tRest)
       t2Seg  = t2
       capEnd = .false.
       crossedSeg = .false.
@@ -1618,6 +1621,32 @@ contains
         ord2Deltat = part%computeDeltat(gasVert, origin=intoQuad(part%oldState(1:3), gasVert, quadTol(gasVert)))
       if (atGasBoundary .or. geoTrack) ord2Deltat = min(ord2Deltat, part%computeDeltat(vert))
     end function ord2Deltat
+
+    !> The current drag's time to the rest speed eps plus one relaxation time, in a gas at rest within eps; else huge
+    real(R8) function restTime()
+      use IGLOO_Lib_Drag, only: drag
+      real(R8) :: vn, uMax, Re, Ma, cdRe, tauE
+      integer  :: n
+      restTime = huge(1._R8)
+      if (bodyForce .or. .not. part%d > 0._R8) return
+      vn = norm2(part%oldState(4:6))
+      if (vn <= eps) return
+      uMax = 0._R8
+      do n = 1, size(gas, 2)
+        uMax = max(uMax, norm2(gas(2:4,n)))
+      enddo
+      if (.not. uMax < eps) return
+      tauE = 0._R8
+      do n = 1, size(gas, 2)
+        if (.not. (gas(6,n) > toll .and. gas(5,n) > 0._R8)) return
+        Re   = gas(1,n)*vn*part%d/gas(6,n)
+        Ma   = vn/sqrt(gas(7,n)*gas(8,n)*gas(5,n))
+        cdRe = drag(Re, Ma, gas(7,n), part%Tp/gas(5,n), dragSelect)*Re
+        if (.not. cdRe > 0._R8) return
+        tauE = max(tauE, 4._R8*part%rho*part%d**2/(3._R8*gas(6,n)*cdRe))
+      enddo
+      restTime = tauE*(log((vn + uMax)/(eps - uMax)) + 1._R8)
+    end function restTime
 
     !> True when the gas dual cell sits on a block boundary
     subroutine setAtGasBoundary()
