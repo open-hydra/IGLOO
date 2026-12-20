@@ -268,6 +268,10 @@ igloo_unit_test(test_dual_face_rule    infrastructure/dual_face_rule     "unit;i
 # least R/2 from every point, on random clouds, near-ties at R/2, points on the bucket planes and outside the box,
 # and a grid whose edge the bucket cap doubled (infrastructure/pin_grid).
 igloo_unit_test(test_pin_grid          infrastructure/pin_grid           "unit;infrastructure;injection")
+# ifx vectorises the scan's norm2, which then rounds an ulp off the grid's at the exact ties of P2
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM")
+    target_compile_options(test_pin_grid PRIVATE -no-vec)
+endif()
 # The gas file's one-pass reader against ORION's reader in the same executable (infrastructure/tec_read): every tracked
 # .tec input (the list written here, without the directories runs and checks write .tec outputs into) and a synthetic
 # set the test writes, every value bit for bit, at four buffer sizes.
