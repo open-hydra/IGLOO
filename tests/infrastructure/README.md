@@ -47,6 +47,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`pin_grid/`](pin_grid/INFO.md) | `test_pin_grid` | The bucket grid of the 3D injection placement |
 | [`properties_reader/`](properties_reader/INFO.md) | | The `properties.dat` reader |
 | [`psd_table/`](psd_table/INFO.md) | `test_psd_table` | Injection size distributions |
+| [`residence_miss/`](residence_miss/INFO.md) | `test_residence_miss` | The residence estimate of a ray that meets no face |
 | [`rng_stream/`](rng_stream/INFO.md) | `test_rng_stream` | Per-particle RNG stream contract |
 | [`slot_order/`](slot_order/INFO.md) | `test_slot_order` | The packed property slots of the right-hand sides |
 | [`source_reduction/`](source_reduction/INFO.md) | `test_source_reduction` | Conservative ord2 source reduction |
