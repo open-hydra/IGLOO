@@ -556,6 +556,30 @@ contains
     end function reachTol
 
 
+    !> The largest distance between two of a hexahedron's vertices [m]: the largest of the 28 squared ones, one root.
+    pure real(R8) function cellSpan(vertices)
+        implicit none
+        real(R8), intent(in) :: vertices(3,8)
+        real(R8) :: d(3), s2
+        integer :: a, b
+        s2 = 0._R8
+        do a = 1, 7
+            do b = a + 1, 8
+                d = vertices(:,b) - vertices(:,a)
+                s2 = max(s2, d(1)*d(1) + d(2)*d(2) + d(3)*d(3))
+            end do
+        end do
+        cellSpan = sqrt(s2)
+    end function cellSpan
+
+    !> The time to cross a hexahedron's span, at least the length lmin, at the speed [s].
+    pure real(R8) function spanTime(vertices, lmin, speed)
+        implicit none
+        real(R8), intent(in) :: vertices(:,:), lmin, speed
+        spanTime = max(cellSpan(vertices), lmin)/speed
+    end function spanTime
+
+
     !> Fast point-in-hexahedron test using precomputed planes; tol: precomputeHex12's (absent: 1e-15 m).
     logical function isInsideHex12Fast(pt, norms, centroids, is_degen, face, tol)
         implicit none

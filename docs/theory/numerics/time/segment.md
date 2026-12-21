@@ -4,8 +4,10 @@ A parcel's path is cut into segments, one per cell it crosses. Each segment runs
 
 1. **Entry.** The parcel's state at the cell entry is recorded: it is what the deposit subtracts from.
 2. **Time budget.** The time to cross the cell is estimated from the distance to its exit face along the velocity
-   (on the gas dual cell at the second gas order); where it is not finite, a multiple of the Stokes time is used. The
-   integration is allowed well past it: the integrator stops at the face. A parcel the drag stops in a gas at rest
+   (on the gas dual cell at the second gas order). Where that ray meets no face of a hexahedral cell (the parcel lies
+   on the face it leaves through, or grazes out of it), the distance is the cell's span, the largest distance between
+   two of its vertices. Where the estimate is not finite, a multiple of the Stokes time is used. The integration is
+   allowed well past it: the integrator stops at the face. A parcel the drag stops in a gas at rest
    (every gas value of the cell within the rest speed $v_r = 10^{-8}$ m/s, no body force) would carry that distance
    over a speed about to vanish: its segment ends at most
    $\tau_e\left[\ln\big((|\mathbf v| + |\mathbf u|)/(v_r - |\mathbf u|)\big) + 1\right]$ after its start, with
