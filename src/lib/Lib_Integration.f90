@@ -1600,8 +1600,8 @@ contains
     !  dual cell is an outermost one or the geometry cell is followed (geoTrack). Outside an outermost dual cell -- past
     !  its outer faces (edges in 2D), where outerFacesOnly keeps the parcel -- the geometry cell's alone: a ray leaving
     !  the dual cell meets none of its faces, and the dual estimate is no residence (in 2D eps over the speed: steps of
-    !  20 eps, "stuck in cell" after nMaxCell of them; in 3D computeDs's miss value, 1 m or the distance back to the last
-    !  face's plane). Outside by solout's test of the cell. In 2D a point the dual cell holds within its band only, moving
+    !  20 eps, "stuck in cell" after nMaxCell of them; in 3D the dual cell's span over the speed). Outside by solout's
+    !  test of the cell. In 2D a point the dual cell holds within its band only, moving
     !  along the edge it lies beyond, meets no edge either: its residence is the dual cell's from the point moved inside
     !  by the band.
     real(R8) function ord2Deltat()

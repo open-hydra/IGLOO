@@ -1239,7 +1239,8 @@ contains
   end subroutine findDualCell
 
 
-  !> Estimated residence time in the cell: distance to the exit face over the speed.
+  !> Estimated residence time in the cell: distance to the exit face over the speed; a ray that meets no face of a
+  !  hexahedron takes the cell's span (spanTime) instead.
     function computeDeltat (self, vertices, endPoint, miss, origin) result(dt)
     implicit none
     class(obj_particle), intent(in) :: self
@@ -1261,6 +1262,7 @@ contains
 
     v = v/normVel
     dt = max(abs(self%computeDs(vertices,v,hit,origin)), eps)/normVel
+    if (.not. hit .and. size(vertices, 2) == 8) dt = spanTime(vertices, eps, normVel)
     if (present(miss)) miss = .not. hit
 
   end function computeDeltat

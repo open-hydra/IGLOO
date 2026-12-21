@@ -17,6 +17,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A segment whose ray along the velocity met no face of a hexahedral cell (a parcel on the face it leaves through,
+  or grazing out of it: streams injected on a node plane, children born on the outlet plane) took the ray's miss
+  value as its distance to the exit face, 1 m or the distance back to the plane of the last face tried, whatever the
+  cell's size. It now takes the cell's span, the largest distance between two of its vertices, computed on a miss
+  only; a hit keeps its distance. Such a parcel leaves on its first step either way; the refinement onto the face
+  starts from the shorter time.
 - A parcel the drag stops in a gas at rest ran its last segments to 20 times the distance to the cell's exit face
   over its speed, a speed about to vanish: a 20 µm stream that stops 0.07 s after its start, crossing a face just
   before its stop, ended up to 142 s later (in 3-D a ray that meets no face made it 1 m over the speed). Where every

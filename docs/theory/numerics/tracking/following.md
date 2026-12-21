@@ -55,7 +55,8 @@ same in every dual cell that holds the point -- and is placed again with that ve
 state's velocity, mirrored with it past a symmetry plane). A parcel already in a dual cell stays in it while it lies
 within the tolerance of its faces, so no crossing is taken where no choice is made. In 2D, when such a parcel moves
 along the edge of a dual cell that holds it only within the tolerance, a ray from it meets no edge of that cell: the
-step then takes its length from the residence in the geometry cell, as past an outermost dual cell's outer edges.
+step then takes its length from that cell's residence from the point moved inside by the tolerance (past an outermost
+dual cell's outer edges, from the residence in the geometry cell).
 The geometry cells keep their own tests: the rule concerns the gas dual mesh of the second gas order.
 
 ## Crossing a block interface
