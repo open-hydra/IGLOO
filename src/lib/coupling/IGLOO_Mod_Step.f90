@@ -677,7 +677,7 @@ contains
   end subroutine Shared_Step_End
 
 
-  !> The population to path (binary, exact) at the run's clock, with [IGLOO-Erosion] the wall window too (version 2);
+  !> The population to path (binary, exact) at the run's clock: version 1; 2 with the wall window; 3 with sites.
   !  time: the parent's clock [s], equal to run_time.
   subroutine write_population(igloo, path, time)
     use IGLOO_Mod_Population, only: writePopulation
@@ -711,6 +711,7 @@ contains
   !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
   !  time is the clock (set_time's, if given before, to 1e-12) and, with [IGLOO-Erosion], its wall window goes on (a
   !  file without one: the window opens empty here); a text file's parcels take the clock.
+  !  Injection sites: a version-3 file restores their state and the released totals; any other starts them at the clock.
   subroutine read_population(igloo, path, time, why)
     use IGLOO_Mod_Population, only: readPopulation, siteClocks
     use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall

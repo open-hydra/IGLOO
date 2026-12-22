@@ -230,10 +230,13 @@ def decode_window(path):
     return decode_pop(path, window=True)[3]
 
 
-def decode_pop(path, window=False):
+def decode_pop(path, window=False, sites=False):
     """The binary population file: version, time, [(material, [(lastID, [slot, ...]) per group])]; a slot's off is its
     byte offset (ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at off + 68).
-    Version 2's wall window after the slots is checked and skipped (window=True: returned fourth, None in version 1)."""
+    Version 2's wall window after the slots is checked and skipped (window=True: returned fourth, None in version 1).
+    Version 3: a slot carries its birth record (iInj, fInj); the injection section after the slots (sites=True:
+    returned fifth, after the window, as [dict(mass, momentum, energy, groups=[[dict(key, pending, tLast,
+    nReleased)] per group])] per material; None before version 3), then the wall window when its flag is 1."""
     b = open(path, "rb").read()
     if b[:8] != b"IGLOOPOP":
         raise ValueError("%s: no IGLOOPOP magic" % path)
@@ -255,13 +258,39 @@ def decode_pop(path, window=False):
                 slots.append(dict(ID=v[0], i=list(v[1:5]), rng=v[5], time=v[6], N=v[7], M=v[8], m=v[9], d=v[10],
                                   U=list(v[11:18]), off=o))
                 o += 124
+                if ver == 3:
+                    w = struct.unpack_from("<5i", b, o)
+                    slots[-1].update(iInj=list(w[:4]), fInj=w[4])
+                    o += 20
             groups.append((last, slots))
         mats.append((name, groups))
-    win = None
-    if ver == 2:
+    win, inj, flag = None, None, ver == 2
+    if ver == 3:
+        if b[o:o + 8] != b"IGLOOINJ":
+            raise ValueError("%s: no IGLOOINJ magic after the slots" % path)
+        flag, = struct.unpack_from("<i", b, o + 8)
+        o += 12
+        inj = []
+        for name, groups in mats:
+            tot = struct.unpack_from("<5d", b, o)
+            o += 40
+            per = []
+            for _ in groups:
+                ns, = struct.unpack_from("<i", b, o)
+                o += 4
+                ss = []
+                for _ in range(ns):
+                    v = struct.unpack_from("<4i2di", b, o)
+                    o += 36
+                    ss.append(dict(key=list(v[:4]), pending=v[4], tLast=v[5], nReleased=v[6]))
+                per.append(ss)
+            inj.append(dict(mass=tot[0], momentum=list(tot[1:4]), energy=tot[4], groups=per))
+    if flag:
         win, o = _window(b, o, path)
     if o != len(b):
         raise ValueError("%s: %d bytes past the last slot" % (path, len(b) - o))
+    if sites:
+        return ver, t, mats, win, inj
     if window:
         return ver, t, mats, win
     return ver, t, mats

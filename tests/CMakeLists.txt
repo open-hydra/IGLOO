@@ -1080,6 +1080,8 @@ igloo_step_case(step-inj-offer   coupling/step-inj-offer   "e2e;coupling;time-ac
 igloo_step_case(step-inj-ownborn coupling/step-inj-ownborn "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-rotation coupling/step-inj-rotation "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-threads coupling/step-inj-threads "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-restart coupling/step-inj-restart "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-v3      coupling/step-inj-v3      "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-codes   coupling/step-inj-codes   "e2e;coupling;time-accurate;injection")
 # chordAhead, the chord of the release rule's residence time, against closed forms (box, sheared cell, one layer)
 igloo_unit_test(test_chord_ahead coupling/chord-ahead "unit;coupling;injection")

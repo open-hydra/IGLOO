@@ -7,9 +7,9 @@ module IGLOO_Mod_Population
   public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation
   public :: resetSites, siteClocks
 
-  !> The binary file's first bytes and its layout versions (2: with the wall window, after the slots)
-  character(len=8), parameter :: POP_MAGIC = 'IGLOOPOP', WIN_MAGIC = 'IGLOOWIN'
-  integer(I4),      parameter :: POP_VERSION = 1_I4, POP_WALL_VERSION = 2_I4
+  !> The binary file's first bytes and layout versions (2: the wall window after the slots; 3: birth records and sites)
+  character(len=8), parameter :: POP_MAGIC = 'IGLOOPOP', WIN_MAGIC = 'IGLOOWIN', INJ_MAGIC = 'IGLOOINJ'
+  integer(I4),      parameter :: POP_VERSION = 1_I4, POP_WALL_VERSION = 2_I4, POP_INJ_VERSION = 3_I4
 
 contains
 
@@ -147,6 +147,7 @@ contains
   !> Setup of a time-accurate run: every group must be ODE model 1 without breakup, then the initial
   !  population of [IGLOO-Parameters] population, an empty one without the key; clock: the run's clock, the binary
   !  file's time (fixed) or 0.
+  !  Injection sites: a version-3 file restores their state and the released totals; any other starts them at the clock.
   subroutine loadPopulation(material, geoblock, clock, fixed)
     use IGLOO_data_phases, only: obj_material
     use IGLOO_data_block,  only: obj_block
@@ -385,6 +386,7 @@ contains
 
   !> The binary population (layout in writePopulation): every slot of every group back in its place; a parcel in
   !  flight must lie in the cell it names (a file of this mesh); version 2: then the wall window (readWindow).
+  !  Version 3: the birth records, then the sites (readSites); versions 1 and 2 start the sites empty at the file's time.
   subroutine readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin)
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_data_block,            only: obj_block, obj_wallblock
@@ -402,21 +404,23 @@ contains
     logical,             optional, intent(inout) :: hasWin    !> set .true. when the file held a wall window
     character(len=8) :: head
     character(len=:), allocatable :: name
-    integer(I4) :: ver, nmat, nlen, ng, lastID, nslot, id, loc(4)
+    integer(I4) :: ver, nmat, nlen, ng, lastID, nslot, id, loc(4), inj(5), flag, nsite
     integer(I8) :: rng
-    real(R8)    :: r(12)
+    real(R8)    :: r(12), tot(5)
     character   :: extra
     type(obj_particle), allocatable :: tmp(:)
     character(len=:), allocatable :: bad
+    integer(I4), allocatable :: fkey(:,:), frel(:)
+    real(R8),    allocatable :: fval(:,:)
     real(R8) :: vert(3,8)
-    integer :: u, ios, m, g, ip
+    integer :: u, ios, m, g, ip, s, nrun
 
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
     read(u, iostat=ios) head, ver
     if (ios /= 0) goto 900
-    if (ver /= POP_VERSION .and. ver /= POP_WALL_VERSION) then
+    if (ver /= POP_VERSION .and. ver /= POP_WALL_VERSION .and. ver /= POP_INJ_VERSION) then
       why = 'IGLOO: the population file '//path//' has layout version '//itoa(int(ver))//', this IGLOO reads '// &
-            itoa(int(POP_VERSION))//' and '//itoa(int(POP_WALL_VERSION))
+            itoa(int(POP_VERSION))//', '//itoa(int(POP_WALL_VERSION))//' and '//itoa(int(POP_INJ_VERSION))
       close(u); return
     endif
     read(u, iostat=ios) time, nmat
@@ -454,7 +458,12 @@ contains
           call gr%assign_group2particle(1, int(nslot))
         endif
         do ip = 1, int(nslot)
-          read(u, iostat=ios) id, loc, rng, r
+          inj = 0
+          if (ver == POP_INJ_VERSION) then
+            read(u, iostat=ios) id, loc, rng, r, inj
+          else
+            read(u, iostat=ios) id, loc, rng, r
+          endif
           if (ios /= 0) goto 900
           !> a parcel in flight: its cell in this mesh, its position inside it
           bad = ''
@@ -485,7 +494,7 @@ contains
           part%time = r(1); part%npdot = r(2); part%mdot = r(3); part%m = r(4); part%d = r(5)
           part%taU = r(6:12); part%taU0 = part%taU
           part%parentID = 0; part%newborn = .false.; part%iold = part%i; part%igas = 0
-          part%iInj = 0; part%fInj = 0
+          part%iInj = int(inj(1:4)); part%fInj = int(inj(5))
           part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
           part%gone = part%time < 0._R8; part%wasin = .not. part%gone
           if (.not. part%gone) then
@@ -498,7 +507,14 @@ contains
         end associate
       enddo
     enddo
-    if (ver == POP_WALL_VERSION) then
+    flag = merge(1_I4, 0_I4, ver == POP_WALL_VERSION)
+    if (ver == POP_INJ_VERSION) then
+      call readSites()
+      if (len(why) > 0) then
+        close(u); return
+      endif
+    endif
+    if (flag == 1) then
       call readWindow(u, path, why, wall, last, span, lastSpan)
       if (len(why) > 0) then
         close(u); return
@@ -510,8 +526,10 @@ contains
     read(u, iostat=ios) extra
     close(u)
     if (ios == 0) then
-      if (ver == POP_WALL_VERSION) then
+      if (flag == 1) then
         why = 'IGLOO: the population file '//path//' holds bytes past its wall window'
+      elseif (ver == POP_INJ_VERSION) then
+        why = 'IGLOO: the population file '//path//' holds bytes past its injection sites'
       else
         why = 'IGLOO: the population file '//path//' holds bytes past its last slot'
       endif
@@ -521,6 +539,54 @@ contains
     close(u)
     why = 'IGLOO: the population file '//path//' ends before its last slot'
   contains
+    !> Version 3's injection section: totals, then per group its sites, set once count and keys are the run's; flag.
+    subroutine readSites()
+      character(len=8) :: tag
+      read(u, iostat=ios) tag, flag
+      if (ios /= 0 .or. tag /= INJ_MAGIC .or. (flag /= 0 .and. flag /= 1)) then
+        why = 'IGLOO: the population file '//path//' holds no injection section after its slots'
+        return
+      endif
+      do m = 1, size(material)
+        read(u, iostat=ios) tot
+        if (ios /= 0) goto 910
+        material(m)%relMass = tot(1); material(m)%relMom = tot(2:4); material(m)%relEn = tot(5)
+        do g = 1, material(m)%ngroups
+          read(u, iostat=ios) nsite
+          if (ios /= 0 .or. nsite < 0) goto 910
+          if (allocated(fkey)) deallocate(fkey, fval, frel)
+          allocate(fkey(4, nsite), fval(2, nsite), frel(nsite))
+          do s = 1, int(nsite)
+            read(u, iostat=ios) fkey(:, s), fval(:, s), frel(s)
+            if (ios /= 0) goto 910
+          enddo
+          nrun = 0
+          if (allocated(material(m)%group(g)%site)) nrun = size(material(m)%group(g)%site)
+          if (nsite /= nrun) then
+            why = 'IGLOO: the population file '//path//': material '//trim(material(m)%matName)//' group '// &
+                  itoa(g)//' holds '//itoa(int(nsite))//' injection sites, the run '//itoa(nrun)
+            return
+          endif
+          do s = 1, nrun
+            if (any(fkey(:, s) /= material(m)%group(g)%site(s)%key)) then
+              why = 'IGLOO: the population file '//path//': material '//trim(material(m)%matName)//' group '// &
+                    itoa(g)//', '//itoa(int(nsite))//' injection sites in the file and '//itoa(nrun)//' in the run: '// &
+                    'site '//itoa(s)//' is face cell '//cellText(fkey(:, s))//' in the file, '// &
+                    cellText(int(material(m)%group(g)%site(s)%key, I4))//' in the run'
+              return
+            endif
+          enddo
+          do s = 1, nrun
+            material(m)%group(g)%site(s)%pending   = fval(1, s)
+            material(m)%group(g)%site(s)%tLast     = fval(2, s)
+            material(m)%group(g)%site(s)%nReleased = int(frel(s))
+          enddo
+        enddo
+      enddo
+      return
+910   why = 'IGLOO: the population file '//path//' ends before its last injection site'
+    end subroutine readSites
+
     function cellText(c) result(t)
       integer(I4), intent(in) :: c(4)
       character(len=:), allocatable :: t
@@ -530,12 +596,16 @@ contains
 
 
   !> Write the population to path (exactly that file). Layout, stream access, native byte order:
-  !    'IGLOOPOP' (8 bytes) | version int32 = 1 (2 with the wall window) | time real64 | nmat int32
+  !    'IGLOOPOP' (8 bytes) | version int32 = 1 (2 with the wall window, 3 with sites) | time real64 | nmat int32
   !    per material: nameLen int32 | name (nameLen bytes) | ngroups int32
   !      per group: lastID int32 | nslot int32
   !        per slot 1..nslot (free slots too, time < 0): ID int32 | i(1:4) int32 | rngState int64 |
   !          time, N, M, m, d, U(1:7) real64 (U = x(3), P(3), E)      -> 124 bytes a slot
-  !    version 2: 'IGLOOWIN' (8 bytes) | span, lastSpan real64 | nface int32
+  !          version 3: then iInj(1:4), fInj int32 (the birth record)  -> 144 bytes a slot
+  !    version 3: 'IGLOOINJ' (8 bytes) | window int32 (1: the wall window follows, 0: none)
+  !      per material: released mass, momentum(3), energy real64
+  !        per group: nsite int32 | per site: key (b, f, m, n) int32 | pending, tLast real64 | nReleased int32 -> 36 B
+  !    version 2, and version 3 with window 1: 'IGLOOWIN' (8 bytes) | span, lastSpan real64 | nface int32
   !      per wall face (block-major, faces 1-6): block, face int32 | shape(acc) 4 x int32 |
   !        the open window's acc, then the last closed window's, real64 (column-major)
   subroutine writePopulation(material, path, time, wall, last, span, lastSpan)
@@ -548,11 +618,20 @@ contains
     !> all four or none: the wall window (version 2)
     type(obj_wallblock), optional, intent(in) :: wall(:), last(:)
     real(R8),            optional, intent(in) :: span, lastSpan
-    integer :: u, ios, m, g, ip, b, f, nf
+    integer :: u, ios, m, g, ip, b, f, nf, s
+    logical :: inj
 
+    inj = .false.
+    do m = 1, size(material)
+      do g = 1, material(m)%ngroups
+        if (allocated(material(m)%group(g)%site)) inj = inj .or. size(material(m)%group(g)%site) > 0
+      enddo
+    enddo
     open(newunit=u, file=path, status='replace', access='stream', form='unformatted', action='write', iostat=ios)
     if (ios /= 0) call stop_text('IGLOO: cannot write the population file '//path)
-    if (present(wall)) then
+    if (inj) then
+      write(u) POP_MAGIC, POP_INJ_VERSION, time, int(size(material), I4)
+    elseif (present(wall)) then
       write(u) POP_MAGIC, POP_WALL_VERSION, time, int(size(material), I4)
     else
       write(u) POP_MAGIC, POP_VERSION, time, int(size(material), I4)
@@ -566,11 +645,29 @@ contains
           associate(part => gr%particle(ip))
           write(u) int(part%ID, I4), int(part%i, I4), part%rngState, part%time, part%npdot, part%mdot, part%m, &
                    part%d, part%taU
+          if (inj) write(u) int(part%iInj, I4), int(part%fInj, I4)
           end associate
         enddo
         end associate
       enddo
     enddo
+    if (inj) then
+      write(u) INJ_MAGIC, merge(1_I4, 0_I4, present(wall))
+      do m = 1, size(material)
+        write(u) material(m)%relMass, material(m)%relMom, material(m)%relEn
+        do g = 1, material(m)%ngroups
+          if (.not. allocated(material(m)%group(g)%site)) then
+            write(u) 0_I4
+            cycle
+          endif
+          write(u) int(size(material(m)%group(g)%site), I4)
+          do s = 1, size(material(m)%group(g)%site)
+            write(u) int(material(m)%group(g)%site(s)%key, I4), material(m)%group(g)%site(s)%pending, &
+                     material(m)%group(g)%site(s)%tLast, int(material(m)%group(g)%site(s)%nReleased, I4)
+          enddo
+        enddo
+      enddo
+    endif
     if (present(wall)) then
       nf = 0
       do b = 1, size(wall)
