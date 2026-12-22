@@ -326,7 +326,7 @@ loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `
 | `logical function time_accurate(igloo)` | `igloo` in | the key |
 | `subroutine set_time(igloo, time)` | inout, in | the run's simulation time [s] before the first step: the clock, and the time of every parcel a text population gave |
 | `real(R8) function run_time(igloo)` | in | the run's clock [s]: every live parcel's time |
-| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer and, between steps at `gas-order = 2`, the dual cell each parcel's first stage then uses; inside a step (after a stage) it rates each parcel at its stage state, in the cell the next stage locates that state in |
+| `real(R8) function next_step(igloo, nStages)` | inout, in | the step IGLOO can take with `nStages` (1, 2 or 3) stages; it changes nothing but the offer and, between steps at `gas-order = 2`, the dual cell each parcel's first stage then uses; between steps it also rates the parcels the inlet sites release at this step's start (kept with the offer); inside a step (after a stage) it rates each parcel at its stage state, in the cell the next stage locates that state in, and releases none |
 | `subroutine give_step(igloo, dt, why)` | inout, in, `character(:), allocatable` out | takes `dt` for the next step, `why = ''`, or says why not |
 | `subroutine Shared_Step_Begin(igloo, nStages)` | inout, in | starts the step `give_step` took |
 | `subroutine Shared_Step_Stage(igloo, k)` | inout, in | stage `k`: every parcel's rates at the stage's input state against the gas handed last, their deposit, the parcels' new state |
@@ -337,12 +337,24 @@ loads `[IGLOO-Parameters] population`); `reset_state` keeps the population and `
 | `subroutine take_removed(igloo, m, b, i, j, k, x)` | inout, in ×5, `type(removed_t)` out | what the parcels of material `m` that ended whole in a geometry cell took away: zero (no parcel loses mass) |
 | `real(R8) function relaxation_time(igloo)` | in | the largest drag time of the parcels in flight, on the gas handed last (inside a step at their stage states, in the cells the next stage locates them in); 0 without parcels |
 | `subroutine parcel_totals(igloo, m, mass, momentum, energy)` | in, in, out, out(3), out | the parcels in flight of material `m`: $\sum M$, $\sum M v$, $\sum M(h + \lvert v\rvert^2/2)$ on IGLOO's enthalpy datum, summed in slot order |
+| `subroutine injected_totals(igloo, m, mass, momentum, energy, pending)` | in, in, out, out(3), out, out | what the inlet sites of material `m` released since the run's start (continued through a population file): $\sum M$, $\sum M v$, $\sum M(h + \lvert v\rvert^2/2)$ at release; `pending` the mass the sites hold now [kg]; zero without sites |
 
 The parent gives the run's simulation time once, after `setup` and `read_population` and before the first step:
 `call set_time(igloo, t0)`. The parcels of a text population take it, a binary population brings its own (`set_time`
 must then agree with it to $10^{-12}$), and `Shared_Step_End` advances the clock by the step: every live parcel's time
 is `run_time(igloo)`, the same sum. `set_time` stops after a step has begun and on a negative time; without it the
 clock starts at 0 or at the binary file's time.
+
+With `[IGLOO-BC] parcels-per-cell` > 0 the inlet sites release at the start of a step
+([Injection in a shared step](../theory/numerics/time/shared-step.md#injection)): `next_step` called between steps
+rates the releases due and keeps them with the offer, `Shared_Step_Begin` makes them and then adds each site's mass
+flow times the step to its pending mass, on the face's gas mass flow and velocity handed before `next_step`. An offer
+made inside a step holds no release: the step given against it releases nothing and the mass waits for the next
+offer between steps (an offer is made inside a step from `Shared_Step_Begin` to `Shared_Step_End`, before its first
+stage too); `read_population` drops the releases of the offer. Per material and at every step's end,
+`mass + pending` of `injected_totals` is the sum over the steps of each site's mass flow times the step, and the mass
+of `parcel_totals` is the population's at the start of the first run of the chain plus `mass` less the mass that
+left since.
 
 One coupling step, the gas at $t^n$ handed:
 
@@ -421,7 +433,8 @@ no cell holds: ended, bc 0 in the exit records`. A binary population file named 
 coupler that needs an atomic file writes `<file>.part` and renames it. The file is written in the machine's native
 byte order and carries no marker of it: it is read back on a machine of the same order (on another, its layout
 version reads as a different number and the file is refused). The binary layout (version 1; version 2 with
-`[IGLOO-Erosion]`, the same with the version field 2 and the wall window after the slots; stream access):
+`[IGLOO-Erosion]`, the same with the version field 2 and the wall window after the slots; version 3 with injection
+sites, below; stream access):
 
 | Field | Type |
 | :--- | :--- |
@@ -449,3 +462,23 @@ otherwise, the run's window untouched); a version-1 or text file opens an empty 
 and says so: ` [IGLOO] time-accurate: <file> holds no wall window: the wall window opens empty here`. A version-2 file read
 without `[IGLOO-Erosion]`, or named by `[IGLOO-Parameters] population`, starts no window: its window is read past,
 ` [IGLOO] the population file <file> holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])`.
+
+A run with injection sites (`parcels-per-cell` > 0) writes version 3: each slot carries its birth record after its
+fields, the block and cell and the face of the site that released it (5 × int32; 0 for a parcel of a population
+file), and after the last slot comes the injection section, then the wall window when the run has one:
+
+| Field | Type |
+| :--- | :--- |
+| `IGLOOINJ` | 8 characters |
+| the wall window follows (1) or not (0) | int32 |
+| per material: the released mass [kg], momentum [kg m/s] and energy [J] | real64, 3 × real64, real64 |
+| per group: the number of sites | int32 |
+| per site, in site order: its face cell (block, face, m, n), its pending mass [kg], the clock of its last release [s], its releases | 4 × int32, real64, real64, int32 |
+
+Read by `read_population` or as `[IGLOO-Parameters] population`, a version-3 file gives back the birth records, the
+site state and the released totals (`injected_totals` counts from the first run of the chain); its sites must be the
+run's, group by group, count and face cells: `IGLOO: the population file <file>: material <mat> group <g> holds <k>
+injection sites, the run <n>`, also from a run without sites, or `..., <k> injection sites in the file and <n> in the
+run: site <s> is face cell (b,f,m,n) in the file, (b,f,m,n) in the run`. A version-1 or -2 file, or a text file, read
+by a run with sites starts them with nothing pending, nothing released and their last release at the file's time (a
+text file's: the run's clock).

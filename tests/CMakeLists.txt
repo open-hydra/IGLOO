@@ -17,7 +17,8 @@
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
-#                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}; ta-refuse-* (17 refusals)
+#                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}, step-inj-{sites,refuse,
+#                       train,offer,ownborn,rotation,threads,codes,restart,v3}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases
