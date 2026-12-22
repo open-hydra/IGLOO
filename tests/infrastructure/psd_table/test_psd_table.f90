@@ -12,10 +12,13 @@ program test_psd_table
     !       (20 um, 10 um, truncated to d > 0), LogNormal (mean 20 um, std 10 um) and Rosin-Rammler
     !       (x0 = 30 um, n = 2.5), alpha = 1e-3: D_n < 1.94947/sqrt(n), A^2 < 5.969. Seeds 43..61 are
     !       printed, not gated.
+    !   T6  T5's statistics of sampleDiameterS, one draw from each parcel stream rngSeedFor(1, ID), ID = 1..1e5
+    !   T7  the stream a draw leaves: none for Dirac and a one-row table; one start state, one d and end state
     !
-    use, intrinsic :: iso_fortran_env, only: R8 => real64
+    use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
     use IGLOO_Lib_Statistics, only: sampleDiameter, loadPSDTable, psdTab, initRandomSeed, &
-                                    TableDistrBase, NormalDistr, LogNorDistr, RosRamDistr
+                                    TableDistrBase, NormalDistr, LogNorDistr, RosRamDistr, &
+                                    sampleDiameterS, rngSeedFor, rngNext
     implicit none
 
     integer,  parameter :: N = 100000, NSEED = 20, SEED0 = 42, NLAW = 4
@@ -33,6 +36,8 @@ program test_psd_table
     integer,  allocatable :: s1(:), s2(:)
     real(R8) :: Dn, A2, Dmax(NLAW), A2max(NLAW), dirac
     integer  :: nbad, idx6, idx6b, idxIn, idx1, law, iseed, nsz, nAbove(NLAW), u
+    integer(I8) :: st, st2, s0
+    real(R8)    :: d1, d2, uu
 
     nbad = 0
     call execute_command_line('mkdir -p INPUT', wait=.true.)
@@ -100,6 +105,39 @@ program test_psd_table
             '   max A^2 = ', A2max(law), '   above a threshold: ', nAbove(law)
     enddo
 
+    ! ---- T6: the stream twins, one draw per parcel stream --------------------------------------------
+    write(*,'(A,I0,A)') '  T6 n = ', N, ' parcel streams rngSeedFor(1, ID), one draw each (sampleDiameterS)'
+    do law = 1, NLAW
+        call drawS(law, d)
+        call stats(law, d, Dn, A2)
+        call check(Dn < KCRIT/sqrt(real(N,R8)), 'T6 '//trim(NAMES(law))//' streamed: K-S D_n < D_crit', nbad)
+        call check(A2 < A2CRIT, 'T6 '//trim(NAMES(law))//' streamed: Anderson-Darling A^2 < 5.969', nbad)
+        write(*,'(A,ES11.4,A,ES11.4)') '        D_n = ', Dn, '   A^2 = ', A2
+    enddo
+
+    ! ---- T7: the stream a draw leaves ----------------------------------------------------------------
+    st = rngSeedFor(1, 7)
+    s0 = st
+    d1 = sampleDiameterS(MU, 0._R8, NormalDistr, st)
+    call check(d1 == MU .and. st == s0, 'T7 p2 = 0: d = p1, the stream not advanced', nbad)
+    d1 = sampleDiameterS(0._R8, 0._R8, TableDistrBase + idx1, st)
+    call check(d1 == 2._R8*1.2e-5_R8 .and. st == s0, 'T7 one-row table: d = 2 r1, the stream not advanced', nbad)
+    do law = 1, NLAW
+        st = s0
+        st2 = s0
+        d1 = drawOne(law, st)
+        d2 = drawOne(law, st2)
+        call check(d1 == d2 .and. st == st2 .and. st /= s0, &
+                   'T7 '//trim(NAMES(law))//': one start state, one d and one end state', nbad)
+    enddo
+    do law = 1, NLAW, 3
+        st = s0
+        st2 = s0
+        d1 = drawOne(law, st)
+        uu = rngNext(st2)
+        call check(st == st2, 'T7 '//trim(NAMES(law))//': one uniform of the stream per draw', nbad)
+    enddo
+
     write(*,*)
     if (nbad == 0) then
         write(*,'(A)') '[PASS] test_psd_table: the tabulated and parametric injection laws follow their CDFs'
@@ -125,6 +163,31 @@ contains
             end select
         enddo
     end subroutine draw
+
+    !> n diameters of law `law` through sampleDiameterS, draw i from the parcel stream rngSeedFor(1, i).
+    subroutine drawS(law, x)
+        integer,  intent(in)  :: law
+        real(R8), intent(out) :: x(:)
+        integer(I8) :: s
+        integer :: i
+        do i = 1, size(x)
+            s = rngSeedFor(1, i)
+            x(i) = drawOne(law, s)
+        enddo
+    end subroutine drawS
+
+    !> One diameter of law `law` through sampleDiameterS from stream state s.
+    function drawOne(law, s) result(dd)
+        integer,     intent(in)    :: law
+        integer(I8), intent(inout) :: s
+        real(R8) :: dd
+        select case (law)
+        case (1); dd = sampleDiameterS(0._R8, 0._R8, TableDistrBase + idx6, s)
+        case (2); dd = sampleDiameterS(MU, SIG, NormalDistr, s)
+        case (3); dd = sampleDiameterS(MU, SIG, LogNorDistr, s)
+        case default; dd = sampleDiameterS(X0, NRR, RosRamDistr, s)
+        end select
+    end function drawOne
 
     !> The prescribed CDF of law `law` at diameter x.
     pure function cdf(law, x) result(F)

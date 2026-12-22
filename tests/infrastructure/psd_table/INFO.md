@@ -23,6 +23,8 @@ The end-to-end counterpart, on 20 000 injected parcels, is [`standard/psd-table`
 | T3 | `nowhere/psdtest-fallback.dat` resolves to `INPUT/psdtest-fallback.dat` | — | exact |
 | T4 | a one-row table: d = 2 r_1 = 24 µm, and the intrinsic random stream is not advanced | `random_seed(get=)` before and after | bitwise |
 | T5 | Kolmogorov-Smirnov D_n and Anderson-Darling A² (case 0) of n = 10⁵ draws, seed 42, for `table6`, Normal (20 µm, 10 µm), LogNormal (20 µm, 10 µm) and Rosin-Rammler (30 µm, 2.5) | the CDFs above | α = 10⁻³: D_n < 1.94947/√n = 6.165e-3 and A² < 5.969 |
+| T6 | T5's statistics of `sampleDiameterS`, the stream twin a time-accurate release draws with: draw i from the parcel stream `rngSeedFor(1, i)`, i = 1 … 10⁵, one draw each | the CDFs above | as T5 |
+| T7 | the stream state a draw leaves: σ_p = 0 and a one-row table draw nothing (state unchanged, d = 2 r_p, d = 2 r_1); two draws from one start state give the same d and end state, which differs from the start; Rosin-Rammler and `table6` take one uniform (the state of one `rngNext`) | — | exact |
 
 D_n = max_i max(i/n − F(d_(i)), F(d_(i)) − (i−1)/n); A² = −n − (1/n) Σ (2i−1)[ln F(d_(i)) + ln(1 − F(d_(n+1−i)))],
 with F clamped to [1e-15, 1 − 1e-15] (a draw u = 0 maps onto the lower end of the support). The
@@ -62,3 +64,19 @@ Sensitivity — each a one-line change of the sampler (or, last row, of the test
 | oracle: the Normal untruncated | 0.0231 | 184.4 |
 
 Each change fails its law at all twenty seeds and leaves the other laws green.
+
+## The stream twins (T6, T7)
+
+The streams are IGLOO's own splitmix64 (`rngSeedFor`, `rngNext`), so the draws do not change with the compiler
+beyond the last digits of `log`, `exp` and `sqrt`. An independent re-implementation of the streams and the four
+laws gives, for n = 10⁵ and `rng_seed` 42:
+
+| law | D_n | A² | change | D_n | A² |
+|---|---|---|---|---|---|
+| table6 | 4.245e-3 | 2.098 | every draw at its class centre | 0.1744 | 2683 |
+| Normal | 2.561e-3 | 0.6385 | σ doubled in `NormalS` | 0.2065 | 1.78e4 |
+| LogNormal | 2.607e-3 | 0.5177 | the −s²/2 shift dropped | 0.0945 | 2653 |
+| Rosin-Rammler | 4.245e-3 | 2.098 | the exponent n in place of 1/n | 0.4119 | 2.66e5 |
+
+A twin that draws from the intrinsic `random_number` in place of the stream follows its CDF and passes T6; T7 fails
+it (two draws from one state differ, and the state does not advance).

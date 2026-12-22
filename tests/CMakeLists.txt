@@ -178,7 +178,8 @@ igloo_unit_test(test_rng_stream         infrastructure/rng_stream         "unit;
 # Injection size distributions through the production sampleDiameter: the knots of a size-distribution
 # file (radius, mass fraction; histogram reading), one load per token, the INPUT/ fallback, a one-row
 # Dirac that draws nothing, and Kolmogorov-Smirnov + Anderson-Darling of 1e5 draws against the
-# prescribed CDFs (table, truncated Normal, LogNormal, Rosin-Rammler) at alpha = 1e-3.
+# prescribed CDFs (table, truncated Normal, LogNormal, Rosin-Rammler) at alpha = 1e-3; the same of the
+# stream twins (sampleDiameterS) on 1e5 parcel streams, and the stream each draw leaves.
 igloo_unit_test(test_psd_table          infrastructure/psd_table          "unit;infrastructure;injection")
 # The packed property slots: every per-material property packAuxVars writes is read back under its own
 # name through the readers' indices (IGLOO_Lib_Evaporation iMv..imuLiq, IGLOO_Lib_Combustion imKb..imCs)
