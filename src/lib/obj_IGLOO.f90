@@ -6,6 +6,7 @@ module IGLOO_module
                               buildInterfaceLinks, reportNonAligned, mollifyEulerBlocks, mollifySourceBlocks, &
                               hasConnectedFaces, buildGhostLinks, vertexClass, combineInterfaceDual, obj_wallblock
   use IGLOO_data_phases, only: obj_material
+  use IGLOO_particles,   only: obj_particle
   use IGLOO_Lib_Mollify, only: cellLink, linkDonors
   use IGLOO_overlap,     only: overlapMap, mirroredTotals
   use IGLOO_records,     only: partIndex
@@ -48,6 +49,10 @@ module IGLOO_module
     integer  :: taStep = 0, offerStep = -1, offerStages = 0, givenStep = -1, taStages = 0, taStage = 0
     real(R8) :: offerDt = 0._R8, givenDt = 0._R8, taDt = 0._R8
     logical  :: taEvents = .false., taContinued = .false.
+    !> The offer's releases (next_step between steps): their parcels, (material, group, site), the step they are for
+    type(obj_particle), allocatable :: offerCand(:)
+    integer,            allocatable :: offerAt(:,:)
+    integer :: nCand = 0, candStep = -1
     !> The run's clock [s] (every live parcel's time); fixed: by a binary population's time; set: given by set_time
     real(R8) :: taClock = 0._R8
     logical  :: taClockFixed = .false., taTimeSet = .false.
