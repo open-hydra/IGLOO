@@ -5,6 +5,7 @@ module IGLOO_Mod_Population
   implicit none
   private
   public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation
+  public :: resetSites, siteClocks
 
   !> The binary file's first bytes and its layout versions (2: with the wall window, after the slots)
   character(len=8), parameter :: POP_MAGIC = 'IGLOOPOP', WIN_MAGIC = 'IGLOOWIN'
@@ -12,8 +13,7 @@ module IGLOO_Mod_Population
 
 contains
 
-  !> The first free slot of group gr (time < 0), else a new slot after the last; sized and set up for the group.
-  !  Serial (setup_particleODE sets the right-hand side's module state).
+  !> The first free slot of gr from its hint, else a new one after the last, set up for the group (serial: setupRHS).
   subroutine takeSlot(gr, ip)
     use IGLOO_data_phases, only: obj_group
     use IGLOO_particles,   only: obj_particle
@@ -22,7 +22,7 @@ contains
     type(obj_particle), allocatable :: tmp(:)
     integer :: n
 
-    do ip = 1, gr%nactive
+    do ip = max(gr%freeHint, 1), gr%nactive
       if (gr%particle(ip)%time < 0._R8) exit
     enddo
     if (ip > gr%nactive) then
@@ -39,7 +39,51 @@ contains
     endif
     call gr%setup_particleODE(ip, ip)
     call gr%assign_group2particle(ip, ip)
+    gr%freeHint = ip + 1
   end subroutine takeSlot
+
+
+  !> Every site of the groups at its start (no pending mass, no release, its release clock t) and nothing released.
+  subroutine resetSites(material, t)
+    use IGLOO_data_phases, only: obj_material
+    type(obj_material), intent(inout) :: material(:)
+    real(R8),           intent(in)    :: t
+    integer :: m, g, s
+
+    do m = 1, size(material)
+      material(m)%relMass = 0._R8
+      material(m)%relMom  = 0._R8
+      material(m)%relEn   = 0._R8
+      if (.not. allocated(material(m)%group)) cycle
+      do g = 1, size(material(m)%group)
+        if (.not. allocated(material(m)%group(g)%site)) cycle
+        do s = 1, size(material(m)%group(g)%site)
+          material(m)%group(g)%site(s)%pending   = 0._R8
+          material(m)%group(g)%site(s)%tLast     = t
+          material(m)%group(g)%site(s)%nReleased = 0
+        enddo
+      enddo
+    enddo
+  end subroutine resetSites
+
+
+  !> Every site's release clock at t (the run's clock when it starts).
+  subroutine siteClocks(material, t)
+    use IGLOO_data_phases, only: obj_material
+    type(obj_material), intent(inout) :: material(:)
+    real(R8),           intent(in)    :: t
+    integer :: m, g, s
+
+    do m = 1, size(material)
+      if (.not. allocated(material(m)%group)) cycle
+      do g = 1, size(material(m)%group)
+        if (.not. allocated(material(m)%group(g)%site)) cycle
+        do s = 1, size(material(m)%group(g)%site)
+          material(m)%group(g)%site(s)%tLast = t
+        enddo
+      enddo
+    enddo
+  end subroutine siteClocks
 
 
   !> The conserved state of a parcel at x, v, T: position, momentum M v, total energy M (h(T) + |v|^2/2), M = mdot.
@@ -216,8 +260,10 @@ contains
         material(m)%group(g)%nactive = 0
         material(m)%group(g)%nparticles = 0
         material(m)%group(g)%lastID = 0
+        material(m)%group(g)%freeHint = 1
       enddo
     enddo
+    call resetSites(material, 0._R8)
     allocate(probe%stateVar(7), probe%oldstate(7))
     open(newunit=u, file=path, status='old', action='read', form='formatted', iostat=ios)
     read(u, '(A)', iostat=ios) line
@@ -311,6 +357,7 @@ contains
       part%ID = gr%lastID; part%parentID = 0; part%newborn = .false.
       part%rngState = rngSeedFor(gr%famID, part%ID)
       part%i = probe%i; part%iold = probe%i; part%igas = 0; part%exitFace = 0; part%gasExitFace = 0
+      part%iInj = 0; part%fInj = 0
       part%gone = .false.; part%wasin = .true.; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
       part%time = 0._R8; part%timeOld = 0._R8; part%angle = 0._R8; part%Af = 0._R8
       part%tp = T; part%d = d
@@ -374,6 +421,7 @@ contains
     endif
     read(u, iostat=ios) time, nmat
     if (ios /= 0) goto 900
+    call resetSites(material, time)
     if (nmat /= size(material)) then
       why = 'IGLOO: the population file '//path//' holds '//itoa(int(nmat))//' materials, the run '// &
             itoa(size(material))
@@ -400,7 +448,7 @@ contains
           allocate(tmp(nslot))
           call move_alloc(tmp, gr%particle)
         endif
-        gr%nactive = int(nslot); gr%nparticles = 0; gr%lastID = int(lastID)
+        gr%nactive = int(nslot); gr%nparticles = 0; gr%lastID = int(lastID); gr%freeHint = 1
         if (nslot > 0) then
           call gr%setup_particleODE(1, int(nslot))
           call gr%assign_group2particle(1, int(nslot))
@@ -437,6 +485,7 @@ contains
           part%time = r(1); part%npdot = r(2); part%mdot = r(3); part%m = r(4); part%d = r(5)
           part%taU = r(6:12); part%taU0 = part%taU
           part%parentID = 0; part%newborn = .false.; part%iold = part%i; part%igas = 0
+          part%iInj = 0; part%fInj = 0
           part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
           part%gone = part%time < 0._R8; part%wasin = .not. part%gone
           if (.not. part%gone) then

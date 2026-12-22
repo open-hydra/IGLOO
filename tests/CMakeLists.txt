@@ -395,7 +395,7 @@ function(igloo_step_case name casedir labels)
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
     set_tests_properties(${name} PROPERTIES
         LABELS "${labels}"
-        ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M;IGLOO_ERROR_STOP_RC=${IGLOO_ERROR_STOP_RC}"
+        ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M;IGLOO_ERROR_STOP_RC=${IGLOO_ERROR_STOP_RC};IGLOO_EXE=$<TARGET_FILE:IGLOO>"
         TIMEOUT 600)
 endfunction()
 
@@ -1031,6 +1031,9 @@ igloo_step_case(step-pop-nogroup coupling/step-pop-nogroup "e2e;coupling;time-ac
 igloo_refusal_case(ta-refuse-header  coupling/ta-refuse-header  "the header line must be 'material x y z u v w T d N' or 'material group x y z u v w T d N'" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-tokens  coupling/ta-refuse-tokens  "10 tokens (material x y z u v w T d N), found 11" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-comma   coupling/ta-refuse-comma   "blank-separated tokens only" "unit;coupling;refusal")
+# time-accurate injection: parcels-per-cell an integer >= 0 (1.5 refused), and required by a deck with inlet faces
+igloo_refusal_case(ta-refuse-ppc-word coupling/ta-refuse-ppc-word "IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-ppc-absent coupling/ta-refuse-ppc-absent "IGLOO: [IGLOO-Numerics] time-accurate = true with inlet faces needs [IGLOO-BC] parcels-per-cell (0 = no injection)" "unit;coupling;refusal")
 # The step interface (src/lib/coupling/IGLOO_Mod_Step.f90): order, books, offer, a step not given, time zero
 igloo_step_case(step-order-slip  coupling/step-order-slip  "e2e;coupling;time-accurate")
 igloo_step_case(step-order-heat  coupling/step-order-heat  "e2e;coupling;time-accurate")
@@ -1070,6 +1073,8 @@ igloo_step_case(step-stage-gas   coupling/step-stage-gas   "e2e;coupling;time-ac
 # The run's clock: set_time, run_time, the parcels' simulation time across a restart and the population key
 igloo_step_case(step-clock       coupling/step-clock       "e2e;coupling;time-accurate")
 igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
+igloo_step_case(step-inj-sites   coupling/step-inj-sites   "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-refuse  coupling/step-inj-refuse  "unit;coupling;refusal;injection")
 # End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
 igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")
 igloo_step_case(step-events-e2   coupling/step-events-e2   "e2e;coupling;time-accurate")

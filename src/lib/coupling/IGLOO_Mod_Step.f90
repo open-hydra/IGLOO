@@ -464,6 +464,14 @@ contains
           enddo
         endif
         gr%nparticles = count(gr%particle(1:gr%nactive)%time >= 0._R8)
+        !> the first free slot, from which takeSlot searches
+        gr%freeHint = gr%nactive + 1
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) then
+            gr%freeHint = ip
+            exit
+          endif
+        enddo
         end associate
       enddo
       call ps_close(STR_EXIT, idx)

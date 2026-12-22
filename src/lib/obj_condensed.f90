@@ -28,6 +28,22 @@ module IGLOO_data_phases
     procedure, pass(this), public :: push    => shed_push
   end type
 
+  !> One injection site of a time-accurate run: a boundary face cell of an inlet, for one group
+  type, public :: injSite
+    integer  :: key(4)  = 0             !> the face cell (block, face, m, n)
+    integer  :: cell(4) = 0             !> its injection cell (block, i, j, k)
+    integer  :: code    = 0             !> its bc code (401-403, 411, 413)
+    real(R8), allocatable :: pts(:,:)   !> its pinned points (3, P), in pinning order
+    real(R8) :: pending = 0._R8         !> the mass not released yet [kg]
+    real(R8) :: tLast   = 0._R8         !> the clock of its last release [s]
+    integer  :: nReleased = 0           !> its releases so far
+  end type injSite
+
+  !> The site index of each face cell of one block face (0: none)
+  type, public :: siteFace
+    integer, allocatable :: s(:,:)
+  end type siteFace
+
   type, public:: obj_group
     !> nInjected: pin-time census; nparticles: live count (children included).
     integer  :: nInjected = 0
@@ -94,6 +110,11 @@ module IGLOO_data_phases
     integer  :: nactive = 0
     type(obj_particle), allocatable :: particle(:)
     type(shedList),     allocatable :: shed(:)   !> one growable shed list per parent index
+    !> Time-accurate: no free slot below freeHint; the sites in site order, their index per face; the release template
+    integer :: freeHint = 1
+    type(injSite),  allocatable :: site(:)
+    type(siteFace), allocatable :: siteOf(:,:)
+    type(obj_particle) :: injTmpl
   contains
     procedure, pass(self), public :: setup_particleODE
     procedure, pass(self), public :: assign_group2particle
@@ -167,6 +188,8 @@ module IGLOO_data_phases
     !  ID of the first is birthBase + 1 (after every residue's)
     type(shedList) :: births
     integer        :: birthBase = 0
+    !> Time-accurate: what its sites released, mass [kg], momentum [kg m/s], energy M (h + |v|^2/2) [J] at release
+    real(R8) :: relMass = 0._R8, relMom(3) = 0._R8, relEn = 0._R8
     !> sub-objects
     type(obj_group), allocatable :: group(:)
     !> Thermodynamic tables (defined if variable properties)

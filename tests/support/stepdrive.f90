@@ -45,6 +45,7 @@
 !    reread <n> <pop>                          next_step(n), read_population(pop) (no step between), next_step(n)
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
+!  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
 program stepdrive
   use, intrinsic :: iso_fortran_env, only: R8 => real64
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -142,7 +143,7 @@ contains
           gr%particle(ip)%time = -1._R8; gr%particle(ip)%npdot = 0._R8; gr%particle(ip)%mdot = 0._R8
           gr%particle(ip)%m = 0._R8; gr%particle(ip)%d = 0._R8; gr%particle(ip)%taU = 0._R8
         enddo
-        gr%nactive = 0; gr%nparticles = 0; gr%lastID = 0
+        gr%nactive = 0; gr%nparticles = 0; gr%lastID = 0; gr%freeHint = 1
         end associate
       enddo
     enddo
@@ -159,6 +160,38 @@ contains
       s = s + [ms, mo, en]
     enddo
   end function parcelTotals
+
+
+  !> Some group has injection sites.
+  logical function hasSites()
+    integer :: m, g
+    hasSites = .false.
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        if (allocated(igloo%material(m)%group(g)%site)) hasSites = hasSites .or. size(igloo%material(m)%group(g)%site) > 0
+      enddo
+    enddo
+  end function hasSites
+
+
+  !> Each site and its points (SITE, POINT lines).
+  subroutine writeSites()
+    integer :: m, g, s, k
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        if (.not. allocated(igloo%material(m)%group(g)%site)) cycle
+        do s = 1, size(igloo%material(m)%group(g)%site)
+          associate(st => igloo%material(m)%group(g)%site(s))
+          write(lg, '(a,13(1x,i0),2(1x,es24.16e3),1x,i0)') 'SITE ', m, g, s, st%key, st%cell, st%code, &
+            size(st%pts, 2), st%pending, st%tLast, st%nReleased
+          do k = 1, size(st%pts, 2)
+            write(lg, '(a,4(1x,i0),3(1x,es24.16e3))') 'POINT ', m, g, s, k, st%pts(:, k)
+          enddo
+          end associate
+        enddo
+      enddo
+    enddo
+  end subroutine writeSites
 
 
   !> What the parcels give the gas over every geometry cell [N, W], stage k.
@@ -198,6 +231,7 @@ contains
     P0 = parcelTotals()
     Gb = 0._R8
     write(lg, '(a,i0,a,es24.16e3,5(1x,es24.16e3))') 'START ', n, ' ', t, P0
+    if (hasSites()) call writeSites()
     do s = 1, nSteps
       if (reoffer .and. s == 2) then
         off = off2

@@ -111,6 +111,8 @@ module IGLOO_variables
   logical  :: timeAccurate = .false.
   real(R8) :: stepTol = 1.e-3_R8
   character(len=llen) :: populationFile = ''
+  !> [IGLOO-BC] parcels-per-cell: the own-born parcels an injection cell holds before it releases one more; -1 absent
+  integer  :: perCell = -1
   real(R8), parameter :: oneThird=0.3333333333333333_R8, sixOverPi=1.90985931710274403_R8
   !> Sentinel threshold for "normal" direction tokens parsed by IGLOO_IO::parse_dir_tok.
   real(R8), parameter :: threshold = 1.0e29_R8

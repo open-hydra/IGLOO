@@ -101,9 +101,10 @@ contains
     use IGLOO_IO_INI, only: read_IGLOO_input
     use IGLOO_Lib_Statistics, only: initRandomSeed
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
-    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_
+    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_, stop_text
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
     use IGLOO_Mod_Population, only: loadPopulation
+    use IGLOO_Mod_Inject,     only: inletCensus, buildSites
     use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion
     use Lib_ORION_data
     implicit none
@@ -119,6 +120,8 @@ contains
     character(len=16)    :: dualCodes
     integer, allocatable :: npair(:,:), ncut(:,:), resCount(:)
     character(len=2)     :: method
+    integer              :: nTaIn, badCode, nSite, nPoint, nPts
+    character(len=160)   :: codeMsg
 
     if (self%staticDone) then
       write(*,*) ' [IGLOO] setup_static already completed -- repeat call ignored'
@@ -193,6 +196,18 @@ contains
       error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)'
     if (timeAccurate .and. axisym) &
       error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh'
+    !> Time-accurate inlet faces need parcels-per-cell; an injecting run takes no code the pinning finds no payload in
+    nTaIn = 0
+    if (timeAccurate) then
+      call inletCensus(self%geoblock, nTaIn, badCode)
+      if (nTaIn > 0 .and. perCell < 0) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true with inlet faces '// &
+                                                  'needs [IGLOO-BC] parcels-per-cell (0 = no injection)'
+      if (perCell > 0 .and. badCode > 0) then
+        write(codeMsg, '(A,I0,A)') 'IGLOO: [IGLOO-Numerics] time-accurate = true injects through codes 401-403, '// &
+          '411 and 413 only: the bc file holds code ', badCode, ' (no inlet payload)'
+        call stop_text(trim(codeMsg))
+      endif
+    endif
     if (hasChimeraFaces(self%geoblock)) then
       call buildOverlapMap(self%geoblock, self%ovl, npair, ncut)
       if (mpi_is_root) then
@@ -240,6 +255,8 @@ contains
     call tm_phase(TM_PIN)
     call initRandomSeed(rng_seed)   ! before pinning: stochastic injection diameters
     fam = 0
+    nSite = 0
+    nPoint = 0
     do m = 1, nm
       self%material(m)%mID = m
       if (self%material(m)%bornOnly) cycle
@@ -250,7 +267,16 @@ contains
         associate(gr => self%material(m)%group(g))
         gr%gID   = g
         gr%famID = fam
-        if (timeAccurate) then
+        if (timeAccurate .and. nTaIn > 0 .and. perCell > 0) then
+          !> Time-accurate injection: the steady pinning of the inlet faces, its points the group's sites
+          call pin_particles(gr, self%geoblock, self%gasblock, 'FB', pos0,vel0,temp0,mdot,diam, fam, gr%nparticles)
+          call dropZeroFlow(gr, self%geoblock, fam, nDrop)
+          if (mpi_is_root .and. nDrop > 0) write(*,'(A,I0,A,I0,A)') ' [IGLOO] family ', fam, ': ', nDrop, &
+            ' parcel(s) of inlet cells with a zero loading (field 1 = 0) not injected'
+          call buildSites(gr, self%geoblock, nPts)
+          nSite  = nSite + size(gr%site)
+          nPoint = nPoint + nPts
+        elseif (timeAccurate) then
           !> Time-accurate: no pinned population; the parcels come from the population file
           gr%nparticles = 0
           gr%nactive    = 0
@@ -271,6 +297,8 @@ contains
         end associate
       enddo
     enddo
+    if (mpi_is_root .and. timeAccurate .and. nTaIn > 0 .and. perCell > 0) write(*,'(A,I0,A,I0,A,I0)') &
+      ' IGLOO: time-accurate injection: ', nSite, ' sites, ', nPoint, ' points, parcels-per-cell = ', perCell
     !> Each born-only line: one group, never injected, after every injected family.
     do m = 1, nm
       if (.not. self%material(m)%bornOnly) cycle
