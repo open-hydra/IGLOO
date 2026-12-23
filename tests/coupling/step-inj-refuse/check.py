@@ -6,7 +6,8 @@ IGLOO_ERROR_STOP_RC, the text in stderr, no 'Placing particles' in stdout.
   F1  the outlet face coded 405 (no inlet payload), parcels-per-cell = 1: refused, the code named
   F2  the same deck, parcels-per-cell = 0: 5 steps, no pinning, no notice
   F3  every inlet cell of field 1 = 0, no parcels-per-cell: refused (the key is required whatever the loading)
-  F4  parcels-per-cell = -1 and = 2.0: refused while input.ini is read
+  F4  parcels-per-cell = -1, = 2.0 and = 1000000000 (10 digits): refused while input.ini is read; = 999999999, the
+      largest accepted: one step, the setup notice '4 sites, 4 points, parcels-per-cell = 999999999'
   F5  parcels-per-cell = - (the registry's default, not set) on deck J: F3's refusal of the absent key
   F6  deck J with the radius (field 6) of cell (2, 1) 0, Dirac law, N = 3: refused at set-up, the face cell, the
       family and the radius named, no step taken (the pinning runs first)
@@ -31,7 +32,7 @@ CODE = ("IGLOO: [IGLOO-Numerics] time-accurate = true injects through codes 401-
         "holds code 405 (no inlet payload)")
 NEED = ("IGLOO: [IGLOO-Numerics] time-accurate = true with inlet faces needs [IGLOO-BC] parcels-per-cell "
         "(0 = no injection)")
-WORD = "IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0"
+WORD = "IGLOO: [IGLOO-BC] parcels-per-cell must be an integer from 0 to 999999999"
 
 
 def refused(tag, deck, bc, text):
@@ -53,6 +54,12 @@ if rc == 0 and ("Placing particles" in out or it.notice(out) is not None or len(
 refused("f3", deck0, "", NEED)
 refused("f4-neg", deckJ, "parcels-per-cell = -1", WORD)
 refused("f4-real", deckJ, "parcels-per-cell = 2.0", WORD)
+refused("f4-big", deckJ, "parcels-per-cell = 1000000000", WORD)
+dd = it.write_case(os.path.join(OUT, "f4-max"), deckJ, "f4-max", bc="parcels-per-cell = 999999999")
+rc, out, err, log = it.leg(drv, dd, ["run", 3, 1e-4, 1, "OUTPUT/end.bin"], "f4-max", fails=fails)
+if rc == 0 and (it.notice(out) != (4, 4, 999999999) or len(it.parse(log)["STEP"]) != 1):
+    fails.append("f4-max: N = 999999999 gave the notice %r and %d steps (expected (4, 4, 999999999), 1)" %
+                 (it.notice(out), len(it.parse(log)["STEP"])))
 refused("f5-dash", deckJ, "parcels-per-cell = -", NEED)
 
 

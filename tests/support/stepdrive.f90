@@ -49,6 +49,8 @@
 !                                              and after its first stage, printed (stdout); the step then finished
 !    factor <points.txt>                       drag_factor at each line's Re, slip Mach number and Tp/Tg
 !    reread <n> <pop>                          next_step(n), read_population(pop) (no step between), next_step(n)
+!    readstate <pop>                           read_population(pop), READ <t> |<why>| (why empty when read), then the
+!                                              SITE lines and INJ 0 whatever the read gave (no step)
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
@@ -90,9 +92,10 @@ program stepdrive
   case ('midrates'); call run_midrates()
   case ('factor'); call run_factor()
   case ('reread'); call run_reread()
+  case ('readstate'); call run_readstate()
   case default
     write(*,'(a)') ' usage: stepdrive pop|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|clockref|out|' // &
-                   'midout|midrates|factor|reread ...'
+                   'midout|midrates|factor|reread|readstate ...'
     error stop 1
   end select
   close(lg)
@@ -486,6 +489,17 @@ contains
     off2 = next_step(igloo, n)
     write(lg, '(a,2(1x,es24.16e3))') 'OFFERED ', off, off2
   end subroutine run_reread
+
+
+  subroutine run_readstate()
+    character(len=:), allocatable :: why
+    real(R8) :: t
+    call igloo%setup()
+    call read_population(igloo, trim(sarg(2)), t, why)
+    write(lg, '(a,es24.16e3,a)') 'READ ', t, ' |'//why//'|'
+    call writeSites()
+    write(lg, '(a,i0,6(1x,es24.16e3))') 'INJ ', 0, injTotals()
+  end subroutine run_readstate
 
 
   subroutine run_begin()

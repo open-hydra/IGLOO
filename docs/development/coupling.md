@@ -479,6 +479,13 @@ Read by `read_population` or as `[IGLOO-Parameters] population`, a version-3 fil
 site state and the released totals (`injected_totals` counts from the first run of the chain); its sites must be the
 run's, group by group, count and face cells: `IGLOO: the population file <file>: material <mat> group <g> holds <k>
 injection sites, the run <n>`, also from a run without sites, or `..., <k> injection sites in the file and <n> in the
-run: site <s> is face cell (b,f,m,n) in the file, (b,f,m,n) in the run`. A version-1 or -2 file, or a text file, read
-by a run with sites starts them with nothing pending, nothing released and their last release at the file's time (a
-text file's: the run's clock).
+run: site <s> is face cell (b,f,m,n) in the file, (b,f,m,n) in the run`. Each site's pending mass must be finite and
+$\ge 0$, its last release finite and its releases $\ge 0$, each material's released totals finite: `IGLOO: the
+population file <file>: material <mat> group <g>, injection site <s> (face cell (b,f,m,n)) has a pending mass that is
+not finite and >= 0: <value> kg` (`has a last release time that is not finite: <value> s`, `has a negative release
+count: <n>`), `IGLOO: the population file <file>: material <mat> has a released total that is not finite: mass
+<value> kg, momentum (<x>, <y>, <z>) kg m/s, energy <value> J`. The sites and totals are set only from a file read
+whole: a refused file leaves them as the read's start leaves them, nothing pending, nothing released, the last
+release at the file's time (the parcels it held up to the refusal are in place, as for every refused file). A
+version-1 or -2 file, or a text file, read by a run with sites starts them with nothing pending, nothing released and
+their last release at the file's time (a text file's: the run's clock).

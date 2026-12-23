@@ -69,10 +69,11 @@ only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuse
 ### Injection at the inlet faces
 
 A boundary file that holds inlet cells (codes 401–403, 411 and 413, whatever their loading) needs
-`[IGLOO-BC] parcels-per-cell`, an integer $N \ge 0$; without it the set-up stops: `IGLOO: [IGLOO-Numerics]
-time-accurate = true with inlet faces needs [IGLOO-BC] parcels-per-cell (0 = no injection)`, and a value that is not
-an integer $\ge 0$ stops the reading of `input.ini`: `IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0`
-(`-`, the registry's default, is the key not set). A steady run ignores the key, with a notice.
+`[IGLOO-BC] parcels-per-cell`, an integer $N$ from 0 to 999999999; without it the set-up stops: `IGLOO:
+[IGLOO-Numerics] time-accurate = true with inlet faces needs [IGLOO-BC] parcels-per-cell (0 = no injection)`, and a
+value that is not an integer from 0 to 999999999 (at most 9 digits) stops the reading of `input.ini`: `IGLOO:
+[IGLOO-BC] parcels-per-cell must be an integer from 0 to 999999999` (`-`, the registry's default, is the key not set).
+A steady run ignores the key, with a notice.
 
 With $N = 0$ the inlets inject nothing: the parcels come from the population file only. With $N > 0$ the set-up pins
 the inlet faces as a steady run does (`ds`, `ds-degen`, `fsample` and `mdot-max` shape the points, a cell of loading

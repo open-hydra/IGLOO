@@ -1016,8 +1016,9 @@ contains
       if (trim(word) /= '-') then
         if (timeAccurate) then
           if (error /= 0 .or. len_trim(word) == 0 .or. len_trim(word) > 9) &
-            error stop 'IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0'
-          if (verify(trim(word), '0123456789') /= 0) error stop 'IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0'
+            error stop 'IGLOO: [IGLOO-BC] parcels-per-cell must be an integer from 0 to 999999999'
+          if (verify(trim(word), '0123456789') /= 0) &
+            error stop 'IGLOO: [IGLOO-BC] parcels-per-cell must be an integer from 0 to 999999999'
           read(word, *) perCell
         elseif (mpi_is_root) then
           write(*,'(A)') ' [IGLOO] [IGLOO-BC] parcels-per-cell is read by a time-accurate run only: ignored'
