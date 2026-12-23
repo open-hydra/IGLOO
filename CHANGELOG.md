@@ -10,16 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Injection at the inlet faces in a time-accurate run: `[IGLOO-BC] parcels-per-cell` N (an integer >= 0, required
-  when the boundary file holds inlet cells, 0 = no injection). At set-up the inlet faces are pinned as in a steady
-  run and each boundary face cell and group becomes a site; at the start of a step a site releases one parcel when
-  it holds at most N of its own parcels in its injection cell and the cell's residence time over N + 1 has passed
-  since its last release, the parcel carrying the mass the face brought in since then, at the site's points in turn,
-  its diameter drawn from its own random stream. The release enters the offer of its step (`next_step`). New:
-  `injected_totals` (what the sites released and hold), the release record `injection-<mat>.dat|.bin`, population
-  file version 3 (birth records, site state, released totals), the stream forms of the four size laws. A site of the
-  Dirac law whose radius is not positive is refused at set-up, and the offer that would number a release past the
-  largest 32-bit parcel ID stops the run.
+- Injection at the inlet faces in a time-accurate run: `[IGLOO-BC] parcels-per-cell` N (an integer from 0 to
+  999999999, required when the boundary file holds inlet cells, 0 = no injection). At set-up the inlet faces are
+  pinned as in a steady run and each boundary face cell and group becomes a site; at the start of a step a site
+  releases one parcel when it holds at most N of its own parcels in its injection cell and the cell's residence time
+  over N + 1 has passed since its last release, the parcel carrying the mass the face brought in since then, at the
+  site's points in turn, its diameter drawn from its own random stream. The release enters the offer of its step
+  (`next_step`). New: `injected_totals` (what the sites released and hold), the release record
+  `injection-<mat>.dat|.bin`, population file version 3 (birth records, site state, released totals), the stream
+  forms of the four size laws. A site of the Dirac law whose radius is not positive is refused at set-up, and the
+  offer that would number a release past the largest 32-bit parcel ID stops the run.
 - A version-3 population file with a site's pending mass, last release or release count out of range, or a released
   total that is not finite, is refused; a refused file sets none of the sites' state and released totals.
 

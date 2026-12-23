@@ -1032,8 +1032,9 @@ igloo_step_case(step-pop-nogroup coupling/step-pop-nogroup "e2e;coupling;time-ac
 igloo_refusal_case(ta-refuse-header  coupling/ta-refuse-header  "the header line must be 'material x y z u v w T d N' or 'material group x y z u v w T d N'" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-tokens  coupling/ta-refuse-tokens  "10 tokens (material x y z u v w T d N), found 11" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-comma   coupling/ta-refuse-comma   "blank-separated tokens only" "unit;coupling;refusal")
-# time-accurate injection: parcels-per-cell an integer >= 0 (1.5 refused), and required by a deck with inlet faces
-igloo_refusal_case(ta-refuse-ppc-word coupling/ta-refuse-ppc-word "IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0" "unit;coupling;refusal")
+# time-accurate injection: parcels-per-cell an integer from 0 to 999999999 (1.5 refused), and required by a deck with
+# inlet faces
+igloo_refusal_case(ta-refuse-ppc-word coupling/ta-refuse-ppc-word "IGLOO: [IGLOO-BC] parcels-per-cell must be an integer from 0 to 999999999" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-ppc-absent coupling/ta-refuse-ppc-absent "IGLOO: [IGLOO-Numerics] time-accurate = true with inlet faces needs [IGLOO-BC] parcels-per-cell (0 = no injection)" "unit;coupling;refusal")
 # The step interface (src/lib/coupling/IGLOO_Mod_Step.f90): order, books, offer, a step not given, time zero
 igloo_step_case(step-order-slip  coupling/step-order-slip  "e2e;coupling;time-accurate")
