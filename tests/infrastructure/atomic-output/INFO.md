@@ -3,7 +3,7 @@
 ## Case
 drag-stokes's box (`INPUT` symlinked to `../../standard/drag-stokes/INPUT`) with `out-file = E+S`: one sweep writes
 the grid files `source.tec` and `euler1.tec` (the stream writer; ORION's writer when it fails) and the particle files
-`trajectories-A.dat`, `scatter-A.dat`, `outloc-A.dat`, `injection-A.dat`. `check.py` runs the deck six times, each
+`trajectories-A.dat`, `scatter-A.dat`, `outloc-A.dat`, `injection-A.dat`. `check.py` runs the deck seven times, each
 in `OUTPUT/<leg>/` with one key added to `[IGLOO-IO]`, at one thread.
 
 ## What `check.py` gates
@@ -23,5 +23,9 @@ in `OUTPUT/<leg>/` with one key added to `[IGLOO-IO]`, at one thread.
   `trajectories-B.part.dat` (IGLOO's) and `gas-field.part.tec`, `notes.part` (not IGLOO's): IGLOO's three removed at
   set-up, before the first file is written (the log line `[IGLOO] 3 temporary file(s) ... removed` before the first
   `Writing tec-fomat file`), the two others kept, the six files L1's.
+- L7 `late`: regular files planted while the run is held after its set-up (`SIGSTOP` at the log line of the sweep's
+  guards, `SIGCONT` after the plant): `source-late.part.tec` (IGLOO's) and `gas-late.part.tec` (not IGLOO's): IGLOO's
+  removed at the normal end (the log line `[IGLOO] 1 temporary file(s) ... removed` after the last `Writing tec-fomat
+  file`), the other kept.
 
 An invalid value is `refuse-atomic-output` (`refusals/atomic-output`).

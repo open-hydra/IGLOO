@@ -19,6 +19,10 @@ injection-A (.dat). Each leg runs input.ini, one key added to [IGLOO-IO], in OUT
                and gas-field.part.tec, notes.part (not IGLOO's): IGLOO's removed at set-up, before the first file is
                written (the log line ' [IGLOO] 3 temporary file(s) ... removed' before the first 'Writing tec-fomat
                file'), the two others kept, the six files L1's
+  L7 late      regular files planted while the run is held after its set-up (stopped at the log line of the sweep's
+               guards): source-late.part.tec (IGLOO's) and gas-late.part.tec (not IGLOO's): IGLOO's removed at the
+               normal end (the log line ' [IGLOO] 1 temporary file(s) ... removed' after the last 'Writing tec-fomat
+               file'), the other kept
 An invalid value is refused by refuse-atomic-output (refusals/atomic-output).
 
 Usage: check.py <IGLOO executable>
@@ -71,6 +75,38 @@ def run(exe, d, fsize=None):
     open(os.path.join(d, "run_out.txt"), "w").write(out)
     open(os.path.join(d, "run_err.txt"), "wb").write(p.stderr)
     return p.returncode, out
+
+
+def run_held(exe, d, marker, files):
+    """IGLOO in d at one thread, stopped at the first output line holding marker while files (regular, in d/OUTPUT)
+    are planted, then continued; (exit code, stdout, whether the run was still going when stopped)."""
+    env = dict(os.environ, OMP_NUM_THREADS="1", KMP_STACKSIZE="100M")
+    p = subprocess.Popen([exe], cwd=d, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    lines, held = [], False
+    try:
+        for raw in p.stdout:
+            line = raw.decode(errors="replace")
+            lines.append(line)
+            if not held and marker in line:
+                held = True
+                try:
+                    os.kill(p.pid, signal.SIGSTOP)
+                except ProcessLookupError:
+                    held = False
+                    continue
+                going = p.poll() is None
+                for f in files:
+                    open(os.path.join(d, "OUTPUT", f), "w").write("planted while the run was going\n")
+                os.kill(p.pid, signal.SIGCONT)
+                held = going
+        p.wait(timeout=600)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+    out = "".join(lines)
+    open(os.path.join(d, "run_out.txt"), "w").write(out)
+    return p.returncode, out, held
 
 
 def read(d, f):
@@ -195,6 +231,18 @@ def main():
     for f in FILES:
         check(read(d, f) == ref[f], "L6: OUTPUT/%s differs from L1's" % f)
 
+    # L7
+    d = leg_dir("late", None)
+    rc, out, held = run_held(exe, d, "guards of this sweep", ("source-late.part.tec", "gas-late.part.tec"))
+    check(rc == 0, "L7: exit %d" % rc)
+    check(held, "L7: the files were not planted while the run was going")
+    lines = out.splitlines()
+    gone = [i for i, ln in enumerate(lines) if re.match(r"^ \[IGLOO\] 1 temporary file\(s\) .* removed$", ln)]
+    last = [i for i, ln in enumerate(lines) if "Writing tec-fomat file" in ln]
+    check(len(gone) == 1, "L7: %d lines of 1 temporary file removed" % len(gone))
+    check(gone and last and gone[0] > last[-1], "L7: the planted file was not removed at the end")
+    check(parts(d) == ["gas-late.part.tec"], "L7: temporary names %s, expected gas-late.part.tec" % parts(d))
+
     report(fails)
 
 
@@ -203,7 +251,7 @@ def report(fails):
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] atomic-output: L1-A6")
+    print("[PASS] atomic-output: L1-L7")
     sys.exit(0)
 
 

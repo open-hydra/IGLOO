@@ -86,7 +86,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 | `test_tec_write`, `test_fmt` | the grid-file writer writes ORION's bytes; the particle files' edit descriptors written without the runtime, byte for byte |
 | `test_slot_order`, `test_host_assoc` | the packed property slots of the right-hand sides; internal procedures address the program's arrays |
 | `ini-comment-eq` | an `=` inside a `;` comment is inert |
-| `atomic-output`, `step-atomic`, `refuse-atomic-output` | a file that cannot be written leaves the previous one and a warning, the run goes on; `atomic-output = false` writes in place; a killed run's temporary files are removed at set-up; `write_population`'s status |
+| `atomic-output`, `step-atomic`, `refuse-atomic-output` | a file that cannot be written leaves the previous one and a warning, the run goes on; `atomic-output = false` writes in place; a killed run's temporary files are removed at set-up and at the normal end; `write_population`'s status |
 | `foreign-keys`, `foreign-keys-db`, `rad-foreign-key` | a key of IGLOO's name in another solver's section is not IGLOO's |
 | `zero-group-line` | a material line with 0 groups is inert and named in the log |
 | `registry-docs` | the [Input Parameters](../user/reference/registry.md) page equals DocGen's output |

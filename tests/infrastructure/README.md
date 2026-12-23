@@ -83,7 +83,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`foreign-keys/`](foreign-keys/INFO.md) | Presence tests ask IGLOO's own section |
 | [`foreign-keys-db/`](foreign-keys-db/INFO.md) | The optional keys of the assigned-position path |
 | [`ini-comment-eq/`](ini-comment-eq/INFO.md) | `=` inside an in-section `;` comment |
-| [`atomic-output/`](atomic-output/INFO.md) | `atomic-output`: a file that cannot be written leaves the previous one and a warning; in place with `false`; a killed run's temporary files removed |
+| [`atomic-output/`](atomic-output/INFO.md) | `atomic-output`: a file that cannot be written leaves the previous one and a warning; in place with `false`; a killed run's temporary files removed at set-up and at the end |
 | [`inj-dscell/`](inj-dscell/INFO.md) | A cell's own injection spacing |
 | [`inj-dsdegen/`](inj-dsdegen/INFO.md) | The injection degeneracy floor |
 | [`inj-edge/`](inj-edge/INFO.md) | Injection points on the edges of the inlet cells |
