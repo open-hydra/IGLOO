@@ -7,12 +7,14 @@ module IGLOO_records
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64, I4 => int32
   use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI
   use IGLOO_Mod_Timing, only: tm_window
-  use IGLOO_Mod_MPI, only: mpi_size_, mpi_gather_i8, mpi_abort_all, region_fail
+  use IGLOO_Mod_MPI, only: mpi_size_, mpi_rank_, mpi_is_root, mpi_gather_i8, mpi_abort_all, region_fail, &
+                           mpi_allreduce_sum_i4_array
   use IGLOO_variables, only: partBin
+  use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort, atomic_in_place, remove_path
   implicit none
   private
-  public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
-            ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
+  public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_create, ps_text, &
+            ps_zone, ps_close, ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
 
   !> The streams (one file each per material)
   integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5, STR_INJ = 6
@@ -67,10 +69,15 @@ module IGLOO_records
 
   !> A particle file's writer: its unit and the window of the current parcel loop (slots first..last of the group's
   !  loop, next = the first slot not written yet), each slot's state, parcel ID, held block, or spill offset and length;
-  !  under MPI the file's index, ix(:, j) = (group, key, offset, length) of item j in file order, and the next offset
+  !  under MPI the file's index, ix(:, j) = (group, key, offset, length) of item j in file order, and the next offset;
+  !  the file's name, the temporary name it is written under and the mode of Lib_AtomicFile when it takes its name at
+  !  ps_close (a file opened by ps_create), the first failed open, write or close (0: none; nothing is written after it)
   type :: partStream
     logical :: on = .false.
     integer :: unit = 0
+    character(len=:), allocatable :: name, part, mode
+    integer :: ios = 0
+    logical :: opened = .false.
     integer :: first = 1, last = 0, next = 1, group = 0
     integer, allocatable :: st(:), nb(:), id(:)
     integer(I8), allocatable :: off(:)
@@ -88,10 +95,13 @@ module IGLOO_records
   end type partStream
 
   !> A particle file's index gathered on the root rank: rows(4*j-3:4*j) = (group, key, offset, length) of item j, rank
-  !  by rank in file order; cnt(r) = the values from rank r. Key 0, or group 0, marks a line every shard holds.
+  !  by rank in file order; cnt(r) = the values from rank r. Key 0, or group 0, marks a line every shard holds. status:
+  !  the first failed open, write, close or rename of a rank's shard (0: every shard is in place), the same on every
+  !  rank; a failed file leaves no shard.
   type, public :: partIndex
     integer(I8), allocatable :: rows(:)
     integer, allocatable :: cnt(:)
+    integer :: status = 0
   end type partIndex
 
   type(partStream) :: ps(6)
@@ -469,9 +479,12 @@ contains
   end subroutine ps_drain
 
 
-  !> Stream k's file is open on unit, empty (master, outside the parcel loops).
-  subroutine ps_open(k, unit)
+  !> Stream k's file is open on unit, empty (master, outside the parcel loops). name: the file's name, for the warning
+  !  on a failure; ios: the status of its open (nonzero: nothing is written, the stream drops its bytes).
+  subroutine ps_open(k, unit, name, ios)
     integer, intent(in) :: k, unit
+    character(len=*), intent(in), optional :: name
+    integer, intent(in), optional :: ios
     ps(k)%on = .true.
     ps(k)%unit = unit
     ps(k)%first = 1; ps(k)%last = 0; ps(k)%next = 1; ps(k)%group = 0
@@ -479,7 +492,32 @@ contains
     ps(k)%nix = 0
     ps(k)%pos = 1
     if (indexOn .and. .not. allocated(ps(k)%ix)) allocate(ps(k)%ix(4, 1024))
+    ps(k)%name = ''
+    if (present(name)) ps(k)%name = name
+    if (allocated(ps(k)%part)) deallocate(ps(k)%part)
+    ps(k)%ios = 0
+    if (present(ios)) ps(k)%ios = ios
+    ps(k)%opened = ps(k)%ios == 0
   end subroutine ps_open
+
+
+  !> Stream k's file name, a whole file of this sweep: written under the temporary name of Lib_AtomicFile and put in
+  !  the place of name at ps_close, in mode ('true', 'nosync', 'false': in place). A rank's shard is renamed without
+  !  the sync: the merged file takes mode (master, outside the parcel loops).
+  subroutine ps_create(k, name, mode)
+    integer, intent(in) :: k
+    character(len=*), intent(in) :: name, mode
+    integer :: u, ios
+    character(len=:), allocatable :: m, part
+    m = trim(mode)
+    if (mpi_size_ > 1 .and. .not. atomic_in_place(m)) m = 'nosync'
+    part = atomic_part_name(name, m)
+    u = 0
+    open(newunit=u, file=part, access='stream', form='unformatted', status='replace', iostat=ios)
+    call ps_open(k, u, name, ios)
+    ps(k)%part = part
+    ps(k)%mode = m
+  end subroutine ps_create
 
 
   !> The zone title of stream k's next group (master, outside the parcel loops): `ZONE T="Mat <mat> Group<g, I3>`.
@@ -500,13 +538,16 @@ contains
   end subroutine ps_text
 
 
-  !> Write bytes to the stream's file; when decomposed, index them as (group, key, offset, length).
+  !> Write bytes to the stream's file; when decomposed, index them as (group, key, offset, length). After a failed open
+  !  or write nothing more is written.
   subroutine ps_out(s, bytes, group, key)
     type(partStream), intent(inout) :: s
     character(len=*), intent(in) :: bytes
     integer, intent(in) :: group, key
     integer(I8), allocatable :: tmp(:,:)
-    write(s%unit) bytes
+    if (s%ios /= 0) return
+    write(s%unit, iostat=s%ios) bytes
+    if (s%ios /= 0) return
     if (.not. indexOn) return
     if (s%nix == size(s%ix, 2)) then
       allocate(tmp(4, 2*size(s%ix, 2)))
@@ -520,21 +561,60 @@ contains
 
 
   !> Close stream k's file and its spill file (a scratch file, deleted). Decomposed: the index must tile the file, and it
-  !  is gathered on the root rank into idx (collective: every rank closes the same streams in the same order).
+  !  is gathered on the root rank into idx (collective: every rank closes the same streams in the same order). A file
+  !  of ps_create takes its name, or is removed after a failure; decomposed, a failure of one rank's shard removes
+  !  every rank's and idx%status says so to the merge. A failure of a file that is not merged is a warning of the root
+  !  rank; the run goes on.
   subroutine ps_close(k, idx)
     integer, intent(in) :: k
     type(partIndex), intent(inout) :: idx
     integer(I8) :: p
+    integer :: ios, r
+    integer, allocatable :: st(:)
     if (.not. ps(k)%on) return
     if (indexOn) then
-      inquire(unit=ps(k)%unit, pos=p)
-      if (p /= ps(k)%pos) call mpi_abort_all('IGLOO: a particle file holds bytes its block index does not')
+      if (ps(k)%ios == 0) then
+        inquire(unit=ps(k)%unit, pos=p)
+        if (p /= ps(k)%pos) call mpi_abort_all('IGLOO: a particle file holds bytes its block index does not')
+      endif
       call mpi_gather_i8(ps(k)%ix, 4*ps(k)%nix, idx%rows, idx%cnt)
     endif
     if (ps(k)%spillOpen) close(ps(k)%spill)
     ps(k)%spillOpen = .false.
-    close(ps(k)%unit)
+    !> a unit whose open failed is not open
+    if (ps(k)%opened) then
+      close(ps(k)%unit, iostat=ios)
+      if (ps(k)%ios == 0) ps(k)%ios = ios
+    endif
     ps(k)%on = .false.
+    ps(k)%opened = .false.
+    idx%status = ps(k)%ios
+    if (allocated(ps(k)%part)) then
+      if (ps(k)%ios == 0) then
+        ps(k)%ios = atomic_commit(ps(k)%part, ps(k)%name, ps(k)%mode)
+      else
+        call atomic_abort(ps(k)%part, ps(k)%name)
+      endif
+      idx%status = ps(k)%ios
+      if (indexOn) then
+        !> every rank's status, so that the shards are all in place or none
+        allocate(st(0:mpi_size_-1))
+        st = 0
+        st(mpi_rank_) = ps(k)%ios
+        call mpi_allreduce_sum_i4_array(st, mpi_size_)
+        idx%status = 0
+        do r = 0, mpi_size_-1
+          if (st(r) == 0) cycle
+          idx%status = st(r)
+          exit
+        enddo
+        !> a shard is a part of the merged file: none stays when one failed (the merge warns)
+        if (idx%status /= 0) call remove_path(ps(k)%name)
+        return
+      endif
+    endif
+    if (idx%status /= 0 .and. mpi_is_root) &
+      write(*,'(A,I0,A)') ' [WARNING] '//ps(k)%name//' was not written (status ', idx%status, ')'
   end subroutine ps_close
 
 

@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `[IGLOO-IO] atomic-output` (`true`, `nosync`, `false`; default `true`): every whole output file, the grid files
+  (`source`, `euler<fam>`, `wall`), the particle files of a sweep and the snapshots of a time-accurate run, is written
+  under a temporary name `<name>.part.<ext>`, forced to the disk and renamed over its name, so that a reader, a copy,
+  a killed run or a full disk meet the previous complete file or the new one, never one in part; `nosync` skips the
+  sync, `false` writes in place as before. Under MPI the ranks' shards are renamed without the sync, the merged file
+  in the key's mode. A coupler sets the default before `setup` (`IGLOO_variables` `IGLOO_atomic_default`); the key
+  takes precedence. The temporary files a killed run left are removed at the start of a run and at its normal end
+  (`clean_outputs`). Needs ORION's `Lib_AtomicFile`.
+
+### Changed
+
+- A file that cannot be opened, written or closed (a full disk, a quota, a permission) is a warning,
+  `[WARNING] <file> was not written (status N)`, and the run goes on with the previous file left as it was: before,
+  the particle files, the snapshots, the rank merge and the population file stopped the run (or failed it in the
+  run-time library), and the grid files written by ORION's writer went on silently. `write_population` and
+  `writePopulation` take an optional `status` (a failure then leaves no file at the path and no warning: the caller
+  decides). Under MPI, one rank's failed shard leaves no shard and the merged file of the previous sweep; a failed
+  merge leaves the shards.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added

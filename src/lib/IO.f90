@@ -1069,7 +1069,7 @@ contains
     use Lib_Tecplot
     use Lib_ORION_data
     use IGLOO_Mod_TecASCII, only: tec_fast_enabled
-    use IGLOO_variables, only: llen, nm, nfam, IGLOO_phase_prefix, fieldSzplt
+    use IGLOO_variables, only: llen, nm, nfam, IGLOO_phase_prefix, fieldSzplt, atomic_output
     use IGLOO_data_block, only: obj_block, obj_sourceblock, obj_eulerblock
     use IGLOO_data_phases, only: obj_material
     implicit none
@@ -1109,7 +1109,8 @@ contains
       if (E_IO /= 0) then
         call source_orion(geoblock, sourceblock, orion)
         if (fieldSzplt) orion%tec%format = 'binary'
-        E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname)
+        E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname,mode=atomic_output)
+        call warn_unwritten(fname, E_IO)
       endif
     endif
 
@@ -1132,7 +1133,8 @@ contains
         if (E_IO /= 0) then
           call euler_orion(geoblock, eulerblock(:,fam), orion)
           if (fieldSzplt) orion%tec%format = 'binary'
-          E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname)
+          E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname,mode=atomic_output)
+          call warn_unwritten(fname, E_IO)
         endif
       enddo
     endif
@@ -1225,7 +1227,7 @@ contains
     use, intrinsic :: iso_fortran_env, only: I8 => int64
     use IR_Precision, only: str
     use IGLOO_Mod_TecASCII, only: tec_grid_t, tec_grid_open, tec_grid_zone, tec_grid_field, tec_grid_close
-    use IGLOO_variables, only: nb, nm, nsm
+    use IGLOO_variables, only: nb, nm, nsm, atomic_output
     use IGLOO_data_block, only: obj_block, obj_sourceblock
     implicit none
     class(obj_block)     , intent(in) :: geoblock(:)
@@ -1251,7 +1253,7 @@ contains
       if (any(lbound(sourceblock(b)%sourceEn) /= 1) .or. any(ubound(sourceblock(b)%sourceEn) /= [nx, ny, nz])) return
       nmax = max(nmax, int(nx + 1, I8)*int(ny + 1, I8)*int(nz + 1, I8))
     enddo
-    stat = tec_grid_open(g, fname, varnames, nm + 4, -10._R8, nmax)
+    stat = tec_grid_open(g, fname, varnames, nm + 4, -10._R8, nmax, mode=atomic_output)
     if (stat /= 0) return
     do b = 1, nb
       nx = geoblock(b)%Nx;  ny = geoblock(b)%Ny;  nz = geoblock(b)%Nz
@@ -1277,7 +1279,7 @@ contains
     use, intrinsic :: iso_fortran_env, only: I8 => int64
     use IR_Precision, only: str
     use IGLOO_Mod_TecASCII, only: tec_grid_t, tec_grid_open, tec_grid_zone, tec_grid_field, tec_grid_close
-    use IGLOO_variables, only: nb
+    use IGLOO_variables, only: nb, atomic_output
     use IGLOO_data_block, only: obj_block, obj_eulerblock
     implicit none
     class(obj_block)    , intent(in) :: geoblock(:)
@@ -1304,7 +1306,7 @@ contains
       if (any(lbound(eulerblock(b)%np) /= 1) .or. any(ubound(eulerblock(b)%np) /= [nx, ny, nz])) return
       nmax = max(nmax, int(nx + 1, I8)*int(ny + 1, I8)*int(nz + 1, I8))
     enddo
-    stat = tec_grid_open(g, fname, varnames, 6, -10._R8, nmax)
+    stat = tec_grid_open(g, fname, varnames, 6, -10._R8, nmax, mode=atomic_output)
     if (stat /= 0) return
     do b = 1, nb
       nx = geoblock(b)%Nx;  ny = geoblock(b)%Ny;  nz = geoblock(b)%Nz
@@ -1331,7 +1333,7 @@ contains
     use IR_Precision
     use Lib_Tecplot
     use Lib_ORION_data
-    use IGLOO_variables,             only: nm, IGLOO_phase_prefix, fieldSzplt
+    use IGLOO_variables,             only: nm, IGLOO_phase_prefix, fieldSzplt, atomic_output
     use IGLOO_data_block,            only: obj_block, obj_wallblock
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_RayFaceIntersection3D, only: computeArea
@@ -1345,7 +1347,7 @@ contains
     integer(I4P)     :: E_IO
     integer          :: b, f, z, m, n, i, j, k, mat, cell(3), lo(3), hi(3)
     real(R8)         :: vertices(3,8), area, ermSum
-    character(len=:), allocatable :: sfx, varnames
+    character(len=:), allocatable :: sfx, varnames, fname
 
     sfx = ''
     if (present(tag)) sfx = tag
@@ -1415,15 +1417,16 @@ contains
     write(*,*)
     write(*,*)' Writing tec-format file: wall',trim(merge('.szplt', '.tec  ', fieldSzplt))
     write(*,*)
-    E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames, &
-                                           filename='OUTPUT/'//trim(IGLOO_phase_prefix)//'wall'//sfx// &
-                                           trim(merge('.szplt', '.tec  ', fieldSzplt)))
+    fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//'wall'//sfx//trim(merge('.szplt', '.tec  ', fieldSzplt))
+    E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname,mode=atomic_output)
+    call warn_unwritten(fname, E_IO)
 
   end subroutine write_wallfield
 
 
   !> Merge the last solve's per-rank particle-output shards into the serial file layout, from the shards' block indices
-  !  (pidx(stream, material), gathered on the root rank), and delete them (root only; no-op at one rank).
+  !  (pidx(stream, material), gathered on the root rank), and delete them (root only; no-op at one rank). A file whose
+  !  shards were not all written is not merged: a warning, the previous file kept.
   subroutine merge_rank_particle_files(material, pidx, tag)
     use IGLOO_variables,   only: IGLOO_phase_prefix, trajOn, scatOn, snapOn, planeOn, injOn, partBin
     use IGLOO_data_phases, only: obj_material
@@ -1446,35 +1449,60 @@ contains
     do m = 1, size(material)
       stem = 'OUTPUT/'//trim(IGLOO_phase_prefix)
       !> same streams and switches as the opens in solve
-      if (trajOn) call merge_one_stream(stem//'trajectories-'//trim(material(m)%matName)//sfx, pidx(STR_TRAJ, m), ext)
-      call merge_one_stream(stem//'outloc-'//trim(material(m)%matName)//sfx, pidx(STR_EXIT, m), ext)
-      if (scatOn) call merge_one_stream(stem//'scatter-'//trim(material(m)%matName)//sfx, pidx(STR_SCAT, m), ext)
-      if (snapOn) call merge_one_stream(stem//'snapshot-'//trim(material(m)%matName)//sfx, pidx(STR_SNAP, m), ext)
-      if (planeOn) call merge_one_stream(stem//'planes-'//trim(material(m)%matName)//sfx, pidx(STR_PLANE, m), ext)
-      if (injOn) call merge_one_stream(stem//'injection-'//trim(material(m)%matName)//sfx, pidx(STR_INJ, m), ext)
+      if (trajOn) call merge_or_warn(stem//'trajectories-'//trim(material(m)%matName)//sfx, pidx(STR_TRAJ, m))
+      call merge_or_warn(stem//'outloc-'//trim(material(m)%matName)//sfx, pidx(STR_EXIT, m))
+      if (scatOn) call merge_or_warn(stem//'scatter-'//trim(material(m)%matName)//sfx, pidx(STR_SCAT, m))
+      if (snapOn) call merge_or_warn(stem//'snapshot-'//trim(material(m)%matName)//sfx, pidx(STR_SNAP, m))
+      if (planeOn) call merge_or_warn(stem//'planes-'//trim(material(m)%matName)//sfx, pidx(STR_PLANE, m))
+      if (injOn) call merge_or_warn(stem//'injection-'//trim(material(m)%matName)//sfx, pidx(STR_INJ, m))
     enddo
 
+  contains
+
+    subroutine merge_or_warn(base, idx)
+      character(len=*), intent(in) :: base
+      type(partIndex),  intent(in) :: idx
+      if (idx%status == 0) then
+        call merge_one_stream(base, idx, ext)
+      else
+        call warn_unwritten(base//ext, idx%status)
+      endif
+    end subroutine merge_or_warn
+
   end subroutine merge_rank_particle_files
+
+
+  !> The root rank's warning on an output that was not written: the run goes on, the previous file is kept.
+  subroutine warn_unwritten(fname, status)
+    character(len=*), intent(in) :: fname
+    integer,          intent(in) :: status
+    if (status == 0) return
+    write(*,'(A,I0,A)') ' [WARNING] '//fname//' was not written (status ', status, ')'
+  end subroutine warn_unwritten
 
 
   !> Merge `<base>.rank0<ext>` ... `<base>.rank<N-1><ext>` into `<base><ext>` (.dat, .bin) in (group, key) order, the order of the
   !  one-rank file: a k-way merge over the shards' indices, each shard read once in its own order. A line every shard
   !  holds (group 0 or key 0: the `variables=` line, the zone lines) is written once, from rank 0, and checked against
   !  every shard; a parcel block (key = its ID) comes from the one rank that integrated it. Each index must tile its
-  !  shard and ascend in (group, key). The shards are deleted.
+  !  shard and ascend in (group, key). The merged file is written under the temporary name of Lib_AtomicFile and
+  !  renamed when whole; the shards are deleted then. A write that fails is a warning: the previous file stays, and so
+  !  do the shards, the sweep's only copy of the records.
   subroutine merge_one_stream(base, idx, ext)
     use, intrinsic :: iso_fortran_env, only: I8 => int64
     use IGLOO_Mod_MPI, only: mpi_size_, mpi_abort_all
     use IGLOO_records, only: partIndex
+    use IGLOO_variables, only: atomic_output
+    use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort
     implicit none
     character(len=*), intent(in) :: base
     character(len=*), intent(in) :: ext
     type(partIndex),  intent(in) :: idx
     integer, allocatable :: u(:), head(:), last(:)
     integer(I8), allocatable :: next(:), pg(:), pk(:)
-    character(len=:), allocatable :: blk, ref
+    character(len=:), allocatable :: blk, ref, part
     integer(I8) :: g, k, gb, kb, sz
-    integer :: r, b, uo, ios, j
+    integer :: r, b, uo, ios, j, wios
 
     allocate(u(0:mpi_size_-1), head(0:mpi_size_-1), last(0:mpi_size_-1), next(0:mpi_size_-1), &
              pg(0:mpi_size_-1), pk(0:mpi_size_-1))
@@ -1494,9 +1522,17 @@ contains
       if (sz /= sum(idx%rows(4*head(r):4*last(r):4))) &
         call mpi_abort_all('rank-file merge: the index does not tile the shard '//shard_name(base,r,ext))
     enddo
-    open(newunit=uo, file=base//ext, access='stream', form='unformatted', status='replace', &
-         action='write', iostat=ios)
-    if (ios /= 0) call mpi_abort_all('rank-file merge: cannot write '//base//ext)
+    part = atomic_part_name(base//ext, atomic_output)
+    open(newunit=uo, file=part, access='stream', form='unformatted', status='replace', &
+         action='write', iostat=wios)
+    if (wios /= 0) then
+      call atomic_abort(part, base//ext)
+      call warn_unwritten(base//ext, wios)
+      do r = 0, mpi_size_-1
+        close(u(r))
+      enddo
+      return
+    endif
 
     do
       !> the smallest (group, key) at the ranks' heads; rank 0 first on a tie
@@ -1513,7 +1549,7 @@ contains
       enddo
       if (b < 0) exit
       call take(b, ref)
-      write(uo) ref
+      if (wios == 0) write(uo, iostat=wios) ref
       if (gb == 0 .or. kb == 0) then
         !> a line every shard holds: the same bytes at every rank's head
         do r = 0, mpi_size_-1
@@ -1537,10 +1573,20 @@ contains
       endif
     enddo
 
+    close(uo, iostat=ios)
+    if (wios == 0) wios = ios
+    if (wios == 0) wios = atomic_commit(part, base//ext, atomic_output)
+    if (wios /= 0) then
+      call atomic_abort(part, base//ext)
+      call warn_unwritten(base//ext, wios)
+    endif
     do r = 0, mpi_size_-1
-      close(u(r), status='delete')
+      if (wios == 0) then
+        close(u(r), status='delete')
+      else
+        close(u(r))
+      endif
     enddo
-    close(uo)
 
   contains
 

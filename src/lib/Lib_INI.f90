@@ -355,6 +355,27 @@ contains
         error stop 'IGLOO: [IGLOO-IO] field-format must be ascii or szplt'
       end select
     endif
+    !> atomic-output: how each whole output file takes the place of the previous one; absent = IGLOO_atomic_default
+    !  ('true', or the coupler's value)
+    if (inSection('IGLOO-IO','atomic-output')) then
+      word = ''
+      call fini%get(section_name='IGLOO-IO', option_name='atomic-output', val=word, error=error)
+      select case (lowercase(trim(adjustl(word))))
+      case ('true', 'nosync', 'false')
+        atomic_output = lowercase(trim(adjustl(word)))
+      case default
+        error stop 'IGLOO: [IGLOO-IO] atomic-output must be true, nosync or false'
+      end select
+      if (mpi_is_root) write(*,'(A)') '  >> Output files: atomic-output = '//trim(atomic_output)
+    else
+      select case (trim(IGLOO_atomic_default))
+      case ('true', 'nosync', 'false')
+        atomic_output = IGLOO_atomic_default
+      case default
+        error stop 'IGLOO: the default of [IGLOO-IO] atomic-output a coupler sets must be true, nosync or false'
+      end select
+      if (mpi_is_root) write(*,'(A)') '  >> Output files: atomic-output = '//trim(atomic_output)//' (the default)'
+    endif
     !> traj-variables: the column groups of the trajectory, scatter and snapshot rows (absent = mech thermo). Tokens
     !  mech, thermo, adim, any case.
     rowMech = .true.; rowThermo = .true.; rowAdim = .false.

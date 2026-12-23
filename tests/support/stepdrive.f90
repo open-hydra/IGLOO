@@ -2,6 +2,7 @@
 !  the case's gas-file. Run in a case directory; the first argument picks the mode:
 !
 !    pop <a.bin> <b.bin>                       the population of input.ini written to a.bin, read back, written to b.bin
+!    popstat <a.bin>                           the population of input.ini written to a.bin with a status (POPSTAT)
 !    run <n> <dt> <steps> <out.bin> [<in.bin>|- [<t0>]]
 !                                              steps of dt with n stages (in.bin read first, then set_time(t0)):
 !                                              next_step, give_step, Shared_Step_Begin, Shared_Step_Stage(k)
@@ -75,6 +76,7 @@ program stepdrive
   open(newunit=lg, file='OUTPUT/step-log.txt', status='replace', action='write')
   select case (trim(mode))
   case ('pop');   call run_pop()
+  case ('popstat'); call run_popstat()
   case ('run');   call run_run()
   case ('reoffer'); call run_run()
   case ('reoffer2'); call run_run()
@@ -94,8 +96,8 @@ program stepdrive
   case ('reread'); call run_reread()
   case ('readstate'); call run_readstate()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|clockref|out|' // &
-                   'midout|midrates|factor|reread|readstate ...'
+    write(*,'(a)') ' usage: stepdrive pop|popstat|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|' // &
+                   'clockref|out|midout|midrates|factor|reread|readstate ...'
     error stop 1
   end select
   close(lg)
@@ -143,6 +145,16 @@ contains
     write(lg, '(a,es24.16e3)') 'POP time ', t
     write(lg, '(a,i0)') 'POP live ', nlive
   end subroutine run_pop
+
+
+  !> The population to a.bin with write_population's status, logged as POPSTAT <status>: a coupler's call.
+  subroutine run_popstat()
+    integer :: st
+    call igloo%setup()
+    st = -999
+    call write_population(igloo, trim(sarg(2)), 0._R8, status=st)
+    write(lg, '(a,i0)') 'POPSTAT ', st
+  end subroutine run_popstat
 
 
   !> Every slot of every group overwritten and the counts zeroed: the read-back must rebuild the population itself.

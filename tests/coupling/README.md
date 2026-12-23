@@ -54,6 +54,7 @@ cases have their own decks.
 | `step-out-tag/` | the outputs (`writeout`) take `set_output`'s tag and choice: numbered, untagged, none | the names of the files; the bytes of the untagged ones |
 | `step-out-midstep/` | a `writeout` inside a step stops | `tools/check_refusal.py` |
 | `step-exit-binary/` | binary exit records: one header, rows appended on a continuation, a file of other columns refused | `--to-tec` = the text file, bytes |
+| `step-atomic/` | a time-accurate run's snapshots, grid files and population when a file cannot be written; `atomic-output = false`; `write_population`'s status (`stepdrive popstat`) | the bytes of the run that wrote every file; the warnings |
 | `step-snapshot/` | the parcels in flight at each output, text and binary (deck: `erosion/wall-flux`'s box, ballistic parcels of known fates) | the population file of the same output; the straight lines |
 | `step-wall/` | the wall file as window-averaged rates of `[IGLOO-Erosion]`, its conservation, one window against four, a window without a step, threads | the two erosion laws on the straight lines (1e-12); the exit records (1e-13); bytes |
 | `step-wall-restart/` | the wall window through the population file (version 2): a restart inside a window and at its end, a version-1 file | bytes; the window decoded; the laws |

@@ -478,6 +478,8 @@ contains
 
 
   !> Opens stream's file of material m for a step's rows: a new run or no file replaces, else appends after its checks.
+  !  A record of the steps, written in place: a file that cannot be opened or written is a warning at ps_close, its rows
+  !  dropped.
   subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay)
     use IGLOO_variables, only: IGLOO_phase_prefix, partBin
     use IGLOO_Mod_MPI,   only: stop_text
@@ -487,7 +489,7 @@ contains
     character(len=*), intent(in) :: stem, zoneWord, recWord, vars
     character(len=:), allocatable :: fname, twin, zone, binHead, txtHead
     character, parameter :: LF = achar(10)
-    integer :: u
+    integer :: u, ios
     logical :: fresh, there, newFile, twinThere, fits
 
     fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
@@ -520,12 +522,13 @@ contains
                                  'or move '//twin//' aside)')
       endif
     endif
+    u = 0
     if (newFile) then
-      open(newunit=u, file=fname, access='stream', form='unformatted', status='replace')
+      open(newunit=u, file=fname, access='stream', form='unformatted', status='replace', iostat=ios)
     else
-      open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append')
+      open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append', iostat=ios)
     endif
-    call ps_open(stream, u)
+    call ps_open(stream, u, fname, ios)
     if (newFile) then
       call ps_head(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
       call ps_text(stream, zone//LF, 0, 0)
@@ -678,8 +681,10 @@ contains
 
 
   !> The population to path (binary, exact) at the run's clock: version 1; 2 with the wall window; 3 with sites.
-  !  time: the parent's clock [s], equal to run_time.
-  subroutine write_population(igloo, path, time)
+  !  time: the parent's clock [s], equal to run_time. A failed write leaves no file at path (a failed open leaves it as
+  !  it was): status, when present, is its status (0: written), else a warning and the run goes on. path is written
+  !  in place: the caller that keeps the previous file through the write gives a temporary name (Lib_AtomicFile).
+  subroutine write_population(igloo, path, time, status)
     use IGLOO_Mod_Population, only: writePopulation
     use IGLOO_Mod_MPI,        only: stop_text
     use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
@@ -687,6 +692,7 @@ contains
     type(obj_IGLOO),  intent(in) :: igloo
     character(len=*), intent(in) :: path
     real(R8),         intent(in) :: time
+    integer, optional, intent(out) :: status
     type(obj_wallblock), allocatable :: last(:)
     character(len=160) :: msg
     if (.not. sameTime(time, igloo%taClock)) then
@@ -695,14 +701,15 @@ contains
       call stop_text(trim(msg))
     endif
     if (.not. erosionOn) then
-      call writePopulation(igloo%material, path, igloo%taClock)
+      call writePopulation(igloo%material, path, igloo%taClock, status=status)
     elseif (allocated(igloo%wallLast)) then
       call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, igloo%wallLast, igloo%winSpan, &
-                           igloo%lastSpan)
+                           igloo%lastSpan, status=status)
     else
       last = igloo%wall
       call zeroWall(last)
-      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, last, igloo%winSpan, igloo%lastSpan)
+      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, last, igloo%winSpan, igloo%lastSpan, &
+                           status=status)
     endif
   end subroutine write_population
 

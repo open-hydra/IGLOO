@@ -12,7 +12,7 @@ module IGLOO_Register
   integer,           target :: d_i(20)
   real(R8),          target :: d_r(64)
   real(R8),          target :: d_a(48,3)
-  character(len=64), target :: d_s(32)
+  character(len=64), target :: d_s(33)
   logical,           target :: d_l(4)
 
 contains
@@ -87,6 +87,13 @@ contains
     call reg%add('IGLOO-IO','field-format',d_s(18),'ascii', &
       'Format of the grid files (source, euler<fam>, wall): ascii = .tec, Tecplot text; szplt = .szplt through '// &
       'ORION''s TecIO writer, in a build with TecIO only (refused otherwise)','ascii, szplt',.false.)
+    call reg%add('IGLOO-IO','atomic-output',d_s(33),'true', &
+      'How each whole output file (grid, particle, snapshot files) takes the place of the previous one: true = '// &
+      'written as <name>.part.<ext>, forced to the disk and renamed over it, so that the file is always a complete '// &
+      'one, the previous or the new; nosync = the same without forcing it to the disk (a crash of the machine may '// &
+      'leave a file whose data had not reached it); false = written in place (no room for a second copy; a write '// &
+      'that stops leaves it cut). A failed write leaves the previous file and a warning, and the run goes on. '// &
+      'Absent: true, or the value of the coupler that runs IGLOO','true, nosync, false',.false.)
 
     ! --- [IGLOO-Numerics] ---
     call reg%add('IGLOO-Numerics','gas-order',d_i(1),'2', &
