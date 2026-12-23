@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   file version 3 (birth records, site state, released totals), the stream forms of the four size laws. A site of the
   Dirac law whose radius is not positive is refused at set-up, and the offer that would number a release past the
   largest 32-bit parcel ID stops the run.
+- A version-3 population file with a site's pending mass, last release or release count out of range, or a released
+  total that is not finite, is refused; a refused file sets none of the sites' state and released totals.
 
 ## [2.1.2] - 2026-12-20
 

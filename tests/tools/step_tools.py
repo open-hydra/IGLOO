@@ -235,8 +235,10 @@ def decode_pop(path, window=False, sites=False):
     byte offset (ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at off + 68).
     Version 2's wall window after the slots is checked and skipped (window=True: returned fourth, None in version 1).
     Version 3: a slot carries its birth record (iInj, fInj); the injection section after the slots (sites=True:
-    returned fifth, after the window, as [dict(mass, momentum, energy, groups=[[dict(key, pending, tLast,
-    nReleased)] per group])] per material; None before version 3), then the wall window when its flag is 1."""
+    returned fifth, after the window, as [dict(mass, momentum, energy, off, groups=[[dict(key, pending, tLast,
+    nReleased, off)] per group])] per material; None before version 3), then the wall window when its flag is 1. The
+    totals' off: the mass real64 at off, the momentum at off + 8, the energy at off + 32; a site's off: its key int32 at
+    off, pending and tLast real64 at off + 16 and off + 24, nReleased int32 at off + 32."""
     b = open(path, "rb").read()
     if b[:8] != b"IGLOOPOP":
         raise ValueError("%s: no IGLOOPOP magic" % path)
@@ -273,6 +275,7 @@ def decode_pop(path, window=False, sites=False):
         inj = []
         for name, groups in mats:
             tot = struct.unpack_from("<5d", b, o)
+            at = o
             o += 40
             per = []
             for _ in groups:
@@ -281,10 +284,10 @@ def decode_pop(path, window=False, sites=False):
                 ss = []
                 for _ in range(ns):
                     v = struct.unpack_from("<4i2di", b, o)
+                    ss.append(dict(key=list(v[:4]), pending=v[4], tLast=v[5], nReleased=v[6], off=o))
                     o += 36
-                    ss.append(dict(key=list(v[:4]), pending=v[4], tLast=v[5], nReleased=v[6]))
                 per.append(ss)
-            inj.append(dict(mass=tot[0], momentum=list(tot[1:4]), energy=tot[4], groups=per))
+            inj.append(dict(mass=tot[0], momentum=list(tot[1:4]), energy=tot[4], off=at, groups=per))
     if flag:
         win, o = _window(b, o, path)
     if o != len(b):

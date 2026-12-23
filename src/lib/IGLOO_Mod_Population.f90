@@ -387,7 +387,9 @@ contains
   !> The binary population (layout in writePopulation): every slot of every group back in its place; a parcel in
   !  flight must lie in the cell it names (a file of this mesh); version 2: then the wall window (readWindow).
   !  Version 3: the birth records, then the sites (readSites); versions 1 and 2 start the sites empty at the file's time.
+  !  A version-3 file sets the sites and released totals only when read whole (else they stay at resetSites').
   subroutine readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_data_block,            only: obj_block, obj_wallblock
     use IGLOO_particles,             only: obj_particle
@@ -412,6 +414,9 @@ contains
     character(len=:), allocatable :: bad
     integer(I4), allocatable :: fkey(:,:), frel(:)
     real(R8),    allocatable :: fval(:,:)
+    !> the injection section as read: totals per material; pending, tLast, releases per run site in site order
+    real(R8),    allocatable :: sTot(:,:), sVal(:,:)
+    integer(I4), allocatable :: sRel(:)
     real(R8) :: vert(3,8)
     integer :: u, ios, m, g, ip, s, nrun
 
@@ -533,24 +538,43 @@ contains
       else
         why = 'IGLOO: the population file '//path//' holds bytes past its last slot'
       endif
+      return
     endif
+    if (ver == POP_INJ_VERSION) call setSites()
     return
 900 continue
     close(u)
     why = 'IGLOO: the population file '//path//' ends before its last slot'
   contains
-    !> Version 3's injection section: totals, then per group its sites, set once count and keys are the run's; flag.
+    !> Version 3's injection section into sTot, sVal and sRel, each value checked, once count and keys are the run's;
+    !  flag.
     subroutine readSites()
       character(len=8) :: tag
+      character(len=:), allocatable :: at
+      integer :: k
       read(u, iostat=ios) tag, flag
       if (ios /= 0 .or. tag /= INJ_MAGIC .or. (flag /= 0 .and. flag /= 1)) then
         why = 'IGLOO: the population file '//path//' holds no injection section after its slots'
         return
       endif
+      k = 0
+      do m = 1, size(material)
+        do g = 1, material(m)%ngroups
+          if (allocated(material(m)%group(g)%site)) k = k + size(material(m)%group(g)%site)
+        enddo
+      enddo
+      allocate(sTot(5, size(material)), sVal(2, k), sRel(k))
+      k = 0
       do m = 1, size(material)
         read(u, iostat=ios) tot
         if (ios /= 0) goto 910
-        material(m)%relMass = tot(1); material(m)%relMom = tot(2:4); material(m)%relEn = tot(5)
+        if (.not. all(ieee_is_finite(tot))) then
+          why = 'IGLOO: the population file '//path//': material '//trim(material(m)%matName)//' has a released '// &
+                'total that is not finite: mass '//rtoa(tot(1))//' kg, momentum ('//rtoa(tot(2))//', '//rtoa(tot(3))// &
+                ', '//rtoa(tot(4))//') kg m/s, energy '//rtoa(tot(5))//' J'
+          return
+        endif
+        sTot(:, m) = tot
         do g = 1, material(m)%ngroups
           read(u, iostat=ios) nsite
           if (ios /= 0 .or. nsite < 0) goto 910
@@ -577,9 +601,23 @@ contains
             endif
           enddo
           do s = 1, nrun
-            material(m)%group(g)%site(s)%pending   = fval(1, s)
-            material(m)%group(g)%site(s)%tLast     = fval(2, s)
-            material(m)%group(g)%site(s)%nReleased = int(frel(s))
+            at = 'IGLOO: the population file '//path//': material '//trim(material(m)%matName)//' group '// &
+                 itoa(g)//', injection site '//itoa(s)//' (face cell '//cellText(fkey(:, s))//')'
+            if (.not. (ieee_is_finite(fval(1, s)) .and. fval(1, s) >= 0._R8)) then
+              why = at//' has a pending mass that is not finite and >= 0: '//rtoa(fval(1, s))//' kg'
+              return
+            endif
+            if (.not. ieee_is_finite(fval(2, s))) then
+              why = at//' has a last release time that is not finite: '//rtoa(fval(2, s))//' s'
+              return
+            endif
+            if (frel(s) < 0) then
+              why = at//' has a negative release count: '//itoa(int(frel(s)))
+              return
+            endif
+            k = k + 1
+            sVal(:, k) = fval(:, s)
+            sRel(k) = frel(s)
           enddo
         enddo
       enddo
@@ -587,11 +625,37 @@ contains
 910   why = 'IGLOO: the population file '//path//' ends before its last injection site'
     end subroutine readSites
 
+    !> The injection section read by readSites into the run's sites and released totals.
+    subroutine setSites()
+      integer :: k
+      k = 0
+      do m = 1, size(material)
+        material(m)%relMass = sTot(1, m); material(m)%relMom = sTot(2:4, m); material(m)%relEn = sTot(5, m)
+        do g = 1, material(m)%ngroups
+          if (.not. allocated(material(m)%group(g)%site)) cycle
+          do s = 1, size(material(m)%group(g)%site)
+            k = k + 1
+            material(m)%group(g)%site(s)%pending   = sVal(1, k)
+            material(m)%group(g)%site(s)%tLast     = sVal(2, k)
+            material(m)%group(g)%site(s)%nReleased = int(sRel(k))
+          enddo
+        enddo
+      enddo
+    end subroutine setSites
+
     function cellText(c) result(t)
       integer(I4), intent(in) :: c(4)
       character(len=:), allocatable :: t
       t = '('//itoa(int(c(1)))//','//itoa(int(c(2)))//','//itoa(int(c(3)))//','//itoa(int(c(4)))//')'
     end function cellText
+
+    function rtoa(x) result(t)
+      real(R8), intent(in) :: x
+      character(len=:), allocatable :: t
+      character(len=24) :: b
+      write(b, '(ES13.6)') x
+      t = trim(adjustl(b))
+    end function rtoa
   end subroutine readBinary
 
 
