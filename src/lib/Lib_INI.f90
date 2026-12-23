@@ -111,7 +111,7 @@ contains
   !  equivalent eulerian field (out-file E, E+S, ALL; out-file absent is S). One notice lists the keys of the steady
   !  sweep it reads and ignores.
   subroutine check_time_accurate()
-    use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch
+    use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch, perCell
     use IGLOO_Mod_MPI,     only: mpi_size_, mpi_is_root
     implicit none
     character(len=:), allocatable :: txt
@@ -121,14 +121,25 @@ contains
     if (mpi_size_ > 1) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true runs on one MPI rank'
     if (probeOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids'
     if (snapOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end'
-    txt = keysSet('IGLOO-Numerics', [character(len=16) :: 'ode-solver', 'max-steps-ode', 'relative-tol', &
-                  'absolute-tol', 'fail-after', 'max-inner-iter', 'mass-tol', 'mdot-max', 'max-reflections', &
-                  'mollify', 'mollify-passes'])// &
-          keysSet('IGLOO-IO', [character(len=16) :: 'out-traj', 'out-scatter', 'out-injection', 'out-time', &
-                  'traj-variables', 'print-dcell', 'print-dtime', 'print-ds', 'fsample-traj', 'scatter-floor', &
-                  'stokes-length', 'plane-x'])// &
-          keysSet('IGLOO-BC', [character(len=16) :: 'ds', 'ds-degen', 'x', 'y', 'z', 'mdot', 'diam', 'temp0', &
-                  'up', 'vp', 'wp', 'fsample'])
+    if (perCell > 0) then
+      !> an injecting run takes the pinning keys and out-injection
+      txt = keysSet('IGLOO-Numerics', [character(len=16) :: 'ode-solver', 'max-steps-ode', 'relative-tol', &
+                    'absolute-tol', 'fail-after', 'max-inner-iter', 'mass-tol', 'max-reflections', &
+                    'mollify', 'mollify-passes'])// &
+            keysSet('IGLOO-IO', [character(len=16) :: 'out-traj', 'out-scatter', 'out-time', &
+                    'traj-variables', 'print-dcell', 'print-dtime', 'print-ds', 'fsample-traj', 'scatter-floor', &
+                    'stokes-length', 'plane-x'])// &
+            keysSet('IGLOO-BC', [character(len=16) :: 'x', 'y', 'z', 'mdot', 'diam', 'temp0', 'up', 'vp', 'wp'])
+    else
+      txt = keysSet('IGLOO-Numerics', [character(len=16) :: 'ode-solver', 'max-steps-ode', 'relative-tol', &
+                    'absolute-tol', 'fail-after', 'max-inner-iter', 'mass-tol', 'mdot-max', 'max-reflections', &
+                    'mollify', 'mollify-passes'])// &
+            keysSet('IGLOO-IO', [character(len=16) :: 'out-traj', 'out-scatter', 'out-injection', 'out-time', &
+                    'traj-variables', 'print-dcell', 'print-dtime', 'print-ds', 'fsample-traj', 'scatter-floor', &
+                    'stokes-length', 'plane-x'])// &
+            keysSet('IGLOO-BC', [character(len=16) :: 'ds', 'ds-degen', 'x', 'y', 'z', 'mdot', 'diam', 'temp0', &
+                    'up', 'vp', 'wp', 'fsample'])
+    endif
     if (mpi_is_root .and. len(txt) > 0) write(*,'(A)') ' [IGLOO] time-accurate: keys of the steady sweep, '// &
                                                        'without effect here:'//txt
   end subroutine check_time_accurate
@@ -845,9 +856,11 @@ contains
   !  with mdot, diam, temp0, up/vp/wp) or the FB boundary method with its sampling frequency.
   subroutine read_bc(method,pos0,vel0,temp0,mdot,diam)
     use IGLOO_variables
+    use IGLOO_Mod_MPI, only: mpi_is_root
     implicit none
     character(len=2),      intent(inout) :: method
     real(R8), allocatable, intent(out)   :: pos0(:,:), vel0(:,:), mdot(:), diam(:), temp0(:)
+    character(len=100)    :: word
     real(R8)              :: fixVal
     real(R8), allocatable :: x(:), y(:), z(:)
     integer  :: xSize, ySize, zSize, maxSize, i
@@ -994,6 +1007,23 @@ contains
     !> FB method : sampling frequency
     call fini%get(section_name='IGLOO-BC', option_name='fsample', val=fsample, error=error)
     if (error/=0) fsample = 1
+    !> parcels-per-cell: - = not set, else digits only (a list-directed read takes 1.5 as 1); a steady run ignores it
+    perCell = -1
+    if (inSection('IGLOO-BC', 'parcels-per-cell')) then
+      word = ''
+      call fini%get(section_name='IGLOO-BC', option_name='parcels-per-cell', val=word, error=error)
+      word = adjustl(word)
+      if (trim(word) /= '-') then
+        if (timeAccurate) then
+          if (error /= 0 .or. len_trim(word) == 0 .or. len_trim(word) > 9) &
+            error stop 'IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0'
+          if (verify(trim(word), '0123456789') /= 0) error stop 'IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0'
+          read(word, *) perCell
+        elseif (mpi_is_root) then
+          write(*,'(A)') ' [IGLOO] [IGLOO-BC] parcels-per-cell is read by a time-accurate run only: ignored'
+        endif
+      endif
+    endif
   end subroutine read_bc
 
 

@@ -66,8 +66,40 @@ only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuse
 - `[IGLOO-Physics] body-accel`, `[IGLOO-Parameters] probe-ids` and `time-end`;
 - more than one MPI rank, chimera faces (102) and an axisymmetric wedge mesh.
 
+### Injection at the inlet faces
+
+A boundary file that holds inlet cells (codes 401–403, 411 and 413, whatever their loading) needs
+`[IGLOO-BC] parcels-per-cell`, an integer $N \ge 0$; without it the set-up stops: `IGLOO: [IGLOO-Numerics]
+time-accurate = true with inlet faces needs [IGLOO-BC] parcels-per-cell (0 = no injection)`, and a value that is not
+an integer $\ge 0$ stops the reading of `input.ini`: `IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0`
+(`-`, the registry's default, is the key not set). A steady run ignores the key, with a notice.
+
+With $N = 0$ the inlets inject nothing: the parcels come from the population file only. With $N > 0$ the set-up pins
+the inlet faces as a steady run does (`ds`, `ds-degen`, `fsample` and `mdot-max` shape the points, a cell of loading
+zero for a family pins none) and keeps the points as injection sites, one per boundary face cell and group, in the
+pinning order: ` IGLOO: time-accurate injection: <n> sites, <p> points, parcels-per-cell = <N>`. A boundary file
+with a code 404–410, 412, 414–420, 501 or 502 is then refused (the pinning would read an inlet payload those cells
+do not carry), and so is a site of the Dirac law whose radius, field 6, is not positive (a law whose spread, field
+7, is not positive reads as the Dirac law): `IGLOO: time-accurate injection: face cell (b,f,m,n), family <f>: its
+size law gives no positive diameter (field 6, the radius, is <r>)`. Parcel IDs are 32-bit integers: the offer that would number a release past 2147483647 stops the
+run, `IGLOO: time-accurate injection: material <mat> group <g> has released parcel IDs up to the largest one,
+2147483647 (parcel IDs are 32-bit integers)`.
+
+At the start of each step a site releases one parcel when it has mass pending, at most $N$ of its own parcels (born
+at that site) are still in its injection cell, the parcel's velocity points into the domain, and $\tau/(N+1)$ has
+passed since its last release (since the run's start for the first), $\tau = \ell/\lvert v\rvert$ the chord $\ell$
+of the injection cell ahead of the point along the release velocity over the speed (on a mesh of one cell layer the
+chord against the four lateral faces, along the velocity's in-plane part, measured along the velocity to that face's
+plane). The parcel takes the whole
+pending mass $M$, the site's next point (the points in turn), the velocity and the temperature the inlet's columns
+give a steady injection, and a diameter drawn by the inlet's size law from its own random stream; its number of
+particles is $M/m$. Then the pending mass of every site grows by the site's mass flow (the steady rate of its
+points) times the step ([Injection in a shared step](../../theory/numerics/time/shared-step.md#injection)).
+
 Its files: the exit records, one file per material for the whole run (`outloc-<mat>.dat`, `.bin` with
-`particle-format = binary`), written at each step's events; and at each output the coupler asks for (`writeout`) the
+`particle-format = binary`), written at each step's events; with $N > 0$ the release records (`injection-<mat>.dat`
+or `.bin`, [Files of a time-accurate run](../reference/output-files.md#files-of-a-time-accurate-run)), written at
+each step's start; and at each output the coupler asks for (`writeout`) the
 last stage's source, the snapshot of the parcels in flight (`snapshot-<mat>.dat` or `.bin`) and, with
 `[IGLOO-Erosion]`, the wall file as rates averaged over the time since the previous output
 ([The wall file](erosion.md#the-wall-file)). The names of an output carry the coupler's tag
@@ -79,4 +111,6 @@ the list that `input.ini` sets: ` [IGLOO] time-accurate: keys of the steady swee
 `max-steps-ode`, `relative-tol`, `absolute-tol`, `fail-after`, `max-inner-iter`, `mass-tol`, `mdot-max`,
 `max-reflections`, `mollify`, `mollify-passes`; `[IGLOO-IO]` `out-traj`, `out-scatter`, `out-injection`, `out-time`,
 `traj-variables`, `print-dcell`, `print-dtime`, `print-ds`, `fsample-traj`, `scatter-floor`, `stokes-length`,
-`plane-x`; every key of `[IGLOO-BC]`.
+`plane-x`; every key of `[IGLOO-BC]` but `parcels-per-cell`. With `parcels-per-cell` > 0 the list drops `ds`,
+`ds-degen`, `fsample` and `mdot-max`, which then shape the injection points, and `out-injection`, which then
+switches the release records.

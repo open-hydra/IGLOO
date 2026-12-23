@@ -17,7 +17,8 @@
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
-#                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}; ta-refuse-* (17 refusals)
+#                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}, step-inj-{sites,refuse,
+#                       train,offer,ownborn,rotation,threads,codes,restart,v3}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases
@@ -178,7 +179,8 @@ igloo_unit_test(test_rng_stream         infrastructure/rng_stream         "unit;
 # Injection size distributions through the production sampleDiameter: the knots of a size-distribution
 # file (radius, mass fraction; histogram reading), one load per token, the INPUT/ fallback, a one-row
 # Dirac that draws nothing, and Kolmogorov-Smirnov + Anderson-Darling of 1e5 draws against the
-# prescribed CDFs (table, truncated Normal, LogNormal, Rosin-Rammler) at alpha = 1e-3.
+# prescribed CDFs (table, truncated Normal, LogNormal, Rosin-Rammler) at alpha = 1e-3; the same of the
+# stream twins (sampleDiameterS) on 1e5 parcel streams, and the stream each draw leaves.
 igloo_unit_test(test_psd_table          infrastructure/psd_table          "unit;infrastructure;injection")
 # The packed property slots: every per-material property packAuxVars writes is read back under its own
 # name through the readers' indices (IGLOO_Lib_Evaporation iMv..imuLiq, IGLOO_Lib_Combustion imKb..imCs)
@@ -394,7 +396,7 @@ function(igloo_step_case name casedir labels)
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${casedir}")
     set_tests_properties(${name} PROPERTIES
         LABELS "${labels}"
-        ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M;IGLOO_ERROR_STOP_RC=${IGLOO_ERROR_STOP_RC}"
+        ENVIRONMENT "OMP_NUM_THREADS=4;KMP_STACKSIZE=100M;IGLOO_ERROR_STOP_RC=${IGLOO_ERROR_STOP_RC};IGLOO_EXE=$<TARGET_FILE:IGLOO>"
         TIMEOUT 600)
 endfunction()
 
@@ -1030,6 +1032,9 @@ igloo_step_case(step-pop-nogroup coupling/step-pop-nogroup "e2e;coupling;time-ac
 igloo_refusal_case(ta-refuse-header  coupling/ta-refuse-header  "the header line must be 'material x y z u v w T d N' or 'material group x y z u v w T d N'" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-tokens  coupling/ta-refuse-tokens  "10 tokens (material x y z u v w T d N), found 11" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-comma   coupling/ta-refuse-comma   "blank-separated tokens only" "unit;coupling;refusal")
+# time-accurate injection: parcels-per-cell an integer >= 0 (1.5 refused), and required by a deck with inlet faces
+igloo_refusal_case(ta-refuse-ppc-word coupling/ta-refuse-ppc-word "IGLOO: [IGLOO-BC] parcels-per-cell must be an integer >= 0" "unit;coupling;refusal")
+igloo_refusal_case(ta-refuse-ppc-absent coupling/ta-refuse-ppc-absent "IGLOO: [IGLOO-Numerics] time-accurate = true with inlet faces needs [IGLOO-BC] parcels-per-cell (0 = no injection)" "unit;coupling;refusal")
 # The step interface (src/lib/coupling/IGLOO_Mod_Step.f90): order, books, offer, a step not given, time zero
 igloo_step_case(step-order-slip  coupling/step-order-slip  "e2e;coupling;time-accurate")
 igloo_step_case(step-order-heat  coupling/step-order-heat  "e2e;coupling;time-accurate")
@@ -1069,6 +1074,18 @@ igloo_step_case(step-stage-gas   coupling/step-stage-gas   "e2e;coupling;time-ac
 # The run's clock: set_time, run_time, the parcels' simulation time across a restart and the population key
 igloo_step_case(step-clock       coupling/step-clock       "e2e;coupling;time-accurate")
 igloo_step_case(step-zero-time   coupling/step-zero-time   "e2e;coupling;time-accurate")
+igloo_step_case(step-inj-sites   coupling/step-inj-sites   "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-refuse  coupling/step-inj-refuse  "unit;coupling;refusal;injection")
+igloo_step_case(step-inj-train   coupling/step-inj-train   "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-offer   coupling/step-inj-offer   "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-ownborn coupling/step-inj-ownborn "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-rotation coupling/step-inj-rotation "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-threads coupling/step-inj-threads "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-restart coupling/step-inj-restart "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-v3      coupling/step-inj-v3      "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-codes   coupling/step-inj-codes   "e2e;coupling;time-accurate;injection")
+# chordAhead, the chord of the release rule's residence time, against closed forms (box, sheared cell, one layer)
+igloo_unit_test(test_chord_ahead coupling/chord-ahead "unit;coupling;injection")
 # End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
 igloo_step_case(step-events-e1   coupling/step-events-e1   "e2e;coupling;time-accurate")
 igloo_step_case(step-events-e2   coupling/step-events-e2   "e2e;coupling;time-accurate")

@@ -93,3 +93,9 @@ Verified by
 
 Each material can have several populations, and each population its own inlet data: one copy of the boundary table per
 family ([Several families](../reference/boundary-conditions.md#several-families)).
+
+## Time-accurate runs
+
+A time-accurate run injects through the same codes when `[IGLOO-BC] parcels-per-cell` is above 0: each boundary face
+cell and family releases parcels in physical time at its pinned points, each one carrying the mass its face brought
+in since the last ([Injection at the inlet faces](../configure/numerics.md#injection-at-the-inlet-faces)).

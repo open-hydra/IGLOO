@@ -5,6 +5,7 @@
 !  (k = n: Shared_Step_Events) -> the gas's own stage k -> Shared_Step_End. Every call is made outside parallel
 !  regions and opens its own. After Shared_Step_Stage(k), igloo%source holds stage k's rates on geometry cells
 !  [N, W; mass 0], read through gas_rate and exchange_rate (IGLOO_Mod_Exchange).
+!  With [IGLOO-BC] parcels-per-cell > 0, next_step rates the inlet sites' releases and Shared_Step_Begin makes them.
 !
 !  Each parcel's conserved state U = (x, P = M v, E = M (h + |v|^2/2)) advances in the gas solver's Shu-Osher rows:
 !  U_k = U_0 + c_k (U_(k-1) - U_0 + dt R(U_(k-1))), c = (1), (1, 1/2), (1, 1/4, 2/3).
@@ -16,6 +17,7 @@ module IGLOO_Mod_Step
   public :: time_accurate, set_time, run_time, next_step, give_step
   public :: Shared_Step_Begin, Shared_Step_Stage, Shared_Step_Events, Shared_Step_End
   public :: write_population, read_population, take_removed, relaxation_time, parcel_totals, drag_factor
+  public :: injected_totals
 
   !> What the burn-out of a cell removed: mass [kg], momentum [kg m/s], energy [J] (zero: no parcel loses mass)
   type, public :: removed_t
@@ -76,8 +78,9 @@ contains
   !> The run's simulation time [s], given by the parent before the first step (after setup and read_population):
   !  the clock, and the time of every parcel a text population gave; a binary population's time must agree.
   subroutine set_time(igloo, time)
-    use IGLOO_variables, only: timeAccurate
-    use IGLOO_Mod_MPI,   only: stop_text
+    use IGLOO_variables,      only: timeAccurate
+    use IGLOO_Mod_MPI,        only: stop_text
+    use IGLOO_Mod_Population, only: siteClocks
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(obj_IGLOO), intent(inout) :: igloo
     real(R8),        intent(in)    :: time
@@ -97,6 +100,7 @@ contains
       return
     endif
     igloo%taClock = time
+    call siteClocks(igloo%material, time)
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
@@ -129,6 +133,7 @@ contains
   !  and the heat bound; huge(1._R8) when no parcel bounds it. Writes the offer record and, between steps, part%igas.
   !  Between steps a parcel is rated in its cell; inside a step at its stage state, in the cell (gas order 2: the dual
   !  cell) the next stage locates that state in (stageRates), which its rates load.
+  !  With no step begun it also rates the releases due at the clock, after the live slots (offerReleases).
   real(R8) function next_step(igloo, nStages) result(dt)
     use IGLOO_variables,  only: timeAccurate, stepTol, nb, ord2, mesh2D
     use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root
@@ -213,6 +218,8 @@ contains
         end associate
       enddo
     enddo
+    igloo%nCand = 0
+    if (fresh .and. igloo%taStages == 0) call offerReleases(igloo, cr, reMax, maMax, trMax)
     if (ord2) call dualSums(igloo, cr)
     !> the slip channel's factor, the drag law's upper limit up to the parcels' largest Reynolds and slip Mach numbers
     fd = drag_factor(reMax, maMax, trMax)
@@ -236,7 +243,74 @@ contains
     igloo%offerDt     = dt
     igloo%offerStep   = igloo%taStep + 1
     igloo%offerStages = nStages
+    igloo%candStep    = igloo%taStep + 1
   end function next_step
+
+
+  !> The releases due at the clock, after the live slots in site order: rated in their cells, kept in the offer record.
+  subroutine offerReleases(igloo, cr, reMax, maMax, trMax)
+    use IGLOO_variables,  only: ord2, perCell
+    use IGLOO_particles,  only: obj_particle
+    use IGLOO_Mod_Inject, only: siteCandidates
+    use IGLOO_Mod_MPI,    only: region_fail_check
+    type(obj_IGLOO), intent(inout) :: igloo
+    type(cellRates), intent(inout) :: cr(:)
+    real(R8),        intent(inout) :: reMax, maMax, trMax
+    type(obj_particle), allocatable :: cand(:)
+    integer,  allocatable :: at(:)
+    real(R8) :: rt(7)
+    integer  :: m, g, c, n, dl(4)
+
+    if (perCell <= 0) return
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        call siteCandidates(igloo%material(m)%group(g), igloo%material(m), igloo%geoblock, igloo%gasblock, &
+                            igloo%taClock, cand, at, n)
+        do c = 1, n
+          rt = parcelRates(cand(c), igloo%geoblock, igloo%gasblock, igloo%material(m)%cpTab, igloo%material(m)%epsTab)
+          dl = cand(c)%i
+          if (ord2) then
+            dl(2:4) = dualCellOf(igloo%gasblock(dl(1)), cand(c)%i, cand(c)%taU(1:3), cand(c)%taU(4:6))
+            cand(c)%igas = dl(2:4)
+          endif
+          cr(dl(1))%mx(1, dl(2), dl(3), dl(4)) = max(cr(dl(1))%mx(1, dl(2), dl(3), dl(4)), rt(1))
+          cr(dl(1))%mx(2, dl(2), dl(3), dl(4)) = max(cr(dl(1))%mx(2, dl(2), dl(3), dl(4)), rt(3))
+          cr(dl(1))%sm(1, dl(2), dl(3), dl(4)) = cr(dl(1))%sm(1, dl(2), dl(3), dl(4)) + rt(2)
+          cr(dl(1))%sm(2, dl(2), dl(3), dl(4)) = cr(dl(1))%sm(2, dl(2), dl(3), dl(4)) + rt(4)
+          reMax = max(reMax, rt(5))
+          maMax = max(maMax, rt(6))
+          trMax = max(trMax, rt(7))
+          call pushCandidate(igloo, cand(c), m, g, at(c))
+        enddo
+      enddo
+    enddo
+    call region_fail_check()
+  end subroutine offerReleases
+
+
+  !> Parcel p of site s of group g of material m appended to the offer record.
+  subroutine pushCandidate(igloo, p, m, g, s)
+    use IGLOO_particles, only: obj_particle
+    type(obj_IGLOO),    intent(inout) :: igloo
+    type(obj_particle), intent(in)    :: p
+    integer,            intent(in)    :: m, g, s
+    type(obj_particle), allocatable :: tmp(:)
+    integer, allocatable :: ta(:,:)
+    integer :: n
+
+    if (.not. allocated(igloo%offerCand)) allocate(igloo%offerCand(16), igloo%offerAt(3, 16))
+    if (igloo%nCand == size(igloo%offerCand)) then
+      n = 2*size(igloo%offerCand)
+      allocate(tmp(n), ta(3, n))
+      tmp(1:igloo%nCand) = igloo%offerCand(1:igloo%nCand)
+      ta(:, 1:igloo%nCand) = igloo%offerAt(:, 1:igloo%nCand)
+      call move_alloc(tmp, igloo%offerCand)
+      call move_alloc(ta, igloo%offerAt)
+    endif
+    igloo%nCand = igloo%nCand + 1
+    igloo%offerCand(igloo%nCand) = p
+    igloo%offerAt(:, igloo%nCand) = [m, g, s]
+  end subroutine pushCandidate
 
 
   !> Take dt for the next step, or say why not (why = '' when taken).
@@ -263,7 +337,7 @@ contains
   end subroutine give_step
 
 
-  !> Start the step give_step accepted: its index, its stages, each parcel's U_0 and step-start state.
+  !> Start the step give_step accepted: its index, stages, the offer's releases, each parcel's U_0 and step-start state.
   subroutine Shared_Step_Begin(igloo, nStages)
     use IGLOO_variables, only: timeAccurate, absColumns, sourceSwitch, eulerSwitch
     use IGLOO_Mod_MPI,   only: stop_text
@@ -289,6 +363,7 @@ contains
     igloo%taEvents = .false.
     sourceSwitch = .true.
     eulerSwitch  = .false.
+    call commitReleases(igloo)
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
@@ -306,6 +381,158 @@ contains
       enddo
     enddo
   end subroutine Shared_Step_Begin
+
+
+  !> The offer's releases of this step into free slots, site order (serial), sites, totals, record; then pending += rate dt.
+  subroutine commitReleases(igloo)
+    use IGLOO_variables,      only: perCell, injOn
+    use IGLOO_Mod_Population, only: takeSlot
+    use IGLOO_Mod_Inject,     only: siteRate
+    type(obj_IGLOO), intent(inout) :: igloo
+    integer :: c, m, g, s, ip, k(4)
+
+    if (perCell <= 0) return
+    if (igloo%candStep /= igloo%taStep) igloo%nCand = 0
+    do c = 1, igloo%nCand
+      m = igloo%offerAt(1, c); g = igloo%offerAt(2, c); s = igloo%offerAt(3, c)
+      if (igloo%offerCand(c)%ID /= igloo%material(m)%group(g)%lastID + 1) &
+        error stop 'IGLOO: [BUG] Shared_Step_Begin: a release ID out of sequence'
+      call takeSlot(igloo%material(m)%group(g), ip)
+      igloo%material(m)%group(g)%particle(ip) = igloo%offerCand(c)
+      igloo%material(m)%group(g)%lastID = igloo%offerCand(c)%ID
+      igloo%material(m)%group(g)%nparticles = igloo%material(m)%group(g)%nparticles + 1
+      igloo%material(m)%group(g)%site(s)%tLast     = igloo%taClock
+      igloo%material(m)%group(g)%site(s)%nReleased = igloo%material(m)%group(g)%site(s)%nReleased + 1
+      igloo%material(m)%group(g)%site(s)%pending   = 0._R8
+      igloo%material(m)%relMass = igloo%material(m)%relMass + igloo%offerCand(c)%mdot
+      igloo%material(m)%relMom  = igloo%material(m)%relMom + igloo%offerCand(c)%taU(4:6)
+      igloo%material(m)%relEn   = igloo%material(m)%relEn + igloo%offerCand(c)%taU(7)
+    enddo
+    if (injOn) call writeReleases(igloo)
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        if (.not. allocated(igloo%material(m)%group(g)%site)) cycle
+        do s = 1, size(igloo%material(m)%group(g)%site)
+          k = igloo%material(m)%group(g)%site(s)%key
+          igloo%material(m)%group(g)%site(s)%pending = igloo%material(m)%group(g)%site(s)%pending + &
+            siteRate(igloo%geoblock(k(1))%face(k(2))%cell(k(3), k(4)), igloo%material(m)%group(g)%famID)*igloo%taDt
+        enddo
+      enddo
+    enddo
+    igloo%nCand = 0
+    igloo%candStep = -1
+  end subroutine commitReleases
+
+
+  !> The step's rows of the release record, injection-<material>.dat|.bin, in site order; opened at a run's first step.
+  subroutine writeReleases(igloo)
+    use IGLOO_records, only: rec_setup, recList, rec_push, rec_emit, ps_begin, ps_end, ps_close, partIndex, &
+                             STR_INJ, L_INJ_T
+    type(obj_IGLOO), intent(inout) :: igloo
+    type(recList)   :: rows
+    type(partIndex) :: idx
+    logical, allocatable :: skip(:)
+    character(len=:), allocatable :: vars
+    character, parameter :: LF = achar(10)
+    integer :: m, g, c, k, n
+    logical :: has
+
+    call rec_setup()
+    vars = ' variables="X","Y","Z","U","V","W","T","d<sub>p</sub>","m<sub>p</sub>","M","N","ID","time"'//LF
+    do m = 1, size(igloo%material)
+      has = .false.
+      do g = 1, igloo%material(m)%ngroups
+        if (allocated(igloo%material(m)%group(g)%site)) has = has .or. size(igloo%material(m)%group(g)%site) > 0
+      enddo
+      if (.not. has) cycle
+      n = 0
+      do c = 1, igloo%nCand
+        if (igloo%offerAt(1, c) == m) n = n + 1
+      enddo
+      if (n == 0 .and. igloo%taStep /= 1) cycle
+      call openStepRecord(igloo, m, STR_INJ, 'injection-', 'releases', 'release', vars, L_INJ_T)
+      do g = 1, igloo%material(m)%ngroups
+        n = 0
+        do c = 1, igloo%nCand
+          if (igloo%offerAt(1, c) == m .and. igloo%offerAt(2, c) == g) n = n + 1
+        enddo
+        if (n == 0) cycle
+        allocate(skip(n))
+        skip = .false.
+        call ps_begin(1, n, skip, g)
+        k = 0
+        do c = 1, igloo%nCand
+          if (igloo%offerAt(1, c) /= m .or. igloo%offerAt(2, c) /= g) cycle
+          k = k + 1
+          call rec_push(rows, [igloo%offerCand(c)%stateVar(1:6), igloo%offerCand(c)%tp, igloo%offerCand(c)%d, &
+                               igloo%offerCand(c)%m, igloo%offerCand(c)%mdot, igloo%offerCand(c)%npdot, &
+                               real(igloo%offerCand(c)%ID, R8), igloo%offerCand(c)%time], L_INJ_T)
+          call rec_emit(rows, STR_INJ, k, igloo%offerCand(c)%ID)
+        enddo
+        call ps_end()
+        deallocate(skip)
+      enddo
+      call ps_close(STR_INJ, idx)
+    enddo
+  end subroutine writeReleases
+
+
+  !> Opens stream's file of material m for a step's rows: a new run or no file replaces, else appends after its checks.
+  subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay)
+    use IGLOO_variables, only: IGLOO_phase_prefix, partBin
+    use IGLOO_Mod_MPI,   only: stop_text
+    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text
+    type(obj_IGLOO),  intent(in) :: igloo
+    integer,          intent(in) :: m, stream, lay
+    character(len=*), intent(in) :: stem, zoneWord, recWord, vars
+    character(len=:), allocatable :: fname, twin, zone, binHead, txtHead
+    character, parameter :: LF = achar(10)
+    integer :: u
+    logical :: fresh, there, newFile, twinThere, fits
+
+    fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
+    fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.bin', '.dat', partBin)
+    twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.dat', '.bin', partBin)
+    zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
+    inquire(file=fname, exist=there)
+    newFile = fresh .or. .not. there
+    if (igloo%taStep == 1 .and. igloo%taContinued) then
+      binHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
+      txtHead = vars//zone//LF
+      if (there) then
+        if (partBin) then
+          fits = ps_head_fits(fname, binHead)
+        else
+          fits = ps_head_fits(fname, txtHead)
+        endif
+        if (.not. fits) call stop_text('IGLOO: '//fname//' holds no '//recWord//' records of this run''s columns: '// &
+                                       'a continued run appends to it')
+      endif
+      inquire(file=twin, exist=twinThere)
+      if (twinThere) then
+        if (partBin) then
+          fits = ps_head_fits(twin, txtHead)
+        else
+          fits = ps_head_fits(twin, binHead)
+        endif
+        if (fits) call stop_text('IGLOO: '//twin//' holds '//recWord//' records of this run in the other '// &
+                                 'particle-format: a continued run appends to '//fname//' (continue in that format, '// &
+                                 'or move '//twin//' aside)')
+      endif
+    endif
+    if (newFile) then
+      open(newunit=u, file=fname, access='stream', form='unformatted', status='replace')
+    else
+      open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append')
+    endif
+    call ps_open(stream, u)
+    if (newFile) then
+      call ps_head(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
+      call ps_text(stream, zone//LF, 0, 0)
+    elseif (partBin) then
+      call ps_layout(stream, lay)
+    endif
+  end subroutine openStepRecord
 
 
   !> Stage k: every parcel's rates at U_(k-1) against the gas handed last, their deposit into igloo%source (zeroed
@@ -368,10 +595,8 @@ contains
   !> After the last stage: each parcel's boundary events on x^n -> x^(n+1), its time advanced by dt; a parcel that
   !  leaves frees its slot and writes its exit record (OUTPUT/<prefix>outloc-<material>.dat, .bin: particle-format).
   subroutine Shared_Step_Events(igloo)
-    use IGLOO_variables, only: IGLOO_phase_prefix, partBin
-    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root, stop_text
-    use IGLOO_records,   only: rec_setup, ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, ps_begin, &
-                               ps_end, ps_close, partIndex, STR_EXIT, L_EXIT_T
+    use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
+    use IGLOO_records,   only: rec_setup, ps_begin, ps_end, ps_close, partIndex, STR_EXIT, L_EXIT_T
     use IGLOO_Lib_Erosion, only: erosionOn
     type(obj_IGLOO), intent(inout) :: igloo
     type(partIndex) :: idx
@@ -379,65 +604,18 @@ contains
     !> per slot: the wall cell its parcel left through (block, face, m, n; 0: none), its eroded mass and mass [kg]
     integer,  allocatable :: hit(:,:)
     real(R8), allocatable :: dep(:,:)
-    character(len=:), allocatable :: fname, twin, zone, vars, binHead, txtHead
+    character(len=:), allocatable :: vars
     character, parameter :: LF = achar(10)
-    integer :: m, g, ip, u, nLost
-    logical :: fresh, there, newFile, twinThere, fits
+    integer :: m, g, ip, nLost
 
     if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Events: no step has begun (Shared_Step_Begin first)'
     if (igloo%taStage /= igloo%taStages .or. igloo%taEvents) &
       error stop 'IGLOO: Shared_Step_Events: after the last stage, once a step'
     call rec_setup()
     nLost = 0
-    !> a new run replaces the files at its first step; a continued one (binary population read) appends rows. At its
-    !  first step the file must begin with this run's header, and the other particle-format's file must not hold
-    !  this run's exit records (a continuation in another format would leave them behind)
-    fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
     vars = ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","M","Af","ID","time","bc","d<sub>p</sub>"'//LF
     do m = 1, size(igloo%material)
-      fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(igloo%material(m)%matName)// &
-              merge('.bin', '.dat', partBin)
-      twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//'outloc-'//trim(igloo%material(m)%matName)// &
-              merge('.dat', '.bin', partBin)
-      zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' exits"'
-      inquire(file=fname, exist=there)
-      newFile = fresh .or. .not. there
-      if (igloo%taStep == 1 .and. igloo%taContinued) then
-        binHead = ps_head_bin(STR_EXIT, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, L_EXIT_T, zone)
-        txtHead = vars//zone//LF
-        if (there) then
-          if (partBin) then
-            fits = ps_head_fits(fname, binHead)
-          else
-            fits = ps_head_fits(fname, txtHead)
-          endif
-          if (.not. fits) call stop_text('IGLOO: '//fname//' holds no exit records of this run''s columns: '// &
-                                         'a continued run appends to it')
-        endif
-        inquire(file=twin, exist=twinThere)
-        if (twinThere) then
-          if (partBin) then
-            fits = ps_head_fits(twin, txtHead)
-          else
-            fits = ps_head_fits(twin, binHead)
-          endif
-          if (fits) call stop_text('IGLOO: '//twin//' holds exit records of this run in the other particle-format: '// &
-                                   'a continued run appends to '//fname//' (continue in that format, or move '//twin// &
-                                   ' aside)')
-        endif
-      endif
-      if (newFile) then
-        open(newunit=u, file=fname, access='stream', form='unformatted', status='replace')
-      else
-        open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append')
-      endif
-      call ps_open(STR_EXIT, u)
-      if (newFile) then
-        call ps_head(STR_EXIT, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, L_EXIT_T, zone)
-        call ps_text(STR_EXIT, zone//LF, 0, 0)
-      elseif (partBin) then
-        call ps_layout(STR_EXIT, L_EXIT_T)
-      endif
+      call openStepRecord(igloo, m, STR_EXIT, 'outloc-', 'exits', 'exit', vars, L_EXIT_T)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         if (gr%nactive == 0) cycle
@@ -464,6 +642,14 @@ contains
           enddo
         endif
         gr%nparticles = count(gr%particle(1:gr%nactive)%time >= 0._R8)
+        !> the first free slot, from which takeSlot searches
+        gr%freeHint = gr%nactive + 1
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) then
+            gr%freeHint = ip
+            exit
+          endif
+        enddo
         end associate
       enddo
       call ps_close(STR_EXIT, idx)
@@ -491,7 +677,7 @@ contains
   end subroutine Shared_Step_End
 
 
-  !> The population to path (binary, exact) at the run's clock, with [IGLOO-Erosion] the wall window too (version 2);
+  !> The population to path (binary, exact) at the run's clock: version 1; 2 with the wall window; 3 with sites.
   !  time: the parent's clock [s], equal to run_time.
   subroutine write_population(igloo, path, time)
     use IGLOO_Mod_Population, only: writePopulation
@@ -525,8 +711,9 @@ contains
   !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
   !  time is the clock (set_time's, if given before, to 1e-12) and, with [IGLOO-Erosion], its wall window goes on (a
   !  file without one: the window opens empty here); a text file's parcels take the clock.
+  !  Injection sites: a version-3 file restores their state and the released totals; any other starts them at the clock.
   subroutine read_population(igloo, path, time, why)
-    use IGLOO_Mod_Population, only: readPopulation
+    use IGLOO_Mod_Population, only: readPopulation, siteClocks
     use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
     use IGLOO_Mod_MPI,        only: stop_text, mpi_is_root
     type(obj_IGLOO),  intent(inout) :: igloo
@@ -536,6 +723,9 @@ contains
     character(len=160) :: msg
     logical :: binary, hasWin
     integer :: m, g, ip
+    !> the offer's releases are of the population replaced
+    igloo%nCand = 0
+    igloo%candStep = -1
     if (.not. erosionOn) then
       call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary)
     else
@@ -566,6 +756,7 @@ contains
       igloo%taClock = time
       return
     endif
+    call siteClocks(igloo%material, igloo%taClock)
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
@@ -610,6 +801,27 @@ contains
       end associate
     enddo
   end subroutine parcel_totals
+
+
+  !> Material m's released mass, M v, M (h + |v|^2/2) since the origin run of a version-3 file, and its pending mass.
+  subroutine injected_totals(igloo, m, mass, momentum, energy, pending)
+    type(obj_IGLOO), intent(in)  :: igloo
+    integer,         intent(in)  :: m
+    real(R8),        intent(out) :: mass, momentum(3), energy, pending
+    integer :: g, s
+
+    if (m < 1 .or. m > size(igloo%material)) error stop 'IGLOO: injected_totals: no material of that index'
+    mass     = igloo%material(m)%relMass
+    momentum = igloo%material(m)%relMom
+    energy   = igloo%material(m)%relEn
+    pending  = 0._R8
+    do g = 1, igloo%material(m)%ngroups
+      if (.not. allocated(igloo%material(m)%group(g)%site)) cycle
+      do s = 1, size(igloo%material(m)%group(g)%site)
+        pending = pending + igloo%material(m)%group(g)%site(s)%pending
+      enddo
+    enddo
+  end subroutine injected_totals
 
 
   !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels. Inside a step

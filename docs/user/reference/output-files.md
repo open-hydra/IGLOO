@@ -199,7 +199,12 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   records: a continued run keeps the format of the run before it;
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
-  order.
+  order;
+- `injection-<mat>.dat` (`.bin`), with `[IGLOO-BC] parcels-per-cell` > 0 and `out-injection` on: one row per
+  release, `X Y Z U V W T d_p m_p M N ID time` (`M` the parcel's mass, `N` its number of particles, `time` the
+  simulation time of the step it is released at), under one zone `Zone T="Mat <mat> releases"`, written at each
+  step's start in site order; created with its header at a run's first step, replaced by a new run and appended to
+  by a continued one, with the exit records' checks.
 
 `igloo_particles.py --to-tec` of a binary exit file writes its one zone and its rows in file order.
 

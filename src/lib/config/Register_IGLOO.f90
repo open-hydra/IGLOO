@@ -203,6 +203,11 @@ contains
       'Initial particle z velocity [m/s]; default ~0','',.false.)
     call reg%add('IGLOO-BC','fsample',d_i(7),'1', &
       'Face-based injection sampling frequency','',.false.)
+    call reg%add('IGLOO-BC','parcels-per-cell',d_s(30),'-', &
+      'Time-accurate runs: N, the own-born parcels an injection cell (codes 401-403, 411, 413) holds before it '// &
+      'releases one more; a release every tau/(N+1) at most, tau the injection cell''s residence time, carrying '// &
+      'the mass the face brought in since the last; an integer >= 0 (- = not set), required with inlet faces, '// &
+      '0 = no injection; a steady run ignores it','',.false.)
 
     ! --- [IGLOO-Erosion] ---
     call reg%add('IGLOO-Erosion','model',d_s(26),'-', &

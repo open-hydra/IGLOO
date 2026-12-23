@@ -107,6 +107,31 @@ In the offer a parcel without slip takes its drag rate at a Reynolds number of a
 for a law with $C_D \to 24/\mathrm{Re}$, an essentially zero rate for a Newton-regime law (constant $C_D$); under
 Schiller-Naumann the floor changes the rate by about $10^{-5}$ of it.
 
+## Injection { #injection }
+
+An inlet site is one boundary face cell of an inlet for one group, with the $P$ points the steady pinning puts in it
+($P \ge 1$), its pending mass $M_s$, the clock of its last release $t_s$ (the run's start at first) and its count of
+releases $k_s$. Its mass flow is the steady rate of its points: $\dot m_s = k_\rho(\lvert\dot m_\mathrm{gas}\rvert + G A)$ on a
+401 or 411 face, $g_p A$ on a 402, 403 or 413 face. At the step's start $t^n$, before the stages, the site releases
+one parcel when
+
+$$
+M_s > 0, \qquad n_s \le N, \qquad v\cdot(-\hat n) > 0, \qquad t^n - t_s \ge \frac{\tau}{N+1}, \quad \tau =
+\frac{\ell}{\lvert v\rvert},
+$$
+
+$n_s$ the parcels it released that are still in its injection cell, $N$ the key `parcels-per-cell`, $\hat n$ the
+outward normal of the face, $v$ the release velocity and $\ell$ the chord of the injection cell ahead of the point
+along $v$ (the cell's span when no face is met; on one cell layer the k-faces are not met: the in-plane part of $v$
+meets a lateral face, and $\ell$ is the distance along $v$ to its plane). The parcel starts at point $1 + (k_s \bmod P)$ with mass $M = M_s$,
+its diameter drawn from its own stream (seeded by its family and ID), $N_p = M/m$; then $M_s = 0$, $t_s = t^n$,
+$k_s \to k_s + 1$, and for every site $M_s \to M_s + \dot m_s \Delta t$. The release is known when the step is offered:
+`next_step` rates the parcel as a live one in its cell, so its load is in the bound of the step that makes it. A
+parcel's mass is the face's inflow since the previous release, and in a steady inflow a site holds $N$ to $N+1$
+parcels in its cell, released every $\tau/(N+1)$ while the count allows: the train carries the face's mass flow
+exactly, step by step ($\sum_s M_s + \sum M = \sum \dot m_s \Delta t$). A parcel that slows in its cell holds the next
+release back by the count, so the gaps go uneven; $\tau$ is the estimate of the face state, not a measured residence.
+
 ## The end of a step
 
 After the last stage each parcel's position $x^{n+1}$ is located from its step-start cell, as the steady path follows

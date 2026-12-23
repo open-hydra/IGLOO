@@ -10,8 +10,14 @@
 !    reoffer <n> <dt> <steps> <out.bin>         run, with a second next_step inside step 1 (after its first stage) and
 !                                              step 2 given against that offer (no next_step of its own); that
 !                                              offer printed (stdout)
+!    reoffer2 <n> <dt> <steps> <out.bin>        reoffer, and a third next_step inside step 2 between Shared_Step_Begin
+!                                              and its first stage, step 3 given against that offer (printed)
 !    impact <n> <dt> <steps> <out.bin>          run, then writeout (the wall file) and, per slot freed by an exit, its
 !                                              exit code and cell, position and impact velocity (IMPACT lines)
+!    vary <n> <dt>[,<dt2>] <steps> <out.bin> <a> <p>
+!                                              run without a population file, dt at odd and dt2 at even steps; before
+!                                              the offer of step s every 401/411 face cell's mdotGas and uGasFace at
+!                                              f(s) = 1 + a mod(s - 1, p) times their set-up values (VARY s f dt)
 !    offer <n> [<ghost>]                       the offer's records and give_step's answers; with <ghost>, every
 !                                              value of the gas ghost ring (gas order 2) set to it after setup
 !    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
@@ -45,6 +51,9 @@
 !    reread <n> <pop>                          next_step(n), read_population(pop) (no step between), next_step(n)
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
+!  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
+!  With injection sites, run writes INJ <step> (injected_totals summed over the materials) after START and each STEP,
+!  and with several materials INJM <step> <m> (material m's injected_totals) after each INJ.
 program stepdrive
   use, intrinsic :: iso_fortran_env, only: R8 => real64
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -52,7 +61,7 @@ program stepdrive
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env
   use IGLOO_Mod_Step,     only: time_accurate, next_step, give_step, Shared_Step_Begin, Shared_Step_Stage, &
                                 Shared_Step_Events, Shared_Step_End, write_population, read_population, &
-                                relaxation_time, parcel_totals, set_time, run_time, drag_factor
+                                relaxation_time, parcel_totals, set_time, run_time, drag_factor, injected_totals
   use IGLOO_Mod_Exchange, only: gas_rate
   implicit none
   type(obj_IGLOO) :: igloo
@@ -66,7 +75,9 @@ program stepdrive
   case ('pop');   call run_pop()
   case ('run');   call run_run()
   case ('reoffer'); call run_run()
+  case ('reoffer2'); call run_run()
   case ('impact'); call run_run()
+  case ('vary');  call run_run()
   case ('offer'); call run_offer()
   case ('begin'); call run_begin()
   case ('seq');   call run_seq()
@@ -80,8 +91,8 @@ program stepdrive
   case ('factor'); call run_factor()
   case ('reread'); call run_reread()
   case default
-    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|impact|offer|begin|seq|stages|gas|lost|clockref|out|midout|' // &
-                   'midrates|factor|reread ...'
+    write(*,'(a)') ' usage: stepdrive pop|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|clockref|out|' // &
+                   'midout|midrates|factor|reread ...'
     error stop 1
   end select
   close(lg)
@@ -142,7 +153,7 @@ contains
           gr%particle(ip)%time = -1._R8; gr%particle(ip)%npdot = 0._R8; gr%particle(ip)%mdot = 0._R8
           gr%particle(ip)%m = 0._R8; gr%particle(ip)%d = 0._R8; gr%particle(ip)%taU = 0._R8
         enddo
-        gr%nactive = 0; gr%nparticles = 0; gr%lastID = 0
+        gr%nactive = 0; gr%nparticles = 0; gr%lastID = 0; gr%freeHint = 1
         end associate
       enddo
     enddo
@@ -159,6 +170,92 @@ contains
       s = s + [ms, mo, en]
     enddo
   end function parcelTotals
+
+
+  !> Some group has injection sites.
+  logical function hasSites()
+    integer :: m, g
+    hasSites = .false.
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        if (allocated(igloo%material(m)%group(g)%site)) hasSites = hasSites .or. size(igloo%material(m)%group(g)%site) > 0
+      enddo
+    enddo
+  end function hasSites
+
+
+  !> What the sites released over every material: mass, momentum (3), energy, and their pending mass (injected_totals).
+  function injTotals() result(s)
+    real(R8) :: s(6), ms, mo(3), en, pe
+    integer :: m
+    s = 0._R8
+    do m = 1, size(igloo%material)
+      call injected_totals(igloo, m, ms, mo, en, pe)
+      s = s + [ms, mo, en, pe]
+    enddo
+  end function injTotals
+
+
+  !> Material m's injected_totals after step s (INJM line).
+  subroutine writeInjM(s)
+    integer, intent(in) :: s
+    real(R8) :: ms, mo(3), en, pe
+    integer  :: m
+    if (size(igloo%material) < 2) return
+    do m = 1, size(igloo%material)
+      call injected_totals(igloo, m, ms, mo, en, pe)
+      write(lg, '(a,i0,1x,i0,6(1x,es24.16e3))') 'INJM ', s, m, ms, mo, en, pe
+    enddo
+  end subroutine writeInjM
+
+
+  !> The face cells of codes 401 and 411 (b, f, m, n) with their set-up mdotGas and uGasFace.
+  subroutine inletCells(at, md0, u0)
+    integer,  allocatable, intent(out) :: at(:,:)
+    real(R8), allocatable, intent(out) :: md0(:), u0(:,:)
+    integer :: b, f, m, n, c, pass
+    do pass = 1, 2
+      c = 0
+      do b = 1, size(igloo%geoblock)
+        do f = 1, 6
+          do n = 1, igloo%geoblock(b)%face(f)%Nn
+            do m = 1, igloo%geoblock(b)%face(f)%Nm
+              select case (igloo%geoblock(b)%face(f)%cell(m, n)%bcdef)
+              case (401, 411)
+                c = c + 1
+                if (pass == 2) then
+                  at(:, c) = [b, f, m, n]
+                  md0(c)   = igloo%geoblock(b)%face(f)%cell(m, n)%mdotGas
+                  u0(:, c) = igloo%geoblock(b)%face(f)%cell(m, n)%uGasFace
+                endif
+              end select
+            enddo
+          enddo
+        enddo
+      enddo
+      if (pass == 1) allocate(at(4, c), md0(c), u0(3, c))
+    enddo
+  end subroutine inletCells
+
+
+  !> Each site and its points (SITE, POINT lines).
+  subroutine writeSites()
+    integer :: m, g, s, k
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        if (.not. allocated(igloo%material(m)%group(g)%site)) cycle
+        do s = 1, size(igloo%material(m)%group(g)%site)
+          associate(st => igloo%material(m)%group(g)%site(s))
+          write(lg, '(a,13(1x,i0),2(1x,es24.16e3),1x,i0)') 'SITE ', m, g, s, st%key, st%cell, st%code, &
+            size(st%pts, 2), st%pending, st%tLast, st%nReleased
+          do k = 1, size(st%pts, 2)
+            write(lg, '(a,4(1x,i0),3(1x,es24.16e3))') 'POINT ', m, g, s, k, st%pts(:, k)
+          enddo
+          end associate
+        enddo
+      enddo
+    enddo
+  end subroutine writeSites
 
 
   !> What the parcels give the gas over every geometry cell [N, W], stage k.
@@ -178,28 +275,60 @@ contains
     real(R8), parameter :: RKC(3,3) = reshape([1._R8, 0._R8, 0._R8, 1._R8, 0.5_R8, 0._R8, 1._R8, 0.25_R8, 2._R8/3._R8], &
                                               [3,3], order=[2,1])
     character(len=:), allocatable :: why
-    real(R8) :: dt, t, off, off2, Gb(4), Gb0(4), P0(5)
-    integer  :: n, nSteps, s, k, m, g, ip, b, i, j, kk
-    logical  :: reoffer
-    n = iarg(2); dt = rarg(3); nSteps = iarg(4)
-    reoffer = trim(mode) == 'reoffer'
+    real(R8) :: dt, t, off, off2, Gb(4), Gb0(4), P0(5), dts(2), va, fs
+    real(R8), allocatable :: md0(:), u0(:,:)
+    integer,  allocatable :: at(:,:)
+    integer  :: n, nSteps, s, k, m, g, ip, b, i, j, kk, vp, c, ios
+    logical  :: reoffer, window, vary
+    n = iarg(2); nSteps = iarg(4)
+    reoffer = trim(mode) == 'reoffer' .or. trim(mode) == 'reoffer2'
+    window  = trim(mode) == 'reoffer2'
+    vary    = trim(mode) == 'vary'
+    if (vary) then
+      call get_command_argument(3, arg)
+      read(arg, *, iostat=ios) dts
+      if (ios /= 0) then
+        read(arg, *) dts(1)
+        dts(2) = dts(1)
+      endif
+      dt = dts(1)
+      va = rarg(6); vp = iarg(7)
+      if (vp < 1) error stop 'stepdrive: vary: p must be 1 or more'
+    else
+      dt = rarg(3)
+    endif
     off2 = 0._R8
     call igloo%setup()
-    if (command_argument_count() >= 6 .and. trim(sarg(6)) /= '-') then
+    if (vary) call inletCells(at, md0, u0)
+    if (.not. vary .and. command_argument_count() >= 6 .and. trim(sarg(6)) /= '-') then
       call read_population(igloo, trim(sarg(6)), t, why)
       if (len(why) > 0) then
         write(*,'(a)') ' [FAIL] '//why
         error stop 1
       endif
     endif
-    if (command_argument_count() >= 7) call set_time(igloo, rarg(7))
+    if (.not. vary .and. command_argument_count() >= 7) call set_time(igloo, rarg(7))
     t = run_time(igloo)
     if (.not. time_accurate(igloo)) error stop 'stepdrive: input.ini sets no [IGLOO-Numerics] time-accurate = true'
     P0 = parcelTotals()
     Gb = 0._R8
     write(lg, '(a,i0,a,es24.16e3,5(1x,es24.16e3))') 'START ', n, ' ', t, P0
+    if (hasSites()) then
+      call writeSites()
+      write(lg, '(a,i0,6(1x,es24.16e3))') 'INJ ', 0, injTotals()
+      call writeInjM(0)
+    endif
     do s = 1, nSteps
-      if (reoffer .and. s == 2) then
+      if (vary) then
+        dt = dts(2 - mod(s, 2))
+        fs = 1._R8 + va*real(mod(s - 1, vp), R8)
+        do c = 1, size(md0)
+          igloo%geoblock(at(1, c))%face(at(2, c))%cell(at(3, c), at(4, c))%mdotGas  = fs*md0(c)
+          igloo%geoblock(at(1, c))%face(at(2, c))%cell(at(3, c), at(4, c))%uGasFace = fs*u0(:, c)
+        enddo
+        write(lg, '(a,i0,2(1x,es24.16e3))') 'VARY ', s, fs, dt
+      endif
+      if ((reoffer .and. s == 2) .or. (window .and. s == 3)) then
         off = off2
       else
         off = next_step(igloo, n)
@@ -210,6 +339,10 @@ contains
         error stop 1
       endif
       call Shared_Step_Begin(igloo, n)
+      if (window .and. s == 2) then
+        off2 = next_step(igloo, n)
+        write(*,'(a,es24.16e3)') ' [stepdrive] offer inside step 2 before its first stage ', off2
+      endif
       Gb0 = Gb
       do k = 1, n
         call Shared_Step_Stage(igloo, k)
@@ -223,6 +356,10 @@ contains
       call Shared_Step_End(igloo)
       t = run_time(igloo)
       write(lg, '(a,i0,7(1x,es24.16e3))') 'STEP ', s, t, off, parcelTotals()
+      if (hasSites()) then
+        write(lg, '(a,i0,6(1x,es24.16e3))') 'INJ ', s, injTotals()
+        call writeInjM(s)
+      endif
       write(lg, '(a,4(1x,es24.16e3))') 'BOOK ', Gb
     enddo
     write(lg, '(a,es24.16e3)') 'TAU ', relaxation_time(igloo)

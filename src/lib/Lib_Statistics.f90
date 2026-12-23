@@ -7,7 +7,7 @@ module IGLOO_Lib_Statistics
     !> Bare samplers draw from the intrinsic random_number (serial pin-time path only); the *S
     !  twins take a per-particle stream state and are the only ones callable inside the OMP region.
     public :: RosinRammler, LogNormal, Normal, NormalStandard, ChiSquare
-    public :: NormalStandardS, ChiSquareS, GammaS
+    public :: NormalStandardS, ChiSquareS, GammaS, NormalS, LogNormalS, RosinRammlerS
     public :: rngSeedFor, rngNext
 
     !> PDFs
@@ -17,7 +17,7 @@ module IGLOO_Lib_Statistics
     public :: RonsinRammlerMoments
 
     !> Injection-diameter sampling
-    public :: sampleDiameter, lawCode, isLawName, initRandomSeed
+    public :: sampleDiameter, sampleDiameterS, lawCode, isLawName, initRandomSeed
     public :: loadPSDTable, isPSDFile
     public :: DiracDistr, NormalDistr, LogNorDistr, RosRamDistr, TableDistrBase
 
@@ -186,6 +186,35 @@ contains
 
     end function GammaS
 
+    !> Streamed Normal distribution N(mean, sigma).
+    function NormalS(mean, sigma, state) result(x)
+        implicit none
+        real(R8),    intent(in)    :: mean, sigma
+        integer(I8), intent(inout) :: state
+        real(R8) :: x
+        x = mean + sigma*NormalStandardS(state)
+    end function NormalS
+
+    !> Streamed Log-Normal distribution of log-space mean mu and standard deviation sigma.
+    function LogNormalS(mu, sigma, state) result(x)
+        implicit none
+        real(R8),    intent(in)    :: mu, sigma
+        integer(I8), intent(inout) :: state
+        real(R8) :: x
+        if (sigma <= 0._R8) error stop ( ' [ERROR] Log-Normal distribution: sigma must be non-negative.' )
+        x = exp(mu + sigma*NormalStandardS(state))
+    end function LogNormalS
+
+    !> Streamed Rosin-Rammler distribution with size parameter x0 and spread parameter n.
+    function RosinRammlerS(x0, n, state) result(x)
+        implicit none
+        real(R8),    intent(in)    :: x0, n
+        integer(I8), intent(inout) :: state
+        real(R8) :: x
+        if (x0<=0._R8 .or. n<=0._R8) error stop ( ' [ERROR] Rosin-Rammler distribution: x0 and n must be positive.' )
+        x = x0*(-log(rngNext(state)))**(1._R8/n)
+    end function RosinRammlerS
+
 
     !> Standard normal N(0,1), Marsaglia polar method; stateless (the second deviate is discarded).
     function NormalStandard() result(z)
@@ -337,6 +366,47 @@ contains
         end select
 
     end function sampleDiameter
+
+    !> sampleDiameter drawn from a per-particle stream state (advanced by the draws; no draw for p2 <= 0 or Dirac).
+    function sampleDiameterS(p1, p2, code, state) result(d)
+        implicit none
+        real(R8),    intent(in)    :: p1, p2
+        integer,     intent(in)    :: code
+        integer(I8), intent(inout) :: state
+        integer, parameter   :: MAXTRY = 1000
+        real(R8) :: d, sig2
+        integer  :: i
+
+        if (code >= TableDistrBase) then
+            d = psdTableSampleS(code - TableDistrBase, state)
+            return
+        endif
+        if (p2 <= 0._R8) then
+            d = p1
+            return
+        endif
+
+        select case (code)
+        case (DiracDistr)
+            d = p1
+        case (NormalDistr)
+            d = -1._R8
+            do i = 1, MAXTRY
+                d = NormalS(p1, p2, state)
+                if (d > 0._R8) exit
+            enddo
+            if (d <= 0._R8) error stop ( ' [ERROR] sampleDiameter: Normal truncation failed (mean << sigma?).' )
+        case (LogNorDistr)
+            if (p1 <= 0._R8) error stop ( ' [ERROR] sampleDiameter: LogNormal mean must be positive.' )
+            sig2 = log(1._R8 + (p2/p1)**2)
+            d = LogNormalS(log(p1) - 0.5_R8*sig2, sqrt(sig2), state)
+        case (RosRamDistr)
+            d = RosinRammlerS(p1, p2, state)
+        case default
+            error stop ( ' [ERROR] sampleDiameter: unknown distribution.' )
+        end select
+
+    end function sampleDiameterS
 
     !> Maps a distribution-law name (empty/none/dirac, normal, lognormal, rosinrammler) to its
     !  *Distr code; any other token is refused.
@@ -547,6 +617,35 @@ contains
         endif
         end associate
     end function psdTableSample
+
+    !> psdTableSample drawn from a per-particle stream state (one row: no draw).
+    function psdTableSampleS(idx, state) result(d)
+        implicit none
+        integer,     intent(in)    :: idx
+        integer(I8), intent(inout) :: state
+        real(R8) :: d, u
+        integer  :: lo, hi, mid
+
+        if (.not. allocated(psdTab)) error stop 'IGLOO: sampleDiameter: no size-distribution table loaded'
+        if (idx < 1 .or. idx > size(psdTab)) error stop 'IGLOO: sampleDiameter: no such size-distribution table'
+        if (psdTab(idx)%K == 1) then
+            d = psdTab(idx)%edge(0)
+            return
+        endif
+        u = rngNext(state)
+        lo = 0
+        hi = psdTab(idx)%K
+        do while (hi - lo > 1)
+            mid = (lo + hi)/2
+            if (u < psdTab(idx)%cdf(mid)) then
+                hi = mid
+            else
+                lo = mid
+            endif
+        enddo
+        d = psdTab(idx)%edge(lo) + (u - psdTab(idx)%cdf(lo))/(psdTab(idx)%cdf(hi) - psdTab(idx)%cdf(lo))* &
+            (psdTab(idx)%edge(hi) - psdTab(idx)%edge(lo))
+    end function psdTableSampleS
 
     !> The table file: `path` as written (relative to the case directory), else INPUT/ + its basename.
     function resolvePSDPath(path) result(file)
