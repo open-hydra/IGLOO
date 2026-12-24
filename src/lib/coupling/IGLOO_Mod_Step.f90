@@ -36,6 +36,8 @@ module IGLOO_Mod_Step
   real(R8), parameter :: RE_FLOOR = 1.e-6_R8
   !> Mirror rounds of a stage lookup or an end-of-step relocation
   integer, parameter :: MAX_ROUNDS = 3
+  !> Connection and periodic passes of a stage lookup whose state lies past a k-plane
+  integer, parameter :: MAX_PASSES = 4
   !> The drag factor's table: nodes Re_i = 10**(RE_LG0 + (i - 0.5)/RE_NPD), i = 1 .. RE_NN
   integer,  parameter :: RE_NPD = 200, RE_NN = 2800
   real(R8), parameter :: RE_LG0 = -6._R8
@@ -977,11 +979,12 @@ contains
 
   !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes: the ray from x0 in the
   !  step-start cell c0 to xs followed through the faces in order. Past a connection (101, 103) or a periodic face (201)
-  !  its place in the partner cell; past a symmetry plane (300, a 200 that is not a wedge face) its mirror image, the
-  !  plane's normal in nrm(:, r), the ray on from the plane's centre; past a wedge face target, velocity and ray turned
-  !  by the sector, the ray on from the turned crossing (rot(r) the turns between two mirrors, merged, nrm 0); past any
-  !  other face, a plane after MAX_ROUNDS - 1 mirrors, a wedge face after wedgeTurnCap turns, or a state past a k-plane
-  !  at a connection, the crossing point in the boundary cell. Changes nothing.
+  !  its place in the partner cell, or on a wedge, the state past a k-plane, the ray on in the partner cell from the
+  !  crossing; past a symmetry plane (300, a 200 that is not a wedge face) its mirror image, the plane's normal in
+  !  nrm(:, r), the ray on from the plane's centre (on a wedge from the crossing); past a wedge face target, velocity and
+  !  ray turned by the sector, the ray on from the turned crossing (rot(r) the turns between two mirrors, merged, nrm 0);
+  !  past any other face, a plane after MAX_ROUNDS - 1 mirrors, a wedge face after wedgeTurnCap turns, or a connection
+  !  after MAX_PASSES passes, the crossing point in the boundary cell. Changes nothing.
   subroutine locateStage(geoblock, c0, x0, xs, vs, cell, xl, vl, nMir, nrm, rot)
     use IGLOO_data_block,            only: obj_block
     use IGLOO_variables,             only: mesh2D, axisym, delthe, axisDir, wedgeTurnCap
@@ -996,14 +999,14 @@ contains
     real(R8),        intent(out) :: xl(3), vl(3), nrm(3, 2*MAX_ROUNDS)
     real(R8), intent(out), optional :: rot(2*MAX_ROUNDS)
     real(R8) :: vert(3,8), org(3), ipt(3), pt(3), nn(3), az, rt
-    integer  :: b, ijk(3), f, m, n, loc(3), partner(4), round, step, nStep, nPlane, nTurn, fIn
+    integer  :: b, ijk(3), f, m, n, loc(3), partner(4), round, step, nStep, nPlane, nTurn, fIn, nPass
     logical  :: noB, hit, lastTurn
 
-    xl = xs; vl = vs; nMir = 0; nrm = 0._R8; nPlane = 0; nTurn = 0; fIn = 0; lastTurn = .false.
+    xl = xs; vl = vs; nMir = 0; nrm = 0._R8; nPlane = 0; nTurn = 0; fIn = 0; nPass = 0; lastTurn = .false.
     if (present(rot)) rot = 0._R8
     b = c0(1); ijk = c0(2:4); org = x0
     cell = c0
-    do round = 1, MAX_ROUNDS*(wedgeTurnCap + 1) + 1
+    do round = 1, MAX_ROUNDS*(wedgeTurnCap + 1) + MAX_PASSES + 1
       nStep = geoblock(b)%Nx + geoblock(b)%Ny + geoblock(b)%Nz + 2
       noB = .true.
       do step = 1, nStep
@@ -1032,6 +1035,15 @@ contains
       associate(bc => geoblock(b)%face(f)%cell(m, n))
       select case (bc%bcdef)
       case (101, 103)
+        if (bc%connection(1) > 0 .and. outOfSector(xl) .and. nPass < MAX_PASSES) then
+          !> past a k-plane: the ray on in the partner cell from the crossing
+          nPass = nPass + 1
+          org = merge(ipt, bc%center, hit)
+          if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
+          ijk = bc%connection(2:4)
+          b = bc%connection(1)
+          cycle
+        endif
         if (bc%connection(1) > 0 .and. .not. outOfSector(xl)) then
           if (searchInBlock(geoblock(bc%connection(1)), xl, bc%connection(2:4), 0, .false., bc%center, vl, loc)) then
             cell = [bc%connection(1), loc]
@@ -1043,6 +1055,16 @@ contains
       case (201)
         pt = xl
         call periodicTransport(geoblock, bc, pt, partner)
+        if (outOfSector(pt) .and. nPass < MAX_PASSES) then
+          !> past a k-plane: target and ray moved by the period, the ray on in the partner cell from the crossing
+          nPass = nPass + 1
+          org = merge(ipt, bc%center, hit) + (pt - xl)
+          xl = pt
+          if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
+          ijk = partner(2:4)
+          b = partner(1)
+          cycle
+        endif
         if (.not. outOfSector(pt)) then
           if (searchInBlock(geoblock(partner(1)), pt, partner(2:4), 0, .false., x0, vl, loc)) then
             cell = [partner(1), loc]; xl = pt
@@ -1091,7 +1113,12 @@ contains
           nrm(:, nMir) = nn
           xl = xl - 2._R8*dot_product(xl - bc%center, nn)*nn
           vl = vl - 2._R8*dot_product(vl, nn)*nn
-          org = bc%center
+          if (axisym) then
+            org = merge(ipt, bc%center, hit)
+            if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
+          else
+            org = bc%center
+          endif
         endif
       case default
         xl = merge(ipt, bc%center, hit)
@@ -1154,7 +1181,7 @@ contains
     anyRefl = .false.; nRefl = 0; tAll = 0._R8
     !> each pass ends in a mirror (MAX_ROUNDS at most), an exit or the end, the wedge faces between met in order
     do round = 1, MAX_ROUNDS + 1
-      if (resolved .or. nRefl == MAX_ROUNDS) exit
+      if (resolved .or. (nRefl == MAX_ROUNDS .and. .not. axisym)) exit
       a = part%oldstate(1:6); e = part%stateVar(1:6)
       call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true., plane=pl, shift=sh, turned=tt)
       tAll = tAll + tt
@@ -1167,10 +1194,12 @@ contains
         a(1:3) = a(1:3) + sh; e(1:3) = e(1:3) + sh
       endif
       if (part%gone .or. .not. refl) then
-        resolved = .true.
+        !> on a wedge a fourth pass walks the turns left after MAX_ROUNDS mirrors; an exit there is a fourth boundary face
+        resolved = .not. (part%gone .and. nRefl == MAX_ROUNDS)
         exit
       endif
       nRefl = nRefl + 1
+      if (nRefl > MAX_ROUNDS) exit
       anyRefl = .true.
       !> mirrored about a symmetry plane: the image may lie outside another plane of the same corner
       b = part%i(1)
@@ -1186,8 +1215,9 @@ contains
         part%iold = part%i
       endif
     enddo
-    !> a guard for round-off on a k-plane: the end, in the sector by construction, turned into it, its cell tested
-    if (axisym .and. resolved .and. .not. part%gone) then
+    !> a guard for round-off on a k-plane: the end of a walk that held it, in the sector by construction, turned into
+    !  it, its cell tested
+    if (axisym .and. resolved .and. .not. (part%gone .or. part%lost)) then
       call axisymFold(part%stateVar, rotation=turn)
       if (turn /= 0._R8) then
         tAll = tAll + turn

@@ -9,12 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - A time-accurate run on an axisymmetric wedge mesh. The step's chord and a stage's lookup ray are followed through
-  the faces in order: at a k-plane the rest of the chord turns by one sector, at a wall off the axis plane the image is
-  taken at the facet met, an exit records the crossing the walk meets (point, angle, the velocity and the cell the
-  erosion takes); between two mirrors at most ceil(pi / wedge angle) + 1 k-planes. The stage's rates are turned back
-  to the parcel's azimuth; the stage's source and `parcel_totals`' momentum are in the meridian plane (axial, radial,
-  azimuthal); the offer turns the cell's gas velocity to the parcel's azimuth. A text population parcel outside the
-  sector is turned into it at the read (one notice per file); a binary slot outside it is refused.
+  the faces in order: at a k-plane the rest of the chord turns by one sector, at a wall off the axis plane the image
+  is taken at the facet met, an exit records the crossing the walk meets (point, angle, the velocity and the cell the
+  erosion takes); between two mirrors at most ceil(pi / wedge angle) + 1 k-planes; after three mirrors the k-planes
+  left are walked; a lookup goes on in the partner cell past a connection or a periodic face. The stage's rates are
+  turned back to the parcel's azimuth; the stage's source and `parcel_totals`' momentum are in the meridian plane
+  (axial, radial, azimuthal); the offer turns the cell's gas velocity to the parcel's azimuth. A text population
+  parcel outside the sector is turned into it at the read (one notice per file); a binary slot outside it is refused.
 
 ### Fixed
 

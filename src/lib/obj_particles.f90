@@ -872,7 +872,7 @@ contains
     if (present(turned)) turned = 0._R8
     nTurn = 0; fIn = 0; turnedNow = .false.; entered = .false.
 
-    if (.not.gasGeo) then
+    if (.not. (gasGeo .or. (faceOrd .and. outOfSector(self%stateVar(1:3))))) then
       if (self%connectedExit(block, wrapped=wrp) == 1) then
         if (present(wrapped)) wrapped = wrp
         return

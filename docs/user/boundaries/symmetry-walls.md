@@ -29,19 +29,20 @@ chord goes on from the plane; at an exit the record's point and angle, the veloc
 books are those of the crossing the walk meets. The end therefore lies in the sector when the walk ends, its momentum
 turned with it; the stage's rates are turned back through the lookup's mirrors and turns to the parcel's own azimuth. A
 straight chord sweeps less than $\pi$ of azimuth, so between two mirrors the walk crosses at most $\lceil
-\pi/\Delta\theta \rceil + 1$ k-planes (the bound, set at the mesh import; these crossings and the
-entries after them are outside the walk's face cap); past it, or past three mirrors, the parcel
-ends lost (bc 0 in the exit records, counted in the step's warning), and a lookup past it, or past two mirrors, takes
-the crossing point in the cell at the face ([The end of a
+\pi/\Delta\theta \rceil + 1$ k-planes (the bound, set at the mesh import; these crossings and the entries after them are
+outside the walk's face cap); after three mirrors the walk goes on through the k-planes left, and a fourth mirror or an
+exit there, or a chord past the bound, ends the parcel lost (bc 0 in the exit records, counted in the step's warning). A
+lookup goes on in the partner cell past a connection or a periodic face and from the crossing past a mirror; past the
+bound, two mirrors or four connection passes it takes the crossing point in the cell at the face ([The end of a
 step](../../theory/numerics/time/shared-step.md#the-end-of-a-step)). This is the steady path's order, which ends its
 segments at the sector planes and mirrors at the facet crossed. What a stage hands the gas is turned to the meridian
 plane at the stage's state, and `parcel_totals` sums the parcels' momenta turned to the meridian plane (axial, radial,
 azimuthal). The offer compares a parcel's velocity with its cell's gas velocity turned to its azimuth. A parcel of a
-text population file outside the sector is turned into it at the read, with one notice per file; a binary slot
-outside it is refused. On a wedge inlet the sites and their points are the steady pinning's, in the meridian plane;
-a site's rate is that of its face cell, the sector's share, and the chord of its residence time lies in the meridian
-plane (the k-faces ignored). Verified by the cases `step-wedge`, `step-wedge-spin`, `step-wedge-offer`,
-`step-wedge-pop`, `step-wedge-wall` and `step-inj-wedge`.
+text population file outside the sector is turned into it at the read, with one notice per file; a binary slot outside
+it is refused. On a wedge inlet the sites and their points are the steady pinning's, in the meridian plane; a site's
+rate is that of its face cell, the sector's share, and the chord of its residence time lies in the meridian plane (the
+k-faces ignored). Verified by the cases `step-wedge`, `step-wedge-spin`, `step-wedge-offer`, `step-wedge-pop`,
+`step-wedge-wall` and `step-inj-wedge`.
 
 ## Walls and outflows
 

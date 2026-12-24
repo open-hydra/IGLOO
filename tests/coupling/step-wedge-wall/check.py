@@ -52,20 +52,24 @@ v0 (0.5, 0.4498, 0.022966); a step of 0.01 s carries it 1 mm past the outer face
       IMPACT line's velocity, that chord's velocity linear along it at the crossing, turned (1e-12 m/s)
   F7  relocations of two (a) and three (b) turns between the facet's mirror and x = 0's: the end against its image in
       both planes turned into the sector (1e-12 m, m/s)
-  FO  the chord followed through the faces in order, 35 legs on four decks (the deck above; F5's without drag; L1's;
-      L1's with face 1 a 300 too): the facet met in the start's sector with the end a sector over (a), a sector plane
-      then the facet (b, c on the minus side), passes near the axis over 17 to 180 sector planes (d), two mirrors with
-      a sector plane between (e), the same at two and three stages, where the stages' lookups take the gas (f), exits
-      after sector planes and a mirror (g, F8): a marcher in the base sector's frame (at a sector plane the rest of the
-      chord turned back by the sector, at a 300 face the end mirrored and the chord on from the crossing set back
-      1e-12 m), the kept end (1e-12 m, m/s) or the exit record (point 1e-12 m, alpha 1e-9 degree, |u_p|), the IMPACT
-      line's velocity (1e-12 m/s) and the face cell it books
+  FO  the chord followed through the faces in order, 42 legs on seven decks (the deck above; F5's without drag; L1's;
+      L1's with face 1 a 300 too; the deck above and L1's with their x faces a 201 pair; L1's as two blocks joined by a
+      101 face at x = 1): the facet met in the start's sector with the end a sector over (a), a sector plane then the
+      facet (b, c on the minus side), passes near the axis over 17 to 180 sector planes (d), two mirrors with a sector
+      plane between (e), the same at two and three stages, where the stages' lookups take the gas (f), exits after
+      sector planes and a mirror (g, F8), a wrap or a 101 face, then sector planes, then the outer wall (w1, n1), a
+      lookup that wraps or passes the 101 face while its state lies past sector planes (fw2, fn2), x = 0's mirror,
+      sector planes and the facet in a lookup (fm2), three mirrors and the planes left (m3), a start on a sector plane
+      and a column face at once (edge1): a marcher in the base sector's frame (at a sector plane the rest of the chord
+      turned back by the sector, at a 300 face the end mirrored and the chord on from the crossing set back 1e-12 m, at
+      a 201 face the chord moved by the period), the kept end (1e-12 m, m/s) or the exit record (point 1e-12 m, alpha
+      1e-9 degree, |u_p|), the IMPACT line's velocity (1e-12 m/s) and the face cell it books
   F9  a 201 pair at x = 0 and x = 0.1, face 4 301: a turned step that wraps, then meets the wall in the next sector:
       the exit record bc 301 at the chord's crossing moved by the period, turned by the sector; alpha, |u_p|, the
       IMPACT line's velocity
   L0  the design of the stage lookup L, from the swirl deck's geometry (a guard against a redesign): stage 2's state
       lies past the outer facet; its image outside the sector and 1e-4 m past x = 1; the half-line from the facet's
-      face centre to the image meets the +delta/2 plane before x = 1 (t 0.9937 < 0.9980)
+      crossing to the image meets the +delta/2 plane before x = 1 (t 0.9445 < 0.9867)
   L1  a deck built here: tools/make_wedge_case.py --nx 20 --nr 8 --lx 2.0 (U 1, solid-body swirl OMEGA 0.2, r in
       [0.19, 0.99]) with face 4 (the outer facet) retagged 300, gas order 1; one parcel at (0.97, 0.96, z at azimuth
       0.3 delta), v (0.602, 0.799246, 0.071599), `run 2 0.05 1`: its second stage looks up a state past the wall: the
@@ -497,25 +501,26 @@ def exit_record(tag, dd, code, pt, al, sp):
             tag, r["X"], r["Y"], r["Z"], r["alpha"], r["|u_p|"], pt, al, sp))
 
 
-def periodic_deck(dst):
-    """dst/: the deck with its x-min and x-max faces a 201 pair (each record's payload the partner cell and face) and
-    the outer facet 301; the other files linked to the deck's."""
+def periodic_deck(dst, src=INP, nx=NX, outer="301", box=False):
+    """dst/: the deck src with its x-min and x-max faces a 201 pair (each record's payload the partner cell and face)
+    and the outer facet outer (None: kept); records `b i j k face code`, or `b face j k 1 code` (box); the other files
+    linked to src's."""
     os.makedirs(dst, exist_ok=True)
-    out = []
-    for ln in open(os.path.join(INP, "bc.txt")).read().split("\n"):
+    out, fc = [], 1 if box else 4
+    for ln in open(os.path.join(src, "bc.txt")).read().split("\n"):
         w = ln.split()
-        if len(w) == 6 and w[4] in ("1", "2"):
-            pi, pf = (str(NX), "2") if w[4] == "1" else ("1", "1")
+        if len(w) == 6 and w[fc] in ("1", "2"):
+            pi, pf = (str(nx), "2") if w[fc] == "1" else ("1", "1")
             out.append(ln[:-3] + "201")
             out.append(" ".join([w[0], pi, w[2], w[3], pf, "1", "0", "0", "1"]))
-        elif len(w) == 6 and w[4] == "4":
-            out.append(ln[:-3] + "301")
+        elif len(w) == 6 and w[fc] == "4" and outer:
+            out.append(ln[:-3] + outer)
         else:
             out.append(ln)
     open(os.path.join(dst, "bc.txt"), "w").write("\n".join(out))
-    for f in ("phase.txt", "properties.dat", "solfile.tec"):
-        if not os.path.lexists(os.path.join(dst, f)):
-            os.symlink(os.path.abspath(os.path.join(INP, f)), os.path.join(dst, f))
+    for f in sorted(os.listdir(src)):
+        if f != "bc.txt" and not os.path.lexists(os.path.join(dst, f)):
+            os.symlink(os.path.abspath(os.path.join(src, f)), os.path.join(dst, f))
     return dst
 
 
@@ -580,12 +585,14 @@ def rate_l(x, v):
 
 x1 = [XL0[i] + DTL * VL0[i] for i in range(3)]
 im1 = [x1[0], 2.0 * YFL - x1[1], x1[2]]
-org = [0.5 * (9 * DXL + 10 * DXL), YFL, 0.0]
+sl = (YFL - XL0[1]) / (x1[1] - XL0[1])
+org = [XL0[i] + sl * (x1[i] - XL0[i]) for i in range(3)]
 tk = (TL * org[1] - org[2]) / ((im1[2] - org[2]) - TL * (im1[1] - org[1]))
 tf = (1.0 - org[0]) / (im1[0] - org[0])
 ok0 = x1[1] > YFL and wt.theta(im1) > 0.5 * D and im1[0] > 1.0 and tk < tf < 1.0
-print("  L0: stage 2's state %.3e m past the facet; its image at azimuth %.6f delta, %.1e m past x = 1; from the face "
-      "centre the +delta/2 plane at t %.6f, x = 1 at t %.6f" % (x1[1] - YFL, wt.theta(im1) / D, im1[0] - 1.0, tk, tf))
+print("  L0: stage 2's state %.3e m past the facet; its image at azimuth %.6f delta, %.1e m past x = 1; from the "
+      "facet's crossing the +delta/2 plane at t %.6f, x = 1 at t %.6f" % (x1[1] - YFL, wt.theta(im1) / D, im1[0] - 1.0,
+                                                                         tk, tf))
 if not ok0:
     fails.append("L0: the leg does not meet the k-face after the wall's mirror (past the facet %.3e, azimuth %.6f "
                  "delta, t_k %.6f, t_x %.6f)" % (x1[1] - YFL, wt.theta(im1) / D, tk, tf))
@@ -685,6 +692,11 @@ def march(dk, a, e, va, ve, maxm):
             ops.append(("T", t))
             continue
         code = dk.codes[f]
+        if code == 201:
+            sh = (dk.xs[-1] - dk.xs[0]) * (1.0 if f == 1 else -1.0)
+            a, e, va = [q[0] + sh, q[1], q[2]], [e[0] + sh, e[1], e[2]], vq
+            last = 2 if f == 1 else 1
+            continue
         if code == 300:
             nm += 1
             if nm > maxm:
@@ -747,8 +759,30 @@ DECKS = {
                wt.TAU),
 }
 DECKS["LM"] = FDeck(LMDECK, DECKS["L"].xs, DECKS["L"].rs, {1: 300, 2: 400, 3: 301, 4: 300}, DECKS["L"].gas, wt.TAU)
+DECKS["AP"] = FDeck(periodic_deck(os.path.join(OUT, "deck-P")), DECKS["A"].xs, DECKS["A"].rs,
+                    {1: 201, 2: 201, 3: 300, 4: 301}, DECKS["A"].gas, TAU)
+LPDECK = os.path.join(OUT, "deck-LP")
+if os.path.isdir(LDECK) and not os.path.isdir(LPDECK):
+    periodic_deck(LPDECK, src=LDECK, nx=NXL, outer=None, box=True)
+DECKS["LP"] = FDeck(LPDECK, DECKS["L"].xs, DECKS["L"].rs, {1: 201, 2: 201, 3: 301, 4: 300}, DECKS["L"].gas, wt.TAU)
+L2DECK = os.path.join(OUT, "deck-L2")
+if os.path.isdir(LDECK) and not os.path.isdir(L2DECK):
+    os.makedirs(L2DECK)
+    gen2 = subprocess.run([sys.executable, os.path.join(TOOLS, "make_wedge_case.py"), L2DECK, "--nx", str(NXL), "--nr",
+                           str(NRL), "--lx", str(LXL), "--blocks", "2"], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.PIPE, universal_newlines=True)
+    if gen2.returncode != 0:
+        fails.append("FO: make_wedge_case.py --blocks 2 exits %d: %s" % (gen2.returncode, gen2.stderr.strip()[-300:]))
+    elif wt.retag(L2DECK, 4, 301, 300) != NXL:
+        fails.append("FO: the L2 deck's outer face not retagged 300 in %d records" % NXL)
+    for f in ("phase.txt", "properties.dat"):
+        if not os.path.lexists(os.path.join(L2DECK, f)):
+            os.symlink(os.path.abspath(os.path.join(LDECK, f)), os.path.join(L2DECK, f))
+DECKS["L2"] = FDeck(L2DECK, DECKS["L"].xs, DECKS["L"].rs, {1: 400, 2: 400, 3: 301, 4: 300}, DECKS["L"].gas, wt.TAU)
 # (name, deck, stages, dt, N, start x, start v): A the deck above (its axis row's face 3 a 200 that reflects), S the
-# F5 deck without drag, L the L1 deck, LM L with face 1 a 300 too; N 0.001 on A keeps the offered step above dt
+# F5 deck without drag, L the L1 deck, LM L with face 1 a 300 too, AP and LP A and L with their x faces a 201 pair (AP's
+# outer facet 301), L2 L as two blocks joined by a 101 face at x = 1; N 0.001 on A and AP keeps the offered step
+# above dt
 FO = (
     ("F8", "A", 1, 0.01, 1.0, [0.0975, 0.039499458543773354, 2.0682057134107339e-4], [0.28, 0.35, 0.06]),
     ("a1", "A", 1, 0.01, 1e-3, [0.03671224, 0.03946591, -5.74634e-05], [0.226593, 0.669746, 0.0649696]),
@@ -785,6 +819,20 @@ FO = (
     ("g4", "A", 1, 0.01, 1e-3, [0.09621716, 0.03839827, 3.686605e-05], [0.424347, 0.357279, 0.149202]),
     ("g5", "A", 1, 0.01, 1e-3, [0.09659345, 0.03915581, 4.118191e-05], [0.445358, 0.200256, -0.183083]),
     ("g6", "S", 1, 0.05, 1.0, [1.975448, 0.6174622, -0.0005496472], [1.19176, -0.00503502, 1.10832]),
+    ("w1", "AP", 1, 0.01, 1e-3, [0.09908612883297832, 0.038933000917444165, 8.757262420382423e-05],
+     [1.4165189227749408, 0.10178556815848738, -0.3121648395084408]),
+    ("fm2", "LM", 2, 0.05, 1.0, [0.010192771984192462, 0.9830649017424478, 0.0009964701289310925],
+     [-3.258740563470764, 0.3973746844224852, -2.143172531226893]),
+    ("fw2", "LP", 2, 0.05, 1.0, [1.9866014030198988, 0.5793577364439715, -0.004286380276649806],
+     [1.4734618297053863, 0.1202701475251868, 0.6698089469797166]),
+    ("m3", "L", 1, 0.05, 1.0, [1.3406204237422725, 0.9899623038335295, -0.0005023780013522826],
+     [0.5075482442541395, 0.08727511480710173, 3.709649956736938]),
+    ("n1", "L2", 1, 0.05, 1.0, [0.9920635896984242, 0.9762390245966219, -0.0028462696635187562],
+     [2.294785009381998, 0.23624387917366807, 2.342354677820003]),
+    ("fn2", "L2", 2, 0.05, 1.0, [0.9734619076949593, 0.6071377351003315, -0.003007386492904256],
+     [1.689465308779929, -0.12176296313123446, 0.9551018939367882]),
+    ("edge1", "L", 1, 0.05, 1.0, [1.9, 0.7410680725304947, -0.006467203092926073],
+     [2.996997942666571, 1.3144913790546608, -3.1781673480053763]),
 )
 nfo = 0
 for name, dname, p, dtf, nf, x0, v0 in FO:
