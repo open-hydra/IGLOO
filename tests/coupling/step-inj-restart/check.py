@@ -21,6 +21,11 @@ particle files, one thread (step-inj-train B's timeline: releases every 10 steps
       in one go against `run 3 1e-4 30 OUTPUT/half.bin`, then `run 3 1e-4 50 OUTPUT/cont.bin OUTPUT/half.bin`: R1 on
       the population file and the release record, the release IDs 2 and 3 (steps 20 and 39): the parcel of step 20,
       still in its injection cell at the split, counts after the read (its birth record kept)
+  W3  IGLOO 2.3.0's own version-3 file with the wall window (fixtures/w-half-2.3.0.bin: leg W's half.bin as 2.3.0
+      wrote it) read by deck W, 0 steps, x.bin written: version 4; group 1's last ID given and ID base 76, its live
+      slots the file's (56, the largest ID 76, as 2.3.0's own log lists them: cell, position, velocity, size and
+      stream exactly), its sites' counts 19 and last release 0.019 s; the wall window the file's exactly, its arrived
+      mass summed over the outlet face 7.7272727272727286e-05
 Usage: check.py <stepdrive>"""
 import os
 import shutil
@@ -116,5 +121,33 @@ if r1 == 0 and r3 == 0:
     ids = [(r["ID"], round(r["time"] / 1e-4)) for r in it.rows(os.path.join(two, "OUTPUT", "injection-A.bin"))]
     if ids != [(2, 19), (3, 38)]:
         fails.append("S: the continued release record holds (ID, clock / dt) %r, expected [(2, 19), (3, 38)]" % ids)
+
+# W3: a version-3 file with the wall window as IGLOO 2.3.0 wrote it, read by this IGLOO
+FIX = os.path.join(HERE, "fixtures", "w-half-2.3.0.bin")
+deckW = it.make_deck(os.path.join(OUT, "deck-w3"), BOX + ["--outlet-code", 301])
+dd = it.write_case(os.path.join(OUT, "w3"), deckW, "restart w3", extra=ERO)
+shutil.copy(FIX, os.path.join(dd, "OUTPUT", "in.bin"))
+if it.leg(drv, dd, ["run", 3, 1e-4, 0, "OUTPUT/x.bin", "OUTPUT/in.bin"], "w3", threads=1, fails=fails)[0] == 0:
+    fv, _, fm, fw, fi = st.decode_pop(FIX, sites=True)
+    xv, _, xm, xw, xi = st.decode_pop(os.path.join(dd, "OUTPUT", "x.bin"), sites=True)
+    keys = ("ID", "i", "rng", "time", "N", "M", "m", "d", "U", "iInj", "fInj")
+    live = [[tuple(str(sl[k]) for k in keys) for sl in g[1][0][1] if sl["time"] >= 0.0] for g in (fm[0], xm[0])]
+    arrived = sum(x for f in (xw or {}).get("faces", []) for k, x in enumerate(f["acc"]) if k % f["shape"][0] == 1)
+    sites = [(z["nReleased"], z["tLast"]) for z in xi[0]["groups"][0]] if xi else []
+    print("  w3: versions %d -> %d, last ID %d, base %r, %d live slots (largest ID %d), sites %r, arrived %.17g" %
+          (fv, xv, xm[0][1][0][0], xi and xi[0]["bases"], len(live[1]), max(int(z[0]) for z in live[1] or [("0",)]),
+           sites[:1], arrived))
+    if fv != 3 or fw is None or xv != 4 or xm[0][1][0][0] != 76 or not xi or xi[0]["bases"] != [76]:
+        fails.append("W3: versions %d, %d (expected 3, 4), the file's window %s, last ID %d and bases %r (expected "
+                     "76, [76])" % (fv, xv, "absent" if fw is None else "present", xm[0][1][0][0],
+                                    xi and xi[0]["bases"]))
+    elif live[0] != live[1] or len(live[1]) != 56 or max(int(z[0]) for z in live[1]) != 76:
+        fails.append("W3: %d live slots read (the file's %d), the largest ID %r (expected 56 slots up to 76, equal)" %
+                     (len(live[1]), len(live[0]), max([int(z[0]) for z in live[1]] or [None])))
+    elif any(z != (19, 0.019) for z in [(n, round(t, 12)) for n, t in sites]) or len(sites) != 4:
+        fails.append("W3: the sites (count, last release) %r, expected 19 and 0.019 s each" % sites)
+    elif xw != fw or arrived != 7.7272727272727286e-05:
+        fails.append("W3: the wall window read %s the file's, the arrived mass %.17g (expected 7.7272727272727286e-05)"
+                     % ("equals" if xw == fw else "differs from", arrived))
 
 it.finish(fails, "step-inj-restart", "200 + 200 steps with injection through a version-4 file are 400 in one go")
