@@ -479,6 +479,11 @@ contains
     if (ver == POP_ID64_VERSION) then
       read(u, iostat=ios) parts
       if (ios /= 0) goto 900
+      if (iand(parts, not(3_I4)) /= 0) then
+        why = 'IGLOO: the population file '//path//' holds the sections word '//itoa(int(parts))// &
+              ': bits other than 1 (sites) and 2 (wall window) are unknown'
+        close(u); return
+      endif
     endif
     call resetSites(material, time)
     if (nmat /= size(material)) then
@@ -509,6 +514,12 @@ contains
           last8 = int(lastID, I8)
         endif
         if (ios /= 0 .or. nslot < 0) goto 900
+        !> a largest ID given is never negative (IDs start at 1)
+        if (last8 < 0_I8) then
+          why = 'IGLOO: the population file '//path//': material '//trim(material(m)%matName)//' group '//itoa(g)// &
+                ' has a negative largest ID given: '//itoa8(last8)
+          close(u); return
+        endif
         if (.not. allocated(gr%particle)) allocate(gr%particle(0))
         if (size(gr%particle) < nslot) then
           allocate(tmp(nslot))

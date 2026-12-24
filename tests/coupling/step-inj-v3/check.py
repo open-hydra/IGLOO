@@ -40,6 +40,10 @@ rewritten 400), NoDrag, NoHeat, dt = 1e-4; a refusal is read_population's: stepd
   V16 the slots a refused read does not reach are free (stepdrive readstate <pop> <pop2>): v3.bin read whole, then
       v3.bin with group 1's lastID 8 cut after its slot 4, refused ('ends before its last slot'): BASE 8 and
       LIVE 4 4 (slots 1-4 in flight, the largest ID 4, not above the base)
+  V17 v1.bin (version 1, no parcel) with group 1's lastID -5: refused, 'material A group 1 has a negative largest ID
+      given: -5', no step
+  V18 v3.bin with its sections word 5 (bit 4 set beside the sites' 1): refused, 'holds the sections word 5: bits
+      other than 1 (sites) and 2 (wall window) are unknown', no step
   V19 v3.bin with site 1's release count 2147483647 (the largest default integer; its next ID 8589934589 fits
       int64), 50 steps of deck J: the run stops, 'material A group 1, injection site 1 has released 2147483647
       parcels, the most its release count holds'
@@ -364,7 +368,33 @@ def stopped(tag, deck, pop, text, want_ids=None):
         print("  %s: stopped (...%s), release IDs %r" % (tag, text[-60:], ids))
 
 
+if v1:
+    try:
+        name = st.decode_pop(v1)[2][0][0]
+        o = 8 + 4 + 8 + 4 + 4 + len(name) + 4
+        b = bytearray(open(v1, "rb").read())
+        struct.pack_into("<i", b, o, -5)
+        neg1 = os.path.join(OUT, "v17-last.bin")
+        open(neg1, "wb").write(bytes(b))
+        got = st.decode_pop(neg1)[2][0][1][0]
+        if got[0] != -5 or got[1]:
+            fails.append("V17: the patched file holds lastID %r and %d slots, not -5 and none" % (got[0], len(got[1])))
+            neg1 = None
+    except (OSError, ValueError, IndexError, struct.error) as e:
+        fails.append("V17: v1.bin holds no lastID to patch (%s)" % e)
+        neg1 = None
+    if neg1:
+        refused("v17-last-neg", deckJ, neg1, "material A group 1 has a negative largest ID given: -5")
 if v3 and st.decode_pop(v3)[0] == 4:
+    b = bytearray(open(v3, "rb").read())
+    if struct.unpack_from("<i", b, 24)[0] != 1:
+        fails.append("V18: v3.bin's sections word is %d, not 1" % struct.unpack_from("<i", b, 24)[0])
+    else:
+        struct.pack_into("<i", b, 24, 5)
+        word = os.path.join(OUT, "v18-word.bin")
+        open(word, "wb").write(bytes(b))
+        refused("v18-word", deckJ, word, "holds the sections word 5: bits other than 1 (sites) and 2 (wall window) "
+                "are unknown")
     top = patched("v19-count", v3, "nReleased", 2 ** 31 - 1, 0)
     if top:
         stopped("v19-count", deckJ, top, "material A group 1, injection site 1 has released 2147483647 parcels, the "
