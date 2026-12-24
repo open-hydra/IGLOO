@@ -26,6 +26,8 @@ START or STEP line, no output file). The patched files are V1's `v3.bin` with va
 | V14 | `stepdrive readstate`, its `BASE` line: the base 5 from a file read whole; 16, the group's last ID given as the refused read leaves it, from the same file with site 4's count 1, refused by the section's last check (parcel 13 = 5 + 4 + 4 × 1) |
 | V15 | group 1's last ID given 15 with parcel 16 in flight (every other check passes): `parcel 16 of A holds an ID above its group's largest ID given, 15`, no step |
 | V16 | `stepdrive readstate v3.bin <cut>`, its `BASE` and `LIVE` lines: v3.bin read whole, then the same file with group 1's last ID given 8, cut after its slot 4, refused (`ends before its last slot`): BASE 8, LIVE 4 4 (slots 1-4 in flight, the largest ID 4, not above the base) |
+| V19 | v3.bin with site 1's release count 2147483647 (the largest default integer, the population file's 32 bits; its next ID 8589934589 fits int64), 50 steps of deck J: the run stops, `material A group 1, injection site 1 has released 2147483647 parcels, the most its release count holds` |
+| V20 | k1.bin (2 sites) with group 1's last ID given and ID base 2^63 - 2 and both release counts 0, 50 steps of deck K1: site 1 may release 2^63 - 1, site 2's ID would pass it, so the run stops with the 64-bit limit's text and every release ID is in (2^63 - 2, 2^63 - 1] |
 
 Version 1 and 2 files without injection keep their gates (`step-restart`, `step-wall-restart`).
 

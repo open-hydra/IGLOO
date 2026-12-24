@@ -40,6 +40,12 @@ rewritten 400), NoDrag, NoHeat, dt = 1e-4; a refusal is read_population's: stepd
   V16 the slots a refused read does not reach are free (stepdrive readstate <pop> <pop2>): v3.bin read whole, then
       v3.bin with group 1's lastID 8 cut after its slot 4, refused ('ends before its last slot'): BASE 8 and
       LIVE 4 4 (slots 1-4 in flight, the largest ID 4, not above the base)
+  V19 v3.bin with site 1's release count 2147483647 (the largest default integer; its next ID 8589934589 fits
+      int64), 50 steps of deck J: the run stops, 'material A group 1, injection site 1 has released 2147483647
+      parcels, the most its release count holds'
+  V20 k1.bin (2 sites) with group 1's lastID and ID base 2**63 - 2 and both counts 0, 50 steps of deck K1: site 1
+      may release 2**63 - 1, site 2's ID would pass it: the run stops with the 64-bit limit's text, every release
+      ID in (2**63 - 2, 2**63 - 1]
 Usage: check.py <stepdrive>"""
 import math
 import os
@@ -340,6 +346,38 @@ if v3 and st.decode_pop(v3)[0] == 4:
                          "not reach free, the largest ID in flight not above the base)" % (base, live))
         else:
             print("  v16: refused after slot 4, the ID base 8, 4 slots in flight, the largest ID 4")
+
+def stopped(tag, deck, pop, text, want_ids=None):
+    """50 steps of deck from pop: the run stops (error-stop code) with text in stderr; want_ids(ID) True for every
+    release of injection-A.bin."""
+    dd = it.write_case(os.path.join(OUT, tag), deck, tag)
+    shutil.copy(pop, os.path.join(dd, "OUTPUT", "in.bin"))
+    rc, out, err, log = it.leg(drv, dd, ["run", 3, 1e-4, 50, "OUTPUT/x.bin", "OUTPUT/in.bin"], tag, threads=1,
+                               expect_rc=None)
+    f = os.path.join(dd, "OUTPUT", "injection-A.bin")
+    ids = [r["ID"] for r in it.rows(f)] if os.path.isfile(f) else []
+    bad = [i for i in ids if want_ids is not None and not want_ids(i)]
+    if rc != it.STOP_RC or text not in err or bad:
+        fails.append("%s: rc %d (expected %d), %r %s in stderr, release IDs out of range %r" %
+                     (tag, rc, it.STOP_RC, text, "found" if text in err else "NOT found", bad[:4]))
+    else:
+        print("  %s: stopped (...%s), release IDs %r" % (tag, text[-60:], ids))
+
+
+if v3 and st.decode_pop(v3)[0] == 4:
+    top = patched("v19-count", v3, "nReleased", 2 ** 31 - 1, 0)
+    if top:
+        stopped("v19-count", deckJ, top, "material A group 1, injection site 1 has released 2147483647 parcels, the "
+                "most its release count holds")
+if k1 and v3 and st.decode_pop(v3)[0] == 4 and st.decode_pop(k1)[0] == 4:
+    TOP = 2 ** 63 - 1
+    w = last_patched("v20-last", k1, TOP - 1)
+    w = patched("v20-base", w, "base", TOP - 1) if w else None
+    w = patched("v20-c1", w, "nReleased", 0, 0) if w else None
+    w = patched("v20-c2", w, "nReleased", 0, 1) if w else None
+    if w:
+        stopped("v20-top", deckK1, w, "material A group 1 has released parcel IDs up to the largest one, "
+                "9223372036854775807 (parcel IDs are 64-bit integers)", lambda i: TOP - 2 < i <= TOP)
 
 it.finish(fails, "step-inj-v3", "version 4 refused by other sites, by values out of range, by an ID base that "
           "would repeat an ID and by a parcel above its group's last ID, nothing of a refused section applied, "

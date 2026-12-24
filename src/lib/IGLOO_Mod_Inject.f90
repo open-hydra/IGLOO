@@ -281,6 +281,13 @@ contains
       !> the cell rule: the k-th release of site s of S is idBase + s + S k (no other site's releases enter it); the
       !  release that would pass the largest 64-bit integer stops the run
       s8 = int(s, I8); nS = int(size(gr%site), I8)
+      !> a site's release count is a default integer (32 bits in the population file): no release past its largest
+      if (gr%site(s)%nReleased >= huge(gr%site(s)%nReleased)) then
+        write(msg, '(A,I0,A,I0,A,I0,A)') 'IGLOO: time-accurate injection: material '//trim(mat%matName)//' group ', &
+          gr%gID, ', injection site ', s, ' has released ', huge(gr%site(s)%nReleased), &
+          ' parcels, the most its release count holds'
+        call stop_text(trim(msg))
+      endif
       if (gr%idBase > huge(1_I8) - s8 .or. int(gr%site(s)%nReleased, I8) > (huge(1_I8) - gr%idBase - s8)/nS) then
         write(msg, '(A,I0,A,I0,A)') 'IGLOO: time-accurate injection: material '//trim(mat%matName)//' group ', gr%gID, &
           ' has released parcel IDs up to the largest one, ', huge(1_I8), ' (parcel IDs are 64-bit integers)'
