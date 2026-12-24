@@ -36,8 +36,10 @@ segments at the sector planes and mirrors at the facet crossed. What a stage han
 plane at the stage's state, and `parcel_totals` sums the parcels' momenta turned to the meridian plane (axial, radial,
 azimuthal). The offer compares a parcel's velocity with its cell's gas velocity turned to its azimuth. A parcel of a
 text population file outside the sector is turned into it at the read, with one notice per file; a binary slot
-outside it is refused. Verified by the cases `step-wedge`, `step-wedge-spin`, `step-wedge-offer`, `step-wedge-pop`
-and `step-wedge-wall`.
+outside it is refused. On a wedge inlet the sites and their points are the steady pinning's, in the meridian plane;
+a site's rate is that of its face cell, the sector's share, and the chord of its residence time lies in the meridian
+plane (the k-faces ignored). Verified by the cases `step-wedge`, `step-wedge-spin`, `step-wedge-offer`,
+`step-wedge-pop`, `step-wedge-wall` and `step-inj-wedge`.
 
 ## Walls and outflows
 
