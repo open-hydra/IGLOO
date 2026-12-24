@@ -49,7 +49,7 @@ k-faces ignored). Verified by the cases `step-wedge`, `step-wedge-spin`, `step-w
 The parcel leaves the domain. Its exit position, speed, impact angle, cell face area and the face's code (`bc`) are recorded in `outloc-<mat>.dat`.
 
 !!! note "Default is wall/outflow"
-    Any code that is not in the [table of codes](../boundary-conditions.md#boundary-codes) (e.g. 0, 404–407, 420) is treated as a wall or outflow: the particle is removed from the domain at the crossing point. Code `103` (a connection between blocks of different phases) and `104` (a chimera face between blocks of different phases) are header only in a dispersed-phase file, so a particle leaves the domain there.
+    Any code that is not in the [table of codes](../boundary-conditions.md#boundary-codes) (e.g. 0, 404–407, 420) is treated as a wall or outflow: the particle is removed from the domain at the crossing point. A steady run that pins parcels at its faces refuses the codes 404–410, 412, 414–420, 501 and 502 at set-up, and a time-accurate run that injects refuses them too ([Inlets](inlets.md)). Code `103` (a connection between blocks of different phases) and `104` (a chimera face between blocks of different phases) are header only in a dispersed-phase file, so a particle leaves the domain there.
 
 !!! note "Walls that erode"
     With `[IGLOO-Erosion]` the parcels that leave through a **301**, **104** or partner-less **103** cell erode

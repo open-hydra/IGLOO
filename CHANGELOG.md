@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so
   no parcel was ever born. The call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no
   birth`).
+- A steady run that pins parcels at its faces, on a boundary file with a code that carries no inlet payload (404-410,
+  412, 414-420, 501, 502), crashed at set-up: the pinning read inlet columns those cells do not have. The set-up
+  stops, the code, block and face named (`IGLOO: a steady run injects through codes 401-403, 411 and 413 only: ...`).
 
 ## [2.3.0] - 2026-12-24
 

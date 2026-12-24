@@ -42,6 +42,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`hop_crossing/`](hop_crossing/INFO.md) | `test_hop_crossing` | A reflection's crossing from the step's two end states |
 | [`host_assoc/`](host_assoc/INFO.md) | `test_host_assoc` | Internal procedures address the main program's arrays |
 | [`ini_pipeline/`](ini_pipeline/INFO.md) | `test_ini_pipeline` | INI → module variables |
+| [`inlet_census/`](inlet_census/INFO.md) | `test_inlet_census` | The codes an inlet census counts and refuses, and the first refused cell |
 | [`material_constants/`](material_constants/INFO.md) | `test_material_constants` | The constants of the materials and their models |
 | [`mollify_blocks/`](mollify_blocks/INFO.md) | `test_mollify_blocks` | The field mollifier across 101 block interfaces, 201 periodic faces and chimera faces; the chimera overlap mirror |
 | [`pin_grid/`](pin_grid/INFO.md) | `test_pin_grid` | The bucket grid of the 3D injection placement |
@@ -73,6 +74,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`coupled-body/`](coupled-body/INFO.md) | Euler + source + body-force combined output path |
 | [`db-2daxi/`](db-2daxi/INFO.md) | 2Daxi wedge + DB injection + euler output |
 | [`db-injection/`](db-injection/INFO.md) | Assigned-position injection |
+| [`db-code-404/`](db-code-404/INFO.md) | Assigned positions run on a code without an inlet payload |
 | [`db-varrho/`](db-varrho/INFO.md) | Database streams sized at their injection cell's gas |
 | [`db-varrho-ord2/`](db-varrho-ord2/INFO.md) | Database streams sized at their injection gas under gas-order 2 |
 | [`exit-census/`](exit-census/INFO.md) | Every parcel whose integration stops leaves one exit record |
@@ -137,3 +139,4 @@ adding a test) are in [`../README.md`](../README.md).
 | [`wedge-fold/`](wedge-fold/INFO.md) | The axisymmetric 200-face FOLD with a swirling parcel |
 | [`wedge-tiny/`](wedge-tiny/INFO.md) | A single-layer sector of 5e-7 rad is a planar single layer |
 | [`zero-group-line/`](zero-group-line/INFO.md) | An unnamed 0-group material line is inert and named in the log |
+| [`zero-group-code-404/`](zero-group-code-404/INFO.md) | Only 0-group lines: a code without an inlet payload runs |
