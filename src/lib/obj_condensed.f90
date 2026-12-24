@@ -212,10 +212,13 @@ contains
   !> The ID of the o-th child (1..CHILD_RADIX) of the parcel with ID `parent` in a group of n0 pinned parcels:
   !  generation g's parents P in (B(g), B(g+1)] give B(g+1) + (P - B(g) - 1) CHILD_RADIX + o, with B(0) = 0 and
   !  B(g+1) = B(g) + n0 CHILD_RADIX**g. Unique in the group, ascending in (generation, parent, o), local to the parent.
+  !  A group without pinned parcels has no band: -1, never an ID.
   pure function childID(n0, parent, o) result(id)
     integer,     intent(in) :: n0, o
     integer(I8), intent(in) :: parent
     integer(I8) :: id, lo, hi, s
+    id = -1_I8
+    if (n0 < 1) return
     lo = 0_I8; s = int(n0, I8); hi = s
     do while (parent > hi)
       lo = hi; s = s*int(CHILD_RADIX, I8); hi = hi + s

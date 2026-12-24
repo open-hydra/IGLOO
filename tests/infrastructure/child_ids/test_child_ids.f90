@@ -1,5 +1,6 @@
 !> The child-ID rule (IGLOO_data_phases childID, childGen, childGenCap) against its closed form (tests/tools/child_ids.py):
-!  the band starts of n0 = 25, the generation of the band edges, the deepest generation within int64.
+!  the band starts of n0 = 25, the generation of the band edges, the deepest generation within int64, no band for
+!  a group without pinned parcels.
 program test_child_ids
   use, intrinsic :: iso_fortran_env, only: I8 => int64
   use IGLOO_data_phases, only: childID, childGen, childGenCap
@@ -14,6 +15,8 @@ program test_child_ids
   call ck(childID(25, 25026_I8, 1)      == 25025026_I8, 'childID(25, 25026, 1) = 25025026')
   call ck(childID(1, 1_I8, 1)           == 2_I8,        'childID(1, 1, 1) = 2')
   call ck(childID(8998, 8998_I8, 1000)  == 9006998_I8,  'childID(8998, 8998, 1000) = 9006998')
+  call ck(childID(0, 1_I8, 1) == -1_I8 .and. childID(0, 7_I8, 3) == -1_I8 .and. childID(-2, 1_I8, 1) == -1_I8, &
+          'childID of a group without pinned parcels (n0 = 0, -2) = -1, never an ID')
   call ck(childGen(25, 25_I8) == 0 .and. childGen(25, 26_I8) == 1 .and. childGen(25, 25025_I8) == 1 .and. &
           childGen(25, 25026_I8) == 2 .and. childGen(25, 25025025_I8) == 2 .and. childGen(25, 25025026_I8) == 3 .and. &
           childGen(25, 25025025025_I8) == 3 .and. childGen(25, 25025025026_I8) == 4, 'childGen at the band edges of n0 = 25')
