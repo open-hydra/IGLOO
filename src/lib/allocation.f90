@@ -15,7 +15,7 @@ contains
   !> Allocates the geometry, gas, source and euler blocks from the ORION data: node extraction,
   !  wedge detection, dual node cloud (ord2), metrics and bounding boxes.
   subroutine allocate_blocks(orion,material,geoblock,solblock,srcblock,eulblock,srcSwitch,eulSwitch)
-    use IGLOO_variables,   only: nb, ord2, mesh2D, axisym, delthe, axisDir, refDir, sectorNorm
+    use IGLOO_variables,   only: nb, ord2, mesh2D, axisym, delthe, axisDir, refDir, sectorNorm, wedgeTurnCap, pi
     use IGLOO_VectorModule, only: cross
     use IGLOO_data_block,  only: obj_block, obj_flowblock, obj_sourceblock, obj_eulerblock
     use IGLOO_data_phases, only: obj_material
@@ -122,6 +122,7 @@ contains
         endif
         if (axisym) then
           write(*,'(A,F12.8,A)') '     - Axisymmetric wedge: delthe = ', delthe, ' rad'
+          wedgeTurnCap = ceiling(pi/abs(delthe)) + 1
           !> Refuse a sector not centred on refDir (k-planes must sit at -+delthe/2).
           if (abs(th0 + th1) > 1.e-3_R8*abs(delthe)) then
             write(*,'(A,2F12.8)') '  [ERROR] axisym: the wedge k-planes sit at azimuths ', th0, th1

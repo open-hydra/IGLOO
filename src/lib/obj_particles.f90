@@ -160,6 +160,13 @@ module IGLOO_particles
 
 contains
 
+  !> Whether q lies past a wedge k-plane by more than sectorTol (false off a wedge).
+  pure logical function outOfSector(q)
+    real(R8), intent(in) :: q(3)
+    outOfSector = axisym .and. (dot_product(q, sectorNorm(:,1)) > sectorTol .or. &
+                                dot_product(q, sectorNorm(:,2)) > sectorTol)
+  end function outOfSector
+
   !> Particle mass from density and diameter.
   subroutine computeMass(self,rhoTab)
     implicit none
@@ -831,7 +838,8 @@ contains
   !> Relocates the particle after a cell crossing: the connected cell of a connected block face,
   !  the cell search, then boundary handling (periodic transport, BC definitions) with a flip-flop
   !  cycle breaker.
-  subroutine updateCell(self,block,lookGas,reflected,wrapped,mirror,plane)
+  subroutine updateCell(self,block,lookGas,reflected,wrapped,mirror,plane,shift,turned)
+    use IGLOO_VectorModule, only: rotateVector
     implicit none
     class(obj_particle), intent(inout) :: self
     class(obj_block),    intent(in)    :: block(nb)
@@ -840,11 +848,17 @@ contains
     logical, optional,   intent(out)   :: wrapped     !> this relocation transported the particle through a 201 face
     logical, optional,   intent(in)    :: mirror      !> a reflection takes the mirror image of the end state (bcDef)
     real(R8), optional,  intent(out)   :: plane(6)    !> mirror: a point of the plane and its unit normal, else 0
+    real(R8), optional,  intent(out)   :: shift(3)    !> the sum of this relocation's 201 transports, else 0
+    real(R8), optional,  intent(out)   :: turned      !> wedge: the chord followed through the faces in order, turned with
+                                                      !  its start at each wedge face; the sum of the turns, else 0
     real(R8), dimension(3) :: psave, p, v, pold, vold, intersectionPoint, vh, nm, tr
     real(R8)     :: vertices(3,8)
     real(R8)     :: told, s, d2   !> the chord's start time; a crossing's fraction of the chord; the chord's length squared
     integer      :: b, f, m, n, prevTry(4,2), ind(4), iold(4), loc(3), nWalk, walkCap
     logical      :: found, retry, noBC, gasGeo, refl, wrp, mirrorOn, adv
+    real(R8)     :: p0(3), v0(3), az, rt
+    integer      :: nTurn, iw(4), fIn
+    logical      :: faceOrd, turnedNow, entered
 
     gasGeo = .false.   !> no declaration initializer: it would imply SAVE
     if (present(lookGas)) gasGeo = lookGas
@@ -853,6 +867,10 @@ contains
     if (present(reflected)) reflected = .false.
     if (present(wrapped)) wrapped = .false.
     if (present(plane)) plane = 0._R8
+    if (present(shift)) shift = 0._R8
+    faceOrd = present(turned) .and. axisym
+    if (present(turned)) turned = 0._R8
+    nTurn = 0; fIn = 0; turnedNow = .false.; entered = .false.
 
     if (.not.gasGeo) then
       if (self%connectedExit(block, wrapped=wrp) == 1) then
@@ -860,12 +878,14 @@ contains
         return
       endif
     endif
+    if (.not. (faceOrd .and. outOfSector(self%stateVar(1:3)))) then
     if (self%findParticle(block)) then
       if (self%iold(1) > 0 .and. self%i(1) /= self%iold(1)) then
         !$OMP ATOMIC
         nSweepHit = nSweepHit + 1
       endif
       return
+    endif
     endif
 
     !> Check over boundaries 
@@ -892,7 +912,25 @@ contains
       call blk%getVertices(iold(2:4),vertices)
       call checkBoundary(blk,vertices,p,pold,vold,iold(2),iold(3),iold(4), &
                         intersectionPoint,f,m,n,noBC,found)
-      if (.not.(gasGeo.or.noBC)) then
+      !> a turned chord whose start lies outside the face it was turned onto (a sector plane of the mesh off the exact
+      !  one) enters the cell through it: on from that crossing, velocity and time there
+      entered = .false.
+      if (fIn > 0) then
+        if (.not. noBC .and. found .and. f == fIn) then
+          tr = intersectionPoint
+          if (norm2(p - tr) > minDist) tr = tr + minDist*(p - tr)/norm2(p - tr)
+          d2 = dot_product(p - pold, p - pold)
+          s = 0._R8
+          if (d2 > 0._R8) s = max(0._R8, min(1._R8, dot_product(tr - pold, p - pold)/d2))
+          vold = vold + s*(v - vold)
+          told = told + s*(self%time - told)
+          pold = tr
+          entered = .true.; f = 0
+        endif
+        fIn = 0
+      endif
+      turnedNow = .false.
+      if (.not.(gasGeo.or.noBC.or.entered)) then
         if (blk%face(f)%cell(m,n)%bcdef == 201) then
           !> Periodic: transport to the partner face and relocate; when no cell of the partner block holds p, the
           !  chord, transported, goes on from its crossing (below)
@@ -900,13 +938,18 @@ contains
           call periodicTransport(block, blk%face(f)%cell(m,n), p, iold)
           tr = p - tr
           if (present(wrapped)) wrapped = .true.
-          if (searchInBlock(block(iold(1)), p, iold(2:4), 0, .false., pold, vold, loc)) then
+          if (present(shift)) shift = shift + tr
+          adv = .false.
+          if (.not. (faceOrd .and. outOfSector(p))) adv = searchInBlock(block(iold(1)), p, iold(2:4), 0, .false., pold, &
+                                                                        vold, loc)
+          if (adv) then
             iold = [iold(1), loc]
             ind = iold; retry = .false.
           else
             pold = pold + tr; intersectionPoint = intersectionPoint + tr
           endif
         else
+          p0 = p; v0 = v; iw = iold
           call bcDef(blk%face(f)%cell(m,n),vertices,pold,vold,  &
                       intersectionPoint,f,self%d,p,v,self%time,told,iold, &
                       self%angle,self%Af,found,self%gone,retry,refl,vHit=vh,mirror=mirror,mirrorNormal=nm)
@@ -914,6 +957,31 @@ contains
           if (present(plane) .and. refl .and. mirrorOn) plane = [blk%face(f)%cell(m,n)%center, nm]
           if (refl .and. cornerOn .and. .not. self%gone .and. .not. mirrorOn) &
             call cornerClear(blk, iold(2:4), f, vertices, p, self%d)
+          !> face order on a wedge: past a wedge face the rest of the chord, its start the crossing set back inside
+          !  (velocity and time there), turned with the end (bcDef) by the sector; the walk goes on in the same cell
+          if (faceOrd .and. .not. (refl .or. self%gone) .and. blk%face(f)%cell(m,n)%bcdef == 200) then
+            az = faceAzimuth(vertices, f, blk%face(f)%cell(m,n)%normal)
+            if (.not. (abs(az) < huge(1._R8)) .or. (abs(az) > wedgeAzimTol .and. .not. found)) then
+              self%lost = .true.; retry = .false.
+            elseif (abs(az) > wedgeAzimTol) then
+              rt = -sign(abs(delthe), az)
+              nTurn = nTurn + 1
+              turned = turned + rt
+              tr = intersectionPoint
+              if (norm2(p0 - tr) > minDist) tr = tr + minDist*(p0 - tr)/norm2(p0 - tr)
+              d2 = dot_product(p0 - pold, p0 - pold)
+              s = 0._R8
+              if (d2 > 0._R8) s = max(0._R8, min(1._R8, dot_product(tr - pold, p0 - pold)/d2))
+              vold = rotateVector(vold + s*(v0 - vold), axisDir, rt)
+              told = told + s*(self%time - told)
+              pold = rotateVector(tr, axisDir, rt)
+              retry = .true.; turnedNow = .true.; fIn = 11 - f; f = 0; iold = iw
+              !> past wedgeTurnCap turns (a straight chord sweeps less than pi) no cell holds p: lost
+              if (nTurn > wedgeTurnCap) then
+                self%lost = .true.; retry = .false.; turnedNow = .false.
+              endif
+            endif
+          endif
           if (self%gone) then
             self%exitCode = blk%face(f)%cell(m,n)%bcdef
             self%exitCell = [b, f, m, n]
@@ -929,24 +997,29 @@ contains
       !> past a face between two cells or a connection: the chord goes on from its crossing, set back into the next cell,
       !  its velocity and time interpolated there; the walk ends in a cell that holds p. A chord that went on cannot
       !  cycle (its start moves towards p): a cell met again (a periodic wrap) is no flip-flop, the cap ends it
-      adv = .false.
-      if (retry .and. .not. gasGeo) then
+      adv = turnedNow .or. entered
+      if (turnedNow) then
+        if (isPointInsideCell(p, vertices, mesh2D) .and. .not. outOfSector(p)) then
+          ind = iold; retry = .false.
+        endif
+      elseif (retry .and. .not. (gasGeo .or. entered)) then
         d2 = dot_product(p - pold, p - pold)
         s = -1._R8
         if (found .and. d2 > minDist**2) s = dot_product(intersectionPoint - pold, p - pold)/d2
         if (s > 0._R8 .and. s < 1._R8) then
+          if (faceOrd) s = min(1._R8, s + minDist/sqrt(d2))   !> the set-back start's velocity and time
           vold = vold + s*(v - vold)
           told = told + s*(self%time - told)
           pold = intersectionPoint + minDist*(p - pold)/sqrt(d2)
           adv = .true.
         endif
         call block(iold(1))%getVertices(iold(2:4), vertices)
-        if (isPointInsideCell(p, vertices, mesh2D)) then
+        if (isPointInsideCell(p, vertices, mesh2D) .and. .not. (faceOrd .and. outOfSector(p))) then
           ind = iold; retry = .false.
         endif
       endif
       if (retry) then
-        nWalk = nWalk + 1
+        if (.not. (turnedNow .or. entered)) nWalk = nWalk + 1   !> a turn and its entry: the turn bound's
         if ((all(iold==prevTry(:,1)) .and. .not. adv) .or. nWalk > walkCap) then
           !> Flip-flop cycle, or a walk past its cap: no cell owns p; flag the particle lost.
           self%lost = .true.

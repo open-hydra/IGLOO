@@ -349,16 +349,18 @@ contains
 
   !> Axisymmetric per-step fold: rotate position and velocity back into the wedge sector about
   !  axisDir by -nint(theta/delthe)*delthe, then assert the state is inside the sector.
-  subroutine axisymFold(stateVar, nSect)
+  subroutine axisymFold(stateVar, nSect, rotation)
     use IGLOO_variables, only: axisym, delthe, axisDir, refDir
     use IGLOO_Mod_MPI,   only: mpi_size_, region_fail
     implicit none
     real(R8), intent(inout) :: stateVar(:)
     integer, optional, intent(out) :: nSect   !> sectors rotated (0 = no fold)
+    real(R8), optional, intent(out) :: rotation   !> the angle turned about axisDir [rad] (0 = no fold)
     real(R8) :: theta, rot, binormal(3), d
     integer  :: n
 
     if (present(nSect)) nSect = 0
+    if (present(rotation)) rotation = 0._R8
     if (.not.axisym) return
     binormal = cross(axisDir, refDir)
     d     = abs(delthe)             !> symmetric band about theta = 0
@@ -367,6 +369,7 @@ contains
     if (present(nSect)) nSect = abs(n)
     if (n == 0) return
     rot = -real(n,R8)*d
+    if (present(rotation)) rotation = rot
     stateVar(1:3) = rotateVector(stateVar(1:3), axisDir, rot)
     stateVar(4:6) = rotateVector(stateVar(4:6), axisDir, rot)
     theta = atan2(dot_product(stateVar(1:3), binormal), dot_product(stateVar(1:3), refDir))

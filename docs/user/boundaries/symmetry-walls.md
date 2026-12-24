@@ -18,6 +18,27 @@ On axisymmetric (`bcdef` 200) meshes the point-in-cell test carries the azimuth 
 
 On such a wedge the gas and the deposited fields live in the **meridian plane**, while the particle's state is Cartesian at its own azimuth $\theta$. IGLOO keeps the two frames consistent in both directions: the gas is evaluated at the particle's $(x, r)$ and its velocity rotated to $\theta$ before it enters the ODE, and every vector the particle deposits — the momentum source $\dot m\,(v_\mathrm{in} - v_\mathrm{out})$ per segment and the eulerian moments $\int v\,|v|\,dt$ — is rotated by $-\theta$ about the axis first, so `source.tec` and `euler<fam>.tec` carry (axial, radial, azimuthal) components in every cell. Both are the identity on the meridian plane ($z = 0$). All of this takes the azimuth origin as the **sector centre** — k-planes at $\mp\Delta\theta/2$, the layout MOSE/ATLAS write — and a wedge laid out otherwise (say $[0, \Delta\theta]$) is refused at mesh import rather than run with every vector rotated by $\Delta\theta/2$. The fold, the sampling and the meridian-frame deposits are verified by the `swirl-wedge`, `swirl-wedge-deposit` and `swirl-wedge-spin` cases ([Geometry & Boundaries](../../vv/geometry.md#swirl-wedge)); the off-centre refusal by `infrastructure/refusals/wedge-offcentre`.
 
+In a time-accurate run ([Time-accurate runs](../configure/numerics.md#time-accurate-runs)) a step is not cut at the
+sector planes: the step's chord, and the ray of a stage's lookup, are followed through the faces in the order the chord
+meets them, in the sector and its rotated images. At a k-plane the rest of the chord, its start the crossing (set back
+$10^{-12}$ m inside) and its end, with both velocities, is turned by one sector and the walk goes on in the same cell,
+entered through the other k-plane; at a wall off the axis plane the image is taken at the facet the chord meets and the
+chord goes on from the plane; at an exit the record's point and angle, the velocity the erosion takes and the cell it
+books are those of the crossing the walk meets. The end therefore lies in the sector when the walk ends, its momentum
+turned with it; the stage's rates are turned back through the lookup's mirrors and turns to the parcel's own azimuth. A
+straight chord sweeps less than $\pi$ of azimuth, so between two mirrors the walk crosses at most $\lceil
+\pi/\Delta\theta \rceil + 1$ k-planes (the bound, set at the mesh import; these crossings and the
+entries after them are outside the walk's face cap); past it, or past three mirrors, the parcel
+ends lost (bc 0 in the exit records, counted in the step's warning), and a lookup past it, or past two mirrors, takes
+the crossing point in the cell at the face ([The end of a
+step](../../theory/numerics/time/shared-step.md#the-end-of-a-step)). This is the steady path's order, which ends its
+segments at the sector planes and mirrors at the facet crossed. What a stage hands the gas is turned to the meridian
+plane at the stage's state, and `parcel_totals` sums the parcels' momenta turned to the meridian plane (axial, radial,
+azimuthal). The offer compares a parcel's velocity with its cell's gas velocity turned to its azimuth. A parcel of a
+text population file outside the sector is turned into it at the read, with one notice per file; a binary slot
+outside it is refused. Verified by the cases `step-wedge`, `step-wedge-spin`, `step-wedge-offer`, `step-wedge-pop`
+and `step-wedge-wall`.
+
 ## Walls and outflows
 
 The parcel leaves the domain. Its exit position, speed, impact angle, cell face area and the face's code (`bc`) are recorded in `outloc-<mat>.dat`.

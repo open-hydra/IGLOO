@@ -781,8 +781,10 @@ contains
 
 
   !> The parcels in flight of material m: mass [kg], momentum [kg m/s], energy M (h + |v|^2/2) [J] on IGLOO's datum
-  !  (the conserved set); serial, in slot order.
+  !  (the conserved set; on a wedge each momentum turned to the meridian plane: axial, radial, azimuthal); serial, in
+  !  slot order.
   subroutine parcel_totals(igloo, m, mass, momentum, energy)
+    use Lib_Equations, only: toMeridian
     type(obj_IGLOO), intent(in)  :: igloo
     integer,         intent(in)  :: m
     real(R8),        intent(out) :: mass, momentum(3), energy
@@ -795,7 +797,7 @@ contains
       do ip = 1, gr%nactive
         if (gr%particle(ip)%time < 0._R8) cycle
         mass     = mass     + gr%particle(ip)%mdot
-        momentum = momentum + gr%particle(ip)%taU(4:6)
+        momentum = momentum + toMeridian(gr%particle(ip)%taU(4:6), gr%particle(ip)%taU(1:3))
         energy   = energy   + gr%particle(ip)%taU(7)
       enddo
       end associate
@@ -859,7 +861,9 @@ contains
   subroutine stageParcel(part, c, dt, k, geoblock, gasblock, source, hTab, rhoTab, epsTab)
     use IGLOO_particles,      only: obj_particle
     use IGLOO_data_block,     only: obj_block, obj_flowblock, obj_sourceblock
-    use IGLOO_variables,      only: ord2, mesh2D
+    use IGLOO_variables,      only: ord2, mesh2D, axisDir
+    use IGLOO_VectorModule,   only: rotateVector
+    use Lib_Equations,        only: toMeridian
     use IGLOO_Mod_Population, only: primFromCons
     use IGLOO_Mod_MPI,        only: region_fail
     use Lib_RHS,              only: rhsStandard, packAuxVars, nauxvar, nauxstate, ind_sxi
@@ -873,7 +877,8 @@ contains
     real(R8), intent(in), optional       :: epsTab(:)
     real(R8), allocatable :: gas(:,:), gasVert(:,:)
     real(R8) :: aux(max(1, nauxvar)), auxst(max(1, nauxstate)), gasS(NG), Z(7), F(7)
-    real(R8) :: M, x(3), P(3), E, v(3), xl(3), vl(3), a(3), aL(3), dh, RP(3), RE, nrm(3, MAX_ROUNDS)
+    real(R8) :: M, x(3), P(3), E, v(3), xl(3), vl(3), a(3), aL(3), dh, RP(3), RE, nrm(3, 2*MAX_ROUNDS)
+    real(R8) :: aM(3), rot(2*MAX_ROUNDS)
     integer  :: cell(4), dual(3), nNodes, nMir, r, b, s
     character(len=160) :: msg
 
@@ -884,9 +889,9 @@ contains
     Z(7) = part%stateVar(7)
     !> the cell whose gas the stage state sees (stage 1: the step-start state, inside part%i)
     if (k == 1) then
-      cell = part%i; xl = x; vl = v; nMir = 0
+      cell = part%i; xl = x; vl = v; nMir = 0; rot = 0._R8
     else
-      call locateStage(geoblock, part%i, part%taU0(1:3), x, v, cell, xl, vl, nMir, nrm)
+      call locateStage(geoblock, part%i, part%taU0(1:3), x, v, cell, xl, vl, nMir, nrm, rot)
     endif
     b = cell(1)
     nNodes = 1
@@ -923,17 +928,23 @@ contains
     aL = F(4:6)
     dh = F(7)
     if (.not. part%varCp) dh = part%cp*F(7)
-    !> back from the mirror images to the parcel's own frame
+    !> back through the lookup's mirror images and wedge turns to the parcel's own frame
     a = aL
     do r = nMir, 1, -1
-      a = a - 2._R8*dot_product(a, nrm(:, r))*nrm(:, r)
+      if (rot(r) /= 0._R8) then
+        a = rotateVector(a, axisDir, -rot(r))
+      else
+        a = a - 2._R8*dot_product(a, nrm(:, r))*nrm(:, r)
+      endif
     enddo
     RP = M*a
     RE = M*(dh + dot_product(v, a))
-    !> what the parcel loses, as rates, in the cell (dual cell at gas order 2) of the lookup state
+    !> what the parcel loses, as rates, in the cell (dual cell at gas order 2) of the lookup state, in its meridian frame,
+    !  the share rounded before the update
+    aM = M*toMeridian(aL, xl)
     do s = 1, 3
       !$OMP ATOMIC UPDATE
-      source(b)%sourceMom(s, dual(1), dual(2), dual(3)) = source(b)%sourceMom(s, dual(1), dual(2), dual(3)) - M*aL(s)
+      source(b)%sourceMom(s, dual(1), dual(2), dual(3)) = source(b)%sourceMom(s, dual(1), dual(2), dual(3)) - aM(s)
     enddo
     !$OMP ATOMIC UPDATE
     source(b)%sourceEn(dual(1), dual(2), dual(3)) = source(b)%sourceEn(dual(1), dual(2), dual(3)) - RE
@@ -964,41 +975,54 @@ contains
   end function dualCellOf
 
 
-  !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes: xs inside the
-  !  domain; past a connection (101, 103) or a periodic face (201) its place in the partner cell; past a symmetry
-  !  plane (300, a 200 that is not a wedge face) its mirror image, the plane normals in nrm(:, 1:nMir); past any other
-  !  face the crossing point in the boundary cell. The walk starts at the step-start cell c0 and position x0; past a face
-  !  between two cells its ray goes on from the crossing (goOn).
-  !  Changes nothing.
-  subroutine locateStage(geoblock, c0, x0, xs, vs, cell, xl, vl, nMir, nrm)
+  !> The cell whose gas a stage state xs (velocity vs) sees, and the state the lookup takes: the ray from x0 in the
+  !  step-start cell c0 to xs followed through the faces in order. Past a connection (101, 103) or a periodic face (201)
+  !  its place in the partner cell; past a symmetry plane (300, a 200 that is not a wedge face) its mirror image, the
+  !  plane's normal in nrm(:, r), the ray on from the plane's centre; past a wedge face target, velocity and ray turned
+  !  by the sector, the ray on from the turned crossing (rot(r) the turns between two mirrors, merged, nrm 0); past any
+  !  other face, a plane after MAX_ROUNDS - 1 mirrors, a wedge face after wedgeTurnCap turns, or a state past a k-plane
+  !  at a connection, the crossing point in the boundary cell. Changes nothing.
+  subroutine locateStage(geoblock, c0, x0, xs, vs, cell, xl, vl, nMir, nrm, rot)
     use IGLOO_data_block,            only: obj_block
-    use IGLOO_variables,             only: mesh2D
-    use IGLOO_particles,             only: searchInBlock
-    use IGLOO_bcBox,                 only: checkBoundary, periodicTransport
+    use IGLOO_variables,             only: mesh2D, axisym, delthe, axisDir, wedgeTurnCap
+    use IGLOO_VectorModule,          only: rotateVector
+    use IGLOO_particles,             only: searchInBlock, outOfSector
+    use IGLOO_bcBox,                 only: checkBoundary, periodicTransport, faceAzimuth, wedgeAzimTol, minDist
     use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
     type(obj_block), intent(in)  :: geoblock(:)
     integer,         intent(in)  :: c0(4)
     real(R8),        intent(in)  :: x0(3), xs(3), vs(3)
     integer,         intent(out) :: cell(4), nMir
-    real(R8),        intent(out) :: xl(3), vl(3), nrm(3, MAX_ROUNDS)
-    real(R8) :: vert(3,8), org(3), ipt(3), pt(3), nn(3)
-    integer  :: b, ijk(3), f, m, n, loc(3), partner(4), round, step, nStep
-    logical  :: noB, hit
+    real(R8),        intent(out) :: xl(3), vl(3), nrm(3, 2*MAX_ROUNDS)
+    real(R8), intent(out), optional :: rot(2*MAX_ROUNDS)
+    real(R8) :: vert(3,8), org(3), ipt(3), pt(3), nn(3), az, rt
+    integer  :: b, ijk(3), f, m, n, loc(3), partner(4), round, step, nStep, nPlane, nTurn, fIn
+    logical  :: noB, hit, lastTurn
 
-    xl = xs; vl = vs; nMir = 0; nrm = 0._R8
+    xl = xs; vl = vs; nMir = 0; nrm = 0._R8; nPlane = 0; nTurn = 0; fIn = 0; lastTurn = .false.
+    if (present(rot)) rot = 0._R8
     b = c0(1); ijk = c0(2:4); org = x0
     cell = c0
-    do round = 1, MAX_ROUNDS
+    do round = 1, MAX_ROUNDS*(wedgeTurnCap + 1) + 1
       nStep = geoblock(b)%Nx + geoblock(b)%Ny + geoblock(b)%Nz + 2
       noB = .true.
       do step = 1, nStep
         call geoblock(b)%getVertices(ijk, vert)
-        if (isPointInsideCell(xl, vert, mesh2D)) then
+        if (isPointInsideCell(xl, vert, mesh2D) .and. .not. outOfSector(xl)) then
           cell = [b, ijk]
           return
         endif
         f = 0
         call checkBoundary(geoblock(b), vert, xl, org, vl, ijk(1), ijk(2), ijk(3), ipt, f, m, n, noB, hit)
+        !> a turned ray whose origin lies outside the face it was turned onto enters the cell through it
+        if (fIn > 0) then
+          if (.not. noB .and. hit .and. f == fIn) then
+            fIn = 0
+            call goOn(org, ipt, xl)
+            cycle
+          endif
+          fIn = 0
+        endif
         if (.not. noB) exit
         !> past a face between two cells: the ray goes on from its crossing, set back into the next cell
         if (hit) call goOn(org, ipt, xl)
@@ -1008,7 +1032,7 @@ contains
       associate(bc => geoblock(b)%face(f)%cell(m, n))
       select case (bc%bcdef)
       case (101, 103)
-        if (bc%connection(1) > 0) then
+        if (bc%connection(1) > 0 .and. .not. outOfSector(xl)) then
           if (searchInBlock(geoblock(bc%connection(1)), xl, bc%connection(2:4), 0, .false., bc%center, vl, loc)) then
             cell = [bc%connection(1), loc]
             return
@@ -1019,24 +1043,56 @@ contains
       case (201)
         pt = xl
         call periodicTransport(geoblock, bc, pt, partner)
-        if (searchInBlock(geoblock(partner(1)), pt, partner(2:4), 0, .false., x0, vl, loc)) then
-          cell = [partner(1), loc]; xl = pt
-          return
+        if (.not. outOfSector(pt)) then
+          if (searchInBlock(geoblock(partner(1)), pt, partner(2:4), 0, .false., x0, vl, loc)) then
+            cell = [partner(1), loc]; xl = pt
+            return
+          endif
         endif
         xl = merge(ipt, bc%center, hit)
         return
       case (200, 300)
         nn = bc%normal
-        if (norm2(nn) <= 0._R8 .or. round == MAX_ROUNDS) then
+        if (norm2(nn) <= 0._R8) then
           xl = merge(ipt, bc%center, hit)
           return
         endif
-        nn = nn/norm2(nn)
-        nMir = nMir + 1
-        nrm(:, nMir) = nn
-        xl = xl - 2._R8*dot_product(xl - bc%center, nn)*nn
-        vl = vl - 2._R8*dot_product(vl, nn)*nn
-        org = bc%center
+        az = 0._R8
+        if (axisym .and. bc%bcdef == 200) az = faceAzimuth(vert, f, bc%normal)
+        if (.not. (abs(az) < huge(1._R8))) then
+          xl = merge(ipt, bc%center, hit)
+          return
+        endif
+        if (abs(az) > wedgeAzimTol) then
+          !> a wedge face, not a mirror round: target, velocity and ray turned by the sector, the ray on from the turned
+          !  crossing set back towards the target; consecutive turns merged into one entry
+          if (nTurn == wedgeTurnCap) then
+            xl = merge(ipt, bc%center, hit)
+            return
+          endif
+          nTurn = nTurn + 1
+          rt = -sign(abs(delthe), az)
+          if (.not. lastTurn) nMir = nMir + 1
+          lastTurn = .true.
+          if (present(rot)) rot(nMir) = rot(nMir) + rt
+          xl = rotateVector(xl, axisDir, rt)
+          vl = rotateVector(vl, axisDir, rt)
+          org = rotateVector(merge(ipt, bc%center, hit), axisDir, rt)
+          if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
+          fIn = 11 - f
+        else
+          if (nPlane == MAX_ROUNDS - 1) then
+            xl = merge(ipt, bc%center, hit)
+            return
+          endif
+          nPlane = nPlane + 1; nTurn = 0; lastTurn = .false.
+          nMir = nMir + 1
+          nn = nn/norm2(nn)
+          nrm(:, nMir) = nn
+          xl = xl - 2._R8*dot_product(xl - bc%center, nn)*nn
+          vl = vl - 2._R8*dot_product(vl, nn)*nn
+          org = bc%center
+        endif
       case default
         xl = merge(ipt, bc%center, hit)
         return
@@ -1061,12 +1117,15 @@ contains
 
   !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
   !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state (the
-  !  step's chord then goes on from the plane, mirrored: mirrorChord); an exit writes the record and frees the slot,
-  !  an exit through a wall cell gives hit and dep ([IGLOO-Erosion], wallHit); a parcel no cell holds adds 1 to nLost.
+  !  step's chord then goes on from the plane, mirrored: mirrorChord); on a wedge the chord followed through the faces in
+  !  order, turned by the sector at each wedge face (updateCell). An exit writes the record and frees the slot, an exit
+  !  through a wall cell gives hit and dep ([IGLOO-Erosion], wallHit); a parcel no cell holds adds 1 to nLost.
   subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost, hit, dep)
-    use IGLOO_particles,             only: obj_particle
+    use IGLOO_particles,             only: obj_particle, outOfSector
     use IGLOO_data_block,            only: obj_block
-    use IGLOO_variables,             only: mesh2D
+    use IGLOO_variables,             only: mesh2D, axisym, axisDir
+    use IGLOO_VectorModule,          only: rotateVector
+    use IGLOO_bcBox,                 only: axisymFold
     use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
     use IGLOO_Mod_Population,        only: primFromCons
     use IGLOO_records,               only: recList, rec_push, rec_emit, STR_EXIT, L_EXIT_T
@@ -1080,8 +1139,8 @@ contains
     integer,            intent(out)   :: hit(4)
     real(R8),           intent(out)   :: dep(2)
     type(recList) :: lExit
-    real(R8) :: vert(3,8), a(6), e(6), pl(6)
-    integer  :: round, b
+    real(R8) :: vert(3,8), a(6), e(6), pl(6), turn, tt, tAll, sh(3)
+    integer  :: round, b, nRefl
     logical  :: refl, wrp, anyRefl, resolved
 
     hit = 0; dep = 0._R8
@@ -1091,27 +1150,54 @@ contains
     b = part%i(1)
     call geoblock(b)%getVertices(part%i(2:4), vert)
     resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
-    anyRefl = .false.
-    do round = 1, MAX_ROUNDS
-      if (resolved) exit
+    if (outOfSector(part%stateVar(1:3))) resolved = .false.
+    anyRefl = .false.; nRefl = 0; tAll = 0._R8
+    !> each pass ends in a mirror (MAX_ROUNDS at most), an exit or the end, the wedge faces between met in order
+    do round = 1, MAX_ROUNDS + 1
+      if (resolved .or. nRefl == MAX_ROUNDS) exit
       a = part%oldstate(1:6); e = part%stateVar(1:6)
-      call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true., plane=pl)
+      call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true., plane=pl, shift=sh, turned=tt)
+      tAll = tAll + tt
+      !> the chord as the walk took it: turned by the pass's wedge faces, past a 201 face on the partner's side
+      if (tt /= 0._R8) then
+        a(1:3) = rotateVector(a(1:3), axisDir, tt); a(4:6) = rotateVector(a(4:6), axisDir, tt)
+        e(1:3) = rotateVector(e(1:3), axisDir, tt); e(4:6) = rotateVector(e(4:6), axisDir, tt)
+      endif
+      if (wrp) then
+        a(1:3) = a(1:3) + sh; e(1:3) = e(1:3) + sh
+      endif
       if (part%gone .or. .not. refl) then
         resolved = .true.
         exit
       endif
+      nRefl = nRefl + 1
       anyRefl = .true.
       !> mirrored about a symmetry plane: the image may lie outside another plane of the same corner
       b = part%i(1)
       call geoblock(b)%getVertices(part%i(2:4), vert)
       resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
-      if (.not. resolved) resolved = part%findParticle(geoblock)
+      if (outOfSector(part%stateVar(1:3))) then
+        resolved = .false.
+      elseif (.not. resolved) then
+        resolved = part%findParticle(geoblock)
+      endif
       if (.not. resolved) then
         call mirrorChord(part, a, e, pl, geoblock(b)%center(:, part%i(2), part%i(3), part%i(4)))
         part%iold = part%i
       endif
     enddo
-    !> no cell holds the end state (a corner beyond MAX_ROUNDS planes, a lost locator): the parcel ends here
+    !> a guard for round-off on a k-plane: the end, in the sector by construction, turned into it, its cell tested
+    if (axisym .and. resolved .and. .not. part%gone) then
+      call axisymFold(part%stateVar, rotation=turn)
+      if (turn /= 0._R8) then
+        tAll = tAll + turn
+        b = part%i(1)
+        call geoblock(b)%getVertices(part%i(2:4), vert)
+        if (.not. isPointInsideCell(part%stateVar(1:3), vert, mesh2D)) resolved = part%findParticle(geoblock)
+      endif
+    endif
+    !> no cell holds the end state (a corner past MAX_ROUNDS mirrors, a chord past wedgeTurnCap wedge faces, a lost
+    !  locator): the parcel ends
     if (.not. resolved .or. part%lost) then
       part%gone = .true.; part%exitCode = 0
       nLost = nLost + 1
@@ -1123,7 +1209,11 @@ contains
       part%time = -1._R8
     else
       part%taU(1:3) = part%stateVar(1:3)
-      if (anyRefl) part%taU(4:6) = part%mdot*part%stateVar(4:6)
+      if (anyRefl) then
+        part%taU(4:6) = part%mdot*part%stateVar(4:6)
+      elseif (tAll /= 0._R8) then
+        part%taU(4:6) = rotateVector(part%taU(4:6), axisDir, tAll)
+      endif
       call primFromCons(part, hTab, rhoTab)
     endif
     call rec_emit(lExit, STR_EXIT, slot, part%ID)
@@ -1208,11 +1298,11 @@ contains
     real(R8),            intent(out) :: rt(7)
     integer,             intent(out) :: dl(4)
     real(R8), intent(in), optional   :: epsTab(:)
-    real(R8) :: xl(3), vl(3), nrm(3, MAX_ROUNDS)
+    real(R8) :: xl(3), vl(3), nrm(3, 2*MAX_ROUNDS)
     integer  :: cell(4), nMir
 
     call locateStage(geoblock, part%i, part%taU0(1:3), part%taU(1:3), part%taU(4:6)/part%mdot, cell, xl, vl, nMir, nrm)
-    rt = parcelRates(part, geoblock, gasblock, cpTab, epsTab, cell, vl)
+    rt = parcelRates(part, geoblock, gasblock, cpTab, epsTab, cell, vl, xl)
     dl = cell
     if (ord2) dl(2:4) = dualCellOf(gasblock(cell(1)), cell, xl, vl)
   end subroutine stageRates
@@ -1220,9 +1310,10 @@ contains
 
   !> A parcel's drag and heat rates on the gas of its cell (the cell value): 1/tau, phi/tau, 1/tau_T, phi_T/tau_T,
   !  phi = M/(rho_g V_c), phi_T = M c_p/(rho_g V_c c_v,g) (gas order 2: M/tau, M c_p/tau_T); radiation at max(T_g, T_p)^3;
-  !  the drag's Reynolds number, slip Mach number and Tp/Tg. cell, vel: the cell and the parcel velocity rated (absent:
-  !  part%i, the parcel's own velocity).
-  function parcelRates(part, geoblock, gasblock, cpTab, epsTab, cell, vel) result(rt)
+  !  the drag's Reynolds number, slip Mach number and Tp/Tg. cell, vel, pos: the cell, the parcel velocity rated and its
+  !  position (absent: part%i, the parcel's own velocity and position); on a wedge the cell's gas velocity is turned to
+  !  the azimuth of the position.
+  function parcelRates(part, geoblock, gasblock, cpTab, epsTab, cell, vel, pos) result(rt)
     use IGLOO_particles,       only: obj_particle
     use IGLOO_data_block,      only: obj_block, obj_flowblock
     use IGLOO_variables,       only: pi, dragSelect, heatSelect, ord2
@@ -1237,8 +1328,8 @@ contains
     real(R8),            intent(in) :: cpTab(:)
     real(R8), intent(in), optional  :: epsTab(:)
     integer,  intent(in), optional  :: cell(4)
-    real(R8), intent(in), optional  :: vel(3)
-    real(R8) :: rt(7)
+    real(R8), intent(in), optional  :: vel(3), pos(3)
+    real(R8) :: rt(7), xp(3)
     real(R8) :: rhog, ug(3), Tg, mug, gam, Rg, kg, slip, Re, ReE, Ma, Pr, Nu, Cd, hc, cpj, eps, phi, phiT, V, vp(3)
     real(R8), parameter :: piOver8 = 0.39269908169872415_R8
     integer  :: b, i, j, k, c(4)
@@ -1248,11 +1339,14 @@ contains
     if (present(cell)) c = cell
     vp = part%stateVar(4:6)
     if (present(vel)) vp = vel
+    xp = part%stateVar(1:3)
+    if (present(pos)) xp = pos
     b = c(1); i = c(2); j = c(3); k = c(4)
     associate(gb => gasblock(b))
     rhog = sum(gb%density(:, i, j, k)); ug = gb%velocity(:, i, j, k); Tg = gb%temperature(i, j, k)
     mug = gb%mil(i, j, k); gam = gb%gam(i, j, k); Rg = gb%R(i, j, k); kg = gb%kl(i, j, k)
     end associate
+    ug = toAzimuth(ug, xp)
     rt = 0._R8
     !> a gas that is not finite, or not above 0 K, stops the run (a cell never drops out of the bound)
     if (.not. (all(ieee_is_finite([rhog, ug, Tg, mug, gam, Rg, kg])) .and. Tg > 0._R8)) then
@@ -1297,6 +1391,19 @@ contains
       rt = 0._R8
     endif
   end function parcelRates
+
+
+  !> A meridian-frame vector v turned to the azimuth of p about axisDir (a wedge; else v).
+  pure function toAzimuth(v, p) result(va)
+    use IGLOO_variables,    only: axisym, axisDir, refDir
+    use IGLOO_VectorModule, only: cross, rotateVector
+    real(R8), intent(in) :: v(3), p(3)
+    real(R8) :: va(3), s
+    va = v
+    if (.not. axisym) return
+    s = dot_product(p, cross(axisDir, refDir))
+    if (s /= 0._R8) va = rotateVector(v, axisDir, atan2(s, dot_product(p, refDir)))
+  end function toAzimuth
 
 
   !> Gas order 2: sums x2 per axis of interior-filled ghosts first, then vertex classes take their members' sums and maxima

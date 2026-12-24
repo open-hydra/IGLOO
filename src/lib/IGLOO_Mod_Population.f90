@@ -240,6 +240,8 @@ contains
     use IGLOO_particles,      only: obj_particle
     use IGLOO_Lib_Statistics, only: rngSeedFor
     use IGLOO_Mod_MPI,        only: mpi_is_root
+    use IGLOO_variables,      only: axisym
+    use IGLOO_bcBox,          only: axisymFold
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(obj_material), intent(inout) :: material(:)
     type(obj_block),    intent(in)    :: geoblock(:)
@@ -250,8 +252,8 @@ contains
     character(len=1024) :: line
     character(len=64)   :: name, gtok
     character(len=:), allocatable :: hdr
-    real(R8) :: x(3), v(3), T, d, N
-    integer  :: u, ios, nl, nt, nTok, m, g, gi, ip
+    real(R8) :: x(3), v(3), T, d, N, s6(6)
+    integer  :: u, ios, nl, nt, nTok, m, g, gi, ip, nTurn, nFold
     integer, allocatable :: noGroup(:)
     logical  :: hasGroup
     type(obj_particle) :: probe
@@ -265,6 +267,7 @@ contains
       enddo
     enddo
     call resetSites(material, 0._R8)
+    nFold = 0
     allocate(probe%stateVar(7), probe%oldstate(7))
     open(newunit=u, file=path, status='old', action='read', form='formatted', iostat=ios)
     read(u, '(A)', iostat=ios) line
@@ -345,6 +348,14 @@ contains
         exit
       endif
       if (.not. hasGroup) noGroup(m) = noGroup(m) + 1
+      !> on a wedge a parcel outside the sector is turned into it, position and velocity
+      if (axisym) then
+        s6 = [x, v]
+        call axisymFold(s6, nSect=nTurn)
+        if (nTurn > 0) then
+          x = s6(1:3); v = s6(4:6); nFold = nFold + 1
+        endif
+      endif
       probe%stateVar(1:3) = x; probe%oldstate(1:3) = x; probe%oldstate(4:6) = v
       probe%i = 0; probe%exitFace = 0
       if (.not. probe%findParticle(geoblock)) then
@@ -381,6 +392,8 @@ contains
         write(*,'(A)') ' [IGLOO] '//itoa(noGroup(m))//' parcels of '//trim(material(m)%matName)// &
                        ' read without a group: assigned to group 1 of '//itoa(material(m)%ngroups)
     enddo
+    if (nFold > 0) write(*,'(A)') ' [IGLOO] population file '//path//': '//itoa(nFold)// &
+                                  ' parcels outside the wedge sector turned into it (position and velocity)'
   end subroutine readText
 
 
@@ -419,6 +432,7 @@ contains
     integer(I4), allocatable :: sRel(:)
     real(R8) :: vert(3,8)
     integer :: u, ios, m, g, ip, s, nrun
+    logical :: outS
 
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
     read(u, iostat=ios) head, ver
@@ -480,7 +494,11 @@ contains
               bad = 'names cell '//cellText(loc)//', outside its block'
             else
               call geoblock(loc(1))%getVertices(int(loc(2:4)), vert)
-              if (.not. isPointInsideCell(r(6:8), vert, mesh2D)) bad = 'lies outside the cell it names, '//cellText(loc)
+              if (.not. isPointInsideCell(r(6:8), vert, mesh2D, sectorOut=outS)) then
+                bad = 'lies outside the cell it names, '//cellText(loc)
+              elseif (outS) then
+                bad = 'lies outside the wedge sector, in cell '//cellText(loc)
+              endif
             endif
           endif
           if (len(bad) > 0) then

@@ -56,6 +56,8 @@
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
 !  With injection sites, run writes INJ <step> (injected_totals summed over the materials) after START and each STEP,
 !  and with several materials INJM <step> <m> (material m's injected_totals) after each INJ.
+!  On an axisymmetric wedge, run writes ANG <step> after START and each BOOK: the parcels' sum (x X M v)_x and the
+!  gas's angular book, sum r_c q_theta of the sources (r_c a cell centre's radius) kept with the books' rows.
 program stepdrive
   use, intrinsic :: iso_fortran_env, only: R8 => real64
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
@@ -65,6 +67,7 @@ program stepdrive
                                 Shared_Step_Events, Shared_Step_End, write_population, read_population, &
                                 relaxation_time, parcel_totals, set_time, run_time, drag_factor, injected_totals
   use IGLOO_Mod_Exchange, only: gas_rate
+  use IGLOO_variables,    only: axisym
   implicit none
   type(obj_IGLOO) :: igloo
   character(len=256) :: mode, arg
@@ -274,11 +277,42 @@ contains
   end function gasTotals
 
 
+  !> The gas's rate of angular momentum about the x axis: each cell's azimuthal momentum source times its centre's radius.
+  function gasAngular() result(q)
+    real(R8) :: q, r(4)
+    integer :: b, i, j, k
+    q = 0._R8
+    do b = 1, size(igloo%geoblock)
+      do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
+        r = gas_rate(igloo, b, i, j, k)
+        q = q + norm2(igloo%geoblock(b)%center(2:3, i, j, k))*r(3)
+      enddo; enddo; enddo
+    enddo
+  end function gasAngular
+
+
+  !> The parcels' angular momentum about the x axis, sum (x X M v)_x over those in flight [kg m2/s].
+  function parcelAngular() result(L)
+    real(R8) :: L, u(6)
+    integer :: m, g, ip
+    L = 0._R8
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        do ip = 1, igloo%material(m)%group(g)%nactive
+          if (igloo%material(m)%group(g)%particle(ip)%time < 0._R8) cycle
+          u = igloo%material(m)%group(g)%particle(ip)%taU(1:6)
+          L = L + u(2)*u(6) - u(3)*u(5)
+        enddo
+      enddo
+    enddo
+  end function parcelAngular
+
+
   subroutine run_run()
     real(R8), parameter :: RKC(3,3) = reshape([1._R8, 0._R8, 0._R8, 1._R8, 0.5_R8, 0._R8, 1._R8, 0.25_R8, 2._R8/3._R8], &
                                               [3,3], order=[2,1])
     character(len=:), allocatable :: why
-    real(R8) :: dt, t, off, off2, Gb(4), Gb0(4), P0(5), dts(2), va, fs
+    real(R8) :: dt, t, off, off2, Gb(4), Gb0(4), P0(5), dts(2), va, fs, GL, GL0
     real(R8), allocatable :: md0(:), u0(:,:)
     integer,  allocatable :: at(:,:)
     integer  :: n, nSteps, s, k, m, g, ip, b, i, j, kk, vp, c, ios
@@ -315,7 +349,9 @@ contains
     if (.not. time_accurate(igloo)) error stop 'stepdrive: input.ini sets no [IGLOO-Numerics] time-accurate = true'
     P0 = parcelTotals()
     Gb = 0._R8
+    GL = 0._R8
     write(lg, '(a,i0,a,es24.16e3,5(1x,es24.16e3))') 'START ', n, ' ', t, P0
+    if (axisym) write(lg, '(a,i0,2(1x,es24.16e3))') 'ANG ', 0, parcelAngular(), GL
     if (hasSites()) then
       call writeSites()
       write(lg, '(a,i0,6(1x,es24.16e3))') 'INJ ', 0, injTotals()
@@ -347,6 +383,7 @@ contains
         write(*,'(a,es24.16e3)') ' [stepdrive] offer inside step 2 before its first stage ', off2
       endif
       Gb0 = Gb
+      GL0 = GL
       do k = 1, n
         call Shared_Step_Stage(igloo, k)
         if (reoffer .and. s == 1 .and. k == 1) then
@@ -354,6 +391,7 @@ contains
           write(*,'(a,es24.16e3)') ' [stepdrive] offer inside step 1 ', off2
         endif
         Gb = Gb0 + RKC(n, k)*(Gb - Gb0 + dt*gasTotals())
+        if (axisym) GL = GL0 + RKC(n, k)*(GL - GL0 + dt*gasAngular())
         if (k == n) call Shared_Step_Events(igloo)
       enddo
       call Shared_Step_End(igloo)
@@ -364,6 +402,7 @@ contains
         call writeInjM(s)
       endif
       write(lg, '(a,4(1x,es24.16e3))') 'BOOK ', Gb
+      if (axisym) write(lg, '(a,i0,2(1x,es24.16e3))') 'ANG ', s, parcelAngular(), GL
     enddo
     write(lg, '(a,es24.16e3)') 'TAU ', relaxation_time(igloo)
     do m = 1, size(igloo%material)

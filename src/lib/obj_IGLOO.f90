@@ -199,8 +199,6 @@ contains
     self%connFaces = hasConnectedFaces(self%geoblock)
     if (timeAccurate .and. hasChimeraFaces(self%geoblock)) &
       error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)'
-    if (timeAccurate .and. axisym) &
-      error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh'
     !> Time-accurate inlet faces need parcels-per-cell; an injecting run takes no code the pinning finds no payload in
     nTaIn = 0
     if (timeAccurate) then

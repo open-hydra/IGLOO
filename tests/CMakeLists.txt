@@ -18,7 +18,8 @@
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
 #                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}, step-inj-{sites,refuse,
-#                       train,offer,ownborn,rotation,threads,codes,restart,v3}; ta-refuse-* (19 refusals)
+#                       train,offer,ownborn,rotation,threads,codes,restart,v3}, step-wedge{,-spin,-offer,-pop,-wall};
+#                       ta-refuse-* (18 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases
@@ -1019,7 +1020,6 @@ igloo_refusal_case(ta-refuse-body      coupling/ta-refuse-body      "IGLOO: [IGL
 igloo_refusal_case(ta-refuse-probe     coupling/ta-refuse-probe     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-steadypop coupling/ta-refuse-steadypop "IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)" "unit;coupling;refusal")
-igloo_refusal_case(ta-refuse-wedge     coupling/ta-refuse-wedge     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-time-end  coupling/ta-refuse-time-end  "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end" "unit;coupling;refusal")
 # The time-accurate population (src/lib/IGLOO_Mod_Population.f90; driver support/stepdrive.f90)
 igloo_step_case(step-pop coupling/step-pop "e2e;coupling;time-accurate")
@@ -1115,6 +1115,16 @@ igloo_step_case(step-wall-mirror coupling/step-wall-mirror "e2e;coupling;time-ac
 igloo_step_case(step-chord-walk coupling/step-chord-walk "e2e;coupling;time-accurate")
 # An offer inside a step: each parcel rated on the gas of the cell its stage state lies in (a viscosity by column)
 igloo_step_case(step-reoffer-cell coupling/step-reoffer-cell "e2e;coupling;time-accurate")
+# The shared step on an axisymmetric wedge (swirl-wedge's gas): stage states and step ends turned into the sector,
+# meridian deposits and totals, the books, the order; steps sweeping tens of sectors; the offer's gas turned to the
+# parcel's azimuth; the population files (a text parcel turned in, a binary slot outside refused, a restart); a step
+# ending past a wall off the axis plane (wedge-axis-row's deck): the mirror image turned into the sector, a restart,
+# a corner past two walls and a k-face, a stage lookup that mirrors at a wall and turns at a k-face
+igloo_step_case(step-wedge       coupling/step-wedge       "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-spin  coupling/step-wedge-spin  "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-offer coupling/step-wedge-offer "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-pop   coupling/step-wedge-pop   "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-wall  coupling/step-wedge-wall  "e2e;coupling;time-accurate;axisym")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")
