@@ -13,6 +13,16 @@ def child_id(n0, parent, o):
     return hi + (parent - lo - 1) * RADIX + o
 
 
+def child_phase(i):
+    """A breakup child's scatter-marker phase (Lib_Statistics childPhase): the top 53 bits of splitmix64's finalizer
+    of its ID, over 2**53."""
+    m = (1 << 64) - 1
+    z = i & m
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & m
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & m
+    return ((z ^ (z >> 31)) >> 11) * 2.0 ** -53
+
+
 def check_zones(zones, n0):
     """zones: the trajectory zones in file order (datcols.parcel_zones), images skipped. Returns (bad, n_late): the
     children whose ID is not child_id(n0, parent, ordinal) (ordinal: 1 + the earlier zones of the same parent), and

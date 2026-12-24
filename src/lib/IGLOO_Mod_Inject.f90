@@ -222,6 +222,7 @@ contains
     p%ID       = id
     p%parentID = 0
     p%newborn  = .false.
+    p%shedChild = .false.
     p%rngState = rngSeedFor(gr%famID, id)
     p%d = sampleDiameterS(2._R8*geoblock(b)%face(f)%cell(fm, fn)%properties(gr%famID, 6), &
                           geoblock(b)%face(f)%cell(fm, fn)%properties(gr%famID, 7), &

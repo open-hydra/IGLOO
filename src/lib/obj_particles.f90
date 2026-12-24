@@ -79,6 +79,7 @@ module IGLOO_particles
     logical      :: varPsat   !> ODE system switch for pSat=pSat(T)
     logical      :: brkupEvent=.false. !> flag active when breakup model is of type "event"
     logical      :: newborn=.false.    !> a breakup child not yet integrated: its birth row is due
+    logical      :: shedChild=.false.  !> a parcel shed by breakup (its scatter-marker phase from its ID's hash)
     !> ODE system configuration (set by assign_group2particle)
     integer      :: evapSelect  = 0    !> evaporation gas-side selector
     integer      :: brkupSelect = 0    !> breakup model selector

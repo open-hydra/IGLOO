@@ -47,6 +47,7 @@ contains
                        mod_bp, mod_bpMethod, mod_bpScale
     use oslo,              only: Run_ODESolver, no_jacobian
     use IGLOO_Lib_Breakup, only: nchild
+    use IGLOO_Lib_Statistics, only: childPhase
     use IGLOO_Lib_Combustion, only: imRhoC, carryLawPath, directOnset
     use IGLOO_Lib_Evaporation, only: COMB_DIRECT
     use IGLOO_Lib_Solidification, only: solidPhaseAtInjection, eventFunction, eventValue, eventCrossed, &
@@ -333,13 +334,17 @@ contains
     nReflTot = 0
     nReflW = 0; posReflW = part%stateVar(1:3)
     !> Scatter cloud: the marker rate npRef/dNscat, fixed at entry (a breakup child's is its parent's); the accumulator
-    !  seeded with the golden-ratio phase of the parcel's own ID.
+    !  seeded with the golden-ratio phase of the parcel's own ID, a breakup child's with the hash of its ID.
     if (part%time==0._R8 .or. part%npRef < 0._R8) then
       part%npRef = part%npdot
       !> the material's floor, applied only below 1e-6 of it (a rate that close keeps its own bits)
       if (part%npRef < (1._R8 - 1.e-6_R8)*npFloor) part%npRef = npFloor
     endif
-    wAcc = dNscat * mod(real(part%ID,R8)*0.6180339887498949_R8, 1._R8)
+    if (part%shedChild) then
+      wAcc = dNscat * childPhase(part%ID)
+    else
+      wAcc = dNscat * mod(real(part%ID,R8)*0.6180339887498949_R8, 1._R8)
+    endif
     do while (part%time<tEnd.and.iter<maxIter)
       iter = iter+1
       call part%initializeCell(eulerSwitch)

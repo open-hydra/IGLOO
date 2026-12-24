@@ -385,7 +385,7 @@ contains
       call takeSlot(gr, ip)
       associate(part => gr%particle(ip))
       gr%lastID = gr%lastID + 1
-      part%ID = gr%lastID; part%parentID = 0; part%newborn = .false.
+      part%ID = gr%lastID; part%parentID = 0; part%newborn = .false.; part%shedChild = .false.
       part%rngState = rngSeedFor(gr%famID, part%ID)
       part%i = probe%i; part%iold = probe%i; part%igas = 0; part%exitFace = 0; part%gasExitFace = 0
       part%iInj = 0; part%fInj = 0
@@ -570,7 +570,7 @@ contains
           part%ID = id8; part%i = int(loc); part%rngState = rng
           part%time = r(1); part%npdot = r(2); part%mdot = r(3); part%m = r(4); part%d = r(5)
           part%taU = r(6:12); part%taU0 = part%taU
-          part%parentID = 0; part%newborn = .false.; part%iold = part%i; part%igas = 0
+          part%parentID = 0; part%newborn = .false.; part%shedChild = .false.; part%iold = part%i; part%igas = 0
           part%iInj = int(inj(1:4)); part%fInj = int(inj(5))
           part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
           part%gone = part%time < 0._R8; part%wasin = .not. part%gone

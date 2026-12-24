@@ -8,7 +8,7 @@ module IGLOO_Lib_Statistics
     !  twins take a per-particle stream state and are the only ones callable inside the OMP region.
     public :: RosinRammler, LogNormal, Normal, NormalStandard, ChiSquare
     public :: NormalStandardS, ChiSquareS, GammaS, NormalS, LogNormalS, RosinRammlerS
-    public :: rngSeedFor, rngNext
+    public :: rngSeedFor, rngNext, childPhase
     !> rngSeedFor(famID, ID): ID a parcel's int64 ID, or a default integer (the same stream)
     interface rngSeedFor
         module procedure rngSeedFor8, rngSeedFor4
@@ -94,6 +94,17 @@ contains
         enddo
 
     end function rngNext
+
+    !> A breakup child's scatter-marker phase in [0, 1): the top 53 bits of the splitmix64 finalizer of its ID.
+    pure function childPhase(id) result(u)
+        implicit none
+        integer(I8), intent(in) :: id
+        real(R8) :: u
+        real(R8), parameter :: twoM53 = 1._R8/9007199254740992._R8   ! 2**-53
+
+        u = real(ibits(mix64(id), 11, 53), R8) * twoM53
+
+    end function childPhase
 
     !> splitmix64 finalizer; its products modulo 2**64 through mul64.
     pure function mix64(x) result(z)

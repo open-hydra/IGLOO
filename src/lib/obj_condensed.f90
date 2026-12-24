@@ -316,6 +316,7 @@ contains
     if (kid%bodyAccum) kid%stateVar(kid%neq-1 :kid%neq) = 0._R8
     kid%oldState = kid%stateVar
     kid%newborn  = .true.
+    kid%shedChild = .false.
 
   end subroutine birthParcel
 

@@ -412,6 +412,7 @@ contains
           part%ID = ip
           part%parentID = 0
           part%newborn  = .false.
+          part%shedChild = .false.
           !> Re-seed the particle's RNG stream from (rng_seed, famID, ID).
           part%rngState = rngSeedFor(gr%famID, part%ID)
           part%d  = part%dInj
@@ -1008,6 +1009,7 @@ contains
                 kid%time          = src%time
                 kid%parentID      = src%parent
                 kid%newborn       = .true.
+                kid%shedChild     = .true.
                 !> cell/gas locators inherited from the parent at the shed point
                 kid%i       = src%ipos
                 kid%igas    = src%igas
