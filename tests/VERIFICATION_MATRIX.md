@@ -1,8 +1,10 @@
 # Verification matrix
 
-One row per registered CTest entry (497 in a serial build: 423 e2e + 73 unit incl. `self_test`,
+One row per registered CTest entry (523 in a serial build: 427 e2e + 95 unit incl. `self_test`,
 `registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 32 `mpi-*`
-rows in their own section, 529).
+rows in their own section, 555), with two exceptions: the 76 time-accurate coupling entries (`step-*`, `ta-refuse-*` and
+`test_chord_ahead`) have their rows in [`coupling/README.md`](coupling/README.md), the `ta-refuse-*` in one, and the four
+`vortex-cloud-st*` entries share one row.
 Companion to [`REFERENCES.md`](REFERENCES.md) (bibliography — all `[tags]`
 below resolve there). Regenerate the reconciliation with
 `ctest --test-dir build/verif -N`.
@@ -30,16 +32,16 @@ Columns:
 
 ---
 
-## Shared box fixture (94 of 193 e2e fixtures)
+## Shared box fixture (97 of 206 e2e fixtures)
 
 An e2e fixture is a case directory registered with `igloo_e2e_case` in `tests/CMakeLists.txt`; it is on
 the shared box when its gas file is byte-identical to what [`tools/make_box_case.py`](tools/make_box_case.py)
 writes with its defaults.
 
-Ninety-four fixtures run on that **same** axis-aligned uniform-gas box. The gas field is held *fixed*
+Ninety-seven fixtures run on that **same** axis-aligned uniform-gas box. The gas field is held *fixed*
 across all of them; cases differ only by particle injection properties, enabled
 models, body acceleration, and boundary conditions — never by the gas. Stated
-once here, referenced as **"shared box"** below. The other ninety-five:
+once here, referenced as **"shared box"** below. The other one hundred and nine:
 
 - non-uniform gas (thirty): `db-2daxi` (the MOSE nozzle solution on a 200×180-cell axisymmetric
   wedge), `axis-200` (the same solution with face 3 retagged `axisymmetric`) and `wedge-fold`
@@ -62,15 +64,16 @@ once here, referenced as **"shared box"** below. The other ninety-five:
   `--gradient 1000`, the second at gas order 2), `solid-remelt-khrt` (the box at T = 1500 + 20000 x K, `--tg 1500
   --gradient 20000`), `solver-fail-midway` (the box with the gas at 5 m/s beyond
   x = 0.075 m, `--kv 1.0 --u2 5 --rp 1.0e-6`) and `solver-fail-refine` (`solver-fail-midway`'s `INPUT/`, symlinked);
-- uniform gas on a `tools/make_pe_case.py` box with the shared box's 0.05 m cross-section (twenty-eight):
+- uniform gas on a `tools/make_pe_case.py` box with the shared box's 0.05 m cross-section (thirty):
   `pilch-erdman-e2e`, `pe-sigma-table`, `reitz-diwakar-e2e`, `rd-evap-frozen`, `khrt-e2e`, `khrt-e2e-euler`, `khrt-stress`,
   `scatter-placement`, `khrt-evap-frozen`, `khrt-evap-frozen-euler`, `khrt-evap-live`, `khrt-shed-noexchange`, `khrt-varrho`, `khrt-varcp` and `khrt-plane` on the 0.15 m box at
   U=200 m/s, T=300 K (the Weber sweeps); `tab-e2e`, `tab-evap-frozen`, `tab-varrho`, `tab-evap-frozen-varrho`,
-  `etab-e2e`, `etab-e2e-dopri5`, `etab-evap-frozen` and `breakup-per-material` on a 0.6 m × 240-cell box at U=50 m/s, T=300 K (the TAB/ETAB onset);
+  `etab-e2e`, `etab-e2e-dopri5`, `etab-evap-frozen`, `breakup-per-material`, `particle-format` and `traj-variables` (the last
+  two with `tab-e2e`'s `INPUT/`, symlinked) on a 0.6 m × 240-cell box at U=50 m/s, T=300 K (the TAB/ETAB onset);
   `evap-breakup-box` and `evap-breakup-box-varcp` on a 0.8 m × 320-cell box at U=50 m/s, T=600 K
   (`--t-gas --kt`); `tab-hf92`, `etab-hf92` and `khrt-hf93` on a 1.2 m × 480-cell box at U=200 m/s, T=297 K in Hsiang & Faeth's air,
   one diameter with a slip per cell (`--d0 --rhog --mug`), the lateral faces reflecting (`--side-code 300`);
-- uniform gas on another mesh (thirty-eight): `mhb98-water`, `mhb98-water-psat` and `mhb98-water-blowing` (a `make_box_case.py`
+- uniform gas on another mesh (forty-five): `mhb98-water`, `mhb98-water-psat` and `mhb98-water-blowing` (a `make_box_case.py`
   variant lengthened to 0.17 m at the same Δx: water in air at T_G=298 K with a near-static
   U=1.9×10⁻⁴ m/s clock, the Miller-Harstad-Bellan Fig-2 conditions); `planar-slab` (a 20×20
   single-layer planar slab), `wall-approach` (a 100×20 single layer, the gas drifting toward the wall
@@ -78,20 +81,28 @@ once here, referenced as **"shared box"** below. The other ninety-five:
   high, the gas at rest), `wedge-axis-row` (a 20×8 single-layer wedge whose axis row sits at r=1e-8), `wedge-tiny`
   (`swirl-wedge`'s 200×40 annular mesh with a 5e-7 rad sector and no swirl) and
   `two-fam-bc-2blk` (the box split into two 30×5×5 blocks at x=0.075 m by `make_box_case.py`, a 101
-  connection between them), `two-fam-bc-2blk-mollify` (the same two blocks, `INPUT/` symlinked) and
+  connection between them), `two-fam-bc-2blk-mollify` (the same two blocks, `INPUT/` symlinked), `db-code-404` and
+  `zero-group-code-404` (the same two blocks, `solfile.tec` symlinked, one-family files of `make_bc_refusals.py`) and
   `chimera-2blk` (the box as two overlapping 34×5×5 blocks joined by chimera (102) faces, `make_box_case.py
   --overlap 4`), `chimera-2blk-rim` (the same with block 2 one row shorter, `--rim`), `chimera-2blk-mollify` (`chimera-2blk`'s, `INPUT/` symlinked),
   `chimera-2blk-shift-mollify` (block 2 shifted by half a cell, `--shift 0.5`), `chimera-2blk-shift3` (block 2 shifted
   by 0.3 of a cell, `--shift 0.3`) and `periodic-2d` (a one-layer 60×25×1 box, `make_box_case.py --nz 1 --ny 25 --periodic-y`);
   `psd-table`, `psd-normal`, `psd-lognormal` and `psd-rosinrammler` (the box in one cell along x
-  with a 200×100 inlet, `make_box_case.py --nx 1 --ny 200 --nz 100`); `stuck-cell`, `plane-back`, `sym-plane-hop` and `plane-200-offaxis` (the box with the gas at rest,
-  `make_box_case.py --ug 0`; `sym-plane-hop` with `sym-plane-skate`'s `bc.txt`, `plane-200-offaxis` with its z-max face 200), `sym-plane-bounce` and `sym-plane-bounce-ord2` (the box with the gas at 0.1 m/s,
+  with a 200×100 inlet, `make_box_case.py --nx 1 --ny 200 --nz 100`); `stuck-cell`, `rest-stop`, `plane-back`, `sym-plane-hop` and `plane-200-offaxis` (the box with the gas at rest,
+  `make_box_case.py --ug 0`, `rest-stop` with `stuck-cell`'s gas file; `sym-plane-hop` with `sym-plane-skate`'s `bc.txt`, `plane-200-offaxis` with its z-max face 200), `sym-plane-bounce` and `sym-plane-bounce-ord2` (the box with the gas at 0.1 m/s,
   `--ug 0.1 --sym-face 5 --no-inlet`), `sym-plane-creep` and `sym-plane-creep-ord2` (the box with the gas at 3 mm/s,
   `--ug 0.003 --sym-face 5 --no-inlet`), `boiling-zgr-switch` (the box with the gas at 1 m/s, `--ug 1.0`), `khrt-exit-children` (the box with the gas at
-  200 m/s, `--ug 200`), `solid-melt` and `solid-melt-rhos` (the box with the gas at 3000 K, `--tg 3000`), `tc-hexadecane`, `solver-fail-consumed` and `solver-fail-consumed-m4` (the box at one atmosphere with air's properties at 529.1 K, `--rho 0.5884146341463415 --kl 0.04256 --gam 1.38328`, the last two with its `INPUT/` symlinked), `inj-dsdegen` (the box with geometric rows along y, `--ygrade 2`), `beckstead-air` (the box with air at 300 K and 0.04 m/s, one diameter per inlet cell, `--tg 300 --ug 0.04 --rp-sweep`) `wall-flux` (the box in 15 cells along x, its outlet face a dispersed-phase wall, `--no-inlet --outlet-code 301 --nx 15`), `wall-laws` (`wall-flux`'s `INPUT/`, symlinked) and `inner-loop-cap` (the box with its right half's cells 1000 times its left half's, `--kv 1.0 --rp 1.0e-6 --stretch 1000`).
+  200 m/s, `--ug 200`), `solid-melt` and `solid-melt-rhos` (the box with the gas at 3000 K, `--tg 3000`), `tc-hexadecane`, `solver-fail-consumed` and `solver-fail-consumed-m4` (the box at one atmosphere with air's properties at 529.1 K, `--rho 0.5884146341463415 --kl 0.04256 --gam 1.38328`, the last two with its `INPUT/` symlinked), `inj-dsdegen` (the box with geometric rows along y, `--ygrade 2`), `beckstead-air` (the box with air at 300 K and 0.04 m/s, one diameter per inlet cell, `--tg 300 --ug 0.04 --rp-sweep`) `wall-flux` (the box in 15 cells along x, its outlet face a dispersed-phase wall, `--no-inlet --outlet-code 301 --nx 15`), `wall-laws`, `field-format-szplt` and `injection-records` (`wall-flux`'s `INPUT/`, symlinked) and `inner-loop-cap` (the box with its right half's cells 1000 times its left half's, `--kv 1.0 --rp 1.0e-6 --stretch 1000`);
+- a one-layer planar slab (one): `burnout-ord2-slab` (20 × 20 × 1 cells over 0.1 × 0.1 × 0.005 m, every face 400, a
+  uniform nitrogen-like gas at rest at 350 K, `make_box_case.py` through the case's `make_fixture.py`);
+- an annular sector (one): `inj-pack-polar` (`drag-stokes`'s box and gas with its cross-section mapped to r = 4–7 cm
+  over 60°, `make_box_case.py --polar 0.04,0.07,1.0471975511965976 --ny 6 --nz 12`);
+- a 2 × 2 × 2 box (one): `inlet-delta-u0` (the gas at rest, `make_box_case.py --nx 2 --ny 2 --nz 2 --ug 0`);
+- the shared box's mesh with a gas linear in x (one): `inlet-face-velocity` (u = 8 + 100 x m/s, v = 3 m/s,
+  `make_box_case.py --ug 8` then the velocity set at the cell centres).
 
 `khrt-e2e-rt` and `khrt-e2e-threads` are further oracles on `khrt-e2e`'s run (the second at 1/2/4
-threads) and add no fixture, nor do the four `threads-*` gates (each runs its parent's inputs in private directories); `khrt-stress` differs from `khrt-e2e` only in `mShedLim`, `scatter-placement` from `khrt-stress` only in its output keys, and the twins
+threads) and add no fixture, nor do the five `threads-*` gates (each runs its parent's inputs in private directories); `khrt-stress` differs from `khrt-e2e` only in `mShedLim`, `scatter-placement` from `khrt-stress` only in its output keys, and the twins
 of a parent case share its gas through an `INPUT/` symlink.
 
 | Property | Value |
@@ -361,6 +372,7 @@ oracle possible.
 | **refuse-heat-token** | — (kind 8, refusal) | *setup refusal*: `heat-transfer = no-such-nusselt-law` → `IGLOO: unknown heat model` | as `drag-stokes` | as `drag-stokes` |
 | **refuse-breakup-token** | — (kind 8, refusal) | *setup refusal*: `breakup = no-such-breakup-model` → `IGLOO: unknown breakup model` | as `drag-stokes` | as `drag-stokes` |
 | **refuse-evaporation-token** | — (kind 8, refusal) | *setup refusal*: `evaporation = no-such-evaporation-model` → `IGLOO: unknown evaporation model` | as `drag-stokes` | as `drag-stokes` |
+| **refuse-phase-missing** | — (kind 8, refusal) | *setup refusal*: `[IGLOO-Parameters] phase = nosuch` with no `INPUT/nosuch-phase.txt` → `IGLOO: cannot open the phase file` (the log names the file) | as `drag-stokes` (`INPUT/` symlinked) | as `drag-stokes` |
 | **refuse-phase-token** | — (kind 8, refusal) | *setup refusal*: an unknown key on the phase file's material line (`A 1 no-such-key=1`) → `IGLOO: unknown per-material key in the phase file` | as `drag-stokes` | as `drag-stokes` |
 | **refuse-phase-token-real** | — (kind 8, refusal) | *setup refusal*: `alpha-e=one` on the line → `IGLOO: a constant of a material is not one finite real number` | as `drag-stokes` | own `phase.txt` |
 | **refuse-phase-model** | — (kind 8, refusal) | *setup refusal*: a model on the line (`A 1 breakup=TAB`) → `IGLOO: a model on the material line of the phase file` | as `drag-stokes` | own `phase.txt` |
@@ -565,7 +577,7 @@ box/BC. Sub-test IDs in parentheses.
 | **psd-plane-tool** | — (kind 8, the planes file's size tool) | *closed form*: `tests/tools/test_psd_plane.py` runs `scripts/psd_plane.py` on a synthetic planes file (on plane 1 at r = 1 mm five forward classes d = 1…5 µm at number rates 5…1 and a forward and a backward 3 µm record of rate 3, a forward 5 µm record at r = 4 mm; a 1 µm record of rate 100 on plane 2) and holds the record counts, the number flow, D10, D32, D43, `dn50`, `dv10`, `dv50`, `dv90` (Hazen positions) and `dm` = `dv` at one density to their closed forms, within r = 2.5 mm net and forward only, and beyond r = 3 mm (1e-9 relative; 34 checks). RED: the volume weight with d² (`dv50` 3.000000 against 4.027668 µm; 24 of 34), the disc on \|Y\| alone (the r = 4 mm record enters), every plane read (the number flow 115 against 15), a sort on (d, w) (`dn50`, `dv10`; 32 of 34) |
 | **history-census** | — (kind 8, contract meta-test) | *census*: `tools/history_census.py` reads the tracked test pages (every `INFO.md`, this matrix, the comment lines of `tests/CMakeLists.txt`) and the test sources, scripts and inputs (the comments, docstrings and strings of `.py`, the comments and strings of `.f90`, the comments and quoted strings of `.sh`, the comments of `.cmake` and `.ini`, every line of the other `.md`) and fails on a line that keeps a ledger id, a plan tag, a date, a commit hash or a chronology phrase past its allowlist; first it runs its 143 plants (`tools/history_census_plants.txt`: 117 texts each caught by its class, 26 caught by none) and fails on one it misses. It lists the files with git and is skipped (exit 77) outside a git checkout. RED: a ledger id planted in a checker's comment (exit 1, the line listed) |
 
-## MPI build only (`USE_MPI=ON`, 31 entries)
+## MPI build only (`USE_MPI=ON`, 32 entries)
 
 Each directory symlinks its parent case's `INPUT/`, `input.ini` and `check.py` — the oracle is the
 same inode — and every case first asserts the solver printed `MPI ranks = <n>`: a serial binary
@@ -589,6 +601,7 @@ under `mpiexec` would otherwise pass every oracle while decomposing nothing.
 | **mpi-psd-table** | `[Kol33]`, `[AD54]` | `psd-table`'s Kolmogorov-Smirnov and Anderson-Darling oracle (α = 1e-3) on the merged 4-rank output + rank witness: D_n 5.1e-3 < 1.4e-2, A² 0.46 < 5.97; green under the per-rank seed too (each rank's sample is a valid one), which is why `mpi-consistency-psd` exists | as `psd-table` | as `psd-table` |
 | **mpi-two-fam-bc-2blk-ord2-dual-np3** | as `two-fam-bc-2blk-ord2-dual` | `two-fam-bc-2blk-ord2-dual` at n=3 × 2, the vertex classes combined after the cross-rank sum, against the same binary on one rank (its own `check.py`, into `ref-serial/`): M1 the file set, no rank shard left; M2 every `.dat` file an exact sorted multiset; M3 every `.tec` field within 1e-12 of the scale; M4 the routing line `gas-order-2 dual across 101 faces: 36 vertex classes, 50 ghost nodes at partner centres` in both logs; rank witness. Measured: the 3-rank fields within 1e-18 of the serial build's run | as parent | as parent |
 | **mpi-timing-report** | — (kind 8) | the `[IGLOO-timing]` report at n=4: the per-rank gather, one line and the strided parcel count per rank (`timing-report`'s `check.py`, symlinked) + rank witness | as `vie-plait` | as `vie-plait` |
+| **mpi-ta-refuse-ranks** | — (kind 8, refusal) | a time-accurate run (`[IGLOO-Numerics] time-accurate = true`, deck A with `step-begin`'s `input.ini` and population) under `mpiexec -n 2`, refused at set-up (`mpi/ta-refuse-ranks/check.py`): the rank witness `MPI ranks = 2`, a non-zero exit, the payload `IGLOO: [IGLOO-Numerics] time-accurate = true runs on one MPI rank` in `run_err.txt`, nothing placed. RED with the check without its rank line: the run passes set-up and stops later on another message | deck A (`coupling/step-deck-a/INPUT`, symlinked) | deck A |
 | **mpi-determinism** | — (kind 8) | the rank-order cross-rank sum: the 1672-parcel vortex cloud at n = 1, 3, 4 (one thread per rank); grid bytes at n = 3 and 4 independent of the MPI library's collective algorithm (`tests/mpi/INFO.md`), every `.dat` byte-identical to n = 1's (RED with the rank-blocked merge: the four `.dat` at n = 3 and 4) | as `vortex-cloud-st1` | as `vortex-cloud-st1` |
 | **mpi-repeat-drag-stokes** | — (kind 8) | `repeat-drag-stokes` under `mpiexec -n 2`: the two-sweep harness with the rank witness on every log, `check_twosweep.py` unchanged | as `repeat-drag-stokes` | as `repeat-drag-stokes` |
 | **mpi-repeat-drag-stokes-time-end** | — (kind 8) | `repeat-drag-stokes-time-end` under `mpiexec -n 2`: the two-sweep harness with the rank witness on every log, `check_twosweep.py` unchanged, the gas-refresh cycle included (RED as the serial case on a `reset_state` that keeps the exit code) | as `repeat-drag-stokes-time-end` | as `repeat-drag-stokes-time-end` |
@@ -607,16 +620,18 @@ under `mpiexec` would otherwise pass every oracle while decomposing nothing.
 
 ## Reconciliation
 
-352 `e2e`-labelled + 63 `unit`-labelled + the optional `vortex-cloud-3way` = **416 CTest entries** in a
-serial build (+30 `mpi-*` under `USE_MPI`, 446), all green (counted from `tests/CMakeLists.txt`). The 352
-`e2e` entries are the 196 `igloo_e2e_case` solver cases, two further oracles on `khrt-e2e`'s run
+427 `e2e`-labelled + 95 `unit`-labelled + the optional `vortex-cloud-3way` = **523 CTest entries** in a
+serial build (+32 `mpi-*` under `USE_MPI`, 555), all green (counted from `tests/CMakeLists.txt`). The 427
+`e2e` entries are the 206 `igloo_e2e_case` solver cases, two further oracles on `khrt-e2e`'s run
 (`khrt-e2e-rt`, the KHRT RT-shatter persistence gate, and `khrt-e2e-threads`, the same case at 1/2/4
 threads), the five `threads-*` thread-count gates, `window-khrt-e2e` (the particle files' ordered window under a
-64 KiB budget), the sixteen `repeat-*` two-sweep gates, the one hundred and twenty-nine `refuse-*` setup-refusal gates, the
-`stop-delta-march-nonfinite` run-time stop gate, `vv-order`
+64 KiB budget), the sixteen `repeat-*` two-sweep gates, the three `out-sweep*` sweeps without files, the one hundred and
+thirty-six `refuse-*` setup-refusal gates, the `stop-delta-march-nonfinite` run-time stop gate, the seven `exchange-*`
+coupling gates, the 48 time-accurate step cases `step-*` labelled `e2e`, `vv-order`
 (the record-order independence of fourteen V&V figures) and `check-order` (of nine gate printouts). The
-63 `unit` entries are 50 compiled unit tests, the property-table reader on its six fixtures
-(`test_properties_reader`, `-two-material`, `-atlas-water`, `-sigma-mu`, `-columns`, `-boiling-pressure`), `self_test`, `registry-docs`, `exe-per-tree`,
+95 `unit` entries are 55 compiled unit tests (`test_chord_ahead` among them), the property-table reader on its six fixtures
+(`test_properties_reader`, `-two-material`, `-atlas-water`, `-sigma-mu`, `-columns`, `-boiling-pressure`), the nineteen
+time-accurate set-up refusals `ta-refuse-*`, the eight time-accurate step cases `step-*` labelled `unit`, `self_test`, `registry-docs`, `exe-per-tree`,
 `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census`. Unit
 families that emit a production-vs-reference overlay (`verif_dump` → `tools/plot_curves.py` →
 `docs/vv/images/unit-*.svg`): drag, heat, evaporation-CEM, LK, TC, the MHB98 decane kernel,
