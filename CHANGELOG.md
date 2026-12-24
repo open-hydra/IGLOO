@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A `200` face of a mesh that is not an axisymmetric wedge whose normal points along the azimuth about the x axis
   (the side face of a box whose cells lie off the axis) was taken for a sector plane; it reflects.
+- A time-accurate step that passes a periodic face (`201`) and then a symmetry plane whose mirror image lies past
+  another boundary face started its next round from the chord's crossing of the plane on the other side of the
+  periodic pair, outside the domain: an exit through that face was recorded at the mirror image, past the face, in
+  another face cell. The round takes the chord as the walk transported it, on the partner's side.
 
 ## [2.2.0] - 2026-12-22
 

@@ -1114,6 +1114,9 @@ igloo_step_case(step-wall-mirror coupling/step-wall-mirror "e2e;coupling;time-ac
 # The end-of-step chord past faces between cells, connections, periodic faces and planes before the face it leaves
 # through; the stage lookup past a plane beyond a face between cells
 igloo_step_case(step-chord-walk coupling/step-chord-walk "e2e;coupling;time-accurate")
+# The end of a step past a periodic face and a symmetry plane whose image lies past a second plane or an outlet: the
+# second round after the wrap takes the chord on the partner's side; at 1 and 4 threads
+igloo_step_case(step-wrap-corner coupling/step-wrap-corner "e2e;coupling;time-accurate")
 # An offer inside a step: each parcel rated on the gas of the cell its stage state lies in (a viscosity by column)
 igloo_step_case(step-reoffer-cell coupling/step-reoffer-cell "e2e;coupling;time-accurate")
 # The shared step on an axisymmetric wedge (swirl-wedge's gas): stage states and step ends turned into the sector,
