@@ -124,6 +124,7 @@ A real MOSE nozzle solution on an axisymmetric wedge, which has no analytic solu
 | `axis-200` | the axis face tagged bcdef 200 (as ATLAS writes it) reflects; a near-axis parcel with inward velocity; the Eulerian deposit against cell volumes from the nodes | $\sum\rho_pV/\sum\dot m\,t = 1.000787 \pm 10^{-3}$; $\rho_p/n_p$ to $10^{-12}$ |
 | `wedge-fold` | `axis-200` with swirl on the near-axis parcel: every row inside the sector, ≥ 5 crossings, the other parcel byte-identical | 10 crossings |
 | `planar-slab`, `wedge-axis-row`, `wedge-tiny` | a one-layer box is planar, not a wedge; a wedge whose axis row sits at $r = 10^{-8}$ stays a wedge; a $5\cdot10^{-7}$ rad sector is planar | pass |
+| `plane-200-offaxis` | a `200` face of a box that is not a wedge reflects, whatever the azimuth of its normal about the x axis: two straight paths mirrored at $z = 0.05$ m reach the outlet at $z = 0.03359$ m | pass |
 
 `db-2daxi` compares no checksums on purpose: its trajectory bytes move by one unit in the last place
 between compiler generations.

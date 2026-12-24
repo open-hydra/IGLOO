@@ -12,6 +12,8 @@ control it ([Grazing Reflections](../advanced/reflections.md)).
 
 ## Axisymmetry (`200`) { #axisymmetry-200 }
 
+On a mesh that is not an axisymmetric wedge a `200` face is a symmetry plane, whatever its orientation.
+
 Position and velocity are rotated by $\pm\Delta\theta$ about the x-axis to fold the particle back into the wedge sector. `face6` (+k) rotates by $-\Delta\theta$; `face5` (-k) by $+\Delta\theta$. $\Delta\theta$ is the wedge angle, computed from the mesh k-layer geometry.
 
 On axisymmetric (`bcdef` 200) meshes the point-in-cell test carries the azimuth band: an ODE segment ends when the particle reaches a sector plane, exactly as it ends at any other cell face, and the fold then rotates position and velocity by one sector, back into $[-\Delta\theta/2,\,+\Delta\theta/2]$. A segment therefore never sweeps more than one sector — the run reports `wedge sector folds: N (multi-sector: M)` at the end of `solve` whenever a fold happened, and M is zero by construction (a multi-sector fold can only come from an injection station outside the sector). A sector crossing is not a cell crossing: the stuck-in-cell counter ignores it, and with `print-dcell` set no trajectory row is written for it; without it the fold writes two rows at one time, the state before it and after it (see [Trajectories](../reference/output-files.md#trajectories)).

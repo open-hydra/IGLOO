@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   azimuthal); the offer turns the cell's gas velocity to the parcel's azimuth. A text population parcel outside the
   sector is turned into it at the read (one notice per file); a binary slot outside it is refused.
 
+### Fixed
+
+- A `200` face of a mesh that is not an axisymmetric wedge whose normal points along the azimuth about the x axis
+  (the side face of a box whose cells lie off the axis) was taken for a sector plane; it reflects.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added

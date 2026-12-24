@@ -102,6 +102,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`periodic-2d-ord2-dual/`](periodic-2d-ord2-dual/INFO.md) | The gas-order-2 dual across a periodic (201) face |
 | [`periodic-y/`](periodic-y/INFO.md) | Translational periodic BC (bcdef 201) |
 | [`planar-slab/`](planar-slab/INFO.md) | A single-layer (Nk = 1) box is a planar 2D case, not a wedge |
+| [`plane-200-offaxis/`](plane-200-offaxis/INFO.md) | A 200 face of a box that is not a wedge reflects, whatever its normal's azimuth |
 | [`plane-back/`](plane-back/INFO.md) | Plane crossings in both directions |
 | [`psd-bare-token/`](psd-bare-token/INFO.md) | A size-distribution file named without '.' or '/' |
 | [`rc-gate/`](rc-gate/INFO.md) | The e2e harness fails a non-zero exit |
