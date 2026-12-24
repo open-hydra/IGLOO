@@ -238,15 +238,18 @@ contains
 
   !> New parcels of born-only material m (a line with no injection groups): `mass` [kg/s] born at the centre of
   !  geometry cell (i, j, k) of block b, with velocity u [m/s], temperature T [K] and diameter d [m], one stream.
-  !  Births add up until clear_import_rates.
+  !  Births add up until clear_import_rates. A time-accurate run stops: its births would never be drained.
   subroutine add_birth_rate(igloo, m, b, i, j, k, mass, u, T, d, why)
     use IGLOO_data_phases, only: obj_shed
+    use IGLOO_variables,   only: timeAccurate
     type(obj_IGLOO),               intent(inout) :: igloo
     integer,                       intent(in)    :: m, b, i, j, k
     real(R8),                      intent(in)    :: mass, u(3), T, d
     character(len=:), allocatable, intent(out)   :: why
     type(obj_shed) :: rec
 
+    if (timeAccurate) error stop 'IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no birth '// &
+                                 '(births join the steady sweep, solve)'
     why = refuse_cell(igloo, m, b, i, j, k)
     if (len(why) > 0) return
     associate (mat => igloo%material(m))

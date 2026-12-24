@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so
+  no parcel was ever born. The call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no
+  birth`).
+
 ## [2.3.0] - 2026-12-24
 
 ### Added

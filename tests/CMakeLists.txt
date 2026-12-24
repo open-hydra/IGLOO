@@ -19,7 +19,7 @@
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
 #                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}, step-inj-{sites,refuse,
 #                       train,offer,ownborn,rotation,threads,codes,restart,v3,wedge},
-#                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (18 refusals)
+#                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
 #                       + 14 two-sweep cases
@@ -1021,6 +1021,8 @@ igloo_refusal_case(ta-refuse-probe     coupling/ta-refuse-probe     "IGLOO: [IGL
 igloo_refusal_case(ta-refuse-steadypop coupling/ta-refuse-steadypop "IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-time-end  coupling/ta-refuse-time-end  "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end" "unit;coupling;refusal")
+# A birth handed to a time-accurate run (src/lib/coupling/IGLOO_Mod_Exchange.f90 add_birth_rate; driver stepdrive)
+igloo_step_case(ta-refuse-birth coupling/ta-refuse-birth "unit;coupling;refusal")
 # The time-accurate population (src/lib/IGLOO_Mod_Population.f90; driver support/stepdrive.f90)
 igloo_step_case(step-pop coupling/step-pop "e2e;coupling;time-accurate")
 igloo_refusal_case(ta-refuse-outside coupling/ta-refuse-outside "the parcel lies outside the domain" "unit;coupling;refusal")
