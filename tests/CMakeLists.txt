@@ -18,7 +18,7 @@
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
 #                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}, step-inj-{sites,refuse,
-#                       train,offer,ownborn,rotation,threads,codes,restart,v3,wedge},
+#                       train,offer,ownborn,rotation,threads,codes,ids,restart,v3,wedge},
 #                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (18 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
@@ -1088,6 +1088,7 @@ igloo_step_case(step-inj-threads coupling/step-inj-threads "e2e;coupling;time-ac
 igloo_step_case(step-inj-restart coupling/step-inj-restart "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-v3      coupling/step-inj-v3      "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-codes   coupling/step-inj-codes   "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-ids     coupling/step-inj-ids     "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-wedge   coupling/step-inj-wedge   "e2e;coupling;time-accurate;injection;axisym")
 # chordAhead, the chord of the release rule's residence time, against closed forms (box, sheared cell, one layer)
 igloo_unit_test(test_chord_ahead coupling/chord-ahead "unit;coupling;injection")

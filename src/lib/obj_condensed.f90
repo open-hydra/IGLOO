@@ -54,7 +54,10 @@ module IGLOO_data_phases
     !> nInjected: pin-time census; nparticles: live count (children included).
     integer  :: nInjected = 0
     !> The group's ID counter: the largest parcel ID given (an ID is an identity, never a storage slot).
-    integer  :: lastID = 0
+    integer(I8) :: lastID = 0
+    !> Time-accurate sites: the k-th release (k from 0) of site s of the group's S is idBase + s + S k; idBase is
+    !  lastID when the sites start (0, a population's largest ID, or a version-4 file's base)
+    integer(I8) :: idBase = 0
     integer  :: mID, gID, famID, nparticles, childCounter=0
     integer  :: neq
     logical  :: cpVariable

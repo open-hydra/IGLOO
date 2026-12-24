@@ -1,6 +1,6 @@
 !> Time-accurate injection: the inlet sites from the pinning, their rates and the releases of a step offer.
 module IGLOO_Mod_Inject
-  use, intrinsic :: iso_fortran_env, only: R8 => real64
+  use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
   implicit none
   private
   public :: inletCensus, buildSites, siteRate, ownBorn, chordAhead, siteCandidates
@@ -198,7 +198,8 @@ contains
     type(obj_material),  intent(in)  :: mat
     type(obj_block),     intent(in)  :: geoblock(:)
     type(obj_flowblock), intent(in)  :: gasblock(:)
-    integer,             intent(in)  :: s, id
+    integer,             intent(in)  :: s
+    integer(I8),         intent(in)  :: id
     real(R8),            intent(in)  :: clock
     type(obj_particle),  intent(out) :: p
     real(R8) :: x(3), v(3)
@@ -261,6 +262,7 @@ contains
     integer, allocatable :: own(:)
     real(R8) :: vert(3,8), v(3), nrm(3), sp, l, tres
     integer  :: s
+    integer(I8) :: s8, nS
     logical  :: hit
     character(len=200) :: msg
 
@@ -275,13 +277,15 @@ contains
     call ownBorn(gr, geoblock, own)
     do s = 1, size(gr%site)
       if (.not. (gr%site(s)%pending > 0._R8) .or. own(s) > perCell) cycle
-      !> parcel IDs are default integers: the release that would pass the largest one stops the run
-      if (gr%lastID > huge(gr%lastID) - n - 1) then
+      !> the cell rule: the k-th release of site s of S is idBase + s + S k (no other site's releases enter it); the
+      !  release that would pass the largest 64-bit integer stops the run
+      s8 = int(s, I8); nS = int(size(gr%site), I8)
+      if (gr%idBase > huge(1_I8) - s8 .or. int(gr%site(s)%nReleased, I8) > (huge(1_I8) - gr%idBase - s8)/nS) then
         write(msg, '(A,I0,A,I0,A)') 'IGLOO: time-accurate injection: material '//trim(mat%matName)//' group ', gr%gID, &
-          ' has released parcel IDs up to the largest one, ', huge(gr%lastID), ' (parcel IDs are 32-bit integers)'
+          ' has released parcel IDs up to the largest one, ', huge(1_I8), ' (parcel IDs are 64-bit integers)'
         call stop_text(trim(msg))
       endif
-      call candidateAt(gr, mat, geoblock, gasblock, s, gr%lastID + n + 1, clock, p)
+      call candidateAt(gr, mat, geoblock, gasblock, s, gr%idBase + s8 + nS*int(gr%site(s)%nReleased, I8), clock, p)
       v  = p%stateVar(4:6)
       sp = norm2(v)
       nrm = geoblock(gr%site(s)%key(1))%face(gr%site(s)%key(2))%cell(gr%site(s)%key(3), gr%site(s)%key(4))%normal

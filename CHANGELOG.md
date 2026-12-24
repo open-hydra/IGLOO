@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A released parcel's ID is its site's: the k-th release (from 0) of site s of a group with S sites takes the ID
+  base + s + S k, base the group's largest ID when its sites started (0, or the largest ID of the population file
+  read). It no longer depends on what the other sites released in the same step, so a site's IDs, random streams and
+  drawn diameters are the same at every rank count; with sites that release at different steps the IDs of 2.3.0 move.
+- The population file of a run with injection sites (or with an ID above 2147483647) is version 4: 64-bit IDs and
+  ID counters, a word that says which sections follow, and each group's ID base. Versions 1 to 3 are still read; a
+  version-3 file continues its sites' counts and numbers the next releases above its largest ID. The offer that would
+  number a release past the largest 64-bit ID stops the run. A version-4 file is refused when a group's ID base is
+  negative, above its largest ID, or would give again the ID of a parcel the file holds; its sites, released totals
+  and ID bases are set only when the file is read whole.
+
 - A breakup child's ID is computed from its parent's ID and its position on the parent's shed list, the same at
   every rank count; the parcel IDs are 64-bit, and the ID columns of the text particle files of a material that sheds
   children are 20 characters wide (2 × 20 for the plane file's ID and parent), and an ID is written exactly over the

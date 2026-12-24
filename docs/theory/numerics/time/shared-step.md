@@ -124,7 +124,9 @@ $n_s$ the parcels it released that are still in its injection cell, $N$ the key 
 outward normal of the face, $v$ the release velocity and $\ell$ the chord of the injection cell ahead of the point
 along $v$ (the cell's span when no face is met; on one cell layer the k-faces are not met: the in-plane part of $v$
 meets a lateral face, and $\ell$ is the distance along $v$ to its plane). The parcel starts at point $1 + (k_s \bmod P)$ with mass $M = M_s$,
-its diameter drawn from its own stream (seeded by its family and ID), $N_p = M/m$; then $M_s = 0$, $t_s = t^n$,
+its ID $b + s + S k_s$ ($s$ the site's index among the group's $S$ sites, $b$ the group's
+largest ID when its sites started), its diameter drawn from its own stream (seeded by its family and ID),
+$N_p = M/m$; then $M_s = 0$, $t_s = t^n$,
 $k_s \to k_s + 1$, and for every site $M_s \to M_s + \dot m_s \Delta t$. The release is known when the step is offered:
 `next_step` rates the parcel as a live one in its cell, so its load is in the bound of the step that makes it. A
 parcel's mass is the face's inflow since the previous release, and in a steady inflow a site holds $N$ to $N+1$

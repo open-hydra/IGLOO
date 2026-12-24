@@ -13,10 +13,11 @@ cell (1, 1, 1); N = 1, dt = 1e-4, 600 steps.
   H3 Stokes drag, `stepdrive run 3 1e-4 600`: a released parcel stops at eps + 10 tau_p = 1.287e-2 m, inside the
      injection cell, so the count binds: IDs 2 and 3 at steps 20 and 39 (clock 19 dt, 38 dt), then none; M = 19 dt gp
      area each, the pending mass at the end 562 dt gp area (1e-12)
-  H4 the IDs' limit: H1's deck run 1 step to seed.bin, its group's lastID (the int32 after the material's name and
-     group count) set to 2147483646, then `stepdrive run 1 1e-4 60` from it: the release takes ID 2147483647, the
-     largest default integer, and the next offer that would number a release stops the run (exit code
-     IGLOO_ERROR_STOP_RC, the text naming the material, the group and the limit)
+  H4 the IDs' limit: H1's deck run 1 step to seed.bin (version 4), its group's lastID (the int64 after the material's
+     name and group count) and ID base (the int64 after the IGLOOINJ magic and the material's totals) set to
+     2^63 - 2, then `stepdrive run 1 1e-4 60` from it: the release takes ID 2^63 - 1 = 9223372036854775807 (the
+     base + site 1 + 1 x 0), the largest 64-bit integer, and the next offer that would number a release stops the run
+     (exit code IGLOO_ERROR_STOP_RC, the text naming the material, the group and the limit)
 Usage: check.py <stepdrive>"""
 import os
 import struct
@@ -74,23 +75,33 @@ if rc == 0:
                      "pending 562 dt rate" % ([(r["ID"], r["time"], r["M"]) for r in got], inj and inj[5]))
 
 dd = case("h4", "NoDrag")
+TOP = 2 ** 63 - 1
 WRAP = ("IGLOO: time-accurate injection: material A group 1 has released parcel IDs up to the largest one, "
-        "2147483647 (parcel IDs are 32-bit integers)")
+        "9223372036854775807 (parcel IDs are 64-bit integers)")
 if it.leg(drv, dd, ["run", 1, 1e-4, 1, "OUTPUT/seed.bin"], "h4-seed", threads=1, fails=fails)[0] == 0:
     seed = os.path.join(dd, "OUTPUT", "seed.bin")
     raw = bytearray(open(seed, "rb").read()) if os.path.isfile(seed) else bytearray()
-    at = 8 + 4 + 8 + 4 + 4 + 1 + 4
-    if len(raw) < at + 4 or raw[:8] != b"IGLOOPOP" or struct.unpack_from("<i", raw, at)[0] != 1:
-        fails.append("H4: seed.bin is not a population file of material A with lastID 1 at byte %d" % at)
+    # magic, version, time, nmat, parts, name length, 'A', ngroups; then lastID int64, nslot; the slots (148 bytes);
+    # IGLOOINJ, the material's five totals, then the group's ID base
+    at = 8 + 4 + 8 + 4 + 4 + 4 + 1 + 4
+    ok = len(raw) >= at + 12 and raw[:8] == b"IGLOOPOP" and struct.unpack_from("<i", raw, 8)[0] == 4
+    if ok:
+        last, nslot = struct.unpack_from("<qi", raw, at)
+        bat = at + 12 + 148 * nslot + 8 + 40
+        ok = (last == 1 and len(raw) >= bat + 8 and raw[bat - 48:bat - 40] == b"IGLOOINJ"
+              and struct.unpack_from("<q", raw, bat)[0] == 1)
+    if not ok:
+        fails.append("H4: seed.bin is not a version-4 population file of material A with lastID 1 and ID base 1")
     else:
-        struct.pack_into("<i", raw, at, 2 ** 31 - 2)
+        struct.pack_into("<q", raw, at, TOP - 1)
+        struct.pack_into("<q", raw, bat, TOP - 1)
         open(os.path.join(dd, "OUTPUT", "seed-wrap.bin"), "wb").write(bytes(raw))
         rc, out, err, log = it.leg(drv, dd, ["run", 1, 1e-4, 60, "OUTPUT/end.bin", "OUTPUT/seed-wrap.bin"], "h4",
                                    threads=1, expect_rc=None)
         ids = [r["ID"] for r in it.rows(os.path.join(dd, "OUTPUT", "injection-A.bin"))]
         print("  h4: rc %d, release IDs %r, %d steps" % (rc, ids, len(it.parse(log)["STEP"])))
-        if rc != it.STOP_RC or WRAP not in err or ids != [2 ** 31 - 1]:
+        if rc != it.STOP_RC or WRAP not in err or ids != [TOP]:
             fails.append("H4: rc %d (expected %d), the limit's text %s in stderr, release IDs %r (expected "
-                         "[2147483647])" % (rc, it.STOP_RC, "found" if WRAP in err else "NOT found", ids))
+                         "[9223372036854775807])" % (rc, it.STOP_RC, "found" if WRAP in err else "NOT found", ids))
 
 it.finish(fails, "step-inj-ownborn", "a population parcel does not hold the site back, its own parcels do")

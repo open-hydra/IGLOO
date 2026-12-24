@@ -1,6 +1,6 @@
 # step-inj-restart
 
-Restart identity with injection: N steps, the population file written (version 3: the birth records, the site
+Restart identity with injection: N steps, the population file written (version 4: the birth records, the site
 state, the released totals), read back by `read_population` and N more steps = 2N steps in one go, byte for byte on
 the population file, the exit record and the release record. Deck J of step-inj-train, NoDrag, NoHeat, N = 3,
 dt = 1e-4, 200 + 200 steps (releases in both halves, exits from step 160), one thread.
@@ -8,8 +8,8 @@ dt = 1e-4, 200 + 200 steps (releases in both halves, exits from step 160), one t
 | Check | Expected |
 |---|---|
 | R1 | `full.bin` = `cont.bin`; `outloc-A.bin`, `injection-A.bin` of the continuation = the one-go run's |
-| R2 | version 3; per site 39 releases, last at 0.039 s, pending 10 dt rate = 3.863636363636e-06 kg; released 6.027272727273e-04 kg; birth records of the live slots on face 1 |
-| W | R1 with the outlet coded 301 and `[IGLOO-Erosion] model = none`: version 3 carries the wall window after the injection section |
+| R2 | version 4; per site 39 releases, last at 0.039 s, pending 10 dt rate = 3.863636363636e-06 kg; released 6.027272727273e-04 kg; birth records of the live slots on face 1 |
+| W | R1 with the outlet coded 301 and `[IGLOO-Erosion] model = none`: version 4 carries the wall window after the injection section |
 | S | step-inj-ownborn H3's deck (the count binds), 80 steps against 30 + 50: the population file and the release record byte for byte, releases IDs 2 and 3 at steps 20 and 39 |
 | O | R at gas order 2: R1 and R2 (the dual cells are located again at each offer, not stored in the file) |
 | M | R on step-inj-train M2's two materials: R1 on the population file and both materials' exit and release records; R2 per material; `full.bin`'s injection section in material order, each material's released mass, momentum and energy = its `injected_totals` at the end of the one-go run (stepdrive's INJM lines, 1e-15): A 8.118367346939e-04 kg, B 4.059183673469e-04 kg |

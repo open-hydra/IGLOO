@@ -85,9 +85,12 @@ pinning order: ` IGLOO: time-accurate injection: <n> sites, <p> points, parcels-
 with a code 404–410, 412, 414–420, 501 or 502 is then refused (the pinning would read an inlet payload those cells
 do not carry), and so is a site of the Dirac law whose radius, field 6, is not positive (a law whose spread, field
 7, is not positive reads as the Dirac law): `IGLOO: time-accurate injection: face cell (b,f,m,n), family <f>: its
-size law gives no positive diameter (field 6, the radius, is <r>)`. Parcel IDs are 32-bit integers: the offer that would number a release past 2147483647 stops the
-run, `IGLOO: time-accurate injection: material <mat> group <g> has released parcel IDs up to the largest one,
-2147483647 (parcel IDs are 32-bit integers)`.
+size law gives no positive diameter (field 6, the radius, is <r>)`. Parcel IDs are 64-bit integers. The $k$-th
+release ($k$ from 0) of the $s$-th of a group's $S$ sites takes the ID $b + s + Sk$, $b$ the group's largest ID
+when its sites started (0 without a population file): a site's IDs follow its own releases, the same at every rank
+count. The offer that would number a release past 9223372036854775807 stops the run, `IGLOO: time-accurate
+injection: material <mat> group <g> has released parcel IDs up to the largest one, 9223372036854775807 (parcel IDs
+are 64-bit integers)`.
 
 At the start of each step a site releases one parcel when it has mass pending, at most $N$ of its own parcels (born
 at that site) are still in its injection cell, the parcel's velocity points into the domain, and $\tau/(N+1)$ has

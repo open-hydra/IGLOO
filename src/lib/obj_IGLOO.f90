@@ -298,8 +298,8 @@ contains
         gr%nInjected = gr%nparticles
         gr%lastID    = gr%nInjected
         !> every child generation's IDs must fit an int64 (every rank stops: the same numbers on each)
-        if (gr%brkupHasChild .and. childGenCap(gr%lastID) < CHILD_GENS) then
-          write(*,'(A,I0,A,I0,A)') ' [IGLOO] family ', fam, ': ', gr%lastID, ' pinned parcels shed breakup children: '// &
+        if (gr%brkupHasChild .and. childGenCap(gr%nInjected) < CHILD_GENS) then
+          write(*,'(A,I0,A,I0,A)') ' [IGLOO] family ', fam, ': ', gr%nInjected, ' pinned parcels shed breakup children: '// &
             'the IDs of their 4th generation would pass 2**63 - 1 (at most 9214148 pinned parcels in such a family)'
           error stop 'IGLOO: a family that sheds breakup children has more than 9214148 pinned parcels'
         endif
@@ -905,10 +905,10 @@ contains
           start = 1;  nEnd = gr%nactive
           loopCounter = 0
           kidsLoop = 0; shedMaxLoop = 0
-          !> Generation 0 = the pinned parents, IDs 1..lastID (the ID space is per group); a child's ID is childID of
-          !  its parent's and its ordinal, on this rank alone; generation genCap (= CHILD_GENS, set-up refuses less)
-          !  sheds nothing, as the last pass did.
-          genCap = childGenCap(gr%lastID)
+          !> Generation 0 = the pinned parents, IDs 1..nInjected (= lastID in a steady run; the ID space is per group);
+          !  a child's ID is childID of its parent's and its ordinal, on this rank alone; generation genCap (=
+          !  CHILD_GENS, set-up refuses less) sheds nothing, as the last pass did.
+          genCap = childGenCap(gr%nInjected)
 
           do while (loopCounter < maxLoop)
             loopCounter = loopCounter + 1
@@ -938,7 +938,7 @@ contains
               call integrate(gr%particle(ip),self%geoblock,self%gasblock,self%source,self%euler(:,gr%famID), &
                              mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab,    &
                              mat%LvTab,mat%cpvTab, slot=ip, shed=gr%shed(ip), &
-                             noShed=(childGen(gr%lastID, gr%particle(ip)%ID) >= genCap), wallblock=self%wall, &
+                             noShed=(childGen(gr%nInjected, gr%particle(ip)%ID) >= genCap), wallblock=self%wall, &
                              klTab=mat%klTab, epsTab=mat%epsTab, cuts=self%ovl%cuts)
               call tm_parcel_end()
             enddo
@@ -996,7 +996,7 @@ contains
                 iota = oldEnd + ch
                 associate(kid => gr%particle(iota), src => gr%shed(ip)%item(e))
                 !> The ID from the parent's ID and the child's ordinal on its list; iota is the local storage slot.
-                kid%ID            = childID(gr%lastID, gr%particle(ip)%ID, e)
+                kid%ID            = childID(gr%nInjected, gr%particle(ip)%ID, e)
                 !> Own RNG stream, seeded from the ID.
                 kid%rngState      = rngSeedFor(gr%famID, kid%ID)
                 kid%stateVar(1:3) = src%pos

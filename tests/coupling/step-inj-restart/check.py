@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""step-inj-restart: N steps with injection, the population written (version 3), read back and N more steps = 2N steps
+"""step-inj-restart: N steps with injection, the population written (version 4), read back and N more steps = 2N steps
 in one go, byte for byte: the population file, the exit record and the release record.
 
 Deck J (tools/make_box_case.py --nx 4 --ny 2 --nz 2 --kv 1 --kt 1), NoDrag, NoHeat, N = 3, dt = 1e-4, binary
@@ -7,11 +7,11 @@ particle files, one thread (step-inj-train B's timeline: releases every 10 steps
   R   (1) `run 3 1e-4 400 OUTPUT/full.bin`; (2) `run 3 1e-4 200 OUTPUT/half.bin`, a new run; (3) `run 3 1e-4 200
       OUTPUT/cont.bin OUTPUT/half.bin` in (2)'s directory, a continuation (its records appended)
   R1  full.bin == cont.bin, outloc-A.bin and injection-A.bin of (3) == (1)'s, byte for byte
-  R2  half.bin and full.bin are version 3; full.bin's sites: 39 releases each, last release at 0.039 s, pending 10 dt
+  R2  half.bin and full.bin are version 4; full.bin's sites: 39 releases each, last release at 0.039 s, pending 10 dt
       rate, released mass 156 x 10 dt rate (1e-12); each live slot's birth record = its release's site
       (block 1, i 1, j m, k n; face 1)
   W   the same with the outlet face coded 301 and [IGLOO-Erosion] model = none, wall-density = 1800: R1 on the three
-      files, and half.bin is version 3 with its wall window (decode_pop: the window after the injection section)
+      files, and half.bin is version 4 with its wall window (decode_pop: the window after the injection section)
   O   R at gas order 2 (the parcels' dual cells located at each offer, not stored in the file): R1 and R2
   M   R on step-inj-train M2's two materials (A, family 1; B, family 2: field 1 0.3469, Rosin-Rammler, density
       1000): R1 on the population file and both materials' exit and release records; R2 per material (sites 39
@@ -64,8 +64,8 @@ for tag, args, extra, order2, drag, mnames in LEGS:
         continue
     ver, t, mats, win, inj = st.decode_pop(full, sites=True)
     hv, _, _, hwin, hinj = st.decode_pop(kept, sites=True)
-    if ver != 3 or hv != 3 or inj is None or len(inj) != len(mnames):
-        fails.append("R2 %s: versions %d, %d (expected 3), %s material sections" %
+    if ver != 4 or hv != 4 or inj is None or len(inj) != len(mnames):
+        fails.append("R2 %s: versions %d, %d (expected 4), %s material sections" %
                      (tag, ver, hv, None if inj is None else len(inj)))
         continue
     order = it.site_order(2, 2)
@@ -117,4 +117,4 @@ if r1 == 0 and r3 == 0:
     if ids != [(2, 19), (3, 38)]:
         fails.append("S: the continued release record holds (ID, clock / dt) %r, expected [(2, 19), (3, 38)]" % ids)
 
-it.finish(fails, "step-inj-restart", "200 + 200 steps with injection through a version-3 file are 400 in one go")
+it.finish(fails, "step-inj-restart", "200 + 200 steps with injection through a version-4 file are 400 in one go")
