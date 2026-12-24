@@ -1118,6 +1118,8 @@ igloo_step_case(step-wall-restart coupling/step-wall-restart "e2e;coupling;time-
 igloo_step_case(step-wall-faces  coupling/step-wall-faces  "e2e;coupling;time-accurate")
 # The wall impact after a mirror on one or two symmetry planes in the same step: the folded trajectory's crossing
 igloo_step_case(step-wall-mirror coupling/step-wall-mirror "e2e;coupling;time-accurate")
+# The stage lookup past a symmetry plane and then an outlet or a wall: the ray goes on from the plane's crossing
+igloo_step_case(step-lookup-mirror coupling/step-lookup-mirror "e2e;coupling;time-accurate")
 # The end-of-step chord past faces between cells, connections, periodic faces and planes before the face it leaves
 # through; the stage lookup past a plane beyond a face between cells
 igloo_step_case(step-chord-walk coupling/step-chord-walk "e2e;coupling;time-accurate")

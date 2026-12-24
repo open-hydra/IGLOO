@@ -151,6 +151,6 @@ than $2(N_x+N_y+N_z)+8$ faces (summed over the blocks; on a wedge the sector pla
 and the step prints ` [WARNING] step <n>: <k> parcel(s) whose end position no cell holds: ended, bc 0 in the exit
 records`. A stage input state that lies outside the step-start cell is looked up by the same walk from the step's
 start, going on past each face between two cells: the cell that holds it, the partner cell of a connected or periodic
-face, the mirror image across a symmetry plane (the gas it sees is that image's, and the force it deposits is
-mirrored), the boundary cell for any other face. Its gas and its deposit are those of that cell (at gas order 2, of
-the dual cell around the state).
+face, the mirror image across a symmetry plane (the walk goes on from its crossing of the plane towards the image;
+the gas it sees is that image's, and the force it deposits is mirrored), the crossing point in the boundary cell for
+any other face. Its gas and its deposit are those of that cell (at gas order 2, of the dual cell around the state).

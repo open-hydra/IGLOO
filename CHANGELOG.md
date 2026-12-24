@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A steady run that pins parcels at its faces, on a boundary file with a code that carries no inlet payload (404-410,
   412, 414-420, 501, 502), crashed at set-up: the pinning read inlet columns those cells do not have. The set-up
   stops, the code, block and face named (`IGLOO: a steady run injects through codes 401-403, 411 and 413 only: ...`).
+- The stage lookup of a time-accurate step past a symmetry plane, off an axisymmetric wedge, went on from the centre
+  of the plane's face cell, not from its crossing: past the plane the ray towards the mirrored stage state could meet
+  another face than the stage's path does, and take its gas in another cell or at another crossing point. It goes on
+  from the crossing, as on a wedge.
 
 ## [2.3.0] - 2026-12-24
 

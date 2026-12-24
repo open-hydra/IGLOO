@@ -981,7 +981,7 @@ contains
   !  step-start cell c0 to xs followed through the faces in order. Past a connection (101, 103) or a periodic face (201)
   !  its place in the partner cell, or on a wedge, the state past a k-plane, the ray on in the partner cell from the
   !  crossing; past a symmetry plane (300, a 200 that is not a wedge face) its mirror image, the plane's normal in
-  !  nrm(:, r), the ray on from the plane's centre (on a wedge from the crossing); past a wedge face target, velocity and
+  !  nrm(:, r), the ray on from the crossing towards the image; past a wedge face target, velocity and
   !  ray turned by the sector, the ray on from the turned crossing (rot(r) the turns between two mirrors, merged, nrm 0);
   !  past any other face, a plane after MAX_ROUNDS - 1 mirrors, a wedge face after wedgeTurnCap turns, or a connection
   !  after MAX_PASSES passes, the crossing point in the boundary cell. Changes nothing.
@@ -1113,12 +1113,8 @@ contains
           nrm(:, nMir) = nn
           xl = xl - 2._R8*dot_product(xl - bc%center, nn)*nn
           vl = vl - 2._R8*dot_product(vl, nn)*nn
-          if (axisym) then
-            org = merge(ipt, bc%center, hit)
-            if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
-          else
-            org = bc%center
-          endif
+          org = merge(ipt, bc%center, hit)
+          if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
         endif
       case default
         xl = merge(ipt, bc%center, hit)
