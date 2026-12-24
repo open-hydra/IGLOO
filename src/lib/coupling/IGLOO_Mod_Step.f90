@@ -468,7 +468,7 @@ contains
           k = k + 1
           call rec_push(rows, [igloo%offerCand(c)%stateVar(1:6), igloo%offerCand(c)%tp, igloo%offerCand(c)%d, &
                                igloo%offerCand(c)%m, igloo%offerCand(c)%mdot, igloo%offerCand(c)%npdot, &
-                               real(igloo%offerCand(c)%ID, R8), igloo%offerCand(c)%time], L_INJ_T)
+                               transfer(igloo%offerCand(c)%ID, 0._R8), igloo%offerCand(c)%time], L_INJ_T)
           call rec_emit(rows, STR_INJ, k, igloo%offerCand(c)%ID)
         enddo
         call ps_end()
@@ -1235,7 +1235,7 @@ contains
     if (part%gone) then
       if (erosionOn .and. part%exitCode /= 0) call wallHit(part, geoblock, hit, dep)
       call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, part%mdot, part%Af, &
-                            real(part%ID, R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
+                            transfer(part%ID, 0._R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
       part%time = -1._R8
     else
       part%taU(1:3) = part%stateVar(1:3)

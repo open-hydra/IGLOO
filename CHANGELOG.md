@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The parcel IDs are 64-bit, and the ID columns of the text particle files of a material that sheds children are 20
+  characters wide (2 × 20 for the plane file's ID and parent), and an ID is written exactly over the whole 64-bit
+  range in text and binary files.
+
 ## [2.3.0] - 2026-12-24
 
 ### Added

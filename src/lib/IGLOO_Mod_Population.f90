@@ -513,7 +513,7 @@ contains
             close(u); return
           endif
           associate(part => gr%particle(ip))
-          part%ID = int(id); part%i = int(loc); part%rngState = rng
+          part%ID = int(id, I8); part%i = int(loc); part%rngState = rng
           part%time = r(1); part%npdot = r(2); part%mdot = r(3); part%m = r(4); part%d = r(5)
           part%taU = r(6:12); part%taU0 = part%taU
           part%parentID = 0; part%newborn = .false.; part%iold = part%i; part%igas = 0

@@ -289,7 +289,7 @@ contains
       if (part%bodyAccum) part%stateVar(part%neq-1 :part%neq) = 0._R8
       !> The injection record: the parcel's state as it enters the domain.
       if (injOn) call rec_push(lInj, [part%stateVar(1:6), part%tp, part%d, part%m, part%mdot, part%npdot, &
-                                      real(part%ID, R8)], L_INJ)
+                                      transfer(part%ID, 0._R8)], L_INJ)
     endif
     !> Gas order 2 follows the geometry cell only in a boundary dual cell, unless the parcel's material absorbs or a
     !  coupler removes from it: then at every step, so that each segment lies in one geometry cell, the one its held
@@ -750,7 +750,7 @@ contains
       row(1:3) = pos; n = 3
       if (rowMech) then; row(4:6) = vel; n = 6; endif
       if (rowThermo) then; n = n + 1; row(n) = tp; endif
-      row(n+1) = d; row(n+2) = m; row(n+3) = real(part%ID, R8); n = n + 3
+      row(n+1) = d; row(n+2) = m; row(n+3) = transfer(part%ID, 0._R8); n = n + 3
     end subroutine rowCols
 
 
@@ -920,16 +920,16 @@ contains
       if (present(started)) then; if (.not.started) mdotOut = part%mdot; endif
       if (timeOn .and. frozenOn) then
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), part%time, real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_TF)
+                         transfer(part%ID, 0._R8), part%time, real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_TF)
       elseif (timeOn) then
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
+                         transfer(part%ID, 0._R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
       elseif (frozenOn) then
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_F)
+                         transfer(part%ID, 0._R8), real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_F)
       else
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), real(part%exitCode, R8), part%d], L_EXIT)
+                         transfer(part%ID, 0._R8), real(part%exitCode, R8), part%d], L_EXIT)
       endif
     end subroutine writeExitRow
 
@@ -992,8 +992,8 @@ contains
           d = (sixOverPi*m/rho)**oneThird
         endif
         if (ind_rs > 0) d = solidDiameter(m, f, rho, auxLocal(ind_rs))
-        call rec_push(lPlane, [real(kp, R8), planeX(kp), pos, vel, tp, d, m, mdotR, np, f, real(part%ID, R8), &
-                          real(part%parentID, R8), tc, real(idir, R8)], L_PLANE)
+        call rec_push(lPlane, [real(kp, R8), planeX(kp), pos, vel, tp, d, m, mdotR, np, f, transfer(part%ID, 0._R8), &
+                          transfer(part%parentID, 0._R8), tc, real(idir, R8)], L_PLANE)
       enddo
     end subroutine emitPlanes
 

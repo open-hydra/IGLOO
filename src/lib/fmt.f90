@@ -1,13 +1,14 @@
 !> The particle files' edit descriptors written without the runtime: F(w,d), E(w,d)Ee, ES(w,d)Ee, I(w) and I0, byte for
 !  byte the compiler runtime's internal write. A field the fast path cannot decide exactly (a near-tie, a value outside
 !  the fast range, a subnormal or non-finite value, an integer wider than its field) is written by that runtime write.
+!  J(w) is I(w) of an int64 carried as its 64 bits in the real64 slot (a parcel ID, exact over the whole int64 range).
 module IGLOO_fmt
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
   implicit none
   private
-  public :: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI
+  public :: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI, KJ
 
-  integer, parameter :: KF = 1, KE = 2, KES = 3, KI = 4
+  integer, parameter :: KF = 1, KE = 2, KES = 3, KI = 4, KJ = 5
   !> 10**j, exact for 0 <= j <= 22
   real(R8), parameter :: P10(0:22) = [1._R8, 1.e1_R8, 1.e2_R8, 1.e3_R8, 1.e4_R8, 1.e5_R8, 1.e6_R8, 1.e7_R8, 1.e8_R8, &
     1.e9_R8, 1.e10_R8, 1.e11_R8, 1.e12_R8, 1.e13_R8, 1.e14_R8, 1.e15_R8, 1.e16_R8, 1.e17_R8, 1.e18_R8, 1.e19_R8, &
@@ -71,9 +72,9 @@ contains
       case (KF);  write(spec%rt(k), '(A,I0,A,I0,A)') '(F', spec%w(k), '.', spec%d(k), ')'
       case (KE);  write(spec%rt(k), '(A,I0,A,I0,A,I0,A)') '(E', spec%w(k), '.', spec%d(k), 'E', spec%e(k), ')'
       case (KES); write(spec%rt(k), '(A,I0,A,I0,A,I0,A)') '(ES', spec%w(k), '.', spec%d(k), 'E', spec%e(k), ')'
-      case (KI);  write(spec%rt(k), '(A,I0,A)') '(I', spec%w(k), ')'
+      case (KI, KJ); write(spec%rt(k), '(A,I0,A)') '(I', spec%w(k), ')'
       end select
-      if (spec%kind(k) == KI .and. spec%w(k) == 0) then
+      if ((spec%kind(k) == KI .or. spec%kind(k) == KJ) .and. spec%w(k) == 0) then
         spec%maxlen = spec%maxlen + 20
       else
         spec%maxlen = spec%maxlen + spec%w(k)
@@ -111,13 +112,14 @@ contains
       case ('F'); kd = KF
       case ('E'); kd = KE
       case ('I'); kd = KI
+      case ('J'); kd = KJ
       case default; return
       end select
       i = i + 1
     endif
     w = number(s, i)
     if (w < 0) return
-    if (kd /= KI) then
+    if (kd /= KI .and. kd /= KJ) then
       if (s(i:i) /= '.') return
       i = i + 1
       d = number(s, i)
@@ -135,7 +137,7 @@ contains
     case (KE, KES)
       nd = d; if (kd == KES) nd = d + 1
       ok = nd >= 1 .and. nd <= 15 .and. w >= d + e + 5
-    case (KI)
+    case (KI, KJ)
       ok = w <= 20
     end select
   end subroutine scan_item
@@ -177,6 +179,10 @@ contains
         call put_e(v(k), w, spec%d(k), spec%e(k), .false., buf, n, slow)
       case (KES)
         call put_e(v(k), w, spec%d(k), spec%e(k), .true., buf, n, slow)
+      case (KJ)
+        !> an int64 carried as its bits: every value exact, one wider than w in asterisks (the runtime's I(w))
+        call fmt_int(transfer(v(k), 0_I8), w, buf, n, nslow)
+        cycle
       case default
         if (fclass(v(k)) <= 1 .and. abs(v(k)) < IMAX) then
           call fmt_int(int(v(k), I8), w, buf, n, nslow)

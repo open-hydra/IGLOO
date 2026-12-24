@@ -1,7 +1,7 @@
 !> Top-level IGLOO object: geometry, gas, feedback fields and materials, with the
 !  setup / reset_state / solve / writeout entry points.
 module IGLOO_module
-  use, intrinsic :: iso_fortran_env, only : R8 => real64
+  use, intrinsic :: iso_fortran_env, only : R8 => real64, I8 => int64
   use IGLOO_data_block, only: obj_block, obj_flowblock, obj_sourceblock, obj_eulerblock, fillGhostPartners, &
                               buildInterfaceLinks, reportNonAligned, mollifyEulerBlocks, mollifySourceBlocks, &
                               hasConnectedFaces, buildGhostLinks, vertexClass, combineInterfaceDual, obj_wallblock
@@ -656,7 +656,7 @@ contains
       adimBrk = mat%brkupSelect > 0
       nAdim = 0
       if (rowAdim) nAdim = 3 + merge(1, 0, rowThermo) + merge(2, 0, adimBrk)
-      call rec_row_layout(rowMech, rowThermo, nAdim)
+      call rec_row_layout(rowMech, rowThermo, nAdim, mat%brkupHasChild)
       rowHead = ' variables="X","Y","Z"'
       if (rowMech) rowHead = rowHead//',"U","V","W"'
       if (rowThermo) rowHead = rowHead//',"T"'
@@ -945,7 +945,7 @@ contains
             nShedAll   = 0
             childLocal = 0
             do ip = oldStart, oldEnd
-              pidx = gr%particle(ip)%ID - curBase
+              pidx = int(gr%particle(ip)%ID - curBase)
               if (pidx < 1 .or. pidx > curCount) &
                 call mpi_abort_all('shed census: parcel outside its generation ID band')
               nShedAll(pidx) = gr%shed(ip)%n
@@ -957,7 +957,7 @@ contains
               allocate(idSeen(curCount))
               idSeen = .false.
               do ip = oldStart, oldEnd
-                pidx = gr%particle(ip)%ID - curBase
+                pidx = int(gr%particle(ip)%ID - curBase)
                 if (pidx < 1 .or. pidx > curCount) call mpi_abort_all('generation-0 IDs lie outside 1..lastID')
                 if (idSeen(pidx)) call mpi_abort_all('generation-0 IDs repeat within the group')
                 idSeen(pidx) = .true.
@@ -1003,7 +1003,7 @@ contains
               !  initial state (integrate skips its injection-init block for time > 0).
               ch = 0
               do ip = oldStart, oldEnd
-              idBase = newBase + shedOff(gr%particle(ip)%ID - curBase)
+              idBase = newBase + shedOff(int(gr%particle(ip)%ID - curBase))
               do e  = 1, gr%shed(ip)%n
                 ch   = ch + 1
                 iota = oldEnd + ch
@@ -1419,7 +1419,7 @@ contains
   subroutine writeSnapshots(self, tag)
     use IGLOO_variables, only: partBin
     use IGLOO_records,   only: recList, rec_push, rec_emit, ps_open, ps_head, ps_text, ps_begin, ps_end, ps_close, &
-                               STR_SNAP, L_POP
+                               STR_SNAP, L_POP, rec_id_layout
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=*), intent(in)    :: tag
@@ -1432,6 +1432,7 @@ contains
 
     do m = 1, size(self%material)
       associate(mat => self%material(m))
+      call rec_id_layout(mat%brkupHasChild)
       open(newunit=u, file=partFileName('snapshot-', mat%matName, tag, merge('.bin', '.dat', partBin)), &
            access='stream', form='unformatted', status='replace')
       call ps_open(STR_SNAP, u)
@@ -1451,7 +1452,7 @@ contains
         do ip = 1, gr%nactive
           if (skip(ip)) cycle
           call rec_push(rows, [gr%particle(ip)%stateVar(1:6), gr%particle(ip)%tp, gr%particle(ip)%d, &
-                               gr%particle(ip)%npdot, real(gr%particle(ip)%ID, R8), gr%particle(ip)%time], L_POP)
+                               gr%particle(ip)%npdot, transfer(gr%particle(ip)%ID, 0._R8), gr%particle(ip)%time], L_POP)
           call rec_emit(rows, STR_SNAP, ip, gr%particle(ip)%ID)
         enddo
         call ps_end()
@@ -1631,7 +1632,7 @@ contains
       if (.not. owns_particle(e)) cycle
       k = k + 1
       associate(kid => pg%particle(k), rec => births%item(e))
-      call birthParcel(kid, rec, birthBase + e, rec%diam, hTab, rhoTab)
+      call birthParcel(kid, rec, int(birthBase + e, I8), rec%diam, hTab, rhoTab)
       if (ord2) then
         call kid%findDualCell(gasblock(rec%ipos(1)))
         kid%igasOld = kid%igas

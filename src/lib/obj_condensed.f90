@@ -1,7 +1,7 @@
 !> Material, group and shed-list types, the material -> group -> particle property hand-off, and the birth of a
 !  parcel (a burnout residue, or a birth a coupler adds).
 module IGLOO_data_phases
-  use, intrinsic :: iso_fortran_env, only : R8 => real64
+  use, intrinsic :: iso_fortran_env, only : R8 => real64, I8 => int64
   use IGLOO_particles
   implicit none
   private
@@ -13,7 +13,7 @@ module IGLOO_data_phases
     real(R8) :: pos(3)  = 0._R8,  vel(3)  = 0._R8
     real(R8) :: temp    = 0._R8,  diam    = 0._R8, npdot = 0._R8, time = 0._R8
     integer  :: phase   = 0       !> the parent's solidification phase at the shed
-    integer  :: parent  = 0       !> the shedding parcel's ID
+    integer(I8) :: parent = 0_I8  !> the shedding parcel's ID
     real(R8) :: mass    = 0._R8   !> a born parcel's mass per npdot: a residue's, what its parent carried; a birth's, its rate
     real(R8) :: npRef   = 0._R8   !> the parent's npRef: a breakup child keeps its parent's scatter-marker rate
   end type
@@ -212,7 +212,7 @@ contains
     implicit none
     type(obj_particle), intent(inout) :: kid
     type(obj_shed),     intent(in)    :: rec
-    integer,            intent(in)    :: id
+    integer(I8),        intent(in)    :: id
     real(R8),           intent(in)    :: dBirth
     real(R8),           intent(in)    :: hTab(:), rhoTab(:)
 
