@@ -50,6 +50,10 @@ rewritten 400), NoDrag, NoHeat, dt = 1e-4; a refusal is read_population's: stepd
   V20 k1.bin (2 sites) with group 1's lastID and ID base 2**63 - 2 and both counts 0, 50 steps of deck K1: site 1
       may release 2**63 - 1, site 2's ID would pass it: the run stops with the 64-bit limit's text, every release
       ID in (2**63 - 2, 2**63 - 1]
+  V21 two groups (deck F: --families 2, the four cells 401, 4 sites a group): 50 steps -> f2.bin (last IDs 16 and
+      16, bases 0 and 0, counts 4); group 2's ID base set to its last ID 16; 50 more steps from it: the release
+      record's IDs = each group's own base + s + 4 k over its sites' counts in f2.bin and in end.bin (group 1 from
+      17, group 2 from 33), each group releasing
 Usage: check.py <stepdrive>"""
 import math
 import os
@@ -408,6 +412,42 @@ if k1 and v3 and st.decode_pop(v3)[0] == 4 and st.decode_pop(k1)[0] == 4:
     if w:
         stopped("v20-top", deckK1, w, "material A group 1 has released parcel IDs up to the largest one, "
                 "9223372036854775807 (parcel IDs are 64-bit integers)", lambda i: TOP - 2 < i <= TOP)
+
+deckF = it.make_deck(os.path.join(OUT, "deck-f2"), BOX + ["--families", 2])
+f2 = write("v21-f2", deckF, 50)
+if f2:
+    try:
+        _, _, fm, _, fi = st.decode_pop(f2, sites=True)
+        lasts = [gl for gl, _ in fm[0][1]]
+        counts0 = [[z["nReleased"] for z in g] for g in fi[0]["groups"]]
+        b = bytearray(open(f2, "rb").read())
+        struct.pack_into("<q", b, fi[0]["boffs"][1], lasts[1])
+        g2 = os.path.join(OUT, "v21-g2.bin")
+        open(g2, "wb").write(bytes(b))
+        bases = st.decode_pop(g2, sites=True)[4][0]["bases"]
+    except (OSError, ValueError, IndexError, TypeError, KeyError, struct.error) as e:
+        fails.append("V21: f2.bin does not hold two groups with sites (%s)" % e)
+        g2 = None
+    if g2 and (len(lasts) != 2 or bases != [0, lasts[1]] or lasts[1] <= 0):
+        fails.append("V21: f2.bin's last IDs %r, the patched bases %r (expected two groups, bases 0 and the last ID)" %
+                     (lasts, bases))
+        g2 = None
+    if g2:
+        dd = it.write_case(os.path.join(OUT, "v21"), deckF, "v21")
+        shutil.copy(g2, os.path.join(dd, "OUTPUT", "in.bin"))
+        rc = it.leg(drv, dd, ["run", 3, 1e-4, 50, "OUTPUT/end.bin", "OUTPUT/in.bin"], "v21", threads=1,
+                    fails=fails)[0]
+        if rc == 0:
+            counts1 = [[z["nReleased"] for z in g] for g in
+                       st.decode_pop(os.path.join(dd, "OUTPUT", "end.bin"), sites=True)[4][0]["groups"]]
+            want = sorted(bases[g] + s + 1 + len(c0) * k for g, (c0, c1) in enumerate(zip(counts0, counts1))
+                          for s in range(len(c0)) for k in range(c0[s], c1[s]))
+            got = sorted(r["ID"] for r in it.rows(os.path.join(dd, "OUTPUT", "injection-A.bin")))
+            new = [sum(c1) - sum(c0) for c0, c1 in zip(counts0, counts1)]
+            print("  v21: bases %r, releases per group %r, the first IDs %r" % (bases, new, got[:8]))
+            if got != want or min(new) < 1:
+                fails.append("V21: release IDs %r, expected each group's base + s + 4 k: %r (releases per group %r)"
+                             % (got[:12], want[:12], new))
 
 it.finish(fails, "step-inj-v3", "version 4 refused by other sites, by values out of range, by an ID base that "
           "would repeat an ID and by a parcel above its group's last ID, nothing of a refused section applied, "
