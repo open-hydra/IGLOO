@@ -1,7 +1,7 @@
 !> Runtime INI reader — keep in sync with the registry config/Register_IGLOO.f90 (the constants of the materials,
 !  and their entries in it, are config/Material_Constants.f90's).
 module IGLOO_IO_INI
-  use, intrinsic :: iso_fortran_env, only : R8 => real64
+  use, intrinsic :: iso_fortran_env, only : R8 => real64, int64
   use finer, only: file_ini
   implicit none
   private
@@ -199,7 +199,8 @@ contains
       if (n > 0) then
         block
           character(len=24) :: toks(n)
-          integer :: t, d, lo, hi, ios, ntot
+          integer :: t, ios
+          integer(int64) :: d, lo, hi, ntot
           call fini%get(section_name='IGLOO-Parameters', option_name='probe-ids', val=toks, error=error)
           ntot = 0
           do t = 1, n
@@ -222,10 +223,11 @@ contains
 
   contains
 
-    !> Parse a probe-ids token: "N" => lo=hi=N; "A-B" => lo=A,hi=B. ios/=0 on malformed/reversed.
+    !> Parse a probe-ids token (64-bit IDs): "N" => lo=hi=N; "A-B" => lo=A,hi=B. ios/=0 on malformed/reversed.
     subroutine parse_id_token(tok, lo, hi, ios)
       character(len=*), intent(in)  :: tok
-      integer,          intent(out) :: lo, hi, ios
+      integer(int64),   intent(out) :: lo, hi
+      integer,          intent(out) :: ios
       character(len=len(tok)) :: s
       integer :: d
       s = adjustl(tok)
