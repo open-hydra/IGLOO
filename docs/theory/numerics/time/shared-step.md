@@ -145,7 +145,9 @@ plane, mirrored: a wall met after one plane, or after the two of a corner, in th
 trajectory folded by the planes, its velocity interpolated as on a chord without a plane. The walk takes three rounds,
 one per boundary face (a plane, or the face the parcel leaves through; faces between two cells, connections and
 periodic faces take none): a chord that meets a fourth boundary face after three planes, or whose walk crosses more
-than $2(N_x+N_y+N_z)+8$ faces (summed over the blocks) in one round, ends the parcel with bc 0 in the exit records,
+than $2(N_x+N_y+N_z)+8$ faces (summed over the blocks; on a wedge the sector planes have their own bound,
+[Axisymmetry](../../../user/boundaries/symmetry-walls.md#axisymmetry-200)) in one round, ends the parcel with bc
+0 in the exit records,
 and the step prints ` [WARNING] step <n>: <k> parcel(s) whose end position no cell holds: ended, bc 0 in the exit
 records`. A stage input state that lies outside the step-start cell is looked up by the same walk from the step's
 start, going on past each face between two cells: the cell that holds it, the partner cell of a connected or periodic
