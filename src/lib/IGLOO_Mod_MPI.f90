@@ -23,7 +23,7 @@ module IGLOO_Mod_MPI
   end interface owns_particle
   public :: rank_suffix
   public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion
-  public :: mpi_allreduce_sum_i4_array, mpi_gather_i8
+  public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8
   public :: reduce_accumulators
   public :: region_fail, region_failed, region_fail_check
 
@@ -258,6 +258,24 @@ contains
     enddo
 #endif
   end subroutine mpi_allreduce_sum_i4_array
+
+
+  !> In-place allreduce MAX over an integer array; n must be identical on every rank.
+  subroutine mpi_allreduce_max_i4_array(arr, n)
+    integer, intent(in)    :: n
+    integer, intent(inout) :: arr(*)          !> assumed-size: whole contiguous arrays
+#ifdef USE_MPI
+    integer :: ierr, i0, cnt
+    if (mpi_size_ <= 1 .or. n <= 0) return
+    i0 = 1
+    do while (i0 <= n)
+      cnt = min(MAX_CHUNK, n - i0 + 1)
+      call MPI_ALLREDUCE(MPI_IN_PLACE, arr(i0), cnt, MPI_INTEGER, MPI_MAX, MPI_COMM_WORLD, ierr)
+      call check_mpi_error(ierr)
+      i0 = i0 + cnt
+    enddo
+#endif
+  end subroutine mpi_allreduce_max_i4_array
 
 
   !> Gathers each rank's int64 array loc(1:n) on rank 0: all = the arrays in rank order, cnt(r) = rank r's n (both

@@ -5,7 +5,13 @@ module IGLOO_data_phases
   use IGLOO_particles
   implicit none
   private
-  public :: birthParcel
+  public :: birthParcel, childID, childGen, childGenCap
+
+  !> The child-ID rule: a parent's children take the ordinals 1..CHILD_RADIX along its trajectory (the per-call shed
+  !  cap, Lib_Integration's maxShed); a solve makes at most CHILD_GENS child generations (passes 1..CHILD_GENS+1).
+  integer, parameter, public :: CHILD_RADIX = 1000, CHILD_GENS = 4
+  !> The largest ID: an int64 (the particle files carry it whole, IGLOO_fmt's J)
+  integer(I8), parameter :: ID_MAX = huge(1_I8)
 
   !> One shed child parcel (or born parcel: a burnout residue, a coupler's birth), held in a growable list (shedList).
   type, public:: obj_shed
@@ -199,6 +205,48 @@ module IGLOO_data_phases
   end type obj_material
 
 contains
+
+  !> The ID of the o-th child (1..CHILD_RADIX) of the parcel with ID `parent` in a group of n0 pinned parcels:
+  !  generation g's parents P in (B(g), B(g+1)] give B(g+1) + (P - B(g) - 1) CHILD_RADIX + o, with B(0) = 0 and
+  !  B(g+1) = B(g) + n0 CHILD_RADIX**g. Unique in the group, ascending in (generation, parent, o), local to the parent.
+  pure function childID(n0, parent, o) result(id)
+    integer,     intent(in) :: n0, o
+    integer(I8), intent(in) :: parent
+    integer(I8) :: id, lo, hi, s
+    lo = 0_I8; s = int(n0, I8); hi = s
+    do while (parent > hi)
+      lo = hi; s = s*int(CHILD_RADIX, I8); hi = hi + s
+    enddo
+    id = hi + (parent - lo - 1_I8)*int(CHILD_RADIX, I8) + int(o, I8)
+  end function childID
+
+
+  !> The generation of ID id in a group of n0 pinned parcels (0: pinned), at most CHILD_GENS.
+  pure integer function childGen(n0, id) result(g)
+    integer,     intent(in) :: n0
+    integer(I8), intent(in) :: id
+    integer(I8) :: hi, s
+    g = 0; s = int(n0, I8); hi = s
+    do while (id > hi .and. g < CHILD_GENS)
+      s = s*int(CHILD_RADIX, I8); hi = hi + s; g = g + 1
+    enddo
+  end function childGen
+
+
+  !> The deepest child generation whose IDs all fit an int64 for a group of n0 pinned parcels (CHILD_GENS up to
+  !  n0 = 9214148, 3 for any larger default integer).
+  pure integer function childGenCap(n0) result(gcap)
+    integer, intent(in) :: n0
+    integer(I8) :: top, s
+    integer :: g
+    gcap = 0; top = int(n0, I8); s = int(n0, I8)
+    do g = 1, CHILD_GENS
+      if (s > (ID_MAX - top)/int(CHILD_RADIX, I8)) exit
+      s = s*int(CHILD_RADIX, I8); top = top + s
+      gcap = g
+    enddo
+  end function childGenCap
+
 
   !> A born parcel from its record: the record's position, velocity, temperature, time and cell locators; at the
   !  diameter dBirth with the record's mass flow npdot*mass kept, or (dBirth = 0) one parcel per record with its

@@ -179,6 +179,7 @@ set_tests_properties(test_properties_reader-boiling-pressure PROPERTIES
 igloo_unit_test(test_rng_stream         infrastructure/rng_stream         "unit;infrastructure;rng")
 # a parcel ID through text and binary rows (J(w): an int64 carried as its bits), 2**60 + 1 exact
 igloo_unit_test(test_id_rows            infrastructure/id_rows            "unit;infrastructure;output")
+igloo_unit_test(test_child_ids          infrastructure/child_ids          "unit;infrastructure;breakup")
 # Injection size distributions through the production sampleDiameter: the knots of a size-distribution
 # file (radius, mass fraction; histogram reading), one load per token, the INPUT/ fallback, a one-row
 # Dirac that draws nothing, and Kolmogorov-Smirnov + Anderson-Darling of 1e5 draws against the

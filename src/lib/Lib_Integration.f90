@@ -16,7 +16,7 @@ contains
                         hTab,cpTab,rhoTab,mupTab,sigTab,psatTab,LvTab,cpvTab, slot,shed,noShed,resid,wallblock,klTab, &
                         epsTab,cuts)
     use, intrinsic :: iso_fortran_env, only : R8 => real64
-    use IGLOO_data_phases, only: obj_shed, shedList
+    use IGLOO_data_phases, only: obj_shed, shedList, CHILD_RADIX
     use IGLOO_variables,  only: iprint,dtprint,dsprint,dcellSet,tEnd,timeOn,snapOn,frozenOn,nMaxRefl, &
                                 nb,toll,ord2,mesh2D,                      &
                                 eulerSwitch,sourceSwitch, phaseChange,     &
@@ -164,8 +164,8 @@ contains
     real(R8) :: zEnd          ! the law's carried mass at burnout over m_p0 (unused here)
     integer  :: err, nDL, innerIter, jSlot
     integer,  parameter :: nStep=10
-    !> Hard cap on child parcels one parent may shed in one call.
-    integer,  parameter :: maxShed=1000
+    !> Hard cap on child parcels one parent may shed in one call: the child-ID rule's radix.
+    integer,  parameter :: maxShed=CHILD_RADIX
     real(R8), parameter :: safety=0.99, dtMin=1.e-14_R8, tauFactor=100._R8
     !> A segment ends at most segSteps steps of deltat (the solver's largest step) ahead
     real(R8), parameter :: segSteps=20._R8

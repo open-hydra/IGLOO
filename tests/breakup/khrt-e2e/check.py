@@ -44,6 +44,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 from trajtime import cumulative_time  # noqa: E402
 import datcols  # noqa: E402
+import child_ids  # noqa: E402
 
 TRAJ = "OUTPUT/trajectories-A.dat"
 OUTLOC = "OUTPUT/outloc-A.dat"
@@ -270,6 +271,24 @@ def check_zones():
           f"its x range: {len(bad)} off {'PASS' if ok else 'FAIL'}")
     for t in bad[:3]:
         print(f"  [FAIL] {t}")
+    return 0 if ok else 1
+
+
+def check_child_ids():
+    """G4: every child's ID is childID(25, its parent's ID, its ordinal on the parent's list) -- rank-local, so a
+    parent's children keep their IDs whichever rank integrates the others. Non-vacuous: children of a parent other than
+    ID 1 exist (the rule and the census agree on parent 1's alone)."""
+    try:
+        zs = datcols.parcel_zones(TRAJ)
+    except (OSError, ValueError) as e:
+        print(f"\n[FAIL] G4 {e}")
+        return 1
+    bad, n_late = child_ids.check_zones(zs, N_INJECTED)
+    ok = not bad and n_late > 0
+    print(f"\nG4 child IDs: {n_late} children of parents other than 1, {len(bad)} off the rule "
+          f"{'PASS' if ok else 'FAIL'}")
+    for b in bad[:3]:
+        print(f"  [FAIL] ID {b[0]} parent {b[1]} ordinal {b[2]}: the rule gives {b[3]}")
     return 0 if ok else 1
 
 
@@ -520,9 +539,10 @@ def main():
     rc_src = check_source_budget()
     rc_scat = check_scatter_diameter()
     rc_zone = check_zones()
+    rc_ids = check_child_ids()
 
     if n_good >= N_GOOD and n_viol == 0 and rc_mass == 0 and rc_kids == 0 and rc_shed == 0 \
-            and rc_src == 0 and rc_scat == 0 and rc_zone == 0:
+            and rc_src == 0 and rc_scat == 0 and rc_zone == 0 and rc_ids == 0:
         print("\n[PASS] IGLOO reproduces the Reitz-87 KH-stripping rate at every gated We_r, "
               "conserves parcel mass-flow, sheds children that integrate, writes scatter rows whose "
               "diameter is that of their mass and one trajectory zone per parcel, a child's titled with its parent.")
