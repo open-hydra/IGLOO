@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-24
+
 ### Added
 
 - A time-accurate run on an axisymmetric wedge mesh. The step's chord and a stage's lookup ray are followed through

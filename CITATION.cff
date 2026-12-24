@@ -15,8 +15,8 @@ abstract: >-
   fields, for a two-way coupling with a gas solver. It runs in parallel with
   OpenMP and MPI.
 type: software
-version: 2.2.0
-date-released: 2026-12-22
+version: 2.3.0
+date-released: 2026-12-24
 authors:
   - family-names: Passarani
     given-names: Giacomo
