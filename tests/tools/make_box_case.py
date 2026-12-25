@@ -245,8 +245,10 @@ def block_nodes(b, i0, ncx, ncy, sh, nx, ny, nz, stretch, rotated, ygrade, perio
 
 def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift=0.0, rim=False,
                   stretch=1.0, gradient=None, zgradient=0.0, wave_y=0.0, rotate2=None, ug=None, ygrade=1.0, xnodes=None,
-                  u2=None, periods=1, rho=None, kl=None, gam=None, polar=None, wave_phase=0.0):
+                  u2=None, periods=1, rho=None, kl=None, gam=None, polar=None, wave_phase=0.0, wave_x=0.0, shear=0.0):
     """xnodes: the x of every node along x of a one-block box (nx + 1 values), in place of the uniform ones;
+    wave_x: every node's x moved by wave_x dx sin(0.6 j), j its row along y (every x = const plane curved alike);
+    shear: the gas velocity of cell (j, k) U (1 + shear (y_c/Ly + 3.7 z_c/Lz)), shear U z_c/Lz, -0.5 shear U y_c/Ly;
     periods: the ny rows span that many periods of LY; polar: (R1, R2, THETA), the nodes' (y, z) mapped to
     (r cos theta, r sin theta) with r = R1 + (R2 - R1) y/LY, theta = THETA z/LZ."""
     layout = block_layout(blocks, nx, ny, overlap, shift, rim)
@@ -280,6 +282,8 @@ def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift
                                 v = r * math.cos(th) if comp == 1 else r * math.sin(th)
                             else:
                                 v = axis[(i, j, k)[comp]]
+                                if comp == 0 and wave_x:
+                                    v = v + wave_x * dx * math.sin(0.6 * j)
                             buf.append(f"  {v:.15E}\n")
                 f.writelines(buf)
             # cell-centered gas/particle vars: ncell identical constants each (T linear in x with --gradient)
@@ -291,6 +295,18 @@ def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift
                     val = tg
                 if name == "U" and ug is not None:
                     val = ug
+                if name in ("U", "V", "W") and shear:
+                    u0 = 10.0 if ug is None else ug
+                    buf = []
+                    for k in range(nz):
+                        for j in range(ncy):
+                            for i in range(ncx):
+                                yc, zc = 0.5 * (ys[j] + ys[j + 1]) / LY, 0.5 * (zs[k] + zs[k + 1]) / LZ
+                                c = {"U": u0 * (1.0 + shear * (yc + 3.7 * zc)), "V": shear * u0 * zc,
+                                     "W": -0.5 * shear * u0 * yc}[name]
+                                buf.append(f"  {c:.15E}\n")
+                    f.writelines(buf)
+                    continue
                 if name == "U" and u2 is not None:
                     row = [f"  {u2 if 0.5 * (xs[i] + xs[i + 1]) > 0.5 * LX else val:.15E}\n" for i in range(ncx)]
                     f.writelines(row * (ncy * nz))
@@ -503,6 +519,10 @@ def main():
     p.add_argument("--no-inlet", action="store_true", help="face 1 written 400 instead of the inlet (401)")
     p.add_argument("--periodic-x", action="store_true",
                    help="faces x = 0 and x = Lx joined by 201 records (needs --no-inlet; replaces the outlet)")
+    p.add_argument("--wave-x", type=float, default=0.0,
+                   help="every node's x moved by A dx sin(0.6 j), j its row along y (default 0)")
+    p.add_argument("--shear", type=float, default=0.0,
+                   help="the gas velocity of cell (j, k): U (1 + S (y_c/Ly + 3.7 z_c/Lz)), S U z_c/Lz, -S U y_c/(2 Ly)")
     p.add_argument("--inlet-code", type=int, choices=(401, 403), default=BCDEF_INLET,
                    help="the face-1 inlet cells' code: 401 (default) or 403 (column 1 gp, column 5 Tp)")
     p.add_argument("--family-kt", default=None,
@@ -546,6 +566,9 @@ def main():
         p.error("--stretch must be > 0, with an even --nx, no --overlap and at most 2 blocks")
     if a.periodic_x and (not a.no_inlet or a.overlap or a.rotate2 or a.sym_face in (1, 2)):
         p.error("--periodic-x needs --no-inlet, and no --overlap, --rotate2 or --sym-face on faces 1/2")
+    if (a.wave_x or a.shear) and (a.overlap or a.rotate2 or a.polar or a.stretch != 1.0 or a.mesh_only or a.u2
+                                  is not None or a.periods > 1):
+        p.error("--wave-x and --shear refuse --overlap, --rotate2, --polar, --stretch, --mesh-only, --u2 and --periods")
     if a.inlet_code != BCDEF_INLET and (a.no_inlet or a.rp_sweep is not None):
         p.error("--inlet-code needs an inlet and no --rp-sweep")
     if a.rotate2 and (a.blocks != 2 or a.overlap or a.stretch != 1.0 or a.periodic_y):
@@ -598,7 +621,8 @@ def main():
                                           rim=a.rim, stretch=a.stretch, gradient=a.gradient,
                                           zgradient=a.zgradient, wave_y=a.wave_y, rotate2=a.rotate2,
                                           ug=a.ug, ygrade=a.ygrade, u2=a.u2, periods=a.periods,
-                                          rho=a.rho, kl=a.kl, gam=a.gam, polar=polar, wave_phase=a.wave_phase)
+                                          rho=a.rho, kl=a.kl, gam=a.gam, polar=polar, wave_phase=a.wave_phase,
+                                          wave_x=a.wave_x, shear=a.shear)
     n_inlet = write_bc(os.path.join(a.out_dir, "bc.txt"), a.kv, a.kt, a.rp, a.alpha,
                        periodic_y=a.periodic_y, blocks=a.blocks, nx=a.nx, ny=nyt, nz=a.nz,
                        overlap=a.overlap, shift=a.shift, rim=a.rim, families=a.families,
