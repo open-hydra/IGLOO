@@ -75,5 +75,6 @@ straight line, leaves the domain from a cell other than the one it starts in (12
 outlets and no bc 0 at every q (a scratch run, not part of the gate).
 
 Not seen here: gas order 2 for the twins and the Stokes impacts (a one-cell deck has no interior dual cell); a walk
-that crosses more than 2 (Nx + Ny + Nz) + 8 faces in one round (it ends with bc 0); a 103 or 104 wall; thread counts
+that crosses more than 2 (Nx + Ny + Nz) + 8 faces in one round (it ends with bc 0); a 103 or 104 wall; a periodic
+face and then a plane whose image lies past another face, in one step (`../step-wrap-corner`); thread counts
 (the case runs at 4 threads; `../step-wall` W6).

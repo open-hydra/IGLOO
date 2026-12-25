@@ -126,7 +126,7 @@ contains
     character(len=16)    :: dualCodes
     integer, allocatable :: npair(:,:), ncut(:,:), resCount(:)
     character(len=2)     :: method
-    integer              :: nTaIn, badCode, nSite, nPoint, nPts
+    integer              :: nTaIn, badCode, nSite, nPoint, nPts, nIn, badB, badF
     character(len=160)   :: codeMsg
 
     if (self%staticDone) then
@@ -203,8 +203,6 @@ contains
     self%connFaces = hasConnectedFaces(self%geoblock)
     if (timeAccurate .and. hasChimeraFaces(self%geoblock)) &
       error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)'
-    if (timeAccurate .and. axisym) &
-      error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh'
     !> Time-accurate inlet faces need parcels-per-cell; an injecting run takes no code the pinning finds no payload in
     nTaIn = 0
     if (timeAccurate) then
@@ -214,6 +212,15 @@ contains
       if (perCell > 0 .and. badCode > 0) then
         write(codeMsg, '(A,I0,A)') 'IGLOO: [IGLOO-Numerics] time-accurate = true injects through codes 401-403, '// &
           '411 and 413 only: the bc file holds code ', badCode, ' (no inlet payload)'
+        call stop_text(trim(codeMsg))
+      endif
+    endif
+    !> The steady face pinning reads each pinned cell's inlet payload; a 0-group line pins nothing
+    if (.not. timeAccurate .and. method == 'FB' .and. .not. all(self%material(:)%bornOnly)) then
+      call inletCensus(self%geoblock, nIn, badCode, badB, badF)
+      if (badCode > 0) then
+        write(codeMsg, '(A,3(I0,A))') 'IGLOO: a steady run injects through codes 401-403, 411 and 413 only: the bc '// &
+          'file holds code ', badCode, ' on block ', badB, ' face ', badF, ' (no inlet payload)'
         call stop_text(trim(codeMsg))
       endif
     endif

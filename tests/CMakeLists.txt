@@ -10,7 +10,7 @@
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ solid-box-dcell/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
-#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ mollify_blocks/ host_assoc/ containment/ dual_face_rule/ residence_miss/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-varrho/ db-varrho-ord2/ db-gas-interp/ dual-face-tie/ ord2-births/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ atomic-output/ foreign-keys/ foreign-keys-db/ zero-group-line/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ rest-stop/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count},atomic-output}
+#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ inlet_census/ mollify_blocks/ host_assoc/ containment/ dual_face_rule/ residence_miss/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-code-404/ db-varrho/ db-varrho-ord2/ db-gas-interp/ dual-face-tie/ ord2-births/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ plane-200-offaxis/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ atomic-output/ foreign-keys/ foreign-keys-db/ zero-group-line/ zero-group-code-404/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ rest-stop/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload,code-404},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count},atomic-output}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases; out-sweep, out-sweep-wall, out-sweep-stop (outsweep driver)
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
@@ -18,10 +18,11 @@
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
 #                       restart,out-tag,out-midstep,exit-binary,snapshot,atomic,wall,wall-restart}, step-inj-{sites,refuse,
-#                       train,offer,ownborn,rotation,threads,codes,restart,v3}; ta-refuse-* (19 refusals)
-#   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
-#                       + 1 time-accurate refusal + 1 output that cannot be written (atomic-output)
-#                       + 14 two-sweep cases
+#                       train,offer,ownborn,rotation,threads,codes,restart,v3,wedge},
+#                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (19 refusals)
+#   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 binary particle files
+#                       (particle-binary) + 1 determinism + 1 time-accurate refusal + 1 output that cannot be written
+#                       (atomic-output) + 14 two-sweep cases
 #
 # Run everything via ../test.sh (it builds this tree's IGLOO, which every e2e case runs, and publishes it to bin/).
 
@@ -232,6 +233,9 @@ igloo_unit_test(test_ghost_bc           infrastructure/ghost_bc           "unit;
 # F2-F5 (per-family krho/rp/gp/ds, one and two blocks) while the one-copy control F1 passes either way.
 # F8: the mollifier's link table joins a 201 pair (0 links on a table of 101 records only).
 igloo_unit_test(test_bc_families        infrastructure/bc_families        "unit;infrastructure;bc;io")
+# inletCensus on hand-built one-cell faces: each code 400-421, 500-503 classified (inlet, refused, neither) and the
+# first refused cell's block and face on a block and a face that differ
+igloo_unit_test(test_inlet_census       infrastructure/inlet_census       "unit;infrastructure;bc;injection")
 # the ord2 dual must TILE the domain: its boundary cells straddle the boundary face, so an
 # unclipped one dilutes its deposited density by the outside fraction. Pins sum(dual cellVol)
 # == domain volume plus the per-cell 1/2, 1/4, 1/8 factors. NO e2e case GATES the 3D branch: the
@@ -633,6 +637,8 @@ set_tests_properties(history-census PROPERTIES
     SKIP_RETURN_CODE 77)
 # db-injection: DB ("assigned position") injection; RED on a DB pinning that writes unallocated stateVar(4:6): SIGSEGV
 igloo_e2e_case(db-injection infrastructure/db-injection "e2e;infrastructure;injection")
+# db-code-404: assigned positions on a boundary file with 404 on the outlet face run: three parcels out through it
+igloo_e2e_case(db-code-404 infrastructure/db-code-404 "e2e;infrastructure;injection")
 # db-varrho: database streams without temp0 or a velocity on a density table; RED on a scatter pre-pass that skips
 # their injection cell's gas: dNscat 0
 igloo_e2e_case(db-varrho infrastructure/db-varrho "e2e;infrastructure;injection")
@@ -1019,8 +1025,9 @@ igloo_refusal_case(ta-refuse-body      coupling/ta-refuse-body      "IGLOO: [IGL
 igloo_refusal_case(ta-refuse-probe     coupling/ta-refuse-probe     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-steadypop coupling/ta-refuse-steadypop "IGLOO: [IGLOO-Parameters] population is read by a time-accurate run only" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-chimera   coupling/ta-refuse-chimera   "IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)" "unit;coupling;refusal")
-igloo_refusal_case(ta-refuse-wedge     coupling/ta-refuse-wedge     "IGLOO: [IGLOO-Numerics] time-accurate = true takes no axisymmetric wedge mesh" "unit;coupling;refusal")
 igloo_refusal_case(ta-refuse-time-end  coupling/ta-refuse-time-end  "IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end" "unit;coupling;refusal")
+# A birth handed to a time-accurate run (src/lib/coupling/IGLOO_Mod_Exchange.f90 add_birth_rate; driver stepdrive)
+igloo_step_case(ta-refuse-birth coupling/ta-refuse-birth "unit;coupling;refusal")
 # The time-accurate population (src/lib/IGLOO_Mod_Population.f90; driver support/stepdrive.f90)
 igloo_step_case(step-pop coupling/step-pop "e2e;coupling;time-accurate")
 igloo_refusal_case(ta-refuse-outside coupling/ta-refuse-outside "the parcel lies outside the domain" "unit;coupling;refusal")
@@ -1085,6 +1092,7 @@ igloo_step_case(step-inj-threads coupling/step-inj-threads "e2e;coupling;time-ac
 igloo_step_case(step-inj-restart coupling/step-inj-restart "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-v3      coupling/step-inj-v3      "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-codes   coupling/step-inj-codes   "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-wedge   coupling/step-inj-wedge   "e2e;coupling;time-accurate;injection;axisym")
 # chordAhead, the chord of the release rule's residence time, against closed forms (box, sheared cell, one layer)
 igloo_unit_test(test_chord_ahead coupling/chord-ahead "unit;coupling;injection")
 # End-of-step events (connection, periodic transport, mirror, exit) and the stage lookup outside the domain
@@ -1113,11 +1121,26 @@ igloo_step_case(step-wall-restart coupling/step-wall-restart "e2e;coupling;time-
 igloo_step_case(step-wall-faces  coupling/step-wall-faces  "e2e;coupling;time-accurate")
 # The wall impact after a mirror on one or two symmetry planes in the same step: the folded trajectory's crossing
 igloo_step_case(step-wall-mirror coupling/step-wall-mirror "e2e;coupling;time-accurate")
+# The stage lookup past a symmetry plane and then an outlet or a wall: the ray goes on from the plane's crossing
+igloo_step_case(step-lookup-mirror coupling/step-lookup-mirror "e2e;coupling;time-accurate")
 # The end-of-step chord past faces between cells, connections, periodic faces and planes before the face it leaves
 # through; the stage lookup past a plane beyond a face between cells
 igloo_step_case(step-chord-walk coupling/step-chord-walk "e2e;coupling;time-accurate")
+# The end of a step past a periodic face and a symmetry plane whose image lies past a second plane or an outlet: the
+# second round after the wrap takes the chord on the partner's side; at 1 and 4 threads
+igloo_step_case(step-wrap-corner coupling/step-wrap-corner "e2e;coupling;time-accurate")
 # An offer inside a step: each parcel rated on the gas of the cell its stage state lies in (a viscosity by column)
 igloo_step_case(step-reoffer-cell coupling/step-reoffer-cell "e2e;coupling;time-accurate")
+# The shared step on an axisymmetric wedge (swirl-wedge's gas): stage states and step ends turned into the sector,
+# meridian deposits and totals, the books, the order; steps sweeping tens of sectors; the offer's gas turned to the
+# parcel's azimuth; the population files (a text parcel turned in, a binary slot outside refused, a restart); a step
+# ending past a wall off the axis plane (wedge-axis-row's deck): the mirror image turned into the sector, a restart,
+# a corner past two walls and a k-face, a stage lookup that mirrors at a wall and turns at a k-face
+igloo_step_case(step-wedge       coupling/step-wedge       "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-spin  coupling/step-wedge-spin  "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-offer coupling/step-wedge-offer "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-pop   coupling/step-wedge-pop   "e2e;coupling;time-accurate;axisym")
+igloo_step_case(step-wedge-wall  coupling/step-wedge-wall  "e2e;coupling;time-accurate;axisym")
 
 # ---------- solidification (ODE models 6 and 7: supercooling, recalescence, plateau, melting; breakup on the liquid) --------
 igloo_unit_test(test_solidification solidification "unit;solidification")
@@ -1385,6 +1408,9 @@ igloo_e2e_case(wedge-axis-row infrastructure/wedge-axis-row "e2e;infrastructure;
 # wedge-tiny: a single-layer sector of 5e-7 rad (at or below 1e-6 rad) takes the planar path with one
 # notice, not the wedge fold; three parcels at the gas velocity leave at the outlet.
 igloo_e2e_case(wedge-tiny infrastructure/wedge-tiny "e2e;infrastructure;axisym")
+# plane-200-offaxis: a 200 face of a 3-D box reflects, though its normal points along the azimuth about the x axis
+# (the face test of a wedge would take it for a sector plane); two straight paths mirrored to the outlet.
+igloo_e2e_case(plane-200-offaxis infrastructure/plane-200-offaxis "e2e;infrastructure")
 # two-mat: nm = 2 -- every per-material loop (solve, sourceMass slots, nfam, per-material files,
 # krho fan-out) executes at arity 2.
 igloo_e2e_case(two-mat infrastructure/two-mat "e2e;infrastructure")
@@ -1789,6 +1815,10 @@ igloo_refusal_case(refuse-bc-legacy        infrastructure/refusals/bc-legacy
                    "IGLOO: bc.txt line is not six integers with a 3-digit code" "e2e;refusal;infrastructure;bc")
 igloo_refusal_case(refuse-bc-empty-payload infrastructure/refusals/bc-empty-payload
                    "IGLOO: bc.txt inlet payload line is empty" "e2e;refusal;infrastructure;bc")
+# A steady face pinning on a code without an inlet payload (404, block 2 face 3), a 0-group line beside: refused
+igloo_refusal_case(refuse-bc-code-404      infrastructure/refusals/bc-code-404
+                   "IGLOO: a steady run injects through codes 401-403, 411 and 413 only: the bc file holds code 404 on block 2 face 3 (no inlet payload)"
+                   "e2e;refusal;infrastructure;bc")
 igloo_refusal_case(refuse-body-accel       infrastructure/refusals/body-accel
                    "body-accel: expected 3 values (gx gy gz)" "e2e;refusal;standard")
 igloo_refusal_case(refuse-plane-x          infrastructure/refusals/plane-x
@@ -1922,6 +1952,8 @@ igloo_e2e_case(foreign-keys-db infrastructure/foreign-keys-db "e2e;infrastructur
 # records and the source equal drag-stokes's, B's files hold no data row -- and the setup log names it once.
 # RED on a reader without the notice (the inert half holds there too).
 igloo_e2e_case(zero-group-line infrastructure/zero-group-line "e2e;infrastructure;io")
+# zero-group-code-404: every line with 0 groups on refuse-bc-code-404's boundary file runs: no pinning, nothing injected
+igloo_e2e_case(zero-group-code-404 infrastructure/zero-group-code-404 "e2e;infrastructure;io")
 # [IGLOO-IO] timers = on: the [IGLOO-timing] report's phases, thread/rank lines, parcel counts
 # (strided ownership) and allocated sizes (closed form of the mesh). INPUT/ symlinks vie-plait's.
 igloo_e2e_case(timing-report infrastructure/timing-report "e2e;infrastructure;timing")

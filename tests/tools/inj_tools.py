@@ -207,15 +207,15 @@ def parcel_mass(d=D_P, rho=RHO_P):
     return 3.141592653589793 / 6.0 * rho * d ** 3
 
 
-def release_train(nx, sites, N, dts, rate, v=UG, t0=0.0, fixed_in_cell=0, fac=None):
+def release_train(nx, sites, N, dts, rate, v=UG, t0=0.0, fixed_in_cell=0, fac=None, lx=LX):
     """The release rule of a ballistic box (every parcel at its release speed along x from x = EPS_PIN), stepped as
     stepdrive steps it, independent of IGLOO: per step the test on the state at its start (pending > 0, own-born count
     <= N, clock - last >= tau_res / (N + 1) (1 - 1e-12), tau_res = (dx - EPS_PIN) / v), the release of the whole
     pending mass, then pending += rate dt. rate and v: one value, or one per site. fac(k): the factor of step k on
     the rate and the speed handed before its offer (stepdrive vary), 1 without. fixed_in_cell: parcels of a
     population file in each injection cell, never counted. Returns the releases [dict(step, t, site, ID, M, v)] (IDs
-    from fixed_in_cell + 1 per group, in site order) and the exits [dict(step, ID, M)]."""
-    dx = LX / nx
+    from fixed_in_cell + 1 per group, in site order) and the exits [dict(step, ID, M)]; lx the deck's length along x."""
+    dx = lx / nx
     rates = list(rate) if isinstance(rate, (list, tuple)) else [rate] * len(sites)
     vs = list(v) if isinstance(v, (list, tuple)) else [v] * len(sites)
     pend, last, lastID, par, t = [0.0] * len(sites), [t0] * len(sites), fixed_in_cell, [], t0
@@ -240,7 +240,7 @@ def release_train(nx, sites, N, dts, rate, v=UG, t0=0.0, fixed_in_cell=0, fac=No
         keep = []
         for p in par:
             p["x"] += p["v"] * dt
-            if p["x"] >= LX:
+            if p["x"] >= lx:
                 ext.append(dict(step=k, ID=p["ID"], M=p["M"]))
             else:
                 keep.append(p)

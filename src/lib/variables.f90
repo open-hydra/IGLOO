@@ -26,6 +26,7 @@ module IGLOO_variables
   real(R8) :: refDir(3)  = [0._R8, 1._R8, 0._R8]   !> azimuth origin, theta=0 (unit, ⟂ axisDir)
   real(R8) :: sectorNorm(3,2) = 0._R8  !> outward unit normals of the wedge k-planes at -delthe/2 (1) and +delthe/2 (2)
   real(R8), parameter :: sectorTol = 1.e-12_R8  !> distance past a k-plane that counts as outside [m]
+  integer  :: wedgeTurnCap = 0  !> wedge faces a straight chord crosses at most, ceiling(pi/|delthe|) + 1
   integer  :: nSectorFold = 0, nMultiFold = 0  !> per-sweep witnesses: sector folds done, folds that rotated by > 1 sector
   integer  :: nStencilRefresh = 0  !> per-sweep: gas stencils re-sought after a block change found at a gas-boundary entry
   !> per-sweep block changes: through the connected cell of a connected face, through the block sweep, rim exits

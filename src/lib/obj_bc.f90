@@ -232,7 +232,7 @@ contains
   !  200), wedge fold (200), connected interface (101/103: retry in the partner cell), or exit (gone).
   subroutine bcDef(cell,vertices,pold,vold,intersect,f,d,p,v,time,told,iold,angle,Af,found,gone,retry,reflected,vHit, &
                    mirror,mirrorNormal)
-    use IGLOO_variables, only: pi, toll, delthe, axisDir
+    use IGLOO_variables, only: pi, toll, delthe, axisDir, axisym
     implicit none
     class(obj_bc_cell), intent(in)    :: cell
     real(R8),           intent(in)    :: vertices(3,8), pold(3), vold(3)
@@ -261,9 +261,9 @@ contains
     if (present(vHit)) vHit = v
     if (present(mirrorNormal)) mirrorNormal = 0._R8
 
-    !> classify a 200 face by its geometry: |azim| > wedgeAzimTol is a wedge face, else it reflects
+    !> classify a 200 face of a wedge by its geometry: |azim| > wedgeAzimTol is a wedge face, else it reflects
     azim = 0._R8
-    if (cell%bcdef==200) azim = faceAzimuth(vertices, f, cell%normal)
+    if (cell%bcdef==200 .and. axisym) azim = faceAzimuth(vertices, f, cell%normal)
 
     !> Reflection: 300 and the non-wedge 200 faces (axis face included).
     if (cell%bcdef==300 .or. (cell%bcdef==200 .and. abs(azim) <= wedgeAzimTol)) then
@@ -349,16 +349,18 @@ contains
 
   !> Axisymmetric per-step fold: rotate position and velocity back into the wedge sector about
   !  axisDir by -nint(theta/delthe)*delthe, then assert the state is inside the sector.
-  subroutine axisymFold(stateVar, nSect)
+  subroutine axisymFold(stateVar, nSect, rotation)
     use IGLOO_variables, only: axisym, delthe, axisDir, refDir
     use IGLOO_Mod_MPI,   only: mpi_size_, region_fail
     implicit none
     real(R8), intent(inout) :: stateVar(:)
     integer, optional, intent(out) :: nSect   !> sectors rotated (0 = no fold)
+    real(R8), optional, intent(out) :: rotation   !> the angle turned about axisDir [rad] (0 = no fold)
     real(R8) :: theta, rot, binormal(3), d
     integer  :: n
 
     if (present(nSect)) nSect = 0
+    if (present(rotation)) rotation = 0._R8
     if (.not.axisym) return
     binormal = cross(axisDir, refDir)
     d     = abs(delthe)             !> symmetric band about theta = 0
@@ -367,6 +369,7 @@ contains
     if (present(nSect)) nSect = abs(n)
     if (n == 0) return
     rot = -real(n,R8)*d
+    if (present(rotation)) rotation = rot
     stateVar(1:3) = rotateVector(stateVar(1:3), axisDir, rot)
     stateVar(4:6) = rotateVector(stateVar(4:6), axisDir, rot)
     theta = atan2(dot_product(stateVar(1:3), binormal), dot_product(stateVar(1:3), refDir))

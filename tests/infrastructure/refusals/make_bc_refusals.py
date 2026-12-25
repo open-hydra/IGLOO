@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Writes the boundary-file refusal fixtures from drag-stokes's bc.txt:
+"""Writes the boundary-file refusal fixtures from drag-stokes's bc.txt (bc-code-404's and db-code-404's from
+two-fam-bc-2blk's):
 
   bc-legacy/INPUT/bc.txt          every record's code in the legacy single-digit schema (401 -> 4, 400 -> 1);
   bc-empty-payload/INPUT/bc.txt   the first inlet record's payload line left empty;
+  bc-code-404/INPUT/bc.txt        two-fam-bc-2blk's two blocks, family A's table once per block, block 2's face 3
+                                  (y = 0) coded 404 (a code without an inlet payload) instead of 400;
+  ../db-code-404/INPUT/bc.txt     the same with block 2's face 2 (x = 0.15, the outlet) coded 404 instead;
   krho-negative/INPUT/bc.txt      every inlet record's krho (the payload's first token) negated;
   bc-delta-negative/INPUT/bc.txt  every inlet record coded 411, its field 2 (the injection length delta) -1e-3 m;
   bc-delta-zero/INPUT/bc.txt      every inlet record coded 411, field 2 0;
@@ -15,6 +19,7 @@ Run from tests/infrastructure/refusals/; the output is committed."""
 import os
 
 SRC = os.path.join("..", "..", "standard", "drag-stokes", "INPUT", "bc.txt")
+SRC2 = os.path.join("..", "two-fam-bc-2blk", "INPUT", "bc.txt")
 LEGACY = {401: 4, 400: 1}
 
 
@@ -38,6 +43,29 @@ def empty_payload(lines):
             continue
         out.append(ln)
     return out, done
+
+
+def code_404(lines, face):
+    """Family A's copy of each block's table (block-outermost, then family: the first and third quarter of the
+    records), block 2's records on face `face` coded 404 instead of 400."""
+    recs, i = [], 0
+    while i < len(lines):
+        t = lines[i].split()
+        assert len(t) == 6 and all(x.isdigit() for x in t), lines[i]
+        n = 2 if t[5] in ("401", "101") else 1
+        recs.append(lines[i:i + n])
+        i += n
+    q = len(recs) // 4
+    assert len(recs) == 4 * q and all(r[0].split()[0] == str(1 + k // (2 * q)) for k, r in enumerate(recs))
+    out, n = [], 0
+    for r in recs[:q] + recs[2 * q:3 * q]:
+        t = r[0].split()
+        if t[0] == "2" and t[4] == str(face):
+            assert t[5] == "400" and len(r) == 1
+            r = [r[0][:r[0].rindex(t[5])] + "404\n"]
+            n += 1
+        out += r
+    return out, n
 
 
 def negative_krho(lines):
@@ -93,6 +121,12 @@ def main():
     os.makedirs(os.path.join("bc-empty-payload", "INPUT"), exist_ok=True)
     open(os.path.join("bc-empty-payload", "INPUT", "bc.txt"), "w").writelines(ep)
     print("bc-empty-payload/INPUT/bc.txt: the first inlet payload line emptied")
+    for case, face in (("bc-code-404", 3), (os.path.join("..", "db-code-404"), 2)):
+        c4, n = code_404(open(SRC2).readlines(), face)
+        assert n > 0
+        os.makedirs(os.path.join(case, "INPUT"), exist_ok=True)
+        open(os.path.join(case, "INPUT", "bc.txt"), "w").writelines(c4)
+        print(f"{case}/INPUT/bc.txt: one family on two blocks, {n} records of block 2 face {face} coded 404")
     nk, n = negative_krho(src)
     assert n > 0
     os.makedirs(os.path.join("krho-negative", "INPUT"), exist_ok=True)

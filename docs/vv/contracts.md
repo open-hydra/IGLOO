@@ -33,8 +33,9 @@ change of any constant turns them red. They verify no model; they pin the transc
 
 An invalid input must stop the solver at setup with exit code 128, the `error stop` message on
 standard error, nothing injected and no output. The checker is shown to catch a healthy case, so it
-cannot pass vacuously. All 139 are refused; one more case, `stop-delta-march-nonfinite`, stops at the first
-parcel's injection instead (a run-time stop, the same exit and message rule).
+cannot pass vacuously. All 137 are refused (136 in a build with TecIO, where `refuse-field-format-szplt` is the
+solver case `field-format-szplt`); one more case, `stop-delta-march-nonfinite`, stops at the first parcel's
+injection instead (a run-time stop, the same exit and message rule).
 
 | Area | Refused inputs |
 |---|---|
@@ -89,6 +90,7 @@ parcel's injection instead (a run-time stop, the same exit and message rule).
 | `atomic-output`, `step-atomic`, `refuse-atomic-output` | a file that cannot be written leaves the previous one and a warning, the run goes on; `atomic-output = false` writes in place; a killed run's temporary files are removed at set-up and at the normal end; `write_population`'s status |
 | `foreign-keys`, `foreign-keys-db`, `rad-foreign-key` | a key of IGLOO's name in another solver's section is not IGLOO's |
 | `zero-group-line` | a material line with 0 groups is inert and named in the log |
+| `zero-group-code-404` | a run whose lines all have 0 groups pins nothing: a code without an inlet payload runs |
 | `registry-docs` | the [Input Parameters](../user/reference/registry.md) page equals DocGen's output |
 | `self_test` | the verification support library itself |
 

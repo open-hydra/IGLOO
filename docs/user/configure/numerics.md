@@ -64,7 +64,13 @@ only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuse
 
 - `[IGLOO-IO] out-file = E`, `E+S` or `ALL`;
 - `[IGLOO-Physics] body-accel`, `[IGLOO-Parameters] probe-ids` and `time-end`;
-- more than one MPI rank, chimera faces (102) and an axisymmetric wedge mesh.
+- more than one MPI rank and chimera faces (102).
+
+A coupler's `add_birth_rate` stops in a time-accurate run: births join the steady sweep (`solve`), which such a run
+never takes ([Born as new parcels](../../development/coupling.md#born-as-new-parcels)).
+
+On an axisymmetric wedge mesh a step may carry a parcel through any number of sectors: a stage's state and the end of
+the step are turned back into the sector about the axis ([Axisymmetry](../boundaries/symmetry-walls.md#axisymmetry-200)).
 
 ### Injection at the inlet faces
 
