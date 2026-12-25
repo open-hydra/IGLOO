@@ -1780,11 +1780,14 @@ contains
 
 
   !> The parcels in flight, one file per material: OUTPUT/<prefix>snapshot-<material><tag>.dat|.bin (particle-format),
-  !  X Y Z U V W T d_p N ID time; a zone per group (text) or the group column (binary), in slot order.
+  !  X Y Z U V W T d_p N ID time; a zone per group (text) or the group column (binary), in slot order (block mode: each
+  !  rank's shard, merged by the root in (group, ID) order).
   subroutine writeSnapshots(self, tag)
-    use IGLOO_variables, only: partBin
+    use IGLOO_variables, only: partBin, IGLOO_phase_prefix
     use IGLOO_records,   only: recList, rec_push, rec_emit, ps_open, ps_head, ps_text, ps_begin, ps_end, ps_close, &
                                STR_SNAP, L_POP, rec_id_layout
+    use IGLOO_IO,        only: merge_sorted_stream
+    use IGLOO_Mod_MPI,   only: block_mode, mpi_is_root, mpi_barrier_env
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=*), intent(in)    :: tag
@@ -1824,6 +1827,11 @@ contains
         end associate
       enddo
       call ps_close(STR_SNAP, idx)
+      if (block_mode()) then
+        if (mpi_is_root) call merge_sorted_stream('OUTPUT/'//trim(IGLOO_phase_prefix)//'snapshot-'//trim(mat%matName)// &
+                                                  tag, idx, merge('.bin', '.dat', partBin), .false.)
+        call mpi_barrier_env()
+      endif
       end associate
     enddo
   end subroutine writeSnapshots

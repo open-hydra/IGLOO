@@ -21,6 +21,13 @@ Comparisons, each n-rank leg against the 1-rank leg:
   W3  tools/rank_compare.py --pop on each leg's OUTPUT (popout files' live slots, exit records): exact
   W4  the rank witness of each n-rank run; non-vacuity, asserted on each 1-rank run: a nonzero wall value in at least
       two windows, and an impact of a parcel that started in a block of another owner than the wall's block
+Empty shards, the 2-block deck at 1 rank and at 2 (map 0,1), one step and one output, binary and text particle files:
+  E1  POP_E1, every parcel in block 1, one step of 1e-5 s: rank 1's snapshot shard holds no row
+  E2  POP_E2, every parcel 0.5 mm from the wall at 100 m/s, one step of 1e-5 s (the gap takes 5e-6 s): every parcel
+      impacts, the snapshot holds no parcel
+  each: snapshot-A-1 and snapshot-B-1 byte for byte the 1-rank files (the slots are in ID order there, so slot order
+  and the merge's (group, ID) order agree), rank_compare.py on the two OUTPUT directories (no rank's shard left), and
+  the row count the case wants (E1: every parcel of the material; E2: none)
 Usage: check.py <mpiexec> <numproc-flag> <stepdrive>"""
 import decimal
 import os
@@ -52,13 +59,24 @@ POP = [("A", 1, 0.1407, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
        ("A", 1, 0.0712, 0.022, 0.022, 30.0, 0.0, 0.0, 600.0, 2e-5, 1e5),
        ("B", 1, 0.1306, 0.035, 0.045, -20.0, 0.0, 0.0, 600.0, 2e-5, 1e5)]
 
+POP_E1 = [("A", 1, 0.0104, 0.013, 0.024, 10.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
+          ("A", 2, 0.0302, 0.027, 0.035, 10.0, 2.0, 0.0, 600.0, 4e-5, 2e4),
+          ("A", 1, 0.0505, 0.032, 0.007, 10.0, 0.0, 0.0, 600.0, 5e-5, 1e4),
+          ("B", 1, 0.0207, 0.043, 0.016, 10.0, 0.0, 1.5, 600.0, 3e-5, 5e4),
+          ("B", 1, 0.0603, 0.006, 0.028, 10.0, 0.0, 0.0, 600.0, 4e-5, 3e4)]
+POP_E2 = [(m, gr, LX - 5e-4, y, z, 100.0, 0.0, 0.0, T, d, N) for (m, gr, _, y, z, _, _, _, T, d, N) in POP_E1]
+
 
 def g(k):
     return k * U / (1.0 - k * U) if k > 0 else 0.0
 
 
-def make(dd, blocks):
+def make(dd, blocks, pop=POP, binary=True):
     ini = open(os.path.join(TESTS, "coupling", "step-wall", "input.ini")).read()
+    if not binary:
+        if ini.count("particle-format = binary\n") != 1:
+            raise SystemExit("[FAIL] step-wall's input.ini lacks 'particle-format = binary'")
+        ini = ini.replace("particle-format = binary\n", "")
     for a, b in (("drag          = NoDrag\n", "drag          = Stokes\n"),
                  ("heat-transfer = NoHeat\n", "heat-transfer = Stokes\n")):
         if ini.count(a) != 1:
@@ -69,7 +87,7 @@ def make(dd, blocks):
         shutil.copy(os.path.join(TESTS, "erosion", "wall-flux", "INPUT", f), os.path.join(dd, "INPUT", f))
     with open(os.path.join(dd, "pop.txt"), "w") as f:
         f.write("material group x y z u v w T d N\n")
-        for r in POP:
+        for r in pop:
             f.write("%s %d " % r[:2] + " ".join(repr(v) for v in r[2:]) + "\n")
 
 
@@ -230,6 +248,53 @@ def compare(one, many, fails):
                      (lab, nz_w, len(cross)))
 
 
+def snap_rows(path):
+    """The parcel rows of a snapshot file (binary or text)."""
+    if path.endswith(".bin"):
+        return len(ipf.read(path)[1])
+    return sum(1 for l in open(path) if l.strip() and l.split()[0][0] in "-0123456789")
+
+
+def empty_legs(mpiexec, flag, drv, root, fails):
+    for case, pop, dt in (("E1", POP_E1, "1e-5"), ("E2", POP_E2, "1e-5")):
+        for binary in (True, False):
+            ext = ".bin" if binary else ".dat"
+            ds = []
+            for n in (1, 2):
+                dd = os.path.join(root, "%s%s-n%d" % (case, ext, n))
+                make(dd, 2, pop, binary)
+                pre = [drv] + (["--owner", "0,1"] if n > 1 else [])
+                rc, t = block_run.launch(mpiexec, flag, n if n > 1 else 0,
+                                         pre + ["out", "1", dt, "1", "1", "number", "0", "0", "0", "OUTPUT/popout-e.bin"],
+                                         dd, "run")
+                if rc != 0 or (n > 1 and not block_run.witness(t, n)):
+                    fails.append("%s%s at %d rank(s): exit %s, witness %s: %s" % (case, ext, n, rc, n == 1 or
+                                 block_run.witness(t, n), t.strip().split("\n")[-1][:200]))
+                ds.append(dd)
+            if len(fails) and any(f.startswith(case + ext) for f in fails):
+                continue
+            for m in MATS:
+                f = "snapshot-%s-1%s" % (m, ext)
+                a, b = (os.path.join(d, "OUTPUT", f) for d in ds)
+                if not (os.path.isfile(a) and os.path.isfile(b)):
+                    fails.append("%s%s: %s missing at %s" % (case, ext, f, "1 rank" if not os.path.isfile(a) else
+                                                             "2 ranks"))
+                    continue
+                na, nb = snap_rows(a), snap_rows(b)
+                want = sum(1 for r in pop if r[0] == m) if case == "E1" else 0
+                same = open(a, "rb").read() == open(b, "rb").read()
+                print("  %s%s %s: %d rows at 1 rank, %d at 2 (want %d), %s" % (case, ext, f, na, nb, want,
+                                                                           "byte for byte" if same else "DIFFER"))
+                if not same or na != want or nb != want:
+                    fails.append("%s%s %s: %d / %d rows (want %d), byte for byte %s" % (case, ext, f, na, nb, want, same))
+            p = subprocess.run([sys.executable, "-B", os.path.join(TOOLS, "rank_compare.py"),
+                                os.path.join(ds[0], "OUTPUT"), os.path.join(ds[1], "OUTPUT"),
+                                "--files", r"snapshot-.*\.(dat|bin)$"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            txt = p.stdout.decode()
+            if p.returncode != 0:
+                fails.append("%s%s rank_compare: %s" % (case, ext, [l for l in txt.splitlines() if "FAIL" in l][:3]))
+
+
 def main():
     mpiexec, flag, drv = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
     root = os.path.join(HERE, "OUTPUT")
@@ -241,12 +306,13 @@ def main():
         many = leg(mpiexec, flag, drv, root, "b%d-n%d" % (blocks, n), blocks, n, fails)
         if one["ok"] and many["ok"]:
             compare(one, many, fails)
+    empty_legs(mpiexec, flag, drv, root, fails)
     for f in fails:
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
     print("[PASS] ta-rank-wall: the wall files and windows at 2 and 4 ranks within the summation bound of the 1-rank "
-          "run's")
+          "run's; the merged snapshot of an empty shard and of no parcel byte for byte the 1-rank file")
 
 
 if __name__ == "__main__":

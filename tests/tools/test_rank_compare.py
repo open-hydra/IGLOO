@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """rank_compare.py on fake OUTPUT directories written here (no solver run): GREEN on a one-rank file set against its
 block-mode form (trajectory zones split into segments, rows of other streams and of a binary exit file in another
-order, the population with other slots; a version-4 population with sites), then each planted RED. Needs rank_compare.py, datcols.py and step_tools.py
+order, the population with other slots; a version-4 population with sites; a snapshot in slot order against its
+(group, ID) merge), then each planted RED, the snapshot's each on its message. Needs rank_compare.py, datcols.py and step_tools.py
 beside it and ../../scripts/igloo_particles.py (the tree's layout)."""
 import os, shutil, struct, subprocess, sys, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
@@ -116,7 +117,38 @@ for what, d, want in cases4:
     cases.append((what, None, (rc, out), want))
 cases.append(('GREEN: --files restricts to outloc', os.path.join(root, 'miss'), ['--files', r'outloc-.*\.dat$'], 0))
 cases.append(('RED: no file matches', B, ['--files', r'nothing$'], 1))
+SNV = ' variables="X","Y","Z","U","V","W","T","d<sub>p","N","ID","time"\n'
+def snap(ids, g2=()):
+    """a text snapshot, two zones: group 1 holds ids, group 2 holds g2"""
+    s = SNV
+    for g, zs in ((1, ids), (2, g2)):
+        s += 'Zone T="Mat A Group%3d"\n' % g
+        for i in zs:
+            s += '%14.6E %14.6E %14.6E %14.6E %14.6E %14.6E %14.6E %14.6E %14.6E %8d %14.6E\n' % (
+                0.01 * i, 0.005, 0.005, 10.0 + i, 0.0, 0.0, 600.0, 1e-5, 3.0, i, 0.25)
+    return s
+s1, sb = os.path.join(root, 's1'), os.path.join(root, 'sb')
+write(s1, {'snapshot-A.dat': snap([3, 1, 2], [7])})
+write(sb, {'snapshot-A.dat': snap([1, 2, 3], [7]), 'step-log.rank0.txt': 'x\n', 'pin-dump.rank1.txt': 'x\n'})
+def vs(name, files):
+    d = os.path.join(root, name); write(d, files); return d
+msg = [('GREEN: a snapshot in slot order against its (group, ID) merge; the drivers\' rank logs are not shards', sb, 0,
+        '[PASS] snapshot-A.dat: 4 keys, 4 rows'),
+       ('RED: a parcel held twice in the snapshot', vs('stwice', {'snapshot-A.dat': snap([1, 2, 2, 3], [7])}), 1,
+        'a parcel held twice'),
+       ('RED: a parcel lost from the snapshot', vs('slost', {'snapshot-A.dat': snap([1, 3], [7])}), 1, 'a parcel lost'),
+       ('RED: a parcel more in the snapshot', vs('smore', {'snapshot-A.dat': snap([1, 2, 3], [7, 8])}), 1,
+        'a parcel more'),
+       ('RED: a rank\'s shard left beside the merged snapshot',
+        vs('sshard', {'snapshot-A.dat': snap([1, 2, 3], [7]), 'snapshot-A.rank1.dat': snap([2])}), 1,
+        "snapshot-A.rank1.dat: a rank's shard left in")]
 bad = 0
+for what, d, want, needle in msg:
+    rc, out = run(s1, d)
+    ok = rc == want and needle in out
+    bad += not ok
+    print('%s %s (exit %d)' % ('ok  ' if ok else 'BAD ', what, rc))
+    if not ok: print('      wanted %r; ' % needle + out.replace('\n', '\n      '))
 for what, d, opt, want in cases:
     rc, out = run(A, d, *opt) if d is not None else opt
     ok = rc == want
@@ -124,5 +156,5 @@ for what, d, opt, want in cases:
     print('%s %s (exit %d)' % ('ok  ' if ok else 'BAD ', what, rc))
     if not ok: print('      ' + out.replace('\n', '\n      '))
 shutil.rmtree(root)
-print('test_rank_compare: %d case(s), %d unexpected' % (len(cases), bad))
+print('test_rank_compare: %d case(s), %d unexpected' % (len(cases) + len(msg), bad))
 sys.exit(1 if bad else 0)
