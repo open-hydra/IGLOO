@@ -207,18 +207,21 @@ def parcel_mass(d=D_P, rho=RHO_P):
     return 3.141592653589793 / 6.0 * rho * d ** 3
 
 
-def release_train(nx, sites, N, dts, rate, v=UG, t0=0.0, fixed_in_cell=0, fac=None, lx=LX):
+def release_train(nx, sites, N, dts, rate, v=UG, t0=0.0, fixed_in_cell=0, fac=None, lx=LX, base=None):
     """The release rule of a ballistic box (every parcel at its release speed along x from x = EPS_PIN), stepped as
     stepdrive steps it, independent of IGLOO: per step the test on the state at its start (pending > 0, own-born count
     <= N, clock - last >= tau_res / (N + 1) (1 - 1e-12), tau_res = (dx - EPS_PIN) / v), the release of the whole
     pending mass, then pending += rate dt. rate and v: one value, or one per site. fac(k): the factor of step k on
     the rate and the speed handed before its offer (stepdrive vary), 1 without. fixed_in_cell: parcels of a
-    population file in each injection cell, never counted. Returns the releases [dict(step, t, site, ID, M, v)] (IDs
-    from fixed_in_cell + 1 per group, in site order) and the exits [dict(step, ID, M)]; lx the deck's length along x."""
+    population file in each injection cell, never counted. IDs by the cell rule: the k-th release (k from 0) of the
+    site of index s (1-based, pinning order) is base + s + S k, S = len(sites); base = the group's largest ID before
+    its sites' first release (None: fixed_in_cell). Returns the releases [dict(step, t, site, ID, M, v)] and the
+    exits [dict(step, ID, M)]; lx the deck's length along x."""
     dx = lx / nx
     rates = list(rate) if isinstance(rate, (list, tuple)) else [rate] * len(sites)
     vs = list(v) if isinstance(v, (list, tuple)) else [v] * len(sites)
-    pend, last, lastID, par, t = [0.0] * len(sites), [t0] * len(sites), fixed_in_cell, [], t0
+    base = fixed_in_cell if base is None else base
+    pend, last, nrel, par, t = [0.0] * len(sites), [t0] * len(sites), [0] * len(sites), [], t0
     rel, ext = [], []
     for k, dt in enumerate(dts, 1):
         f = 1.0 if fac is None else fac(k)
@@ -230,9 +233,10 @@ def release_train(nx, sites, N, dts, rate, v=UG, t0=0.0, fixed_in_cell=0, fac=No
             vk = vs[s] if fac is None else vs[s] * f
             tres = (dx - EPS_PIN) / vk
             if pend[s] > 0.0 and own[s] <= N and t - last[s] >= tres / (N + 1) * (1.0 - 1e-12):
-                lastID += 1
-                par.append(dict(s=s, x=EPS_PIN, ID=lastID, M=pend[s], v=vk))
-                rel.append(dict(step=k, t=t, site=s, ID=lastID, M=pend[s], v=vk))
+                ID = base + (s + 1) + len(sites) * nrel[s]
+                nrel[s] += 1
+                par.append(dict(s=s, x=EPS_PIN, ID=ID, M=pend[s], v=vk))
+                rel.append(dict(step=k, t=t, site=s, ID=ID, M=pend[s], v=vk))
                 last[s] = t
                 pend[s] = 0.0
         for s in range(len(sites)):

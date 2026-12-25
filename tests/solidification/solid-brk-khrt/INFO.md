@@ -13,7 +13,7 @@ mass, more than family 1 strips before its RT breakup (about 95 µs after the in
 nothing. `B0 = 0.2` puts the stable diameter at 7.5 µm: family 1 sheds 175 children (at most 7 from one
 parcel), family 2 none. The RT breakup of the liquid drop under Stokes drag cascades (`λ_RT/d` stays constant
 as `d` shrinks) to 0.2–0.3 µm inside the first cell before the drops freeze, hence the solver's KH-RT warning
-`Oh > 1` (a property of the fixture, not a defect). The scatter cloud holds 85206 rows, about 12 MB at the default
+`Oh > 1` (a property of the fixture, not a defect). The scatter cloud holds 85206 rows, about 13 MB at the default
 sampling, which K6 needs: a stale `d` shows only on the liquid rows between two events. A child has no birth row:
 its first trajectory row is the next face it reaches, already solid. Family 2 strips from 30 to 29.927 µm in the
 3 µs before its nucleation, then keeps that size.
@@ -25,7 +25,7 @@ its first trajectory row is the next face it reaches, already solid. Family 2 st
 | K3 | every exit record ends at the outlet (code 400); each family's exit flows (parents and children) sum to 25 injected flows | 1e-5 | 225 records at the outlet; worst 1.1e-6 |
 | K4 | the energy balance of solid-brk-tab's T5 over parents and children | 1e-5 | 2.0e-7 |
 | K5 | per family, `Σ_cells ρ_p V` of `euler<c>.tec` = `Σ ṁ t` over its exit records (a shed moves flow from a parent to its child) | 1e-5 | 9.9e-8, 1.1e-6 |
-| K6 | every scatter row: `0 < d ≤ d_0`, `\|m − ρ π d³/6\|` within the row's print bound (the E13.6 half-ULPs of `d` and `m`), `0 ≤ f ≤ 1`; rows with `0 < f < 1` and with `f = 1` both occur; `d ≤ d_0` rests on the constant density, the `m`–`d` relation witnesses the branch that derives `d` from `m` | first-order print bound | 85206 rows, worst 0.88 of the bound; 298 with `0 < f < 1`, 84807 with `f = 1` |
+| K6 | every scatter row: `0 < d ≤ d_0`, `\|m − ρ π d³/6\|` within the row's print bound (the E13.6 half-ULPs of `d` and `m`), `0 ≤ f ≤ 1`; rows with `0 < f < 1` and with `f = 1` both occur; `d ≤ d_0` rests on the constant density, the `m`–`d` relation witnesses the branch that derives `d` from `m` | first-order print bound | 85206 rows, worst 0.953 of the bound; 300 with `0 < f < 1`, 84804 with `f = 1` |
 
 ## RED (each measured by one mutation of the code)
 | mutation | what fails |

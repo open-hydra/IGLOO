@@ -113,10 +113,10 @@ current mass, `m = ṁ/ṅ`, at the case's constant density (ρ_p = 1000 kg/m³)
 
 with `h` half a unit of the sixth digit of the E13.6 prints (the 1e-9 covers `3(h(d)/d)²`): the prints' worst case,
 which a diameter computed from the mass in double precision meets on every row. At least 1000 rows of 10 parcels are
-required. Measured: 14,490 rows of 262 parcels, the largest at 0.991 of the bound (`khrt-e2e-euler`, which runs this
-check, 14,490 rows at 0.994; `mpi-khrt` runs it too). RED with the scatter row printing model 3's per-droplet
-diameter, which only a breakup event resyncs: 564 rows of 28 parcels off the identity, the worst by 6.7814e-2
-(`khrt-e2e-euler`: 564 of 14,490).
+required. Measured: 14,488 rows of 259 parcels, the largest at 0.991 of the bound (`khrt-e2e-euler`, which runs this
+check, 14,488 rows at 0.988; `mpi-khrt` runs it too). RED with the scatter row printing model 3's per-droplet
+diameter, which only a breakup event resyncs: 566 rows of 28 parcels off the identity, the worst by 6.7814e-2
+(`khrt-e2e-euler`: 566 of 14,488).
 
 ## Trajectory zones (`check.py::check_zones`)
 `trajectories-A.dat` holds one ordered zone per parcel, `ZONE T="Mat A Group  1 ID <id> parent <pid>"` with `I`

@@ -33,7 +33,7 @@ import numpy as np
 
 MAGIC = b"IGLOOPRT"
 KINDS = {1: "trajectories", 2: "outloc", 3: "planes", 4: "snapshot", 5: "scatter", 6: "injection"}
-INT_MISSING = -(2 ** 63 - 1)      # an integer field without an integer value: NaN, Inf, |x| >= 2**53
+INT_MISSING = -(2 ** 63 - 1)      # a non-ID integer field without an integer value: NaN, Inf, |x| >= 2**53
 
 
 def read_header(data):

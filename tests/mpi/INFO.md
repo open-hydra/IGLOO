@@ -39,6 +39,7 @@ green, nothing decomposed. Without the witness this whole directory would be a v
 | `mpi-conv-nu` | 4 | heat transfer, 4 ranks |
 | `mpi-khrt` | 4 | 241 children — the child-ID census; the oracle reads the child count out of the solver log |
 | `mpi-khrt-plane` | 4 | `khrt-plane`'s oracle on the merged planes file: a child is born, integrated and recorded on its parent's rank, the four planes shards are merged into one `planes-A.dat`. RED with the planes stream left out of the merge: no `planes-A.dat`, four shards; rank 0's shard alone carries 7/25 of the flow through every plane (P1 rel 0.72) |
+| `mpi-khrt-deep` | 4 vs 1 | `khrt-deep`'s deck (`tests/breakup/khrt-deep/check.py`): children to the fourth generation, the IDs above 99 999 999, the depth cap on every rank; the 4-rank run's particle files byte for byte the one-rank run's, its `source.tec` within $10^{-12}$ of its scale |
 | `mpi-bc-center-2grp` | 4 | two groups (`ngroups=2`): the rank-file merge across groups (the parcels' blocks by group, then ID, each group's zone line ahead of its blocks in the exit file), which `mpi-two-fam-bc-2blk-ord2-dual-np3` runs too |
 | `mpi-two-mat` | 4 | `nm=2`, as `mpi-consistency-two-mat` and `mpi-repeat-two-mat`: six shards merged per sweep, two `sourceMass` slots, two euler families reduced |
 | `mpi-timing-report` | 4 | the `[IGLOO-timing]` report (`timers = on`): the per-rank gather, one line and the strided parcel count per rank |

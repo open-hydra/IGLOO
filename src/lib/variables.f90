@@ -1,6 +1,6 @@
 !> Shared runtime state, populated once by read_IGLOO_input.
 module IGLOO_variables
-  use, intrinsic :: iso_fortran_env, only : R8 => real64
+  use, intrinsic :: iso_fortran_env, only : R8 => real64, int64
   implicit none
 
   character(len=32)  :: IGLOO_phase_prefix=''
@@ -83,7 +83,7 @@ module IGLOO_variables
 
   !> [IGLOO-Parameters] probe-ids: debug subset of particle IDs to integrate (IDs and a-b ranges);
   !  absent => all particles.
-  integer, allocatable :: probeIDs(:)
+  integer(int64), allocatable :: probeIDs(:)
   logical  :: probeOn = .false.
 
   !> [IGLOO-IO] plane-x: positions [m] of the planes normal to x whose crossings planes-<mat>.dat records.

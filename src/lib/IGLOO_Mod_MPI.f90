@@ -18,9 +18,12 @@ module IGLOO_Mod_MPI
   public :: mpi_init_env, mpi_finalize_env, mpi_barrier_env
   public :: mpi_abort_all, check_mpi_error, stop_text
   public :: owns_particle
+  interface owns_particle
+    module procedure owns_particle4, owns_particle8
+  end interface owns_particle
   public :: rank_suffix
   public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion
-  public :: mpi_allreduce_sum_i4_array, mpi_gather_i8
+  public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8
   public :: reduce_accumulators
   public :: region_fail, region_failed, region_fail_check
 
@@ -86,15 +89,27 @@ contains
 
 
   !> Ownership predicate: the parcel of within-group ID ip (a birth: its index) belongs to rank mod(ip-1, mpi_size_).
-  pure logical function owns_particle(ip)
+  pure logical function owns_particle4(ip)
     integer, intent(in) :: ip
 
     if (mpi_size_ <= 1) then
-      owns_particle = .true.
+      owns_particle4 = .true.
     else
-      owns_particle = (mod(ip - 1, mpi_size_) == mpi_rank_)
+      owns_particle4 = (mod(ip - 1, mpi_size_) == mpi_rank_)
     endif
-  end function owns_particle
+  end function owns_particle4
+
+
+  !> owns_particle of an int64 parcel ID.
+  pure logical function owns_particle8(ip)
+    integer(I8), intent(in) :: ip
+
+    if (mpi_size_ <= 1) then
+      owns_particle8 = .true.
+    else
+      owns_particle8 = (mod(ip - 1_I8, int(mpi_size_, I8)) == int(mpi_rank_, I8))
+    endif
+  end function owns_particle8
 
 
   !> Per-rank output shard marker '.rank<r>' (empty at one rank), appended after the sweep tag.
@@ -243,6 +258,24 @@ contains
     enddo
 #endif
   end subroutine mpi_allreduce_sum_i4_array
+
+
+  !> In-place allreduce MAX over an integer array; n must be identical on every rank.
+  subroutine mpi_allreduce_max_i4_array(arr, n)
+    integer, intent(in)    :: n
+    integer, intent(inout) :: arr(*)          !> assumed-size: whole contiguous arrays
+#ifdef USE_MPI
+    integer :: ierr, i0, cnt
+    if (mpi_size_ <= 1 .or. n <= 0) return
+    i0 = 1
+    do while (i0 <= n)
+      cnt = min(MAX_CHUNK, n - i0 + 1)
+      call MPI_ALLREDUCE(MPI_IN_PLACE, arr(i0), cnt, MPI_INTEGER, MPI_MAX, MPI_COMM_WORLD, ierr)
+      call check_mpi_error(ierr)
+      i0 = i0 + cnt
+    enddo
+#endif
+  end subroutine mpi_allreduce_max_i4_array
 
 
   !> Gathers each rank's int64 array loc(1:n) on rank 0: all = the arrays in rank order, cnt(r) = rank r's n (both

@@ -10,7 +10,7 @@
 !  Each parcel's conserved state U = (x, P = M v, E = M (h + |v|^2/2)) advances in the gas solver's Shu-Osher rows:
 !  U_k = U_0 + c_k (U_(k-1) - U_0 + dt R(U_(k-1))), c = (1), (1, 1/2), (1, 1/4, 2/3).
 module IGLOO_Mod_Step
-  use, intrinsic :: iso_fortran_env, only: R8 => real64
+  use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
   use IGLOO_module, only: obj_IGLOO
   implicit none
   private
@@ -397,11 +397,12 @@ contains
     if (igloo%candStep /= igloo%taStep) igloo%nCand = 0
     do c = 1, igloo%nCand
       m = igloo%offerAt(1, c); g = igloo%offerAt(2, c); s = igloo%offerAt(3, c)
-      if (igloo%offerCand(c)%ID /= igloo%material(m)%group(g)%lastID + 1) &
-        error stop 'IGLOO: [BUG] Shared_Step_Begin: a release ID out of sequence'
+      if (igloo%offerCand(c)%ID /= igloo%material(m)%group(g)%idBase + int(s, I8) + &
+          int(size(igloo%material(m)%group(g)%site), I8)*int(igloo%material(m)%group(g)%site(s)%nReleased, I8)) &
+        error stop 'IGLOO: [BUG] Shared_Step_Begin: a release ID off the cell rule'
       call takeSlot(igloo%material(m)%group(g), ip)
       igloo%material(m)%group(g)%particle(ip) = igloo%offerCand(c)
-      igloo%material(m)%group(g)%lastID = igloo%offerCand(c)%ID
+      igloo%material(m)%group(g)%lastID = max(igloo%material(m)%group(g)%lastID, igloo%offerCand(c)%ID)
       igloo%material(m)%group(g)%nparticles = igloo%material(m)%group(g)%nparticles + 1
       igloo%material(m)%group(g)%site(s)%tLast     = igloo%taClock
       igloo%material(m)%group(g)%site(s)%nReleased = igloo%material(m)%group(g)%site(s)%nReleased + 1
@@ -468,7 +469,7 @@ contains
           k = k + 1
           call rec_push(rows, [igloo%offerCand(c)%stateVar(1:6), igloo%offerCand(c)%tp, igloo%offerCand(c)%d, &
                                igloo%offerCand(c)%m, igloo%offerCand(c)%mdot, igloo%offerCand(c)%npdot, &
-                               real(igloo%offerCand(c)%ID, R8), igloo%offerCand(c)%time], L_INJ_T)
+                               transfer(igloo%offerCand(c)%ID, 0._R8), igloo%offerCand(c)%time], L_INJ_T)
           call rec_emit(rows, STR_INJ, k, igloo%offerCand(c)%ID)
         enddo
         call ps_end()
@@ -720,7 +721,8 @@ contains
   !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
   !  time is the clock (set_time's, if given before, to 1e-12) and, with [IGLOO-Erosion], its wall window goes on (a
   !  file without one: the window opens empty here); a text file's parcels take the clock.
-  !  Injection sites: a version-3 file restores their state and the released totals; any other starts them at the clock.
+  !  Injection sites: a version-3 or -4 file with sites restores their state and the released totals; any other
+  !  starts them at the clock.
   subroutine read_population(igloo, path, time, why)
     use IGLOO_Mod_Population, only: readPopulation, siteClocks
     use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
@@ -814,7 +816,7 @@ contains
   end subroutine parcel_totals
 
 
-  !> Material m's released mass, M v, M (h + |v|^2/2) since the origin run of a version-3 file, and its pending mass.
+  !> Material m's released mass, M v, M (h + |v|^2/2) since the origin run of a file with sites, and its pending mass.
   subroutine injected_totals(igloo, m, mass, momentum, energy, pending)
     type(obj_IGLOO), intent(in)  :: igloo
     integer,         intent(in)  :: m
@@ -1240,7 +1242,7 @@ contains
     if (part%gone) then
       if (erosionOn .and. part%exitCode /= 0) call wallHit(part, geoblock, hit, dep)
       call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, part%mdot, part%Af, &
-                            real(part%ID, R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
+                            transfer(part%ID, 0._R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
       part%time = -1._R8
     else
       part%taU(1:3) = part%stateVar(1:3)

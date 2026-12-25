@@ -25,15 +25,16 @@ program test_particle_bin
   !> X Y Z T |u_p| alpha mdot Af ID time bc d_p: thirds and sevenths, -0.0, the smallest subnormal, huge, tiny, an ID
   !  wider than I8 (the text prints asterisks), codes 401 and 301
   v(:, 1) = [1._R8/3._R8, -0.1_R8, 2.5e-3_R8, 600.15_R8, 9.999968_R8, acos(-1._R8), 6.17e-4_R8, 1.e-4_R8, &
-             7._R8, 1.234567890123e-3_R8, 401._R8, 11.89e-6_R8]
+             transfer(9221120237041090561_I8, 0._R8), 1.234567890123e-3_R8, 401._R8, 11.89e-6_R8]
   v(:, 2) = [sign(0._R8, -1._R8), transfer(1_I8, 1._R8), huge(1._R8), 0.5_R8, 0._R8, -1._R8/7._R8, tiny(1._R8), &
-             6.02214076e23_R8, 123456789._R8, 0._R8, 301._R8, 1._R8 + epsilon(1._R8)]
-  v(:, 3) = [0.1_R8, 0.2_R8, 0.3_R8, 273.15_R8, 25._R8, 1.e-12_R8, 1.e-30_R8, 2.e-4_R8, 8._R8, 2.5e-2_R8, 0._R8, &
-             42.e-6_R8]
+             6.02214076e23_R8, transfer(1152921504606846977_I8, 0._R8), 0._R8, 301._R8, 1._R8 + epsilon(1._R8)]
+  v(:, 3) = [0.1_R8, 0.2_R8, 0.3_R8, 273.15_R8, 25._R8, 1.e-12_R8, 1.e-30_R8, 2.e-4_R8, transfer(8_I8, 0._R8), &
+             2.5e-2_R8, 0._R8, 42.e-6_R8]
   do r = 1, NR
     want(1, r) = 2_I8
     do c = 1, NF
-      if (c == 9 .or. c == 11) then
+      !> the bc column an int32 cast; the ID column (9) its int64 bits, the others their real64 bits
+      if (c == 11) then
         want(c + 1, r) = nint(v(c, r), I8)
       else
         want(c + 1, r) = transfer(v(c, r), 0_I8)
@@ -52,8 +53,8 @@ program test_particle_bin
   call rec_push(l1, v(:, 1), L_EXIT_T)
   call rec_push(l1, v(:, 2), L_EXIT_T)
   call rec_push(l2, v(:, 3), L_EXIT_T)
-  call rec_emit(l2, STR_EXIT, 2, 8)
-  call rec_emit(l1, STR_EXIT, 1, 7)
+  call rec_emit(l2, STR_EXIT, 2, 8_I8)
+  call rec_emit(l1, STR_EXIT, 1, 7_I8)
   call ps_end()
   call ps_close(STR_EXIT, idx)
 
@@ -87,10 +88,10 @@ program test_particle_bin
 
   !> A trajectory block (traj-variables' default columns, L_ROW: group, parent, image, then 10 fields, 104 bytes):
   !  parcel 5 of parent 2 in group 1, two rows, a 201 wrap to image 3, one row
-  call rec_row_layout(.true., .true., 0)
+  call rec_row_layout(.true., .true., 0, .false.)
   do r = 1, NT
     t(:, r) = [0.01_R8*r, -0.02_R8, 1._R8/(3._R8 + r), 10._R8, -1._R8/7._R8, sign(0._R8, -1._R8), 300._R8 + r, &
-               6.e-4_R8, 1.1e-7_R8, 5._R8]
+               6.e-4_R8, 1.1e-7_R8, transfer(5_I8, 0._R8)]
     wt(1:3, r) = [1_I8, 2_I8, merge(3_I8, 0_I8, r == NT)]
     do c = 1, NCT - 4
       wt(3 + c, r) = transfer(t(c, r), 0_I8)
@@ -106,7 +107,7 @@ program test_particle_bin
   call rec_push(l3, t(:, 2), L_ROW)
   call rec_break(l3, 3)
   call rec_push(l3, t(:, 3), L_ROW)
-  call rec_emit_traj(l3, 1, 5, 2)
+  call rec_emit_traj(l3, 1, 5_I8, 2_I8)
   call ps_end()
   call ps_close(STR_TRAJ, idx)
 

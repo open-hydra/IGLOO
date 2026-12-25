@@ -1,11 +1,11 @@
 !> Top-level IGLOO object: geometry, gas, feedback fields and materials, with the
 !  setup / reset_state / solve / writeout entry points.
 module IGLOO_module
-  use, intrinsic :: iso_fortran_env, only : R8 => real64
+  use, intrinsic :: iso_fortran_env, only : R8 => real64, I8 => int64
   use IGLOO_data_block, only: obj_block, obj_flowblock, obj_sourceblock, obj_eulerblock, fillGhostPartners, &
                               buildInterfaceLinks, reportNonAligned, mollifyEulerBlocks, mollifySourceBlocks, &
                               hasConnectedFaces, buildGhostLinks, vertexClass, combineInterfaceDual, obj_wallblock
-  use IGLOO_data_phases, only: obj_material
+  use IGLOO_data_phases, only: obj_material, CHILD_GENS, childID, childGen, childGenCap
   use IGLOO_particles,   only: obj_particle
   use IGLOO_Lib_Mollify, only: cellLink, linkDonors
   use IGLOO_overlap,     only: overlapMap, mirroredTotals
@@ -310,6 +310,12 @@ contains
         !> Pin-time census, never overwritten.
         gr%nInjected = gr%nparticles
         gr%lastID    = gr%nInjected
+        !> every child generation's IDs must fit an int64 (every rank stops: the same numbers on each)
+        if (gr%brkupHasChild .and. childGenCap(gr%nInjected) < CHILD_GENS) then
+          write(*,'(A,I0,A,I0,A)') ' [IGLOO] family ', fam, ': ', gr%nInjected, ' pinned parcels shed breakup children: '// &
+            'the IDs of their 4th generation would pass 2**63 - 1 (at most 9214148 pinned parcels in such a family)'
+          error stop 'IGLOO: a family that sheds breakup children has more than 9214148 pinned parcels'
+        endif
         end associate
       enddo
     enddo
@@ -419,6 +425,7 @@ contains
           part%ID = ip
           part%parentID = 0
           part%newborn  = .false.
+          part%shedChild = .false.
           !> Re-seed the particle's RNG stream from (rng_seed, famID, ID).
           part%rngState = rngSeedFor(gr%famID, part%ID)
           part%d  = part%dInj
@@ -551,6 +558,7 @@ contains
     use IGLOO_Lib_Statistics, only: rngSeedFor
     use IGLOO_Mod_MPI,        only: mpi_size_, mpi_abort_all, owns_particle,           &
                                     mpi_allreduce_sum_i4_array, mpi_is_root, rank_suffix, &
+                                    mpi_allreduce_max_i4_array,                           &
                                     reduce_accumulators, region_fail_check, mpi_ordered_sum_r8_array
     use IGLOO_Mod_Timing,     only: tm_phase, tm_nest, tm_unnest, tm_parcel_begin, tm_parcel_end, &
                                     TM_IDLE, TM_ACCUM, TM_GHOST, TM_SOLVE, TM_LOOP, TM_CENSUS, &
@@ -565,16 +573,17 @@ contains
     use omp_lib
     implicit none
     class(obj_IGLOO), intent(inout) :: self
-    integer, parameter :: maxLoop=5
+    !> Passes of a shedding group: generation 0, then one per child generation
+    integer, parameter :: maxLoop=CHILD_GENS+1
     integer :: m, g, ip, iota, ch, e, start, nEnd, oldStart, oldEnd, newSize, b, fam, pass, m2, nShow
     integer :: resGlobal(1)
-    integer :: loopCounter, maxShedSeen
-    !> Child-ID band of the current generation. No initializer here: it would imply SAVE.
-    integer :: curBase, curCount, newBase, childLocal, childGlobal, pidx, idBase
+    integer :: loopCounter, maxShedSeen, genCap, lp
+    !> Per pass of a shedding group: its children and the most one parcel shed (this rank's until the passes end)
+    integer :: kidsLoop(maxLoop), shedMaxLoop(maxLoop)
+    integer :: childLocal, pidx
     integer :: foldStat(2), noCell(1), khrtWarn(1)
     !> Per material: the parcels whose LK fixed point was not bracketed in a right-hand side
     integer, allocatable :: nLKfail(:)
-    integer, allocatable :: nShedAll(:), shedOff(:)
     ! logical, allocatable :: famDone(:)
     real(R8), allocatable :: relTol(:), absTol(:), exch(:,:)
     !> A consuming group's burnout slot: its burnout mass [kg] (mass-tol = burnout), 0 otherwise
@@ -669,7 +678,7 @@ contains
       adimBrk = mat%brkupSelect > 0
       nAdim = 0
       if (rowAdim) nAdim = 3 + merge(1, 0, rowThermo) + merge(2, 0, adimBrk)
-      call rec_row_layout(rowMech, rowThermo, nAdim)
+      call rec_row_layout(rowMech, rowThermo, nAdim, mat%brkupHasChild)
       rowHead = ' variables="X","Y","Z"'
       if (rowMech) rowHead = rowHead//',"U","V","W"'
       if (rowThermo) rowHead = rowHead//',"T"'
@@ -897,9 +906,11 @@ contains
           gr%nactive = gr%nparticles
           start = 1;  nEnd = gr%nactive
           loopCounter = 0
-          !> Generation 0 = the pinned parents, IDs 1..lastID (the ID space is per group).
-          curBase  = 0
-          curCount = gr%lastID      !> generation 0's ID band, never a slot count
+          kidsLoop = 0; shedMaxLoop = 0
+          !> Generation 0 = the pinned parents, IDs 1..nInjected (= lastID in a steady run; the ID space is per group);
+          !  a child's ID is childID of its parent's and its ordinal, on this rank alone; generation genCap (=
+          !  CHILD_GENS, set-up refuses less) sheds nothing, as the last pass did.
+          genCap = childGenCap(gr%nInjected)
 
           do while (loopCounter < maxLoop)
             loopCounter = loopCounter + 1
@@ -928,7 +939,8 @@ contains
               call tm_parcel_begin()
               call integrate(gr%particle(ip),self%geoblock,self%gasblock,self%source,self%euler(:,gr%famID), &
                              mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab,    &
-                             mat%LvTab,mat%cpvTab, slot=ip, shed=gr%shed(ip), noShed=(loopCounter==maxLoop), wallblock=self%wall, &
+                             mat%LvTab,mat%cpvTab, slot=ip, shed=gr%shed(ip), &
+                             noShed=(childGen(gr%nInjected, gr%particle(ip)%ID) >= genCap), wallblock=self%wall, &
                              klTab=mat%klTab, epsTab=mat%epsTab, cuts=self%ovl%cuts)
               call tm_parcel_end()
             enddo
@@ -938,57 +950,34 @@ contains
             call ps_end()
             call tm_phase(TM_CENSUS)
 
-            !> Shed census of the current generation, indexed by position in its global ID band.
+            !> This pass's children and the most one parcel shed, on this rank (no census across the ranks).
             oldStart = start
             oldEnd   = nEnd
-            if (allocated(nShedAll)) deallocate(nShedAll, shedOff)
-            allocate(nShedAll(curCount), shedOff(curCount))   !> curCount is globally agreed
-            nShedAll   = 0
-            childLocal = 0
+            childLocal  = 0
+            maxShedSeen = 0
             do ip = oldStart, oldEnd
-              pidx = gr%particle(ip)%ID - curBase
-              if (pidx < 1 .or. pidx > curCount) &
-                call mpi_abort_all('shed census: parcel outside its generation ID band')
-              nShedAll(pidx) = gr%shed(ip)%n
-              childLocal     = childLocal + gr%shed(ip)%n
+              childLocal  = childLocal + gr%shed(ip)%n
+              maxShedSeen = max(maxShedSeen, gr%shed(ip)%n)
             enddo
             !> Pass-1 invariants: generation-0 IDs are distinct in 1..lastID; non-owned parents shed nothing.
             if (loopCounter == 1) then
               if (allocated(idSeen)) deallocate(idSeen)
-              allocate(idSeen(curCount))
+              allocate(idSeen(gr%lastID))
               idSeen = .false.
               do ip = oldStart, oldEnd
-                pidx = gr%particle(ip)%ID - curBase
-                if (pidx < 1 .or. pidx > curCount) call mpi_abort_all('generation-0 IDs lie outside 1..lastID')
+                if (gr%particle(ip)%ID < 1_I8 .or. gr%particle(ip)%ID > int(gr%lastID, I8)) &
+                  call mpi_abort_all('generation-0 IDs lie outside 1..lastID')
+                pidx = int(gr%particle(ip)%ID)
                 if (idSeen(pidx)) call mpi_abort_all('generation-0 IDs repeat within the group')
                 idSeen(pidx) = .true.
                 if (.not.owns_particle(gr%particle(ip)%ID) .and. gr%shed(ip)%n /= 0) &
                   call mpi_abort_all('non-owned parent shed a child (ownership gate leak)')
               enddo
             endif
+            kidsLoop(loopCounter)    = childLocal
+            shedMaxLoop(loopCounter) = maxShedSeen
 
-            call mpi_allreduce_sum_i4_array(nShedAll, curCount)   !> the ONLY in-loop collective
-
-            !> Exclusive prefix over the global census: total children and each parent's offset.
-            childGlobal = 0
-            maxShedSeen = 0
-            do e = 1, curCount
-              shedOff(e)  = childGlobal
-              childGlobal = childGlobal + nShedAll(e)
-              maxShedSeen = max(maxShedSeen, nShedAll(e))
-            enddo
-            newBase = curBase + curCount
-            if (childGlobal > huge(1) - newBase) &
-              call mpi_abort_all('child ID band overflowed int32')
-
-            if (childGlobal > 0) then
-              !> Reports the global child count, once.
-              if (mpi_is_root) then
-                write(*,*)"       Loop",loopCounter," => number of children = ", childGlobal
-                if (maxShedSeen > 1) write(*,'(A,I0,A)')                                  &
-                    "                             (max ",maxShedSeen," sheds from one parcel)"
-              endif
-
+            if (childLocal > 0) then
               !> Grow the particle array (geometric 2x) for this rank's children.
               newSize = gr%nactive + childLocal
               if (newSize > size(gr%particle)) then
@@ -1004,16 +993,13 @@ contains
               !  initial state (integrate skips its injection-init block for time > 0).
               ch = 0
               do ip = oldStart, oldEnd
-              idBase = newBase + shedOff(gr%particle(ip)%ID - curBase)
               do e  = 1, gr%shed(ip)%n
                 ch   = ch + 1
                 iota = oldEnd + ch
                 associate(kid => gr%particle(iota), src => gr%shed(ip)%item(e))
-                !> Global ID from the census band; iota is the local storage slot.
-                kid%ID            = idBase + e
-                if (mpi_size_ == 1 .and. kid%ID /= newBase + ch) &
-                  call mpi_abort_all('child-ID census broke serial equivalence')
-                !> Own RNG stream, seeded from the global ID.
+                !> The ID from the parent's ID and the child's ordinal on its list; iota is the local storage slot.
+                kid%ID            = childID(gr%nInjected, gr%particle(ip)%ID, e)
+                !> Own RNG stream, seeded from the ID.
                 kid%rngState      = rngSeedFor(gr%famID, kid%ID)
                 kid%stateVar(1:3) = src%pos
                 kid%stateVar(4:6) = src%vel
@@ -1024,6 +1010,7 @@ contains
                 kid%time          = src%time
                 kid%parentID      = src%parent
                 kid%newborn       = .true.
+                kid%shedChild     = .true.
                 !> cell/gas locators inherited from the parent at the shed point
                 kid%i       = src%ipos
                 kid%igas    = src%igas
@@ -1064,14 +1051,22 @@ contains
               enddo
               enddo
               gr%nactive = newSize
-              !> Advance the band to the new generation.
-              curBase  = newBase
-              curCount = childGlobal
             else
               exit
             endif
           enddo
           call tm_phase(TM_SOLVE)
+          !> Each pass's children over every rank, once the passes are over (each rank's passes end on their own)
+          call mpi_allreduce_sum_i4_array(kidsLoop, maxLoop)
+          call mpi_allreduce_max_i4_array(shedMaxLoop, maxLoop)
+          if (mpi_is_root) then
+            do lp = 1, maxLoop
+              if (kidsLoop(lp) == 0) exit
+              write(*,*)"       Loop",lp," => number of children = ", kidsLoop(lp)
+              if (shedMaxLoop(lp) > 1) write(*,'(A,I0,A)')                                  &
+                  "                             (max ",shedMaxLoop(lp)," sheds from one parcel)"
+            enddo
+          endif
 
           !> Trim excess capacity and sync nparticles (both rank-local after a solve).
           if (size(gr%particle) > gr%nactive) then
@@ -1443,7 +1438,7 @@ contains
   subroutine writeSnapshots(self, tag)
     use IGLOO_variables, only: partBin, atomic_output
     use IGLOO_records,   only: recList, rec_push, rec_emit, ps_create, ps_head, ps_text, ps_begin, ps_end, ps_close, &
-                               STR_SNAP, L_POP
+                               STR_SNAP, L_POP, rec_id_layout
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=*), intent(in)    :: tag
@@ -1456,6 +1451,7 @@ contains
 
     do m = 1, size(self%material)
       associate(mat => self%material(m))
+      call rec_id_layout(mat%brkupHasChild)
       call ps_create(STR_SNAP, partFileName('snapshot-', mat%matName, tag, merge('.bin', '.dat', partBin)), atomic_output)
       call ps_head(STR_SNAP, ' variables="X","Y","Z","U","V","W","T","d<sub>p","N","ID","time"'//LF, mat%matName, &
                    mat%ngroups, L_POP, '')
@@ -1473,7 +1469,7 @@ contains
         do ip = 1, gr%nactive
           if (skip(ip)) cycle
           call rec_push(rows, [gr%particle(ip)%stateVar(1:6), gr%particle(ip)%tp, gr%particle(ip)%d, &
-                               gr%particle(ip)%npdot, real(gr%particle(ip)%ID, R8), gr%particle(ip)%time], L_POP)
+                               gr%particle(ip)%npdot, transfer(gr%particle(ip)%ID, 0._R8), gr%particle(ip)%time], L_POP)
           call rec_emit(rows, STR_SNAP, ip, gr%particle(ip)%ID)
         enddo
         call ps_end()
@@ -1653,7 +1649,7 @@ contains
       if (.not. owns_particle(e)) cycle
       k = k + 1
       associate(kid => pg%particle(k), rec => births%item(e))
-      call birthParcel(kid, rec, birthBase + e, rec%diam, hTab, rhoTab)
+      call birthParcel(kid, rec, int(birthBase + e, I8), rec%diam, hTab, rhoTab)
       if (ord2) then
         call kid%findDualCell(gasblock(rec%ipos(1)))
         kid%igasOld = kid%igas

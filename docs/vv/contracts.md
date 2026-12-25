@@ -84,7 +84,7 @@ injection instead (a run-time stop, the same exit and message rule).
 | `test_material_constants` | where each constant of a material comes from, those its models take, the words of the models |
 | `test_properties_reader` | `properties.dat` on six fixtures: tables from 280 K, any column order, both enthalpy datums, `Psat`, `Sigma`, `Viscosity` and the file ATLAS GPB writes; the enthalpy-to-temperature inversion |
 | `test_tec_read` | the one-pass gas-file reader returns ORION's reader's values bit for bit, on every tracked file and 20 synthetic ones, at 4 buffer sizes and 4 thread counts |
-| `test_tec_write`, `test_fmt` | the grid-file writer writes ORION's bytes; the particle files' edit descriptors written without the runtime, byte for byte |
+| `test_tec_write`, `test_fmt`, `test_id_rows` | the grid-file writer writes ORION's bytes; the particle files' edit descriptors written without the runtime, byte for byte; a 64-bit parcel ID through a row, exact |
 | `test_slot_order`, `test_host_assoc` | the packed property slots of the right-hand sides; internal procedures address the program's arrays |
 | `ini-comment-eq` | an `=` inside a `;` comment is inert |
 | `atomic-output`, `step-atomic`, `refuse-atomic-output` | a file that cannot be written leaves the previous one and a warning, the run goes on; `atomic-output = false` writes in place; a killed run's temporary files are removed at set-up and at the normal end; `write_population`'s status |
