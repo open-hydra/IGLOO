@@ -1275,6 +1275,16 @@ igloo_e2e_case(khrt-stress breakup/khrt-stress "e2e;breakup;khrt;stress")
 # threads-khrt-stress: khrt-stress at 1, 2 and 5 threads -- 25 parents and their 701 children, two parcel loops with
 # an ordered window each, and a 5 MB scatter file.
 igloo_threads_case(threads-khrt-stress breakup/khrt-stress "e2e;breakup;khrt;omp")
+# khrt-deep: breakup children that shed children, to the fourth generation (which sheds nothing); a box deck built
+# at test time, 25 pinned parcels (18 radii that break up, 7 that do not); every child's ID by the rule, an ID above
+# 99999999 in full in every particle file. mpi-khrt-deep: the same on one rank and on 4, byte for byte.
+add_test(NAME khrt-deep
+    COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep/check.py $<TARGET_FILE:IGLOO>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep")
+set_tests_properties(khrt-deep PROPERTIES
+    LABELS "e2e;breakup;khrt"
+    ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+    TIMEOUT 900)
 # khrt-e2e-euler: the khrt-e2e case (model 3) with the Eulerian output on (out-file ALL, mollify off, out-time):
 # its oracles, no parcel lost to a solver failure or a non-finite state, and the Eulerian mass = sum over
 # exits of flow x time. RED while a breakup child enters without its state count (241 children lost at
@@ -2120,6 +2130,15 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     set_tests_properties(mpi-consistency-two-mat PROPERTIES
         LABELS "e2e;mpi;infrastructure;consistency"
         ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    # khrt-deep on one rank and on 4 (its own check.py, OUTPUT/mpi/): the 4-rank run's particle files the one-rank run's
+    add_test(NAME mpi-khrt-deep
+        COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep/check.py $<TARGET_FILE:IGLOO> 4
+                           "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep")
+    set_tests_properties(mpi-khrt-deep PROPERTIES
+        LABELS "e2e;mpi;breakup"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
         TIMEOUT 900)
     # the same gate on psd-table's 20 000 parcels, whose diameters every rank draws at pin time from the tabulated
     # law: a per-rank stream would pass the statistical oracle at every rank count and differ from the 1-rank run here

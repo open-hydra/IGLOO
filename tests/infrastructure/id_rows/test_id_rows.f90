@@ -1,6 +1,7 @@
 !> A parcel ID through a particle-file row (IGLOO_fmt J(w), an int64 carried as its bits): exact over the int64 range in
 !  text (subnormal and Inf/NaN bit patterns included), a value wider than its field in asterisks, the bytes of an ID
-!  below 1e8 those of today's I(w) of the same value.
+!  below 1e8 those of today's I(w) of the same value; the exit and plane rows of a material that sheds children
+!  (rec_id_layout wide) written as text by the writer, IDs above 1e8 in full.
 program test_id_rows
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
   use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row
@@ -44,12 +45,65 @@ program test_id_rows
     write(want, '(I20)') ODD(k)
     call ck(nj == 20 .and. bj(1:20) == want .and. transfer(w2(1), 0_I8) == ODD(k), 'J20 of '//trim(adjustl(want)))
   enddo
+  call wide_rows()
   if (nbad > 0) then
     write(*,'(A,I0,A)') '[FAIL] test_id_rows: ', nbad, ' check(s) failed'
     error stop 1
   endif
   write(*,'(A)') '[PASS] test_id_rows'
 contains
+  !> One exit row (L_EXIT) and one plane row (L_PLANE) of the wide layouts through rec_push, rec_emit and the text
+  !  stream: the IDs 100100100101 and 100100101 (generation 3 of n0 = 100, its parent) in full, no asterisk.
+  subroutine wide_rows()
+    use IGLOO_records,   only: recList, partIndex, rec_setup, rec_id_layout, rec_push, rec_emit, ps_open, ps_head, &
+                               ps_begin, ps_end, ps_close, recOn, STR_EXIT, STR_PLANE, L_EXIT, L_PLANE
+    use IGLOO_variables, only: partBin
+    integer(I8), parameter :: KID = 100100100101_I8, PAR = 100100101_I8
+    character, parameter :: LF = achar(10)
+    type(recList) :: le, lp
+    type(partIndex) :: ie, ipl
+    character(len=400) :: line
+    integer :: ue, up, ios
+    logical :: op
+    partBin = .false.
+    recOn = .true.
+    call rec_setup()
+    call rec_id_layout(.true.)
+    open(newunit=ue, file='id-rows-exit.dat', access='stream', form='unformatted', status='replace')
+    open(newunit=up, file='id-rows-plane.dat', access='stream', form='unformatted', status='replace')
+    call ps_open(STR_EXIT, ue)
+    call ps_open(STR_PLANE, up)
+    call ps_head(STR_EXIT, ' variables="X"'//LF, 'A', 1, L_EXIT, '')
+    call ps_head(STR_PLANE, ' variables="plane"'//LF, 'A', 1, L_PLANE, '')
+    call ps_begin(1, 1, [.false.], 1)
+    call rec_push(le, [0.1_R8, 0.2_R8, 0.3_R8, 300._R8, 1._R8, 0._R8, 1.e-6_R8, 1.e-8_R8, transfer(KID, 0._R8), &
+                       400._R8, 1.e-5_R8], L_EXIT)
+    call rec_push(lp, [1._R8, 0.1_R8, 0.2_R8, 0.3_R8, 1._R8, 0._R8, 0._R8, 300._R8, 1.e-5_R8, 1.e-12_R8, 1.e-6_R8, &
+                       1._R8, 0._R8, transfer(KID, 0._R8), transfer(PAR, 0._R8), 1.e-3_R8, 1._R8], L_PLANE)
+    call rec_emit(le, STR_EXIT, 1, KID)
+    call rec_emit(lp, STR_PLANE, 1, KID)
+    call ps_end()
+    call ps_close(STR_EXIT, ie)
+    call ps_close(STR_PLANE, ipl)
+    inquire(unit=ue, opened=op); if (op) close(ue)
+    inquire(unit=up, opened=op); if (op) close(up)
+    line = ''
+    open(newunit=ue, file='id-rows-exit.dat', status='old', action='read')
+    read(ue, '(A)', iostat=ios) line
+    read(ue, '(A)', iostat=ios) line
+    close(ue)
+    call ck(ios == 0 .and. index(line, '*') == 0 .and. index(line, repeat(' ', 8)//'100100100101') > 0, &
+            'the wide exit row holds ID 100100100101 in 20 characters: '//trim(line(90:)))
+    line = ''
+    open(newunit=up, file='id-rows-plane.dat', status='old', action='read')
+    read(up, '(A)', iostat=ios) line
+    read(up, '(A)', iostat=ios) line
+    close(up)
+    call ck(ios == 0 .and. index(line, '*') == 0 .and. index(line, repeat(' ', 8)//'100100100101'// &
+            repeat(' ', 11)//'100100101') > 0, 'the wide plane row holds ID 100100100101 and parent 100100101 in 20 '// &
+            'characters each: '//trim(line(140:)))
+  end subroutine wide_rows
+
   subroutine ck(ok, what)
     logical, intent(in) :: ok
     character(len=*), intent(in) :: what
