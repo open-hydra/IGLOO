@@ -17,6 +17,7 @@ step, in place. Each leg in `OUTPUT/<leg>/`, one thread.
 | T3 | `atomic-output = false` with T2's directories: no warning, every file T1's, the directories untouched |
 | T4 | every file limited to one byte less than T1's `outloc-A.dat` (`RLIMIT_FSIZE`, `SIGXFSZ` ignored): each file of T1 within the limit T1's; the larger snapshot (`snapshot-A-1`), grid and population files absent, one warning each; the larger exit record (`outloc-A`) cut at most at the limit, with a warning; no temporary file |
 | T5 | `stepdrive popstat`: to `OUTPUT/p.part.bin` POPSTAT 0 and the file; to `OUTPUT/q.bin`, a directory, POPSTAT > 0 and the directory untouched; to `OUTPUT/r.bin` under T4's limit, smaller than `p.part.bin`, POPSTAT > 0 and no file; no warning in any of the three (the caller warns) |
+| T6 | `popstat` on a deck with injection sites (`tools/make_box_case.py --nx 4 --ny 2 --nz 2`, four 401 cells, `parcels-per-cell = 3`, 20 parcels of A in `pop4.txt`, written by `check.py`), so the population file is version 4 (64-bit IDs, the sites): to `OUTPUT/p4.part.bin` POPSTAT 0, version word 4, more than 1024 bytes and a slot; to `OUTPUT/r4.bin` limited to 1024 bytes, inside its slots, POPSTAT > 0, no warning, no file |
 
 Every file-size limit is at least 1024 bytes, and `check.py` refuses a smaller one before it starts the driver: under
 1024 bytes the Intel OpenMP runtime cannot size its registration file `/dev/shm/__KMP_REGISTERED_LIB_<pid>_<uid>` and

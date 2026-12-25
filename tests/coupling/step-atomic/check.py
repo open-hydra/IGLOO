@@ -20,6 +20,10 @@ population (popout<tag>.bin, write_population without a status, in place), end.b
               the file there, no warning; to OUTPUT/q.bin, a directory: POPSTAT > 0, no warning, still a
               directory; to OUTPUT/r.bin with T4's limit, smaller than p.part.bin: POPSTAT > 0, no warning, no
               OUTPUT/r.bin
+  T6 v4       popstat on a deck with injection sites (tools/make_box_case.py --nx 4 --ny 2 --nz 2, four 401 cells,
+              parcels-per-cell = 3, 20 parcels of A in pop4.txt): the population file is version 4 (64-bit IDs, the
+              sites); to OUTPUT/p4.part.bin POPSTAT 0, the version word 4, the file larger than 1024 bytes plus a slot;
+              to OUTPUT/r4.bin limited to 1024 bytes (the limit inside its slots): POPSTAT > 0, no warning, no file
 
 Usage: check.py <stepdrive>
 """
@@ -29,9 +33,12 @@ import resource
 import shutil
 import signal
 import subprocess
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
+import inj_tools as it  # noqa: E402
 OUT = ["out", 1, 1.0e-4, 10, 5, "number", 1, 0, 0, "OUTPUT/end.bin"]
 WARN = re.compile(r"^ \[WARNING\] OUTPUT/(\S+) was not written \(status (-?\d+)\)$", re.M)
 PART = re.compile(r"(\.part\.[^./]+|\.part)$")
@@ -204,6 +211,35 @@ def main():
           % (os.path.getsize(p) if os.path.isfile(p) else "no", limit))
     check(not os.path.exists(os.path.join(d, "OUTPUT", "r.bin")), "T5: OUTPUT/r.bin written in part")
 
+    # T6: a version-4 population file (sites), written whole and under a limit inside its slots
+    v4 = os.path.join(HERE, "OUTPUT", "v4")
+    shutil.rmtree(v4, ignore_errors=True)
+    deck = it.make_deck(os.path.join(v4, "deck"), ["--nx", 4, "--ny", 2, "--nz", 2, "--kv", 1, "--kt", 1])
+    d = it.write_case(os.path.join(v4, "leg"), deck, "step-atomic T6: a version-4 population file",
+                      pop="population = pop4.txt")
+    with open(os.path.join(d, "pop4.txt"), "w") as f:
+        f.write("material x y z u v w T d N\n")
+        for k in range(20):
+            f.write("A %.6f %.6f %.6f 10.0 0.0 0.0 300.0 1e-05 100000.0\n"
+                    % (0.01 + 0.0065 * k, 0.0125 + 0.025 * (k % 2), 0.0125 + 0.025 * ((k // 2) % 2)))
+    slot4 = 148
+    for path, fsize, ok in (("OUTPUT/p4.part.bin", None, True), ("OUTPUT/r4.bin", KMP_MIN, False)):
+        rc, out, log = run(drv, d, ["popstat", path], fsize=fsize)
+        check(rc == 0, "T6 %s: exit %d" % (path, rc))
+        m = re.search(r"^POPSTAT (-?\d+)$", log, re.M)
+        st = int(m.group(1)) if m else None
+        check(not WARN.search(out), "T6 %s: a warning (the caller warns)" % path)
+        q = os.path.join(d, path)
+        if ok:
+            b = open(q, "rb").read() if os.path.isfile(q) else b""
+            ver = struct.unpack("<i", b[8:12])[0] if len(b) >= 12 and b[:8] == b"IGLOOPOP" else None
+            check(st == 0 and ver == 4 and len(b) > KMP_MIN + slot4,
+                  "T6 %s: POPSTAT %s, version %s, %d bytes (expected 0, 4, more than %d)"
+                  % (path, st, ver, len(b), KMP_MIN + slot4))
+        else:
+            check(st is not None and st > 0, "T6 %s: POPSTAT %s, expected > 0" % (path, st))
+            check(not os.path.exists(q), "T6: %s written in part" % path)
+
     report(fails)
 
 
@@ -212,7 +248,7 @@ def report(fails):
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] step-atomic: T1-T5")
+    print("[PASS] step-atomic: T1-T6")
     sys.exit(0)
 
 
