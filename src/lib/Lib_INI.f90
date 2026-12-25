@@ -198,17 +198,25 @@ contains
       n = fini%count_values(section_name='IGLOO-Parameters', option_name='probe-ids')
       if (n > 0) then
         block
-          character(len=24) :: toks(n)
-          integer :: t, ios
+          character(len=40) :: toks(n)
+          integer :: t, ios, st
           integer(int64) :: d, lo, hi, ntot
           call fini%get(section_name='IGLOO-Parameters', option_name='probe-ids', val=toks, error=error)
           ntot = 0
           do t = 1, n
             call parse_id_token(toks(t), lo, hi, ios)
             if (ios /= 0) call stop_text('[ERROR] [IGLOO-Parameters] probe-ids: bad token "'//trim(toks(t))//'"')
+            !> the list holds at most huge(1) IDs; hi - lo is exact once lo >= 0 or hi <= huge + lo
+            if (lo < 0_int64) then
+              if (hi > huge(1_int64) + lo) call stop_text('[ERROR] [IGLOO-Parameters] probe-ids: more than '// &
+                                                         '2147483647 IDs (at "'//trim(toks(t))//'")')
+            endif
+            if (hi - lo >= int(huge(1), int64) - ntot) &
+              call stop_text('[ERROR] [IGLOO-Parameters] probe-ids: more than 2147483647 IDs (at "'//trim(toks(t))//'")')
             ntot = ntot + (hi - lo + 1)
           enddo
-          allocate(probeIDs(ntot))
+          allocate(probeIDs(ntot), stat=st)
+          if (st /= 0) call stop_text('[ERROR] [IGLOO-Parameters] probe-ids: the list of its IDs cannot be allocated')
           ntot = 0
           do t = 1, n
             call parse_id_token(toks(t), lo, hi, ios)
