@@ -79,12 +79,14 @@ def split_face_deck(dd, ini):
 
 
 def case_deck(dd, case, extra=""):
-    """A stored case's INPUT/ (copied, links followed) and input.ini (plus extra) in dd."""
+    """A stored case's INPUT/ (copied, links followed), input.ini (plus extra) and population file pop.txt in dd."""
     shutil.rmtree(dd, ignore_errors=True)
     os.makedirs(os.path.join(dd, "OUTPUT"))
     src = os.path.join(TESTS, case)
     shutil.copytree(os.path.realpath(os.path.join(src, "INPUT")), os.path.join(dd, "INPUT"))
     open(os.path.join(dd, "input.ini"), "w").write(open(os.path.realpath(os.path.join(src, "input.ini"))).read() + extra)
+    if os.path.isfile(os.path.join(src, "pop.txt")):
+        shutil.copy(os.path.join(src, "pop.txt"), dd)
 
 
 def launch(mpiexec, flag, n, cmd, cwd, log, timeout=None):

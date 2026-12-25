@@ -258,7 +258,7 @@ contains
     use IGLOO_particles,             only: obj_particle
     use IGLOO_variables,             only: perCell, mesh2D
     use IGLOO_RayFaceIntersection3D, only: cellSpan
-    use IGLOO_Mod_MPI,               only: stop_text
+    use IGLOO_Mod_MPI,               only: stop_text, block_mode, owns_block, mpi_abort_all
     type(obj_group),     intent(in)    :: gr
     type(obj_material),  intent(in)    :: mat
     type(obj_block),     intent(in)    :: geoblock(:)
@@ -285,6 +285,8 @@ contains
     allocate(own(size(gr%site)))
     call ownBorn(gr, geoblock, own)
     do s = 1, size(gr%site)
+      !> block mode: a site is evaluated by the rank of its face cell's block (its records, its parcels) alone
+      if (.not. owns_block(gr%site(s)%key(1))) cycle
       if (.not. (gr%site(s)%pending > 0._R8) .or. own(s) > perCell) cycle
       !> the cell rule: the k-th release of site s of S is idBase + s + S k (no other site's releases enter it); the
       !  release that would pass the largest 64-bit integer stops the run
@@ -299,6 +301,8 @@ contains
       if (gr%idBase > huge(1_I8) - s8 .or. int(gr%site(s)%nReleased, I8) > (huge(1_I8) - gr%idBase - s8)/nS) then
         write(msg, '(A,I0,A,I0,A)') 'IGLOO: time-accurate injection: material '//trim(mat%matName)//' group ', gr%gID, &
           ' has released parcel IDs up to the largest one, ', huge(1_I8), ' (parcel IDs are 64-bit integers)'
+        !> block mode: the site's rank alone gets here, inside next_step: it ends every rank
+        if (block_mode()) call mpi_abort_all(trim(msg))
         call stop_text(trim(msg))
       endif
       call candidateAt(gr, mat, geoblock, gasblock, s, gr%idBase + s8 + nS*int(gr%site(s)%nReleased, I8), clock, p)

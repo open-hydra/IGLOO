@@ -36,6 +36,8 @@ Geometry / BCs:
     face 1 (x = Lx) is the outlet and its face 2 (x = Lx/2) the 101 connection, block 1's face-2 cell
     (m, n) partnering block 2's cell (Nx/2, m, Nz+1-n) and vice versa, orientation 1 0 0 -1.
   - --outlet-code C: the outlet face (x = Lx) written with code C, header only (default 400).
+  - --inlet-last: the face x = Lx written with face 1's inlet records (401, each family's payload) in place of the
+    outlet; the inlet count covers both faces.
   - --rho R, --kl K, --gam G: the gas density, conductivity and ratio of specific heats (defaults 1.2 kg/m^3,
     0.026 W/m/K, 1.4).
   - --ug U: the gas x-velocity (default 10 m/s); --u2 U2: the gas x-velocity U2 in the cells whose centre
@@ -357,7 +359,7 @@ def write_mesh(path, blocks=1, nx=NX, ny=NY, nz=NZ, rotate2=None, ygrade=1.0):
 def write_bc(path, kv, kt, rp, alpha=None, periodic_y=False, blocks=1, nx=NX, ny=NY, nz=NZ,
              overlap=0, shift=0.0, rim=False, families=1, outlet_code=BCDEF_WALL, rotate2=None,
              sym_face=None, no_inlet=False, beta=None, family_kt=None, family_rp=None, rp_sweep=None,
-             periodic_x=False, inlet_code=BCDEF_INLET, gp_scale=12.0, tg=600.0):
+             periodic_x=False, inlet_code=BCDEF_INLET, gp_scale=12.0, tg=600.0, inlet_last=False):
     # reader loop order (IO.f90 read_cdp_bc_file): b=1..nb, [family copies], f=1..6, n=1..nend(f),
     # m=1..mend(f). mend/nend per face: f1,2->(Ny,Nz); f3,4->(Nx,Nz); f5,6->(Nx,Ny), the block's.
     # rp_sweep: one radius per face-1 inlet cell, cell (m, n) taking rp_sweep[(n-1)*ny + m-1].
@@ -393,7 +395,7 @@ def write_bc(path, kv, kt, rp, alpha=None, periodic_y=False, blocks=1, nx=NX, ny
                     if blocks >= 2 and (b, face) in conn:
                         bcdef = BCDEF_CHIM if overlap else BCDEF_CONN
                     if (b, face) == outlet:
-                        bcdef = outlet_code
+                        bcdef = BCDEF_INLET if inlet_last else outlet_code
                     if periodic_x and (b, face) in ((1, 1), (blocks, 2)):
                         bcdef = BCDEF_PER
                     if bcdef == BCDEF_INLET and inlet_code != BCDEF_INLET:
@@ -523,6 +525,8 @@ def main():
                    help="every node's x moved by A dx sin(0.6 j), j its row along y (default 0)")
     p.add_argument("--shear", type=float, default=0.0,
                    help="the gas velocity of cell (j, k): U (1 + S (y_c/Ly + 3.7 z_c/Lz)), S U z_c/Lz, -S U y_c/(2 Ly)")
+    p.add_argument("--inlet-last", action="store_true",
+                   help="the face x = Lx written with face 1's inlet records (401) in place of the outlet")
     p.add_argument("--inlet-code", type=int, choices=(401, 403), default=BCDEF_INLET,
                    help="the face-1 inlet cells' code: 401 (default) or 403 (column 1 gp, column 5 Tp)")
     p.add_argument("--family-kt", default=None,
@@ -569,6 +573,8 @@ def main():
     if (a.wave_x or a.shear) and (a.overlap or a.rotate2 or a.polar or a.stretch != 1.0 or a.mesh_only or a.u2
                                   is not None or a.periods > 1):
         p.error("--wave-x and --shear refuse --overlap, --rotate2, --polar, --stretch, --mesh-only, --u2 and --periods")
+    if a.inlet_last and (a.no_inlet or a.periodic_x or a.rp_sweep is not None or a.overlap or a.rotate2):
+        p.error("--inlet-last needs an inlet, and no --periodic-x, --rp-sweep, --overlap or --rotate2")
     if a.inlet_code != BCDEF_INLET and (a.no_inlet or a.rp_sweep is not None):
         p.error("--inlet-code needs an inlet and no --rp-sweep")
     if a.rotate2 and (a.blocks != 2 or a.overlap or a.stretch != 1.0 or a.periodic_y):
@@ -628,7 +634,7 @@ def main():
                        overlap=a.overlap, shift=a.shift, rim=a.rim, families=a.families,
                        outlet_code=a.outlet_code, rotate2=a.rotate2, sym_face=a.sym_face, no_inlet=a.no_inlet,
                        beta=a.beta, family_kt=fam_kt, family_rp=fam_rp, rp_sweep=rp_sweep,
-                       periodic_x=a.periodic_x, inlet_code=a.inlet_code,
+                       periodic_x=a.periodic_x, inlet_code=a.inlet_code, inlet_last=a.inlet_last,
                        gp_scale=(1.2 if a.rho is None else a.rho) * abs(10.0 if a.ug is None else a.ug),
                        tg=600.0 if a.tg is None else a.tg)
     if a.families > 1:
@@ -638,7 +644,8 @@ def main():
           + (f" for the last block, 2 blocks overlapping by {2 * a.overlap} cells, joined by chimera (102) faces"
              if a.overlap else " per block, 2 blocks joined at the middle node plane by 101 records" if a.blocks == 2
              else f" per block, {a.blocks} blocks joined along x by 101 records" if a.blocks > 2 else ""))
-    print(f"[ok] bc.txt: {n_inlet} inlet ({a.inlet_code}) cells on face 1; "
+    print(f"[ok] bc.txt: {n_inlet} inlet ({a.inlet_code}) cells on face 1"
+          + (" and on the face x = Lx; " if a.inlet_last else "; ")
           + ("faces 3/4 periodic (201), rest wall (400)" if a.periodic_y
              else "all other faces wall (400)")
           + (f"; outlet face {a.outlet_code}" if a.outlet_code != BCDEF_WALL else "")

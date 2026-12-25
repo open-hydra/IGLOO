@@ -138,19 +138,22 @@ contains
   !  With no step begun it also rates the releases due at the clock, after the live slots (offerReleases).
   real(R8) function next_step(igloo, nStages) result(dt)
     use IGLOO_variables,  only: timeAccurate, stepTol, nb, ord2, mesh2D
-    use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root
+    use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root, block_mode, owns_block, mpi_ordered_sum_r8_array, &
+                                mpi_allreduce_max_r8_array, mpi_allreduce_min_r8_array
     use IGLOO_data_block, only: fillGhostPartners
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     real(R8), allocatable :: rt(:,:)
     type(cellRates), allocatable :: cr(:)
     integer,  allocatable :: dl(:,:)
-    real(R8) :: r1, rate, q(2), reMax, maMax, trMax, fd
+    real(R8) :: r1, rate, q(2), reMax, maMax, trMax, fd, w(3), d1(1)
     integer  :: m, g, ip, b, i, j, k, n(3)
     logical  :: fresh
 
     dt = huge(1._R8)
     if (.not. timeAccurate) return
+    !> block mode: a stage state's cell may be another rank's
+    if (block_mode() .and. igloo%taStage /= 0) error stop 'IGLOO: block mode: next_step inside a step'
     if (nStages < 1 .or. nStages > 3) error stop 'IGLOO: next_step: the gas solver''s stages must be 1, 2 or 3'
     r1 = min(1._R8, (real(factorial(nStages + 1), R8)*stepTol)**(1._R8/real(nStages + 1, R8)))
     if (r1 > R1CAP(nStages)) then
@@ -173,6 +176,7 @@ contains
     fresh = igloo%taStage == 0
     !> the ghost ring from the interior, as each stage takes it: the face rule's gas velocity reads it
     if (ord2 .and. fresh) then
+      call igloo%checkPartnerSet()
       do b = 1, nb
         call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
       enddo
@@ -222,12 +226,23 @@ contains
     enddo
     igloo%nCand = 0
     if (fresh .and. igloo%taStages == 0) call offerReleases(igloo, cr, reMax, maMax, trMax)
+    !> block mode: each cell's parcels are on its block's rank; the sums over the ranks (a vertex class spans blocks)
+    if (block_mode()) then
+      do b = 1, nb
+        call mpi_ordered_sum_r8_array(cr(b)%sm, size(cr(b)%sm))
+        call mpi_allreduce_max_r8_array(cr(b)%mx, size(cr(b)%mx))
+      enddo
+      w = [reMax, maMax, trMax]
+      call mpi_allreduce_max_r8_array(w, 3)
+      reMax = w(1); maMax = w(2); trMax = w(3)
+    endif
     if (ord2) call dualSums(igloo, cr)
     !> the slip channel's factor, the drag law's upper limit up to the parcels' largest Reynolds and slip Mach numbers
     fd = drag_factor(reMax, maMax, trMax)
     !> one loop nest per gas order: a branch on it inside the nest is miscompiled by ifx 2023.1 at -O3
     if (ord2) then
       do b = 1, nb
+        if (.not. owns_block(b)) cycle
         do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
           q = cellBound(igloo%gasblock(b), igloo%geoblock(b), cr(b), i, j, k)
           rate = max(fd*q(1), q(2))
@@ -236,11 +251,18 @@ contains
       enddo
     else
       do b = 1, nb
+        if (.not. owns_block(b)) cycle
         do k = 1, igloo%geoblock(b)%Nz; do j = 1, igloo%geoblock(b)%Ny; do i = 1, igloo%geoblock(b)%Nx
           rate = max(fd*(cr(b)%mx(1, i, j, k) + cr(b)%sm(1, i, j, k)), cr(b)%mx(2, i, j, k) + cr(b)%sm(2, i, j, k))
           if (rate > tiny(1._R8)) dt = min(dt, r1/rate)
         enddo; enddo; enddo
       enddo
+    endif
+    !> block mode: the offer of every rank, the same on each (hydra takes it as it is)
+    if (block_mode()) then
+      d1 = dt
+      call mpi_allreduce_min_r8_array(d1, 1)
+      dt = d1(1)
     endif
     igloo%offerDt     = dt
     igloo%offerStep   = igloo%taStep + 1
@@ -342,13 +364,12 @@ contains
   !> Start the step give_step accepted: its index, stages, the offer's releases, each parcel's U_0 and step-start state.
   subroutine Shared_Step_Begin(igloo, nStages)
     use IGLOO_variables, only: timeAccurate, absColumns, sourceSwitch, eulerSwitch
-    use IGLOO_Mod_MPI,   only: stop_text, block_mode
+    use IGLOO_Mod_MPI,   only: stop_text
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     integer :: m, g, ip
     character(len=120) :: msg
 
-    if (block_mode()) error stop 'IGLOO: block mode: Shared_Step_Begin is not available yet'
     if (.not. timeAccurate) error stop 'IGLOO: Shared_Step_Begin: [IGLOO-Numerics] time-accurate is false'
     if (igloo%givenStep /= igloo%taStep + 1) &
       error stop 'IGLOO: Shared_Step_Begin: give_step has not accepted a step for this step (next_step, give_step first)'
@@ -386,53 +407,135 @@ contains
   end subroutine Shared_Step_Begin
 
 
-  !> The offer's releases of this step into free slots, site order (serial), sites, totals, record; then pending += rate dt.
+  !> The offer's releases of this step into free slots, site order (serial); then every site's pending mass grows by
+  !  its rate dt. Block mode: the owner of a site's block alone places its parcel and grows its pending mass (the face
+  !  records are that rank's); every owner's site columns (released, M, M v, M e, pending) then go to every rank,
+  !  copied and never summed, and each rank books them in (material, group, site) order: the sites, lastID and the
+  !  released totals the same on every rank and, at a fixed step, those of one rank bit for bit.
   subroutine commitReleases(igloo)
     use IGLOO_variables,      only: perCell, injOn
     use IGLOO_Mod_Population, only: takeSlot
     use IGLOO_Mod_Inject,     only: siteRate
+    use IGLOO_Mod_MPI,        only: block_mode, owns_block, block_owner_of, mpi_rank_, mpi_size_, mpi_abort_all, &
+                                    mpi_allgatherv_r8
     type(obj_IGLOO), intent(inout) :: igloo
-    integer :: c, m, g, s, ip, k(4)
+    !> per site in (material, group, site) order: released (1) or not, M, M v (3), M e, the pending mass after the step
+    real(R8), allocatable :: col(:,:), mine(:), all(:)
+    integer,  allocatable :: off(:,:), own(:), nRel(:), cnt(:)
+    integer     :: c, m, g, s, ip, k(4), j, n, r
+    integer(I8) :: id
 
     if (perCell <= 0) return
     if (igloo%candStep /= igloo%taStep) igloo%nCand = 0
+    !> the flat index of site s of group g of material m: off(m, g) + s; own: the rank of its block
+    allocate(off(size(igloo%material), max(1, maxval(igloo%material(:)%ngroups))))
+    n = 0
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        off(m, g) = n
+        if (allocated(igloo%material(m)%group(g)%site)) n = n + size(igloo%material(m)%group(g)%site)
+      enddo
+    enddo
+    allocate(col(7, n), own(n))
+    col = 0._R8
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        if (.not. allocated(igloo%material(m)%group(g)%site)) cycle
+        do s = 1, size(igloo%material(m)%group(g)%site)
+          own(off(m, g) + s) = block_owner_of(igloo%material(m)%group(g)%site(s)%key(1))
+        enddo
+      enddo
+    enddo
     do c = 1, igloo%nCand
       m = igloo%offerAt(1, c); g = igloo%offerAt(2, c); s = igloo%offerAt(3, c)
       if (igloo%offerCand(c)%ID /= igloo%material(m)%group(g)%idBase + int(s, I8) + &
-          int(size(igloo%material(m)%group(g)%site), I8)*int(igloo%material(m)%group(g)%site(s)%nReleased, I8)) &
+          int(size(igloo%material(m)%group(g)%site), I8)*int(igloo%material(m)%group(g)%site(s)%nReleased, I8)) then
+        if (block_mode()) call mpi_abort_all('IGLOO: [BUG] Shared_Step_Begin: a release ID off the cell rule')
         error stop 'IGLOO: [BUG] Shared_Step_Begin: a release ID off the cell rule'
+      endif
       call takeSlot(igloo%material(m)%group(g), ip)
       igloo%material(m)%group(g)%particle(ip) = igloo%offerCand(c)
-      igloo%material(m)%group(g)%lastID = max(igloo%material(m)%group(g)%lastID, igloo%offerCand(c)%ID)
       igloo%material(m)%group(g)%nparticles = igloo%material(m)%group(g)%nparticles + 1
-      igloo%material(m)%group(g)%site(s)%tLast     = igloo%taClock
-      igloo%material(m)%group(g)%site(s)%nReleased = igloo%material(m)%group(g)%site(s)%nReleased + 1
-      igloo%material(m)%group(g)%site(s)%pending   = 0._R8
-      igloo%material(m)%relMass = igloo%material(m)%relMass + igloo%offerCand(c)%mdot
-      igloo%material(m)%relMom  = igloo%material(m)%relMom + igloo%offerCand(c)%taU(4:6)
-      igloo%material(m)%relEn   = igloo%material(m)%relEn + igloo%offerCand(c)%taU(7)
+      j = off(m, g) + s
+      col(1, j) = 1._R8
+      col(2, j) = igloo%offerCand(c)%mdot
+      col(3:5, j) = igloo%offerCand(c)%taU(4:6)
+      col(6, j) = igloo%offerCand(c)%taU(7)
     enddo
-    if (injOn) call writeReleases(igloo)
+    !> a released site starts from nothing pending; every site of this rank's blocks then grows by its rate dt
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         if (.not. allocated(igloo%material(m)%group(g)%site)) cycle
         do s = 1, size(igloo%material(m)%group(g)%site)
           k = igloo%material(m)%group(g)%site(s)%key
-          igloo%material(m)%group(g)%site(s)%pending = igloo%material(m)%group(g)%site(s)%pending + &
+          if (.not. owns_block(k(1))) cycle
+          j = off(m, g) + s
+          if (col(1, j) > 0.5_R8) igloo%material(m)%group(g)%site(s)%pending = 0._R8
+          col(7, j) = igloo%material(m)%group(g)%site(s)%pending + &
             siteRate(igloo%geoblock(k(1))%face(k(2))%cell(k(3), k(4)), igloo%material(m)%group(g)%famID)*igloo%taDt
         enddo
       enddo
     enddo
+    !> block mode: every owner's columns to every rank, in rank order and each rank's site order
+    if (block_mode()) then
+      allocate(mine(7*count(own == mpi_rank_)))
+      r = 0
+      do j = 1, n
+        if (own(j) /= mpi_rank_) cycle
+        mine(r+1:r+7) = col(:, j)
+        r = r + 7
+      enddo
+      call mpi_allgatherv_r8(mine, r, all, cnt)
+      r = 0
+      do c = 0, mpi_size_ - 1
+        if (cnt(c) /= 7*count(own == c)) call mpi_abort_all('IGLOO: [BUG] Shared_Step_Begin: a rank''s site columns')
+        do j = 1, n
+          if (own(j) /= c) cycle
+          col(:, j) = all(r+1:r+7)
+          r = r + 7
+        enddo
+      enddo
+    endif
+    !> the books, in (material, group, site) order on every rank: the order one rank adds its candidates in
+    allocate(nRel(size(igloo%material)))
+    nRel = 0
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        if (.not. allocated(igloo%material(m)%group(g)%site)) cycle
+        do s = 1, size(igloo%material(m)%group(g)%site)
+          j = off(m, g) + s
+          if (col(1, j) > 0.5_R8) then
+            id = igloo%material(m)%group(g)%idBase + int(s, I8) + &
+                 int(size(igloo%material(m)%group(g)%site), I8)*int(igloo%material(m)%group(g)%site(s)%nReleased, I8)
+            igloo%material(m)%group(g)%lastID = max(igloo%material(m)%group(g)%lastID, id)
+            igloo%material(m)%group(g)%site(s)%tLast     = igloo%taClock
+            igloo%material(m)%group(g)%site(s)%nReleased = igloo%material(m)%group(g)%site(s)%nReleased + 1
+            igloo%material(m)%relMass = igloo%material(m)%relMass + col(2, j)
+            igloo%material(m)%relMom  = igloo%material(m)%relMom + col(3:5, j)
+            igloo%material(m)%relEn   = igloo%material(m)%relEn + col(6, j)
+            nRel(m) = nRel(m) + 1
+          endif
+          igloo%material(m)%group(g)%site(s)%pending = col(7, j)
+        enddo
+      enddo
+    enddo
+    if (injOn) call writeReleases(igloo, nRel)
     igloo%nCand = 0
     igloo%candStep = -1
   end subroutine commitReleases
 
 
   !> The step's rows of the release record, injection-<material>.dat|.bin, in site order; opened at a run's first step.
-  subroutine writeReleases(igloo)
+  !  nRel(m): material m's releases of the step over every rank (block mode: each rank writes its shard, the root
+  !  merges them by (group, site), the one-rank order).
+  subroutine writeReleases(igloo, nRel)
     use IGLOO_records, only: rec_setup, recList, rec_push, rec_emit, ps_begin, ps_end, ps_close, partIndex, &
                              STR_INJ, L_INJ_T
+    use IGLOO_Mod_MPI, only: block_mode
     type(obj_IGLOO), intent(inout) :: igloo
+    integer,         intent(in)    :: nRel(:)
+    character(len=:), allocatable :: fname
+    logical :: newFile
     type(recList)   :: rows
     type(partIndex) :: idx
     logical, allocatable :: skip(:)
@@ -449,12 +552,9 @@ contains
         if (allocated(igloo%material(m)%group(g)%site)) has = has .or. size(igloo%material(m)%group(g)%site) > 0
       enddo
       if (.not. has) cycle
-      n = 0
-      do c = 1, igloo%nCand
-        if (igloo%offerAt(1, c) == m) n = n + 1
-      enddo
-      if (n == 0 .and. igloo%taStep /= 1) cycle
-      call openStepRecord(igloo, m, STR_INJ, 'injection-', 'releases', 'release', vars, L_INJ_T)
+      !> the material's releases over every rank: each rank opens (and closes, collectively) the same files
+      if (nRel(m) == 0 .and. igloo%taStep /= 1) cycle
+      call openStepRecord(igloo, m, STR_INJ, 'injection-', 'releases', 'release', vars, L_INJ_T, fname, newFile)
       do g = 1, igloo%material(m)%ngroups
         n = 0
         do c = 1, igloo%nCand
@@ -471,28 +571,34 @@ contains
           call rec_push(rows, [igloo%offerCand(c)%stateVar(1:6), igloo%offerCand(c)%tp, igloo%offerCand(c)%d, &
                                igloo%offerCand(c)%m, igloo%offerCand(c)%mdot, igloo%offerCand(c)%npdot, &
                                transfer(igloo%offerCand(c)%ID, 0._R8), igloo%offerCand(c)%time], L_INJ_T)
-          call rec_emit(rows, STR_INJ, k, igloo%offerCand(c)%ID)
+          !> the shard index's key is the site: a group's rows of a step go in site order, their IDs need not
+          call rec_emit(rows, STR_INJ, k, int(igloo%offerAt(3, c), I8))
         enddo
         call ps_end()
         deallocate(skip)
       enddo
       call ps_close(STR_INJ, idx)
+      if (block_mode()) call mergeStepShards(fname, idx, newFile)
     enddo
   end subroutine writeReleases
 
 
   !> Opens stream's file of material m for a step's rows: a new run or no file replaces, else appends after its checks.
-  subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay)
+  subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay, fname, newFile)
     use IGLOO_variables, only: IGLOO_phase_prefix, partBin
-    use IGLOO_Mod_MPI,   only: stop_text
+    use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_
     use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text
+    use IGLOO_IO,        only: shard_name
     type(obj_IGLOO),  intent(in) :: igloo
     integer,          intent(in) :: m, stream, lay
     character(len=*), intent(in) :: stem, zoneWord, recWord, vars
-    character(len=:), allocatable :: fname, twin, zone, binHead, txtHead
+    !> the file of the step's rows (block mode: the root's merge target), and whether this step begins it
+    character(len=:), allocatable, intent(out) :: fname
+    logical,                       intent(out) :: newFile
+    character(len=:), allocatable :: twin, zone, binHead, txtHead
     character, parameter :: LF = achar(10)
     integer :: u
-    logical :: fresh, there, newFile, twinThere, fits
+    logical :: fresh, there, twinThere, fits
 
     fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
     fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.bin', '.dat', partBin)
@@ -524,7 +630,11 @@ contains
                                  'or move '//twin//' aside)')
       endif
     endif
-    if (newFile) then
+    if (block_mode()) then
+      !> block mode: this rank's shard, a new one each step (the root merges the shards into fname, mergeStepShards)
+      open(newunit=u, file=shard_name(fname(1:len(fname)-4), mpi_rank_, fname(len(fname)-3:)), access='stream', &
+           form='unformatted', status='replace')
+    elseif (newFile) then
       open(newunit=u, file=fname, access='stream', form='unformatted', status='replace')
     else
       open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append')
@@ -542,9 +652,11 @@ contains
   !> Stage k: every parcel's rates at U_(k-1) against the gas handed last, their deposit into igloo%source (zeroed
   !  first, geometry cells on return), and U_k.
   subroutine Shared_Step_Stage(igloo, k)
-    use IGLOO_variables,  only: ord2, nb
-    use IGLOO_data_block, only: fillGhostPartners, combineInterfaceDual
+    use IGLOO_variables,  only: ord2, nb, depTally
+    use IGLOO_data_block, only: fillGhostPartners, combineInterfaceDual, keepDeposits
     use IGLOO_allocation, only: allocateAccumulators
+    use IGLOO_Mod_MPI,    only: block_mode, reduce_accumulators
+    use IGLOO_Mod_Handover, only: HO_STAGE
     use IGLOO_IC,         only: initialize_fields
     use IGLOO_Mod_MPI,    only: region_fail_check
     type(obj_IGLOO), intent(inout) :: igloo
@@ -555,8 +667,11 @@ contains
     if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Stage: no step has begun (Shared_Step_Begin first)'
     if (k /= igloo%taStage + 1 .or. k > igloo%taStages) error stop 'IGLOO: Shared_Step_Stage: stages out of order'
     c = RKC(igloo%taStages, k)
+    !> block mode: every parcel to the rank of the block its stage state lies in (stage 1: its own cell's)
+    if (block_mode() .and. k > 1) call hand_over(igloo, HO_STAGE)
     !> the gas of this stage: the ghost ring from the interior the coupler wrote
     if (ord2) then
+      call igloo%checkPartnerSet()
       do b = 1, nb
         call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
       enddo
@@ -587,8 +702,12 @@ contains
         end associate
       enddo
     enddo
+    !> block mode: the stage's deposits of every rank, summed in rank order (decision 9) before the cross-block classes
+    if (block_mode()) call reduce_accumulators(igloo%source, igloo%euler, .true., .false.)
     !> the steady path's reduction to geometry cells, without the mollifier
     if (allocated(igloo%classes)) call combineInterfaceDual(igloo%source, igloo%euler, igloo%classes, igloo%gasblock)
+    !> depTally (test drivers): the sums finalize receives, beside their counts
+    if (depTally) call keepDeposits(igloo%source)
     do b = 1, nb
       call igloo%source(b)%finalize(igloo%geoblock(b))
     enddo
@@ -602,15 +721,19 @@ contains
     use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
     use IGLOO_records,   only: rec_setup, ps_begin, ps_end, ps_close, partIndex, STR_EXIT, L_EXIT_T
     use IGLOO_Lib_Erosion, only: erosionOn
+    use IGLOO_Mod_MPI,   only: block_mode, mpi_allreduce_sum_i4_array
+    use IGLOO_Mod_Handover, only: HO_EVENTS
     type(obj_IGLOO), intent(inout) :: igloo
     type(partIndex) :: idx
+    integer :: nl(1)
     logical, allocatable :: skip(:)
     !> per slot: the wall cell its parcel left through (block, face, m, n; 0: none), its eroded mass and mass [kg]
     integer,  allocatable :: hit(:,:)
     real(R8), allocatable :: dep(:,:)
-    character(len=:), allocatable :: vars
+    character(len=:), allocatable :: vars, fname
     character, parameter :: LF = achar(10)
     integer :: m, g, ip, nLost
+    logical :: newFile
 
     if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Events: no step has begun (Shared_Step_Begin first)'
     if (igloo%taStage /= igloo%taStages .or. igloo%taEvents) &
@@ -619,7 +742,7 @@ contains
     nLost = 0
     vars = ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","M","Af","ID","time","bc","d<sub>p</sub>"'//LF
     do m = 1, size(igloo%material)
-      call openStepRecord(igloo, m, STR_EXIT, 'outloc-', 'exits', 'exit', vars, L_EXIT_T)
+      call openStepRecord(igloo, m, STR_EXIT, 'outloc-', 'exits', 'exit', vars, L_EXIT_T, fname, newFile)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         if (gr%nactive == 0) cycle
@@ -657,7 +780,16 @@ contains
         end associate
       enddo
       call ps_close(STR_EXIT, idx)
+      !> block mode: the ranks' exit records of this step into the file, by (group, ID)
+      if (block_mode()) call mergeStepShards(fname, idx, newFile)
     enddo
+    !> block mode: every parcel to the rank of its end-of-step cell; the lost parcels of every rank
+    if (block_mode()) then
+      call hand_over(igloo, HO_EVENTS)
+      nl = nLost
+      call mpi_allreduce_sum_i4_array(nl, 1)
+      nLost = nl(1)
+    endif
     if (mpi_is_root .and. nLost > 0) write(*,'(A,I0,A,I0,A)') ' [WARNING] step ', igloo%taStep, ': ', nLost, &
       ' parcel(s) whose end position no cell holds: ended, bc 0 in the exit records'
     igloo%taEvents = .true.
@@ -678,6 +810,8 @@ contains
     igloo%taClock = igloo%taClock + igloo%taDt
     !> the wall window's duration: the steps' own sum (a clock difference would lose the clock's leading digits)
     igloo%winSpan = igloo%winSpan + igloo%taDt
+    !> block mode: the hand-over witness (collective)
+    call igloo%reportHandover()
   end subroutine Shared_Step_End
 
 
@@ -685,29 +819,47 @@ contains
   !  time: the parent's clock [s], equal to run_time.
   subroutine write_population(igloo, path, time)
     use IGLOO_Mod_Population, only: writePopulation
-    use IGLOO_Mod_MPI,        only: stop_text
+    use IGLOO_Mod_MPI,        only: stop_text, block_mode, mpi_sum_wall, mpi_is_root, mpi_barrier_env
     use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
     use IGLOO_data_block,     only: obj_wallblock
+    use IGLOO_data_phases,    only: obj_material
     type(obj_IGLOO),  intent(in) :: igloo
     character(len=*), intent(in) :: path
     real(R8),         intent(in) :: time
-    type(obj_wallblock), allocatable :: last(:)
+    type(obj_wallblock), allocatable :: last(:), openW(:)
+    type(obj_material),  allocatable :: gathered(:)
     character(len=160) :: msg
     if (.not. sameTime(time, igloo%taClock)) then
       write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: write_population: time ', time, ' s is not the run''s clock ', &
         igloo%taClock, ' s (run_time)'
       call stop_text(trim(msg))
     endif
+    !> block mode: every rank's live parcels on root (collective), which alone writes the file
+    if (block_mode()) call gatherPopulation(igloo, gathered)
     if (.not. erosionOn) then
-      call writePopulation(igloo%material, path, igloo%taClock)
-    elseif (allocated(igloo%wallLast)) then
-      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, igloo%wallLast, igloo%winSpan, &
-                           igloo%lastSpan)
+      if (.not. block_mode()) then
+        call writePopulation(igloo%material, path, igloo%taClock)
+      elseif (mpi_is_root) then
+        call writePopulation(gathered, path, igloo%taClock)
+      endif
     else
-      last = igloo%wall
-      call zeroWall(last)
-      call writePopulation(igloo%material, path, igloo%taClock, igloo%wall, last, igloo%winSpan, igloo%lastSpan)
+      !> block mode: the open window of every rank, summed in rank order (a copy: each rank's own sums go on)
+      openW = igloo%wall
+      if (block_mode()) call mpi_sum_wall(openW)
+      if (allocated(igloo%wallLast)) then
+        last = igloo%wallLast
+      else
+        last = igloo%wall
+        call zeroWall(last)
+      endif
+      if (.not. block_mode()) then
+        call writePopulation(igloo%material, path, igloo%taClock, openW, last, igloo%winSpan, igloo%lastSpan)
+      elseif (mpi_is_root) then
+        call writePopulation(gathered, path, igloo%taClock, openW, last, igloo%winSpan, igloo%lastSpan)
+      endif
     endif
+    !> block mode: the file is whole before any rank goes on (a read of it follows on every rank)
+    if (block_mode()) call mpi_barrier_env()
   end subroutine write_population
 
 
@@ -718,16 +870,16 @@ contains
   !  Injection sites: a version-3 or -4 file with sites restores their state and the released totals; any other
   !  starts them at the clock.
   subroutine read_population(igloo, path, time, why)
-    use IGLOO_Mod_Population, only: readPopulation, siteClocks
+    use IGLOO_Mod_Population, only: readPopulation, siteClocks, keepOwned, basesAtLast
     use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
-    use IGLOO_Mod_MPI,        only: stop_text, mpi_is_root
+    use IGLOO_Mod_MPI,        only: stop_text, mpi_is_root, block_mode, mpi_allreduce_max_i4_array
     type(obj_IGLOO),  intent(inout) :: igloo
     character(len=*), intent(in)    :: path
     real(R8),         intent(out)   :: time
     character(len=:), allocatable, intent(out) :: why
     character(len=160) :: msg
     logical :: binary, hasWin
-    integer :: m, g, ip
+    integer :: m, g, ip, fl(1)
     !> the offer's releases are of the population replaced
     igloo%nCand = 0
     igloo%candStep = -1
@@ -747,6 +899,18 @@ contains
         if (mpi_is_root) write(*,'(A)') ' [IGLOO] time-accurate: '//path//' holds no wall window: '// &
                                         'the wall window opens empty here'
       endif
+      !> block mode: the open window read is the sum over the ranks: rank 0 holds it, the others start from zero
+      if (len(why) == 0 .and. block_mode() .and. .not. mpi_is_root) call zeroWall(igloo%wall)
+    endif
+    !> block mode: one verdict on every rank (each read the whole file), then each keeps the parcels of its blocks
+    if (block_mode()) then
+      fl = merge(1, 0, len(why) > 0)
+      call mpi_allreduce_max_i4_array(fl, 1)
+      if (fl(1) > 0 .and. len(why) == 0) then
+        why = 'IGLOO: read_population: another rank could not read '//path
+        call basesAtLast(igloo%material)
+      endif
+      if (len(why) == 0) call keepOwned(igloo%material)
     endif
     igloo%taContinued = len(why) == 0 .and. binary
     if (len(why) > 0) return
@@ -790,10 +954,12 @@ contains
   !  slot order.
   subroutine parcel_totals(igloo, m, mass, momentum, energy)
     use Lib_Equations, only: toMeridian
+    use IGLOO_Mod_MPI, only: block_mode, mpi_ordered_sum_r8_array
     type(obj_IGLOO), intent(in)  :: igloo
     integer,         intent(in)  :: m
     real(R8),        intent(out) :: mass, momentum(3), energy
     integer :: g, ip
+    real(R8) :: s(5)
 
     mass = 0._R8; momentum = 0._R8; energy = 0._R8
     if (m < 1 .or. m > size(igloo%material)) error stop 'IGLOO: parcel_totals: no material of that index'
@@ -807,6 +973,12 @@ contains
       enddo
       end associate
     enddo
+    !> block mode: the totals of every rank's parcels, in rank order (the same on each rank)
+    if (block_mode()) then
+      s = [mass, momentum, energy]
+      call mpi_ordered_sum_r8_array(s, 5)
+      mass = s(1); momentum = s(2:4); energy = s(5)
+    endif
   end subroutine parcel_totals
 
 
@@ -834,11 +1006,13 @@ contains
   !> The largest drag time [s] over the parcels in flight, on the gas handed last; 0 without parcels. Inside a step
   !  each parcel at its stage state, in the cell the next stage locates that state in (stageRates).
   real(R8) function relaxation_time(igloo) result(tau)
-    use IGLOO_Mod_MPI, only: region_fail_check
+    use IGLOO_Mod_MPI, only: region_fail_check, block_mode, mpi_allreduce_max_r8_array
     type(obj_IGLOO), intent(in) :: igloo
-    real(R8) :: rt(7)
+    real(R8) :: rt(7), t1(1)
     integer  :: m, g, ip, dl(4)
     tau = 0._R8
+    !> block mode: a stage state's cell may be another rank's
+    if (block_mode() .and. igloo%taStage > 0) error stop 'IGLOO: block mode: relaxation_time inside a step'
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
@@ -857,6 +1031,12 @@ contains
       enddo
     enddo
     call region_fail_check()
+    !> block mode: the largest over the ranks (the same on each rank)
+    if (block_mode()) then
+      t1 = tau
+      call mpi_allreduce_max_r8_array(t1, 1)
+      tau = t1(1)
+    endif
   end function relaxation_time
 
 
@@ -866,7 +1046,7 @@ contains
   subroutine stageParcel(part, c, dt, k, geoblock, gasblock, source, hTab, rhoTab, epsTab)
     use IGLOO_particles,      only: obj_particle
     use IGLOO_data_block,     only: obj_block, obj_flowblock, obj_sourceblock
-    use IGLOO_variables,      only: ord2, mesh2D, axisDir
+    use IGLOO_variables,      only: ord2, mesh2D, axisDir, depTally, nsm
     use IGLOO_VectorModule,   only: rotateVector
     use Lib_Equations,        only: toMeridian
     use IGLOO_Mod_Population, only: primFromCons
@@ -950,9 +1130,11 @@ contains
     do s = 1, 3
       !$OMP ATOMIC UPDATE
       source(b)%sourceMom(s, dual(1), dual(2), dual(3)) = source(b)%sourceMom(s, dual(1), dual(2), dual(3)) - aM(s)
+      if (depTally) call source(b)%countDeposit(nsm() + s, dual(1), dual(2), dual(3), aM(s))
     enddo
     !$OMP ATOMIC UPDATE
     source(b)%sourceEn(dual(1), dual(2), dual(3)) = source(b)%sourceEn(dual(1), dual(2), dual(3)) - RE
+    if (depTally) call source(b)%countDeposit(nsm() + 4, dual(1), dual(2), dual(3), RE)
     !> U_k
     part%taU(1:3) = part%taU0(1:3) + c*(x - part%taU0(1:3) + dt*v)
     part%taU(4:6) = part%taU0(4:6) + c*(P - part%taU0(4:6) + dt*RP)
@@ -1714,5 +1896,132 @@ contains
       factorial = factorial*i
     enddo
   end function factorial
+
+
+  !> Block mode, time-accurate (collective): every live parcel whose destination block another rank owns goes to that
+  !  rank as a TA packet and frees its slot -- HO_STAGE: the block its stage state lies in, located from its cell at
+  !  the step's start as stageParcel locates it; HO_EVENTS: its end-of-step cell's. A received parcel takes a slot
+  !  (takeSlot), in (source rank, send order), and is rebuilt as readBinary rebuilds a population record.
+  subroutine hand_over(igloo, tag)
+    use, intrinsic :: iso_fortran_env, only: I8 => int64
+    use IGLOO_Mod_MPI,        only: block_owner_of, mpi_rank_
+    use IGLOO_Mod_Handover,   only: outbox, outbox_add, exchange_packets, HO_STAGE
+    use IGLOO_Mod_Packet,     only: pack_parcel, unpack_parcel, packet_words, packet_header, PK_TA
+    use IGLOO_Mod_Population, only: takeSlot, primFromCons
+    type(obj_IGLOO), intent(inout) :: igloo
+    integer,         intent(in)    :: tag
+    type(outbox) :: ob
+    integer(I8), allocatable :: rw(:), pk(:)
+    integer  :: m, g, ip, nr, pos, n, mm, gg, lay, dest, cell(4), nMir
+    real(R8) :: xl(3), vl(3), nrm(3, 2*MAX_ROUNDS)
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        do ip = 1, gr%nactive
+          associate(p => gr%particle(ip))
+          if (p%time < 0._R8) cycle
+          if (tag == HO_STAGE) then
+            call locateStage(igloo%geoblock, p%i, p%taU0(1:3), p%taU(1:3), p%taU(4:6)/p%mdot, cell, xl, vl, nMir, nrm)
+          else
+            cell = p%i
+          endif
+          dest = block_owner_of(cell(1))
+          if (dest /= mpi_rank_) then
+            allocate(pk(packet_words(p, PK_TA)))
+            call pack_parcel(p, m, g, PK_TA, pk)
+            call outbox_add(ob, pk, dest)
+            igloo%nHanded(tag) = igloo%nHanded(tag) + 1_I8
+            deallocate(pk)
+            p%time = -1._R8
+          endif
+          end associate
+        enddo
+        gr%nparticles = count(gr%particle(1:gr%nactive)%time >= 0._R8)
+        end associate
+      enddo
+    enddo
+    call exchange_packets(ob, rw, nr)
+    pos = 0
+    do while (pos < nr)
+      call packet_header(rw(pos+1:pos+5), lay, n, mm, gg)
+      associate(gr => igloo%material(mm)%group(gg))
+      call takeSlot(gr, ip)
+      call unpack_parcel(rw(pos+1:pos+n), gr%particle(ip))
+      associate(part => gr%particle(ip))
+      part%parentID = 0; part%newborn = .false.
+      part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
+      part%gone = .false.; part%wasin = .true.
+      call primFromCons(part, igloo%material(mm)%hTab, igloo%material(mm)%rhoTab)
+      end associate
+      gr%nparticles = gr%nparticles + 1
+      end associate
+      pos = pos + n
+    enddo
+  end subroutine hand_over
+
+
+  !> Block mode: every rank's live parcels as TA packets on root, into gathered: igloo's materials, each group holding the
+  !  parcels in rank order, then each rank's slot order, with no free slot (root's; the others' gathered is not set).
+  !  Collective.
+  subroutine gatherPopulation(igloo, gathered)
+    use, intrinsic :: iso_fortran_env, only: I8 => int64
+    use IGLOO_data_phases,    only: obj_material
+    use IGLOO_Mod_MPI,        only: mpi_is_root
+    use IGLOO_Mod_Handover,   only: outbox, outbox_add, exchange_packets
+    use IGLOO_Mod_Packet,     only: pack_parcel, unpack_parcel, packet_words, packet_header, PK_TA
+    use IGLOO_Mod_Population, only: takeSlot
+    type(obj_IGLOO), intent(in) :: igloo
+    type(obj_material), allocatable, intent(out) :: gathered(:)
+    type(outbox) :: ob
+    integer(I8), allocatable :: rw(:), pk(:)
+    integer :: m, g, ip, nr, pos, n, mm, gg, lay
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          allocate(pk(packet_words(gr%particle(ip), PK_TA)))
+          call pack_parcel(gr%particle(ip), m, g, PK_TA, pk)
+          call outbox_add(ob, pk, 0)
+          deallocate(pk)
+        enddo
+        end associate
+      enddo
+    enddo
+    call exchange_packets(ob, rw, nr)
+    if (.not. mpi_is_root) return
+    gathered = igloo%material
+    do m = 1, size(gathered)
+      do g = 1, gathered(m)%ngroups
+        gathered(m)%group(g)%nactive = 0
+        gathered(m)%group(g)%nparticles = 0
+      enddo
+    enddo
+    pos = 0
+    do while (pos < nr)
+      call packet_header(rw(pos+1:pos+5), lay, n, mm, gg)
+      associate(gr => gathered(mm)%group(gg))
+      call takeSlot(gr, ip)
+      call unpack_parcel(rw(pos+1:pos+n), gr%particle(ip))
+      gr%nparticles = gr%nparticles + 1
+      end associate
+      pos = pos + n
+    enddo
+  end subroutine gatherPopulation
+
+
+  !> Block mode: a step's shards of one record (exit: keyed by ID; release: by site) into fname by the root, by (group,
+  !  key) (the header lines once, when newFile; else appended), then every rank waits, so that its next inquire of
+  !  fname sees the file. Collective.
+  subroutine mergeStepShards(fname, idx, newFile)
+    use IGLOO_IO,      only: merge_sorted_stream
+    use IGLOO_records, only: partIndex
+    use IGLOO_Mod_MPI, only: mpi_is_root, mpi_barrier_env
+    character(len=*), intent(in) :: fname
+    type(partIndex),  intent(in) :: idx
+    logical,          intent(in) :: newFile
+    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile)
+    call mpi_barrier_env()
+  end subroutine mergeStepShards
 
 end module IGLOO_Mod_Step

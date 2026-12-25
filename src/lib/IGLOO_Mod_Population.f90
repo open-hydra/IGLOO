@@ -4,7 +4,7 @@ module IGLOO_Mod_Population
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I4 => int32, I8 => int64
   implicit none
   private
-  public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation
+  public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation, keepOwned
   public :: resetSites, siteClocks, basesAtLast
 
   !> The binary file's first bytes and layout versions (2: the wall window after the slots; 3: birth records and sites;
@@ -144,6 +144,28 @@ contains
       part%stateVar(7) = part%tp
     endif
   end subroutine parcelTemperature
+
+
+  !> Block mode: every parcel whose cell's block this rank does not own is freed (time = -1, slot positions kept,
+  !  nparticles recounted). Nothing at one rank or without a map.
+  subroutine keepOwned(material)
+    use IGLOO_data_phases, only: obj_material
+    use IGLOO_Mod_MPI,     only: block_mode, owns_block
+    type(obj_material), intent(inout) :: material(:)
+    integer :: m, g, ip
+    if (.not. block_mode()) return
+    do m = 1, size(material)
+      do g = 1, material(m)%ngroups
+        associate(gr => material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          if (.not. owns_block(gr%particle(ip)%i(1))) gr%particle(ip)%time = -1._R8
+        enddo
+        gr%nparticles = count(gr%particle(1:gr%nactive)%time >= 0._R8)
+        end associate
+      enddo
+    enddo
+  end subroutine keepOwned
 
 
   !> Setup of a time-accurate run: every group must be ODE model 1 without breakup, then the initial
@@ -808,7 +830,7 @@ contains
   subroutine writePopulation(material, path, time, wall, last, span, lastSpan)
     use IGLOO_data_phases, only: obj_material
     use IGLOO_data_block,  only: obj_wallblock
-    use IGLOO_Mod_MPI,     only: stop_text
+    use IGLOO_Mod_MPI,     only: stop_text, block_mode, mpi_abort_all
     type(obj_material), intent(in) :: material(:)
     character(len=*),   intent(in) :: path
     real(R8),           intent(in) :: time
@@ -828,7 +850,11 @@ contains
       enddo
     enddo
     open(newunit=u, file=path, status='replace', access='stream', form='unformatted', action='write', iostat=ios)
-    if (ios /= 0) call stop_text('IGLOO: cannot write the population file '//path)
+    if (ios /= 0) then
+      !> block mode: root alone writes, so its stop must end every rank
+      if (block_mode()) call mpi_abort_all('IGLOO: cannot write the population file '//path)
+      call stop_text('IGLOO: cannot write the population file '//path)
+    endif
     if (inj .or. wide) then
       ver = POP_ID64_VERSION
       write(u) POP_MAGIC, ver, time, int(size(material), I4), merge(1_I4, 0_I4, inj) + merge(2_I4, 0_I4, present(wall))

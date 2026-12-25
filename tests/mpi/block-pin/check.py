@@ -17,7 +17,11 @@ Decks (each at 1 rank without a map, then at 2 ranks x 1 thread with the map giv
   P2  every rank's dump of a 2-rank run equals the 1-rank dump, line by line
   P3  pin-401-mdotmax pins at least two parcels in every inlet cell (the mdot-max branch acts there; otherwise the
       deck could not see a rank that pins from a gas it does not own)
-  P4  (smoke) the generator's block-mode decks set up at one rank: --blocks 3, --blocks 4, --periodic-x, 403"""
+  P4  (smoke) the generator's block-mode decks set up at one rank: --blocks 3, --blocks 4, --periodic-x, 403
+  P5  coupling/step-stage-gas (time-accurate, 2 blocks, its parcels from a population file, no inlet), maps 0,1 and
+      1,0: each parcel of the 1-rank dump is held by exactly one rank of the 2-rank run, the rank that owns its block,
+      its line bit for bit the 1-rank line but the injection position (a population parcel has none) (none twice,
+      none lost); every group's lastID that of the 1-rank dump"""
 import os
 import re
 import sys
@@ -42,6 +46,55 @@ def decks(out):
 
 def groups(path):
     return [l.split() for l in open(path) if l.startswith("group")]
+
+
+def ta_key(line):
+    """A time-accurate dump line without its injection position (pInj: a population parcel has none), as a key."""
+    w = line.split()
+    return " ".join(w[:5] + w[8:])
+
+
+def ta_leg(mpiexec, flag, exe, fails):
+    one = os.path.join(HERE, "OUTPUT", "step-stage-gas", "n1")
+    block_run.case_deck(one, os.path.join("coupling", "step-stage-gas"))
+    rc1, t1 = block_run.launch(mpiexec, flag, 0, [exe, "--dump-pin"], one, "run")
+    if rc1 != 0:
+        fails.append("P5: step-stage-gas: exit %d at 1 rank: %s" % (rc1, t1.strip().split("\n")[-1][:200]))
+        return
+    ref = [l.rstrip("\n") for l in open(os.path.join(one, "OUTPUT", "pin-dump.rank0.txt"))]
+    rp = [ta_key(l) for l in ref if not l.startswith(("group", "inflow"))]
+    rl = [x for x in (l.split() for l in ref) if x[0] == "group"]
+    for owner in ("0,1", "1,0"):
+        own = [int(r) for r in owner.split(",")]
+        two = os.path.join(HERE, "OUTPUT", "step-stage-gas", "n2-" + owner.replace(",", ""))
+        block_run.case_deck(two, os.path.join("coupling", "step-stage-gas"))
+        rc2, t2 = block_run.launch(mpiexec, flag, 2, [exe, "--owner", owner, "--dump-pin"], two, "run")
+        if rc2 != 0 or not block_run.witness(t2, 2):
+            fails.append("P5: step-stage-gas map %s: exit %d, witness %s: %s" %
+                         (owner, rc2, block_run.witness(t2, 2), t2.strip().split("\n")[-1][:200]))
+            continue
+        held, gl = {}, {}
+        for r in (0, 1):
+            for l in open(os.path.join(two, "OUTPUT", "pin-dump.rank%d.txt" % r)):
+                l = l.rstrip("\n")
+                if l.startswith("inflow"):
+                    continue
+                if l.startswith("group"):
+                    gl.setdefault(r, []).append(l.split())
+                else:
+                    held.setdefault(ta_key(l), []).append(r)
+        lost = [k for k in rp if k not in held]
+        twice = [k for k, rs in held.items() if len(rs) > 1]
+        extra = [k for k in held if k not in rp]
+        wrong = [k for k in rp if k in held and held[k] != [own[int(k.split()[-1]) - 1]]]
+        per = [sum(1 for rs in held.values() if rs == [r]) for r in (0, 1)]
+        last = all([g[4] for g in gl.get(r, [])] == [x[4] for x in rl] for r in (0, 1))
+        print("  P5 step-stage-gas map %s: %d parcels at 1 rank; at 2 ranks held %d and %d, lost %d, twice %d, not the "
+              "1-rank line %d, on a rank that does not own the block %d; lastID equal %s" %
+              (owner, len(rp), per[0], per[1], len(lost), len(twice), len(extra), len(wrong), last))
+        if not rp or lost or twice or extra or wrong or not last:
+            fails.append("P5: step-stage-gas map %s: %d parcels, lost %d, twice %d, other lines %d, wrong rank %d, "
+                         "lastID equal %s" % (owner, len(rp), len(lost), len(twice), len(extra), len(wrong), last))
 
 
 def main():
@@ -83,6 +136,7 @@ def main():
             if len(per) != cells or min(per.values() or [0]) < 2:
                 fails.append("P3: %s: %d of %d inlet cells pinned, the fewest parcels in one %d: the mdot-max branch "
                              "does not act in every inlet cell" % (name, len(per), cells, min(per.values() or [0])))
+    ta_leg(mpiexec, flag, exe, fails)
     ini = open(DRAG).read()
     for tag, args in (("blocks3", ["--blocks", "3"]), ("blocks4", ["--blocks", "4"]),
                       ("periodic-x", ["--blocks", "2", "--no-inlet", "--periodic-x"]),
@@ -98,7 +152,8 @@ def main():
     if fails:
         sys.exit(1)
     print("[PASS] mpi-block-pin: every rank pins every block as one rank does, from the inflow gas its owner "
-          "broadcasts, on the three decks and both maps of the flow-limited one")
+          "broadcasts, on the three decks and both maps of the flow-limited one; the time-accurate deck's parcels are "
+          "each held once, by their block's owner")
 
 
 if __name__ == "__main__":

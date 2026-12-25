@@ -205,7 +205,7 @@ contains
   !> Allocates the source/euler accumulators per block at the start of solve: gasblock shape
   !  (1..Nx+1) under ord2, geoblock shape otherwise. Existing allocations are kept.
   subroutine allocateAccumulators(srcblock, eulblock, srcSwitch, eulSwitch)
-    use IGLOO_variables,  only: nb, nm, nsm, ord2, mesh2D, absColumns
+    use IGLOO_variables,  only: nb, nm, nsm, ord2, mesh2D, absColumns, depTally
     use IGLOO_data_block, only: obj_sourceblock, obj_eulerblock
     implicit none
     type(obj_sourceblock), intent(inout) :: srcblock(:)
@@ -237,6 +237,12 @@ contains
           srcblock(b)%absorbed = 0._R8
           srcblock(b)%removed  = 0._R8
           srcblock(b)%held     = 0._R8
+        endif
+        !> depTally: the deposits' counts, |d| sums and kept sums, at the deposit shape (they keep it: finalize
+        !  moves only the source arrays to the geometry cells)
+        if (depTally .and. .not. allocated(srcblock(b)%depN)) then
+          allocate(srcblock(b)%depN(nsm() + 4, ni, nj, nk), srcblock(b)%depA(nsm() + 4, ni, nj, nk), &
+                   srcblock(b)%depS(nsm() + 4, ni, nj, nk))
         endif
       endif
       if (eulSwitch) then

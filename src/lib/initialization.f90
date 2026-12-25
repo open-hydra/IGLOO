@@ -770,6 +770,11 @@ subroutine initialize_fields(sourceblock,eulerblock,srcSwitch,eulSwitch)
       sourceblock(b)%sourceMass(:,:,:,:) = 0.0_R8
       sourceblock(b)%sourceMom(:,:,:,:)  = 0.0_R8
       sourceblock(b)%sourceEn(:,:,:)     = 0.0_R8
+      if (allocated(sourceblock(b)%depN)) then
+        sourceblock(b)%depN = 0
+        sourceblock(b)%depA = 0.0_R8
+        sourceblock(b)%depS = 0.0_R8
+      endif
     endif
     if (eulSwitch) then
       do fam = 1, size(eulerblock(b,:))

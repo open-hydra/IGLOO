@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""ta-rank-wall: the wall file and the population file's wall window of a time-accurate run in block mode, against
+the one-rank run of the same mesh.
+
+Deck: tools/make_box_case.py --blocks 2 --no-inlet --outlet-code 301 --gradient 1000 (the wall x = Lx on block 2;
+the 4-block twin --blocks 4, the wall on block 4), coupling/step-wall's input.ini with Stokes drag and Stokes heat,
+erosion/wall-flux's phase.txt (A 2 groups, B 1) and properties.dat; POP below: parcels in every block aimed at the
+wall. Legs: 2 blocks at 1 rank and at 2 (map 0,1), 4 blocks at 1 rank and at 4 (map 0,1,2,3), each 1 thread:
+  a  `stepdrive out 1 1e-5 100 50 number 0 0 0 OUTPUT/popout-half.bin`: outputs after steps 50 and 100 (wall-1,
+     wall-2, popout-1.bin, popout-2.bin); 1e-5 s is below every offer of these parcels (the first: 1.9e-5 s)
+  b  continued from a's popout-half.bin of the same rank count, `out 1 1e-5 100 50 number 0 100 2
+     OUTPUT/popout-end.bin popout-half.bin`: outputs after global steps 150 and 200 (wall-3, wall-4)
+Comparisons, each n-rank leg against the 1-rank leg:
+  W1  every cell-centred value of the wall zone (B2F2; B4F2 on the twin) of wall-1..4.tec: the printed tokens equal,
+      or |a - b| <= 2 g(n_c - 1) / (1 - g(n_c - 1)) max|a, b| + half a unit of the larger value's last printed digit
+      + 2 u max|a, b| (the read-back and the one operation after the sum, rdot); n_c the impacts in that cell in that
+      window (the 1-rank exit records with bc 301 and a time in the window), g(k) = k u / (1 - k u), u = 2^-53 (the
+      deposits are >= 0: the bound of a sum of n_c terms in another order); exactly 0 where the 1-rank value is 0
+  W2  the closed window of popout-1..4.bin (its raw sums): span and last span bit for bit, each sum within the same
+      bound relative (no print rule), exactly 0 where the 1-rank sum is 0
+  W3  tools/rank_compare.py --pop on each leg's OUTPUT (popout files' live slots, exit records): exact
+  W4  the rank witness of each n-rank run; non-vacuity, asserted on each 1-rank run: a nonzero wall value in at least
+      two windows, and an impact of a parcel that started in a block of another owner than the wall's block
+Usage: check.py <mpiexec> <numproc-flag> <stepdrive>"""
+import decimal
+import os
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOLS = os.path.join(HERE, "..", "..", "tools")
+sys.path.insert(0, TOOLS)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "scripts"))
+import block_run  # noqa: E402
+import igloo_particles as ipf  # noqa: E402
+import step_tools as st  # noqa: E402
+import walltec  # noqa: E402
+
+TESTS = os.path.join(HERE, "..", "..")
+U = 2.0 ** -53
+LX, H, NY, NZ = 0.15, 0.01, 5, 5
+MATS = ["A", "B"]
+TAGS = ["-1", "-2", "-3", "-4"]
+POP = [("A", 1, 0.1407, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
+       ("A", 2, 0.1203, 0.027, 0.035, 80.0, 20.0, 0.0, 600.0, 4e-5, 2e4),
+       ("B", 1, 0.1009, 0.043, 0.016, 90.0, 0.0, 15.0, 600.0, 3e-5, 5e4),
+       ("A", 1, 0.0604, 0.032, 0.007, 100.0, 0.0, 0.0, 600.0, 5e-5, 1e4),
+       ("A", 1, 0.0406, 0.018, 0.042, 100.0, 0.0, 0.0, 600.0, 5e-5, 1e4),
+       ("B", 1, 0.0203, 0.006, 0.028, 100.0, 0.0, 0.0, 600.0, 4e-5, 3e4),
+       ("A", 2, 0.0107, 0.047, 0.047, 100.0, 0.0, 0.0, 600.0, 5e-5, 1e4),
+       ("A", 1, 0.0712, 0.022, 0.022, 30.0, 0.0, 0.0, 600.0, 2e-5, 1e5),
+       ("B", 1, 0.1306, 0.035, 0.045, -20.0, 0.0, 0.0, 600.0, 2e-5, 1e5)]
+
+
+def g(k):
+    return k * U / (1.0 - k * U) if k > 0 else 0.0
+
+
+def make(dd, blocks):
+    ini = open(os.path.join(TESTS, "coupling", "step-wall", "input.ini")).read()
+    for a, b in (("drag          = NoDrag\n", "drag          = Stokes\n"),
+                 ("heat-transfer = NoHeat\n", "heat-transfer = Stokes\n")):
+        if ini.count(a) != 1:
+            raise SystemExit("[FAIL] step-wall's input.ini lacks %r" % a)
+        ini = ini.replace(a, b)
+    block_run.box_deck(dd, ["--blocks", str(blocks), "--no-inlet", "--outlet-code", "301", "--gradient", "1000"], ini)
+    for f in ("phase.txt", "properties.dat"):
+        shutil.copy(os.path.join(TESTS, "erosion", "wall-flux", "INPUT", f), os.path.join(dd, "INPUT", f))
+    with open(os.path.join(dd, "pop.txt"), "w") as f:
+        f.write("material group x y z u v w T d N\n")
+        for r in POP:
+            f.write("%s %d " % r[:2] + " ".join(repr(v) for v in r[2:]) + "\n")
+
+
+def leg(mpiexec, flag, drv, root, tag, blocks, n, fails):
+    owner = ",".join(str(r) for r in range(blocks)) if n > 1 else None
+    pre = [drv] + (["--owner", owner] if owner else [])
+    da, db = os.path.join(root, tag + "-a"), os.path.join(root, tag + "-b")
+    make(da, blocks)
+    make(db, blocks)
+    rca, ta = block_run.launch(mpiexec, flag, n if owner else 0, pre + ["out", "1", "1e-5", "100", "50", "number",
+                                                                       "0", "0", "0", "OUTPUT/popout-half.bin"], da,
+                               "run")
+    if rca == 0:
+        shutil.copy(os.path.join(da, "OUTPUT", "popout-half.bin"), os.path.join(db, "popout-half.bin"))
+    rcb, tb = block_run.launch(mpiexec, flag, n if owner else 0, pre + ["out", "1", "1e-5", "100", "50", "number",
+                                                                       "0", "100", "2", "OUTPUT/popout-end.bin",
+                                                                       "popout-half.bin"], db, "run")
+    for rc, t, x in ((rca, ta, "a"), (rcb, tb, "b")):
+        if rc != 0:
+            fails.append("%s leg %s: exit %d: %s" % (tag, x, rc, t.strip().split("\n")[-1][:200]))
+        if owner and not block_run.witness(t, n):
+            fails.append("%s leg %s: no rank witness 'MPI ranks = %d'" % (tag, x, n))
+    return dict(a=da, b=db, ok=rca == 0 and rcb == 0, blocks=blocks, n=n)
+
+
+def raw_zone(path, title):
+    """{name: [token, ...]} of the cell-centred values of zone title, as printed."""
+    names, out, zone, vals = [], None, None, []
+
+    def close():
+        nonlocal out
+        if zone is None or zone[0] != title:
+            return
+        ti, I, J, K, cen = zone
+        nn, nc = I * J * K, max(I - 1, 1) * max(J - 1, 1) * max(K - 1, 1)
+        pos, out = 0, {}
+        for i, nm in enumerate(names):
+            sz = nc if i + 1 in cen else nn
+            if i + 1 in cen:
+                out[nm] = vals[pos:pos + sz]
+            pos += sz
+    for line in open(path):
+        s = line.strip()
+        if not s:
+            continue
+        up = s.upper()
+        if up.startswith("VARIABLES"):
+            names = walltec._names(s)
+        elif up.startswith("ZONE"):
+            close()
+            ti = walltec.re.search(r'\bT\s*=\s*"?([^",]+?)"?\s*,', s).group(1).strip()
+            dims = [int(walltec.re.search(r'\b%s\s*=\s*(\d+)' % d, s).group(1)) for d in ("I", "J", "K")]
+            zone, vals = (ti, dims[0], dims[1], dims[2], walltec._centred(s, len(names))), []
+        elif zone is not None:
+            vals.append(s)
+    close()
+    return out
+
+
+def unit(tok):
+    return float(decimal.Decimal(1).scaleb(decimal.Decimal(tok).as_tuple().exponent))
+
+
+def window_ends(d):
+    return [float(w[2]) for w in (ln.split() for ln in open(os.path.join(d, "OUTPUT", "step-log.txt")))
+            if w and w[0] == "OUT"]
+
+
+def impacts(leg_):
+    """{window: {(j, k): count}} and the impacting (material, group, ID) per window, from the exit records with bc 301
+    of legs a and b (a population parcel's ID: its row's rank within its material and group in POP)."""
+    ends = window_ends(leg_["a"]) + window_ends(leg_["b"])
+    tk = [0.0] + ends
+    out, ids = {t: {} for t in TAGS}, {t: [] for t in TAGS}
+    for d in (leg_["a"], leg_["b"]):
+        for m in MATS:
+            p = os.path.join(d, "OUTPUT", "outloc-%s.bin" % m)
+            for r in (ipf.read(p)[1] if os.path.isfile(p) else []):
+                if int(r["bc"]) != 301:
+                    continue
+                for w, t in enumerate(TAGS):
+                    if tk[w] < r["time"] <= tk[w + 1]:
+                        c = (int(r["Y"] // H) + 1, int(r["Z"] // H) + 1)
+                        out[t][c] = out[t].get(c, 0) + 1
+                        ids[t].append((m, int(r["group"]), int(r["ID"])))
+    return out, ids, ends
+
+
+def compare(one, many, fails):
+    lab = "%d ranks (%d blocks)" % (many["n"], many["blocks"])
+    nc, ids, ends = impacts(one)
+    if len(ends) != 4:
+        fails.append("%s: the 1-rank step logs hold %d outputs, expected 4" % (lab, len(ends)))
+        return
+    zt = "B%dF2" % one["blocks"]
+    worst, nz_w = 0.0, 0
+    for w, t in enumerate(TAGS):
+        d1, dn = (one["a"], many["a"]) if w < 2 else (one["b"], many["b"])
+        za = raw_zone(os.path.join(d1, "OUTPUT", "wall%s.tec" % t), zt)
+        zb = raw_zone(os.path.join(dn, "OUTPUT", "wall%s.tec" % t), zt)
+        if not za or not zb or sorted(za) != sorted(zb):
+            fails.append("%s W1 wall%s.tec: zone %s %s / %s" % (lab, t, zt, sorted(za or {}), sorted(zb or {})))
+            continue
+        nonzero = 0
+        for name in za:
+            for idx, (ta_, tb_) in enumerate(zip(za[name], zb[name])):
+                a, b = float(ta_), float(tb_)
+                nonzero += a != 0.0
+                if ta_ == tb_:
+                    continue
+                c = (idx % NY + 1, idx // NY + 1)
+                k = nc[t].get(c, 0)
+                big = max(abs(a), abs(b))
+                bound = 2 * g(k - 1) / (1 - g(k - 1)) * big + 0.5 * unit(ta_ if abs(a) >= abs(b) else tb_) + 2 * U * big
+                if a == 0.0 or abs(a - b) > bound:
+                    fails.append("%s W1 wall%s.tec %s cell %r: %s against %s (bound %.3e, %d impacts)" %
+                                 (lab, t, name, c, tb_, ta_, bound, k))
+                elif bound > 0:
+                    worst = max(worst, abs(a - b) / bound)
+        nz_w += nonzero > 0
+        pa = st.decode_window(os.path.join(d1, "OUTPUT", "popout%s.bin" % t))
+        pb = st.decode_window(os.path.join(dn, "OUTPUT", "popout%s.bin" % t))
+        if pa is None or pb is None or (pa["span"], pa["last_span"]) != (pb["span"], pb["last_span"]) or \
+                len(pa["faces"]) != len(pb["faces"]):
+            fails.append("%s W2 popout%s.bin: windows %r / %r" % (lab, t, pa and pa["last_span"],
+                                                                    pb and pb["last_span"]))
+            continue
+        for fa, fb in zip(pa["faces"], pb["faces"]):
+            s = fa["shape"]
+            for idx, (a, b) in enumerate(zip(fa["last"], fb["last"])):
+                j = (idx // (s[0] * s[1])) % s[2] + 1
+                kk = idx // (s[0] * s[1] * s[2]) + 1
+                k = nc[t].get((j, kk), 0)
+                bound = 2 * g(k - 1) / (1 - g(k - 1)) * abs(a)
+                if a != b and (a == 0.0 or abs(a - b) > bound):
+                    fails.append("%s W2 popout%s.bin face %d of block %d entry %d: %r against %r (bound %.3e)" %
+                                 (lab, t, fa["face"], fa["block"], idx, b, a, bound))
+                    break
+        print("  %s window %s: %d nonzero wall values at 1 rank, impacts per cell %s" %
+              (lab, t, nonzero, dict(sorted(nc[t].items()))))
+    for x in ("a", "b"):
+        p = subprocess.run([sys.executable, "-B", os.path.join(TOOLS, "rank_compare.py"),
+                            os.path.join(one[x], "OUTPUT"), os.path.join(many[x], "OUTPUT"), "--pop"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        txt = p.stdout.decode()
+        print("  %s leg %s rank_compare: %s" % (lab, x, " | ".join(l for l in txt.splitlines() if l)[:300]))
+        if p.returncode != 0 or "[PASS] popout-%s.bin" % ("half" if x == "a" else "end") not in txt:
+            fails.append("%s W3 leg %s: %s" % (lab, x, [l for l in txt.splitlines() if "FAIL" in l][:3]))
+    wall_block = one["blocks"]
+    starters = {}
+    for r in POP:
+        starters.setdefault((r[0], r[1]), []).append(min(int(r[2] / (LX / wall_block)) + 1, wall_block))
+    cross = [i for t in TAGS for i in ids[t] if starters[i[:2]][i[2] - 1] != wall_block]
+    print("  %s: wall values in %d windows; %d impacts of parcels started in another block than the wall's; worst "
+          "difference / bound %.3f" % (lab, nz_w, len(cross), worst))
+    if nz_w < 2 or not cross:
+        fails.append("%s W4: wall values in %d windows, %d impacts across a rank face (needs 2 and 1)" %
+                     (lab, nz_w, len(cross)))
+
+
+def main():
+    mpiexec, flag, drv = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
+    root = os.path.join(HERE, "OUTPUT")
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(root)
+    fails = []
+    for blocks, n in ((2, 2), (4, 4)):
+        one = leg(mpiexec, flag, drv, root, "b%d-n1" % blocks, blocks, 1, fails)
+        many = leg(mpiexec, flag, drv, root, "b%d-n%d" % (blocks, n), blocks, n, fails)
+        if one["ok"] and many["ok"]:
+            compare(one, many, fails)
+    for f in fails:
+        print("[FAIL] " + f)
+    if fails:
+        sys.exit(1)
+    print("[PASS] ta-rank-wall: the wall files and windows at 2 and 4 ranks within the summation bound of the 1-rank "
+          "run's")
+
+
+if __name__ == "__main__":
+    main()
