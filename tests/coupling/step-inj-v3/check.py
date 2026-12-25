@@ -52,8 +52,8 @@ rewritten 400), NoDrag, NoHeat, dt = 1e-4; a refusal is read_population's: stepd
       ID in (2**63 - 2, 2**63 - 1]
   V21 two groups (deck F: --families 2, the four cells 401, 4 sites a group): 50 steps -> f2.bin (last IDs 16 and
       16, bases 0 and 0, counts 4); group 2's ID base set to its last ID 16; 50 more steps from it: the release
-      record's IDs = each group's own base + s + 4 k over its sites' counts in f2.bin and in end.bin (group 1 from
-      17, group 2 from 33), each group releasing
+      record's (group, ID) pairs = each group's own base + s + 4 k over its sites' counts in f2.bin and in end.bin
+      (group 1 from 17, group 2 from 33), each group releasing
 Usage: check.py <stepdrive>"""
 import math
 import os
@@ -440,13 +440,13 @@ if f2:
         if rc == 0:
             counts1 = [[z["nReleased"] for z in g] for g in
                        st.decode_pop(os.path.join(dd, "OUTPUT", "end.bin"), sites=True)[4][0]["groups"]]
-            want = sorted(bases[g] + s + 1 + len(c0) * k for g, (c0, c1) in enumerate(zip(counts0, counts1))
+            want = sorted((g + 1, bases[g] + s + 1 + len(c0) * k) for g, (c0, c1) in enumerate(zip(counts0, counts1))
                           for s in range(len(c0)) for k in range(c0[s], c1[s]))
-            got = sorted(r["ID"] for r in it.rows(os.path.join(dd, "OUTPUT", "injection-A.bin")))
+            got = sorted((r["group"], r["ID"]) for r in it.rows(os.path.join(dd, "OUTPUT", "injection-A.bin")))
             new = [sum(c1) - sum(c0) for c0, c1 in zip(counts0, counts1)]
             print("  v21: bases %r, releases per group %r, the first IDs %r" % (bases, new, got[:8]))
             if got != want or min(new) < 1:
-                fails.append("V21: release IDs %r, expected each group's base + s + 4 k: %r (releases per group %r)"
+                fails.append("V21: release (group, ID) %r, expected each group's base + s + 4 k: %r (per group %r)"
                              % (got[:12], want[:12], new))
 
 it.finish(fails, "step-inj-v3", "version 4 refused by other sites, by values out of range, by an ID base that "

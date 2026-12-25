@@ -30,7 +30,7 @@ START or STEP line, no output file). The patched files are V1's `v3.bin` with va
 | V18 | v3.bin with its sections word 5 (bit 4 beside the sites' bit 1): refused, `holds the sections word 5: bits other than 1 (sites) and 2 (wall window) are unknown`, no step |
 | V19 | v3.bin with site 1's release count 2147483647 (the largest default integer, the population file's 32 bits; its next ID 8589934589 fits int64), 50 steps of deck J: the run stops, `material A group 1, injection site 1 has released 2147483647 parcels, the most its release count holds` |
 | V20 | k1.bin (2 sites) with group 1's last ID given and ID base 2^63 - 2 and both release counts 0, 50 steps of deck K1: site 1 may release 2^63 - 1, site 2's ID would pass it, so the run stops with the 64-bit limit's text and every release ID is in (2^63 - 2, 2^63 - 1] |
-| V21 | two groups (one material, `--families 2`, 4 sites a group): 50 steps write f2.bin (last IDs 16, bases 0); group 2's ID base set to its last ID 16; 50 more steps from it: the release record's IDs are each group's own base + s + 4 k over its sites' counts before and after (group 1 from 17, group 2 from 33), each group releasing |
+| V21 | two groups (one material, `--families 2`, 4 sites a group): 50 steps write f2.bin (last IDs 16, bases 0); group 2's ID base set to its last ID 16; 50 more steps from it: the release record's (group, ID) pairs are each group's own base + s + 4 k over its sites' counts before and after (group 1 from 17, group 2 from 33), each group releasing |
 
 Version 1 and 2 files without injection keep their gates (`step-restart`, `step-wall-restart`).
 
