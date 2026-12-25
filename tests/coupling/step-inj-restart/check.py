@@ -24,7 +24,8 @@ particle files, one thread (step-inj-train B's timeline: releases every 10 steps
   W3  IGLOO 2.3.0's own version-3 file with the wall window (fixtures/w-half-2.3.0.bin: leg W's half.bin as 2.3.0
       wrote it) read by deck W, 0 steps, x.bin written: version 4; group 1's last ID given and ID base 76, its live
       slots the file's (56, the largest ID 76, as 2.3.0's own log lists them: cell, position, velocity, size and
-      stream exactly), its sites' counts 19 and last release 0.019 s; the wall window the file's exactly, its arrived
+      stream exactly), its sites' counts 19 and last release 0.019 s, their pending mass and the released totals (mass,
+      momentum, energy) the file's exactly; the wall window the file's exactly, its arrived
       mass summed over the outlet face 7.7272727272727286e-05
 Usage: check.py <stepdrive>"""
 import os
@@ -146,6 +147,11 @@ if it.leg(drv, dd, ["run", 3, 1e-4, 0, "OUTPUT/x.bin", "OUTPUT/in.bin"], "w3", t
                      (len(live[1]), len(live[0]), max([int(z[0]) for z in live[1]] or [None])))
     elif any(z != (19, 0.019) for z in [(n, round(t, 12)) for n, t in sites]) or len(sites) != 4:
         fails.append("W3: the sites (count, last release) %r, expected 19 and 0.019 s each" % sites)
+    elif ([z["pending"] for z in xi[0]["groups"][0]] != [z["pending"] for z in fi[0]["groups"][0]] or
+          [xi[0][k] for k in ("mass", "momentum", "energy")] != [fi[0][k] for k in ("mass", "momentum", "energy")]):
+        fails.append("W3: the sites' pending mass %r and the released totals %r, the file's %r and %r" %
+                     ([z["pending"] for z in xi[0]["groups"][0]], [xi[0][k] for k in ("mass", "momentum", "energy")],
+                      [z["pending"] for z in fi[0]["groups"][0]], [fi[0][k] for k in ("mass", "momentum", "energy")]))
     elif xw != fw or arrived != 7.7272727272727286e-05:
         fails.append("W3: the wall window read %s the file's, the arrived mass %.17g (expected 7.7272727272727286e-05)"
                      % ("equals" if xw == fw else "differs from", arrived))
