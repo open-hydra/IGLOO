@@ -19,7 +19,10 @@ snapshot), one thread. Serially it runs in OUTPUT/serial/; with <ranks> on one r
   K6  (serial) probe-ids = the ancestors of a generation-3 parcel above 2**31, that parcel, and the range of its
       children's IDs (a token of 29 characters): the run integrates those parcels alone, each trajectory zone the
       full run's
-  K7  (serial) probe-ids = 0-9223372036854775807 is refused: 'probe-ids: more than 2147483647 IDs'"""
+  K7  (serial) probe-ids = 0-9223372036854775807 is refused: 'probe-ids: more than 2147483647 IDs'
+  K8  (serial) the depth cap where it acts: the same box with B1 = 1, on which a fourth-generation parcel sheds when
+      the cap is off, probe-ids = the first-child chain of pinned parcel 4 to generation 4: passes 1 to 4 print
+      children, no fifth pass does, and the fourth-generation parcel reaches the outlet"""
 import glob
 import os
 import shutil
@@ -123,7 +126,7 @@ def ids_of(path):
     return rows, vals, ast
 
 
-def deck(dd, probe=None):
+def deck(dd, probe=None, b1="5"):
     inp = os.path.join(dd, "INPUT")
     os.makedirs(os.path.join(dd, "OUTPUT"))
     subprocess.check_call([sys.executable, "-B", os.path.join(HERE, "..", "..", "tools", "make_box_case.py"), inp,
@@ -131,7 +134,8 @@ def deck(dd, probe=None):
                           stdout=subprocess.DEVNULL)
     for f in ("phase.txt", "properties.dat"):
         os.symlink(os.path.relpath(os.path.join(HERE, "..", "khrt-e2e", "INPUT", f), inp), os.path.join(inp, f))
-    open(os.path.join(dd, "input.ini"), "w").write(INI + ("probe-ids = %s\n" % probe if probe else ""))
+    ini = INI.replace("B1       = 5\n", "B1       = %s\n" % b1)
+    open(os.path.join(dd, "input.ini"), "w").write(ini + ("probe-ids = %s\n" % probe if probe else ""))
 
 
 def run(dd, cmd, tag, fails):
@@ -227,6 +231,29 @@ def probes(one, out, exe, fails):
         fails.append("K7: exit %d, %r %s" % (rc, msg, "found" if msg in text else "NOT found"))
 
 
+def capleg(out, exe, fails):
+    """K8: the first-child chain of pinned parcel 4 down to generation 4 on the B1 = 1 deck."""
+    chain = [4]
+    for g in range(4):
+        chain.append(child_ids.child_id(N0, chain[-1], 1))
+    dd = os.path.join(out, "cap")
+    deck(dd, " ".join(str(i) for i in chain), b1="1")
+    if not run(dd, [exe], "K8 cap", fails):
+        return
+    loops = {}
+    for ln in open(os.path.join(dd, "run_out.txt")):
+        t = ln.split()
+        if t[:1] == ["Loop"] and "children" in ln:
+            loops[int(t[1])] = int(t[-1])
+    rows, exits, _ = ids_of(os.path.join(dd, "OUTPUT", "outloc-A.dat"))
+    print("  K8 B1 = 1, probe-ids = %s: children per pass %r, exits %r" % (" ".join(map(str, chain)), loops, exits))
+    if sorted(loops) != [1, 2, 3, 4] or min(loops.values()) < 1:
+        fails.append("K8: children per pass %r, expected passes 1 to 4 and no fifth (a fourth-generation parcel sheds "
+                     "nothing)" % loops)
+    if sorted(exits) != chain:
+        fails.append("K8: the exit record holds %r, expected the chain %r" % (sorted(exits), chain))
+
+
 def main():
     exe = os.path.abspath(sys.argv[1])
     ranks = int(sys.argv[2]) if len(sys.argv) > 2 else 0
@@ -240,6 +267,7 @@ def main():
         gates(one, fails)
         if not ranks:
             probes(one, out, exe, fails)
+            capleg(out, exe, fails)
     if ranks and not fails:
         many = os.path.join(out, "run%d" % ranks)
         deck(many)
