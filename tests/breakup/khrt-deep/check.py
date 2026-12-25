@@ -21,10 +21,15 @@ snapshot), one thread. Serially it runs in OUTPUT/serial/; with <ranks> on one r
       full run's
   K7  (serial) probe-ids = 0-9223372036854775807 is refused: 'probe-ids: more than 2147483647 IDs'
   K8  (serial) the depth cap where it acts: the same box with B1 = 1, on which a fourth-generation parcel sheds when
-      the cap is off, probe-ids = the first-child chain of pinned parcel 4 to generation 4: passes 1 to 4 print
-      children, no fifth pass does, and the fourth-generation parcel reaches the outlet"""
+      the cap is off, probe-ids = the first-child chain of pinned parcel 4 to generation 4, planes from its birth on
+      (K8_PLANES): the deck that ran has B1 = 1 and those planes; passes 1 to 4 print children, no fifth pass does;
+      the exit record holds the chain, each parcel inside at time-end (the snapshot, exit code 0); the
+      fourth-generation parcel keeps its flow (its mdot the same at every plane it crosses and in its exit record,
+      one crossing before its drop lost mShedLim of its birth mass, so before any shed could fire) and its drop mass
+      ends below 1 - mShedLim of its birth value (the shed's mass condition met, the shed suppressed)"""
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +41,9 @@ import datcols  # noqa: E402
 from compare_tec import compare_tec, DEFAULT_TOL  # noqa: E402
 
 N0 = 25
+T_END = 1.0e-3                  # [IGLOO-Parameters] time-end
+MSHED = 0.3                     # [IGLOO-Breakup] mShedLim
+K8_PLANES = "8.2e-6 8.5e-6 9e-6 1e-5 1.2e-5 2e-5 1e-4 1e-3 0.01 0.1"   # [m] from the K8 chain's last birth on
 RS = ",".join(["%.4g" % (1.0e-5 + 2.0e-5 * k / 17) for k in range(18)] + ["2e-07"] * 7)
 INI = """[IGLOO-IO]
 gas-file    = INPUT/solfile.tec
@@ -126,7 +134,17 @@ def ids_of(path):
     return rows, vals, ast
 
 
-def deck(dd, probe=None, b1="5"):
+def by_id(path):
+    """The rows of a particle file by ID, their column names without the markup (d<sub>p</sub> -> dp)."""
+    out = {}
+    for z in datcols.zones(path):
+        for r in z["rows"]:
+            r = {re.sub(r"<[^>]*>?", "", k): v for k, v in r.items()}
+            out.setdefault(r["ID"], []).append(r)
+    return out
+
+
+def deck(dd, probe=None, b1="5", planes=None):
     inp = os.path.join(dd, "INPUT")
     os.makedirs(os.path.join(dd, "OUTPUT"))
     subprocess.check_call([sys.executable, "-B", os.path.join(HERE, "..", "..", "tools", "make_box_case.py"), inp,
@@ -135,6 +153,8 @@ def deck(dd, probe=None, b1="5"):
     for f in ("phase.txt", "properties.dat"):
         os.symlink(os.path.relpath(os.path.join(HERE, "..", "khrt-e2e", "INPUT", f), inp), os.path.join(inp, f))
     ini = INI.replace("B1       = 5\n", "B1       = %s\n" % b1)
+    if planes:
+        ini = ini.replace("plane-x     = 0.1\n", "plane-x     = %s\n" % planes)
     open(os.path.join(dd, "input.ini"), "w").write(ini + ("probe-ids = %s\n" % probe if probe else ""))
 
 
@@ -237,7 +257,13 @@ def capleg(out, exe, fails):
     for g in range(4):
         chain.append(child_ids.child_id(N0, chain[-1], 1))
     dd = os.path.join(out, "cap")
-    deck(dd, " ".join(str(i) for i in chain), b1="1")
+    deck(dd, " ".join(str(i) for i in chain), b1="1", planes=K8_PLANES)
+    ini = open(os.path.join(dd, "input.ini")).read()
+    b1 = re.findall(r"^B1\s*=\s*(\S+)", ini, re.M)
+    pls = [p.strip() for p in re.findall(r"^plane-x\s*=(.*)$", ini, re.M)]
+    if b1 != ["1"] or pls != [K8_PLANES]:
+        fails.append("K8: the deck that ran has B1 = %r and plane-x = %r, expected 1 and %r" % (b1, pls, K8_PLANES))
+        return
     if not run(dd, [exe], "K8 cap", fails):
         return
     loops = {}
@@ -252,6 +278,36 @@ def capleg(out, exe, fails):
                      "nothing)" % loops)
     if sorted(exits) != chain:
         fails.append("K8: the exit record holds %r, expected the chain %r" % (sorted(exits), chain))
+    o = os.path.join(dd, "OUTPUT")
+    try:
+        ex, sn, cr = (by_id(os.path.join(o, "%s-A.dat" % n)) for n in ("outloc", "snapshot", "planes"))
+        tr = {z["id"]: [{re.sub(r"<[^>]*>?", "", k): v for k, v in r.items()} for r in z["rows"]]
+              for z in datcols.parcel_zones(os.path.join(o, "trajectories-A.dat")) if z["image"] == 0}
+    except (OSError, ValueError) as e:
+        fails.append("K8: %s" % e)
+        return
+    inside = [i for i in chain if len(sn.get(i, [])) == 1 and sn[i][0]["time"] == T_END and
+              [r["bc"] for r in ex.get(i, [])] == [0]]
+    print("  K8 inside at time-end (snapshot, exit code 0): %r" % inside)
+    if inside != chain:
+        fails.append("K8: inside at time-end %r, expected the chain %r" % (inside, chain))
+    g4 = chain[-1]
+    if not tr.get(g4) or not cr.get(g4) or not sn.get(g4) or not ex.get(g4):
+        fails.append("K8: the fourth-generation parcel %d has no trajectory, plane, snapshot or exit row" % g4)
+        return
+    mb, ms, mx = tr[g4][0]["mp"], sn[g4][0]["mp"], ex[g4][0]["mdot"]
+    md = [r["mdot"] for r in cr[g4]]
+    pre = [r["X"] for r in cr[g4] if r["mp"] >= (1.0 - MSHED) * mb]
+    print("  K8 parcel %d: birth drop mass %.6e, %d plane crossings (%d before mShedLim), mdot %.8e to %.8e, exit "
+          "mdot %.6e; drop mass at time-end %.6e = %.4f of its birth value" %
+          (g4, mb, len(md), len(pre), min(md), max(md), mx, ms, ms / mb))
+    # one double printed with 9 digits (ES16.8E2, planes: 5e-9 relative) and with 6 (E13.6E2, exit: 5e-6 relative)
+    if not pre or max(md) - min(md) > 1.0e-8 * max(md) or abs(mx - md[0]) > (5.0e-6 + 5.0e-9) * md[0]:
+        fails.append("K8: the fourth-generation parcel's flow moved: plane mdot %.8e to %.8e, exit %.6e, %d crossings "
+                     "before mShedLim" % (min(md), max(md), mx, len(pre)))
+    if not ms < (1.0 - MSHED) * mb:
+        fails.append("K8: the fourth-generation parcel's drop mass at time-end %.6e, not below %.1f of its birth value "
+                     "%.6e (nothing for the cap to stop)" % (ms, 1.0 - MSHED, mb))
 
 
 def main():
