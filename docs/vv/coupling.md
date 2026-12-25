@@ -72,9 +72,9 @@ The scatter cloud places markers at a parcel's rate $\dot n_p/\mathrm{d}N_\mathr
   $N = \lfloor\mathrm{frac}(ID\,\varphi) + \dot n_p t_\mathrm{exit}/\mathrm{d}N_\mathrm{scat}\rfloor$.
   25/25 on all three. A cut step counted twice gives 2–23 markers too many.
 - **Placement and weight** (`scatter-placement`) — under KH-RT breakup (726 parcels): markers inside
-  the steps, not piled at faces (46 of 37 992 near a face, bound 2.4 ‰); fractional $x$ uniform (KS
-  $p = 0.205$); 726/726 counts; each parcel's $\sum w$ inside the bracket of $\int\dot n_p\,\mathrm{d}t$;
-  $\sum w$ 0.32 % below the Eulerian moment.
+  the steps, not piled at faces (44 of 38 017 near a face, bound 2.4 ‰); fractional $x$ uniform (KS
+  $p = 0.48$); 726/726 counts; each parcel's $\sum w$ inside the bracket of $\int\dot n_p\,\mathrm{d}t$;
+  $\sum w$ 0.019 % below the Eulerian moment.
 
 ---
 

@@ -1,7 +1,7 @@
 # Verification & Validation
 
-IGLOO is checked by **517 tests**, every one a real gate: no test is expected to fail, and a green
-run means every model and feature below matched its reference. An MPI build adds 32 rank-count
+IGLOO is checked by **522 tests**, every one a real gate: no test is expected to fail, and a green
+run means every model and feature below matched its reference. An MPI build adds 33 rank-count
 gates.
 
 Each test compares IGLOO with a reference that does **not** come from IGLOO: a closed-form solution,

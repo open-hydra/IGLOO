@@ -30,6 +30,11 @@ rank count.
   `IGLOO_IOBUF_BYTES` in the environment sets it (an integer ≥ 0, in bytes).
 - **A crash** leaves no rows for the parcels being integrated, nor for those whose blocks were waiting.
 
+**Parcel IDs** are 64-bit integers. In the text files the ID columns of a material that sheds breakup children are 20
+characters wide (the plane file's ID and parent 2 × 20), so they print every ID; a material that sheds none keeps 8
+characters (the plane file's ID and parent 10 each), and an ID above 99 999 999 prints as asterisks there. The binary
+particle files hold every ID exactly.
+
 ## Trajectories
 
 `OUTPUT/trajectories-<mat>.dat` has one Tecplot ordered zone per parcel and periodic image. Its columns:
@@ -103,8 +108,10 @@ the region holds, as $n_p V$ does cell by cell with the Eulerian number density 
   A stream at an assigned position without `temp0` or a velocity counts at the gas state at its injection point (at
   gas order 2 interpolated there), as it is injected.
 
-**Where they fall.** The k-th marker falls at $t_b + (k - \mathrm{frac}(\mathrm{ID}\,\varphi))\,\Delta N/\dot n_\mathrm{ref}$,
-with $t_b$ the parcel's birth time and $\varphi = 0.618…$ the fractional part of the golden ratio. This is inside a step
+**Where they fall.** The k-th marker falls at $t_b + (k - \phi_p)\,\Delta N/\dot n_\mathrm{ref}$, with $t_b$ the
+parcel's birth time and $\phi_p$ its phase: $\mathrm{frac}(\mathrm{ID}\,\varphi)$, $\varphi = 0.618…$ the fractional part
+of the golden ratio; for a breakup child the top 53 bits of splitmix64's finalizer of its ID, over $2^{53}$ (its ID
+lies in its generation's band, where $\mathrm{frac}(\mathrm{ID}\,\varphi)$ is not spread over $[0, 1)$). This is inside a step
 of the solver: the position is that of the step's cubic Hermite interpolant, and the other columns are linear in the
 step.
 
@@ -118,10 +125,10 @@ parcel then writes at least $F$ × `fsample-traj` markers per transit time $\tau
 cloud unbiased.
 
 !!! note "Short-lived children"
-    A breakup child writes at its lineage's rate, so a short-lived one can hold no marker. At the default floor 31 of the
-    726 parcels of `scatter-placement` hold none, all of them children (278 without the floor, 12 of them injected
-    streams), and the summed weight is 0.32 % below its Eulerian moment. The expected weight of such a child is right,
-    its phase $\mathrm{frac}(\mathrm{ID}\,\varphi)$ being one of an equidistributed sequence, but it is resolved coarsely.
+    A breakup child writes at its lineage's rate, so a short-lived one can hold no marker. At the default floor 26 of the
+    726 parcels of `scatter-placement` hold none, all of them children (280 without the floor, 12 of them injected
+    streams), and the summed weight is 0.019 % below its Eulerian moment. The expected weight of such a child is right,
+    its phase $\phi_p$ being spread uniformly over $[0, 1)$ by the hash of its ID, but it is resolved coarsely.
 
 ## Exit locations
 
@@ -281,9 +288,10 @@ fixed size, in the order of the text file (by group, then parcel ID; a trajector
 The columns are those of the text file's `variables=` line, named without their Tecplot markup (`d_p`, `|u_p|`,
 `alpha`), after `group`, the parcel's group; a trajectory row also carries `parent` and `image` after `group`, the
 fields of the text file's zone title (`image` 0 for the first image, $k$ after the $k$-th wrap through a periodic
-face). The integer columns are `group`, `parent`, `image`, `ID`, `bc`, `plane` and `dir`; an integer field that holds
-no integer below $2^{53}$ in magnitude (NaN, an infinity, $|x| \ge 2^{53}$) is $-(2^{63}-1)$. An integer wider than its
-text column (asterisks in the text file) is stored as its value.
+face). The integer columns are `group`, `parent`, `image`, `ID`, `bc`, `plane` and `dir`. `ID` and `parent` hold the
+64-bit ID exactly; in the others an integer field that holds no integer below $2^{53}$ in magnitude (NaN, an infinity,
+$|x| \ge 2^{53}$) is $-(2^{63}-1)$. An integer wider than its text column (asterisks in the text file) is stored as its
+value.
 
 `scripts/igloo_particles.py` reads them: `head, rows = read(path)` gives the header and a numpy structured array,
 one field per column; `igloo_particles.py <file>.bin --to-tec <file>.dat` writes the text file (its rows at the
