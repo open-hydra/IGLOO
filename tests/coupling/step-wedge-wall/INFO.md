@@ -28,12 +28,13 @@ meets the +δ/2 plane (at 0.80 of it) before x = 0 (0.98), where the rest of the
 0; the turned chord goes on from the crossing in the same cell and meets x = 0 (at azimuth −0.458 δ, inside the face),
 whose mirror puts the end in cell (1, 8): two mirror rounds and a turn. A turn is not one of the walk's mirror rounds:
 the relocation takes three mirrors and, between two of them, at most ceiling(π/δ) + 1 k-planes (a straight chord sweeps
-less than π); after the third mirror a fourth pass walks the k-planes left, and a fourth mirror or an exit there, or a
-chord past the bound, ends the parcel lost (bc 0, counted in the step's warning); a stage lookup takes two mirrors, the
-same number of k-planes between them and four passes through a connection or a periodic face while its state lies past a
-k-plane, and past them the crossing point in the cell at the face. The end is the image in both planes turned into the
-sector, (2.0e-5, 0.0389988, −3.2360e-4) m at −0.4754 δ with v (0.184366, −0.198874, 0.018709) m/s: one PARCEL line, no
-FREE line, the state against that closed form (1e-12 m, 1e-12 m/s), the slot in cell (1,1,8,1) of the population file,
+less than π); after the third mirror the walk goes on once more, an exit there recorded as any exit and an end in a cell
+kept, and a fourth mirror or a chord past the bound ends the parcel lost (bc 0, counted in the step's warning); a stage
+lookup takes two mirrors, the same number of k-planes between them and four passes through a connection or a periodic
+face while its state lies past a k-plane, and past them the crossing point in the cell at the face. The end is the image
+in both planes turned into the sector, (2.0e-5, 0.0389988, −3.2360e-4) m at −0.4754 δ with v (0.184366, −0.198874,
+0.018709) m/s: one PARCEL line, no FREE line, the state against that closed form (1e-12 m, 1e-12 m/s), the slot in cell
+(1,1,8,1) of the population file,
 and 2 steps against 1 + 1 through it (bytes, one thread). At two and three stages (`run p 0.01 1`) stage 2 looks up the
 state of stage 1, the one-stage end above: the facet's mirror, the turn at the +δ/2 plane and x = 0's mirror in one
 lookup, two mirrors and a turn. A state past x = 0 takes the rate of its image there, whose gas is −5 m/s on the
@@ -127,6 +128,19 @@ ghost enters. The stage rate of a state past the wall is then the mirrored rate 
 leaves the Stokes rate in that gas unchanged, so it does not enter), and the end is mirrored at the facet and turned
 into the sector.
 
+X3, three mirrors at L's facet with sector planes between, then one more pass: deck L (x = 0 and x = 2 outlets, the
+inner wall 301) and LX (L with x = 2 a wall 301 too, `[IGLOO-Erosion]` Oka); one parcel a run, one stage, dt 0.05,
+Stokes (τ = 2 s), the FO marcher. E5, the outlet x = 2: a, the mirrors well inside the step; E5 itself, a start on the
+facet; b a start on a sector plane; c the crossing on the line between rows 7 and 8; d the crossing on a sector plane,
+compared in the frame of the copy recorded. E6, a wall: a x = 2 (LX); b the inner wall; c x = 2 between two rows (LX).
+E7, a fourth mirror (c with x = 2 after it): one record bc 0 at the image the fourth mirror gives, the warning's count
+1. K3w kept after three mirrors. Checks: the record's code, point (1e-12 m), alpha (1e-9 degree), Af and |u_p| (1e-12
+relative), one IMPACT line, its face cell (either on the line between two) and velocity (1e-12 of |v|), no warning;
+at a wall wall.tec's one cell hit, g-A and g-ero against M and M E over Af dt (1e-12 relative). Measured: points
+3.3e-14 m, alpha 7.8e-13 degree, Af 3.3e-16, |u_p| 1.9e-15, impact velocities 4.1e-15, the masses 1.1e-14, the
+fourth images 2.7e-15 m, K3w's end 5.7e-17 m and 3.6e-15 m/s: the marcher carries the walk's restarts 1e-12 m inside
+each plane, so what is left is rounding.
+
 RED, each defect planted in the code (a fresh build, the time-accurate wedge gates): the end folded into the sector
 before its walk fails 43 claims here: the exits' angles 37.93° for 63.76° (F5 a) and 37.31° for 16.48° (F5 b) at the
 outer wall, 51.43° for 51.74° at the outlet after a mirror (F8), 12.36° for 32.08° (g1) and g3 to g6 off by 0.3° to 40°;
@@ -142,14 +156,18 @@ fail on the booked cell. An error stop in the closing fold whenever it turns: ev
 (the fold turns nothing in them). The connection search before the walk run also when the end lies past a k-plane: w1
 and n1 lost (bc 0). A lookup's ray from the face centre after a mirror: fm2's end velocity 2.5e-4 m/s off. No pass
 through a connection or a periodic face while the lookup's state lies past a k-plane: fn2 8.7e-5 and fw2 6.3e-5 m/s off.
-No fourth pass after three mirrors: m3 lost.
+No fourth pass after three mirrors: m3 lost. On X3, the relocation that counts an exit after three mirrors a loss:
+E5 and E6 end with bc 0 and the warning's count 1, no IMPACT line, E6's wall.tec empty (the record's point, alpha
+and Af are the crossing's); the limit lifted by one pass: E7a and E7b kept, E7c out through 400; the impact of such an
+exit not booked: E6's wall.tec alone; such an exit counted lost as well: the eight loss-count lines alone; its impact
+velocity taken at the step's end: every exit's impact velocity, E6's g-ero 0.31 to 0.85 % low.
 
 What it cannot see: a wall whose facet is not normal to y. The near-axis lookups on A (fd, fdw) tell the facets apart
 only through x = 0's mirror and the parcel being kept: the gas there is axial, which a turn leaves unchanged; the L and
 LM legs, whose gas swirls, are the ones that do. Nor: the lookup's turn at gas order 2 beside a 300 facet (the symmetry
 ring's even fit of the ghosts has no closed form here: L runs at gas order 1); the corner parcel F3 kept at gas order 2
 (there its dual cell takes the x = 0 wall's mirror ghost and is a quarter of the cell: F3 runs at gas order 1); more
-than two mirrors in one lookup, more than three in one relocation, an exit after the third, a lookup past four
-connection or periodic passes, a 103 connection (the 101 branch's), the fold after the walk on a walk that ended lost
-(no leg ends one), a chord past the bound (a straight chord crosses at most 180 k-planes of 1 degree: the bound's last
-unit is a margin no leg reaches).
+than two mirrors in one lookup, a periodic face or a connection after three mirrors in one relocation, a lookup past
+four connection or periodic passes, a 103 connection (the 101 branch's), the fold after the walk on a walk that ended
+lost (no leg ends one), a chord past the bound (a straight chord crosses at most 180 k-planes of 1 degree: the bound's
+last unit is a margin no leg reaches).

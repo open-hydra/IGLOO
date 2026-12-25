@@ -1,7 +1,12 @@
 # Inlets
 
 Particles enter the domain only through the inlet faces (codes 401–403, 411 and 413), unless `[IGLOO-BC]` gives their
-positions ([Parcel Injection](../configure/injection.md)).
+positions ([Parcel Injection](../configure/injection.md)). A steady run that pins parcels at its faces (a material
+line with groups, no `[IGLOO-BC]` positions) stops at set-up on a boundary file that holds a code without an inlet
+payload, 404–410, 412, 414–420, 501 or 502 (the pinning would read columns those cells do not carry): `IGLOO: a
+steady run injects through codes 401-403, 411 and 413 only: the bc file holds code <c> on block <b> face <f> (no
+inlet payload)`; a time-accurate run refuses them when it injects
+([Injection at the inlet faces](../configure/numerics.md#injection-at-the-inlet-faces)).
 
 ## The codes
 

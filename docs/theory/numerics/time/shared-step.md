@@ -141,16 +141,20 @@ of the domain through any other boundary (the parcel ends there with its exit re
 symmetry plane the parcel takes the mirror image of its end state, position and velocity, and keeps its time:
 $\lvert v\rvert$ and $h$ are unchanged, so $E$ is, while the normal momentum $2P_n$ goes to the plane. The chord,
 along which a later crossing is found and the velocity at it interpolated, then goes on from its crossing of the
-plane, mirrored: a wall met after one plane, or after the two of a corner, in the same step takes the crossing of the
-trajectory folded by the planes, its velocity interpolated as on a chord without a plane. The walk takes three rounds,
-one per boundary face (a plane, or the face the parcel leaves through; faces between two cells, connections and
-periodic faces take none): a chord that meets a fourth boundary face after three planes, or whose walk crosses more
-than $2(N_x+N_y+N_z)+8$ faces (summed over the blocks; on a wedge the sector planes have their own bound,
-[Axisymmetry](../../../user/boundaries/symmetry-walls.md#axisymmetry-200)) in one round, ends the parcel with bc
-0 in the exit records,
+plane, mirrored (on a cell with plane faces a chord that starts past the plane by no more than the larger of the
+containment band in which the cell holds a point and the walk's 1e-12 m set-back, which at a corner of less than a
+right angle leaves the restart inside one plane past the other, crosses it at its start): a wall met after one plane,
+or after the two of a corner, in the same step takes the crossing of the trajectory folded by the planes, its
+velocity interpolated as on a chord without a plane. The walk takes three planes at most (faces between two cells,
+connections and periodic faces count as none): after the third the chord goes on once more, and what it meets there
+is met as on any pass, an exit recorded at its crossing (a wall's impact booked), an end in a cell kept.
+A chord that meets a fourth plane, or whose walk crosses more than $2(N_x+N_y+N_z)+8$ faces
+(summed over the blocks; on a wedge the sector planes have their own bound,
+[Axisymmetry](../../../user/boundaries/symmetry-walls.md#axisymmetry-200)) in one pass, ends the parcel with bc 0 in
+the exit records (at a fourth plane, at the image that plane gives),
 and the step prints ` [WARNING] step <n>: <k> parcel(s) whose end position no cell holds: ended, bc 0 in the exit
 records`. A stage input state that lies outside the step-start cell is looked up by the same walk from the step's
 start, going on past each face between two cells: the cell that holds it, the partner cell of a connected or periodic
-face, the mirror image across a symmetry plane (the gas it sees is that image's, and the force it deposits is
-mirrored), the boundary cell for any other face. Its gas and its deposit are those of that cell (at gas order 2, of
-the dual cell around the state).
+face, the mirror image across a symmetry plane (the walk goes on from its crossing of the plane towards the image;
+the gas it sees is that image's, and the force it deposits is mirrored), the crossing point in the boundary cell for
+any other face. Its gas and its deposit are those of that cell (at gas order 2, of the dual cell around the state).

@@ -23,7 +23,8 @@ contracts on known inputs; the size distributions are tested statistically.
   gas; the exit. The per-parcel physics is gated by [`drag-stokes`](drag.md#drag-stokes).
 - **Result** — 5/5 parcels.
 - **Related** — streams sized at their injection cell's gas (`db-varrho`, `db-varrho-ord2`); the
-  optional keys of this path (`foreign-keys-db`); two sweeps (`repeat-db-injection`).
+  optional keys of this path (`foreign-keys-db`); two sweeps (`repeat-db-injection`); a boundary file with a
+  code without an inlet payload, which this path does not read (`db-code-404`).
 
 <figure>
   --8<-- "docs/vv/images/db-injection.svg"

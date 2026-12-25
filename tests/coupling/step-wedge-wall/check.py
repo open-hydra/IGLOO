@@ -77,10 +77,18 @@ v0 (0.5, 0.4498, 0.022966); a step of 0.01 s carries it 1 mm past the outer face
       lookup state's azimuth (both stages: row 8, W = OMEGA y_c(8)); the end state against the closed form (the stage
       rate of a state past the wall: the mirrored rate of its image, exact by the turn's equivariance; the end turned
       after its own mirror) to 1e-12 m and 1e-12 m/s
+  X3  three mirrors at L's facet with sector planes between, then one more pass (L; LX: L with x = 2 a wall 301), one
+      stage, dt 0.05, the FO marcher: an exit there (x = 2, the inner wall 301): one IMPACT line and one exit record,
+      the code, the face cell (either row on the line between two), the point (1e-12 m; on a sector plane in the frame
+      of the copy recorded), alpha (1e-9 degree), Af and |u_p| (1e-12 relative), the impact velocity (1e-12 of |v|),
+      no 'no cell holds' warning; at a wall wall.tec's one cell hit, g-A and g-ero against M and M E/(Af dt) (1e-12
+      relative); a fourth mirror: one record bc 0 at its image (1e-12 m), warning count 1; kept after three: the end
+      state
 Usage: check.py <stepdrive>"""
 import filecmp
 import math
 import os
+import shutil
 import subprocess
 import sys
 
@@ -664,9 +672,10 @@ class FDeck(object):
         return i, j
 
 
-def march(dk, a, e, va, ve, maxm):
+def march(dk, a, e, va, ve, maxm, four=False):
     """Face order from a (in the sector) to e: ('in', x, v, turns, ops) | ('exit', code, face, point, vimp, alpha,
-    |v_e|, turns) | ('bound',). ops: the lookup's frame changes in order, ('T', angle) or ('M', n)."""
+    |v_e|, turns) | ('bound',). ops: the lookup's frame changes in order, ('T', angle) or ('M', n). four: a mirror past
+    maxm gives ('lost', the image it takes) instead of ('bound',)."""
     a, e, va, ve = list(a), list(e), list(va), list(ve)
     last, nm, turns, ops = None, 0, 0, []
     for _ in range(10000):
@@ -700,7 +709,7 @@ def march(dk, a, e, va, ve, maxm):
         if code == 300:
             nm += 1
             if nm > maxm:
-                return ("bound",)
+                return ("lost", [e[i] - 2.0 * (dot3(n, e) - c) * n[i] for i in range(3)]) if four else ("bound",)
             e = [e[i] - 2.0 * (dot3(n, e) - c) * n[i] for i in range(3)]
             ve = [ve[i] - 2.0 * dot3(n, ve) * n[i] for i in range(3)]
             va = [vq[i] - 2.0 * dot3(n, vq) * n[i] for i in range(3)]
@@ -729,7 +738,7 @@ def fo_rate(dk, x0, x, v):
     return r
 
 
-def fo_step(dk, x0, v0, dt, p):
+def fo_step(dk, x0, v0, dt, p, four=False):
     """p stages from (x0, v0), each rate at the previous stage's state; the relocation of the last one."""
     x, v = list(x0), list(v0)
     for c in wt.RKC[p]:
@@ -738,7 +747,7 @@ def fo_step(dk, x0, v0, dt, p):
             return ("bound",)
         x, v = ([x0[i] + c * (x[i] - x0[i] + dt * v[i]) for i in range(3)],
                 [v0[i] + c * (v[i] - v0[i] + dt * r[i]) for i in range(3)])
-    return march(dk, x0, x, v0, v, 3)
+    return march(dk, x0, x, v0, v, 3, four)
 
 
 R0L_, DRL_ = 0.19, 0.1
@@ -869,6 +878,177 @@ for name, dname, p, dtf, nf, x0, v0 in FO:
     judge_impact("FO " + name, log, vq)
     exit_record("FO " + name, dd, code, q, al, sp)
 print("  FO: %d of %d legs ran" % (nfo, len(FO)))
+
+# X3: three mirrors at the facet with sector planes between, then the face the walk meets; deck L, one stage, dt 0.05;
+# LX: L with x = 2 a wall 301 too. E5 an exit through x = 2 (a: inside the step; E5 itself: a start on the facet; b: a
+# start on a sector plane; c: the crossing on the line between rows 7 and 8; d: on a sector plane, compared in the
+# frame of the copy recorded); E6 a wall (a: x = 2; b: the inner wall 301; c: x = 2 between two rows); E7 a fourth
+# mirror (c: an exit after it); K3w kept after three
+LXDECK = os.path.join(OUT, "deck-LX")
+if os.path.isdir(LDECK) and not os.path.isdir(LXDECK):
+    shutil.copytree(LDECK, LXDECK, symlinks=True)
+    os.remove(os.path.join(LXDECK, "bc.txt"))
+    shutil.copy(os.path.join(LDECK, "bc.txt"), os.path.join(LXDECK, "bc.txt"))
+    if wt.retag(LXDECK, 2, 400, 301) != NRL:
+        fails.append("X3: the LX deck's face 2 not retagged 301 in %d records" % NRL)
+DECKS["LX"] = FDeck(LXDECK, DECKS["L"].xs, DECKS["L"].rs, {1: 400, 2: 301, 3: 301, 4: 300}, DECKS["L"].gas, wt.TAU)
+X3 = (
+    ("E5", "L", "exit", [1.9758914583979283, 0.9899623038335295, -0.0005023780013522826],
+     [0.5075482442541395, 0.08727511480710173, 3.709649956736938]),
+    ("E5a", "L", "exit", [1.922695, 0.9875, 0.0029], [1.65, -0.16, 7.27]),
+    ("E5b", "L", "exit", [1.923736, 0.9875623952181756, 0.008618326458194098], [1.65, -0.16, 7.27]),
+    ("E5c", "L", "exit", [1.924617894566062, 0.9332, -0.005], [1.64, 16.53, -46.55]),
+    ("E5d", "L", "exit", [1.924256738646013, 0.9875, 0.0029], [1.65, -0.16, 7.27]),
+    ("E6a", "LX", "exit", [1.922695, 0.9875, 0.0029], [1.65, -0.16, 7.27]),
+    ("E6b", "L", "exit", [0.7043, 0.9335, 0.00197], [1.73, 110.34, 25.823]),
+    ("E6c", "LX", "exit", [1.924617894566062, 0.9332, -0.005], [1.64, 16.53, -46.55]),
+    ("E7a", "L", "lost", [0.857, 0.9875, 0.0029], [1.65, -0.16, 12.5]),
+    ("E7b", "L", "lost", [0.82, 0.9401, 0.0027], [0.573, 20.71, 55.44]),
+    ("E7c", "L", "lost", [1.91932, 0.9875, 0.0029], [1.65, -0.16, 12.5]),
+    ("K3w", "L", "in", [0.857, 0.9875, 0.0029], [1.65, -0.16, 7.27]),
+)
+
+
+def x3_cells(dk, f, q):
+    """The face cells (1, f, m, 1) that hold the face point q (base sector frame): two on the line between two."""
+    edges = dk.ys if f in (1, 2) else dk.xs
+    u = q[1] if f in (1, 2) else q[0]
+    m = max([k for k in range(len(edges) - 1) if k == 0 or u >= edges[k]]) + 1
+    ms = {m}
+    for k in (m - 1, m):
+        if 0 < k < len(edges) - 1 and abs(u - edges[k]) <= 1.0e-12:
+            ms |= {k, k + 1}
+    return [(1, f, mm, 1) for mm in sorted(ms)]
+
+
+def x3_area(dk, f, m):
+    """The area of face cell m of face f: x faces a trapezoid between two rows, the facets a rectangle."""
+    if f in (1, 2):
+        return (dk.rs[m] ** 2 - dk.rs[m - 1] ** 2) * math.sin(D) / 2.0
+    return (dk.xs[m] - dk.xs[m - 1]) * 2.0 * (dk.rs[0] if f == 3 else dk.rs[-1]) * SD
+
+
+def centroids(z):
+    """Per cell of a wall zone (i fastest) the mean of its corner nodes."""
+    I, J, K = z["I"], z["J"], z["K"]
+    out = []
+    for k in range(max(K - 1, 1)):
+        for j in range(max(J - 1, 1)):
+            for i in range(max(I - 1, 1)):
+                ns = [(i + a) + I * ((j + b) + J * (k + c)) for a in ((0, 1) if I > 1 else (0,))
+                      for b in ((0, 1) if J > 1 else (0,)) for c in ((0, 1) if K > 1 else (0,))]
+                out.append([sum(z["nodes"][w][n] for n in ns) / len(ns) for w in ("x", "y", "z")])
+    return out
+
+
+MP = math.pi / 6.0 * wt.RHO_P * wt.D_P ** 3
+for name, dname, want, x0, v0 in X3:
+    dk = DECKS[dname]
+    res = fo_step(dk, x0, v0, 0.05, 1, four=True)
+    if res[0] != want:
+        fails.append("X3 %s: the closed form gives %r, the leg was designed for %s" % (name, res[:2], want))
+        continue
+    tag = "x3-" + name
+    dd = wt.write_leg(os.path.join(OUT, tag), "after three mirrors, leg %s" % name, [(x0, v0, 1.0)], deck=dk.path,
+                      order=1)
+    if dname == "LX" or name == "E6b":
+        with open(os.path.join(dd, "input.ini"), "a") as fh:
+            fh.write(ERO)
+    rc, out, err, log = wt.leg(drv, dd, ["impact", 1, 0.05, 1, "OUTPUT/end.bin"], tag, threads=1, fails=fails)
+    if rc != 0:
+        continue
+    ws = [ln.split() for ln in out.splitlines() if "parcel(s) whose end position no cell holds" in ln]
+    lost = 0 if not ws else (int(ws[0][3]) if len(ws) == 1 and ws[0][:3] == ["[WARNING]", "step", "1:"] else -1)
+    try:
+        ex = it.rows(os.path.join(dd, "OUTPUT", "outloc-A.bin"))
+    except (OSError, ValueError, IndexError, KeyError) as exc:
+        fails.append("X3 %s: OUTPUT/outloc-A.bin unreadable: %s" % (name, exc))
+        continue
+    imp = impacts(log)
+    npar = len([ln for ln in log if ln.startswith("PARCEL")])
+    if want == "lost":
+        dx = max(abs(ex[0][k] - q) for k, q in zip(("X", "Y", "Z"), res[1])) if len(ex) == 1 else float("inf")
+        print("  X3 %s: lost at a fourth mirror, warning count %d, %d exit record(s) %r, the image %.1e m off" % (
+            name, lost, len(ex), [r.get("bc") for r in ex], dx))
+        if lost != 1:
+            fails.append("X3 %s: the loss count %d, expected 1" % (name, lost))
+        if len(ex) != 1 or ex[0].get("bc") != 0 or imp or npar:
+            fails.append("X3 %s: %d exit record(s) %r, %d IMPACT and %d PARCEL line(s), expected one record bc 0" % (
+                name, len(ex), [r.get("bc") for r in ex], len(imp), npar))
+        elif not dx <= TOL:
+            fails.append("X3 %s: the record at %r, the image after the fourth mirror %r (%.3e m)" % (
+                name, [ex[0][k] for k in ("X", "Y", "Z")], res[1], dx))
+        continue
+    if lost != 0:
+        fails.append("X3 %s: the loss count %d, expected 0" % (name, lost))
+    if want == "in":
+        print("  X3 %s: kept after three mirrors, %d sector plane(s) crossed" % (name, res[3]))
+        judge_end("X3 " + name, log, res[1], res[2])
+        continue
+    _, code, f, q, vq, al, sp, nt = res
+    cand = x3_cells(dk, f, q)
+    vm = math.sqrt(dot3(vq, vq))
+    if name == "E5d" and len(ex) == 1 and (ex[0]["Z"] < 0.0) != (q[2] < 0.0):
+        tq = D if q[2] < 0.0 else -D                   # on a sector plane: the other sector's copy
+        q, vq = wt.rot(q, tq), wt.rot(vq, tq)
+    if len(ex) != 1 or ex[0].get("bc") != code:
+        fails.append("X3 %s: %d exit record(s) %r, expected one through %d" % (name, len(ex), [r.get("bc") for r in ex],
+                                                                            code))
+    cell = tuple(imp[0][1]) if len(imp) == 1 else None
+    if len(ex) == 1:
+        r = ex[0]
+        afr = [x3_area(dk, f, c[2]) for c in cand]
+        af = afr[cand.index(cell)] if cell in cand else min(afr, key=lambda a: abs(r["Af"] - a))
+        dx = max(abs(r[k] - c) for k, c in zip(("X", "Y", "Z"), q))
+        da, dA, du = abs(r["alpha"] - al), min(abs(r["Af"] - a) / a for a in afr), abs(r["|u_p|"] - sp) / sp
+        print("  X3 %s (deck %s): the record bc %d after %d sector plane(s), point %.1e m, alpha %.9f (%.1e degree), "
+              "Af %.1e, |u_p| %.1e off the closed form" % (name, dname, r["bc"], nt, dx, r["alpha"], da, dA, du))
+        if not dx <= TOL:
+            fails.append("X3 %s: the exit point %r, the closed form %r (%.3e m)" % (
+                name, [r[k] for k in ("X", "Y", "Z")], q, dx))
+        if not da <= 1e-9:
+            fails.append("X3 %s: alpha %r, the closed form %r degree" % (name, r["alpha"], al))
+        if not abs(r["Af"] - af) <= TOL * af:
+            fails.append("X3 %s: Af %r, the closed form %r (the cell booked %r)" % (name, r["Af"], af, cell))
+        if not du <= TOL:
+            fails.append("X3 %s: |u_p| %r, the closed form %r" % (name, r["|u_p|"], sp))
+    if len(imp) != 1 or imp[0][0] != code or cell not in cand:
+        fails.append("X3 %s: IMPACT line(s) %r, expected one through %d in %r" % (name, [w[:2] for w in imp], code,
+                                                                                cand))
+    if len(imp) == 1:
+        dv = max(abs(a - b) for a, b in zip(imp[0][3], vq)) / vm
+        print("  X3 %s: IMPACT %d cell %r, its velocity %.1e of |v| off the closed form" % (name, imp[0][0], cell, dv))
+        if not dv <= TOL:
+            fails.append("X3 %s: the impact velocity %r, the closed form %r" % (name, imp[0][3], vq))
+    if code != 301:
+        continue
+    nrm = dk.faces()[f][0]
+    E = ta.erosion_ratio("Oka", vm, math.asin(min(1.0, abs(dot3(vq, nrm)) / vm)), wt.D_P, OKA, None, 1800.0)
+    try:
+        zones = walltec.read(os.path.join(dd, "OUTPUT", "wall.tec"))["zones"]
+    except (OSError, ValueError, IndexError, KeyError) as exc:
+        fails.append("X3 %s: wall.tec unreadable: %s" % (name, exc))
+        continue
+    hits = []
+    for z in zones:
+        for c, ctr in enumerate(centroids(z)):
+            if z["cells"]["g-A"][c] != 0.0 or z["cells"]["g-ero"][c] != 0.0:
+                fz = int(z["title"].split("F")[1])
+                hits.append((x3_cells(dk, fz, ctr)[0], z["cells"]["g-A"][c], z["cells"]["g-ero"][c]))
+    book = cell if cell in cand else (hits[0][0] if len(hits) == 1 and hits[0][0] in cand else cand[0])
+    ab = x3_area(dk, f, book[2])
+    gA, gE = MP / (ab * 0.05), MP * E / (ab * 0.05)
+    if len(hits) != 1 or hits[0][0] != book:
+        fails.append("X3 %s: wall.tec cells hit %r, expected %r alone (g-A %r, g-ero %r)" % (
+            name, [h[0] for h in hits], book, gA, gE))
+        continue
+    eA, eE = abs(hits[0][1] - gA) / gA, abs(hits[0][2] - gE) / gE
+    print("  X3 %s: wall.tec cell %r: g-A %.1e and g-ero %.1e off M and M E (E %.12e)" % (name, book, eA, eE, E))
+    if not eA <= TOL:
+        fails.append("X3 %s: wall.tec cell %r g-A %r, expected %r" % (name, book, hits[0][1], gA))
+    if not eE <= TOL:
+        fails.append("X3 %s: wall.tec cell %r g-ero %r, expected %r" % (name, book, hits[0][2], gE))
+print("  X3: %d legs" % len(X3))
 
 if fails:
     for f in fails:

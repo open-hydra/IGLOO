@@ -981,7 +981,7 @@ contains
   !  step-start cell c0 to xs followed through the faces in order. Past a connection (101, 103) or a periodic face (201)
   !  its place in the partner cell, or on a wedge, the state past a k-plane, the ray on in the partner cell from the
   !  crossing; past a symmetry plane (300, a 200 that is not a wedge face) its mirror image, the plane's normal in
-  !  nrm(:, r), the ray on from the plane's centre (on a wedge from the crossing); past a wedge face target, velocity and
+  !  nrm(:, r), the ray on from the crossing towards the image; past a wedge face target, velocity and
   !  ray turned by the sector, the ray on from the turned crossing (rot(r) the turns between two mirrors, merged, nrm 0);
   !  past any other face, a plane after MAX_ROUNDS - 1 mirrors, a wedge face after wedgeTurnCap turns, or a connection
   !  after MAX_PASSES passes, the crossing point in the boundary cell. Changes nothing.
@@ -1113,12 +1113,8 @@ contains
           nrm(:, nMir) = nn
           xl = xl - 2._R8*dot_product(xl - bc%center, nn)*nn
           vl = vl - 2._R8*dot_product(vl, nn)*nn
-          if (axisym) then
-            org = merge(ipt, bc%center, hit)
-            if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
-          else
-            org = bc%center
-          endif
+          org = merge(ipt, bc%center, hit)
+          if (norm2(xl - org) > minDist) org = org + minDist*(xl - org)/norm2(xl - org)
         endif
       case default
         xl = merge(ipt, bc%center, hit)
@@ -1145,15 +1141,16 @@ contains
   !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
   !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state (the
   !  step's chord then goes on from the plane, mirrored: mirrorChord); on a wedge the chord followed through the faces in
-  !  order, turned by the sector at each wedge face (updateCell). An exit writes the record and frees the slot, an exit
-  !  through a wall cell gives hit and dep ([IGLOO-Erosion], wallHit); a parcel no cell holds adds 1 to nLost.
+  !  order, turned by the sector at each wedge face (updateCell); after MAX_ROUNDS mirrors one more pass, whose mirror
+  !  is a loss. An exit writes the record and frees the slot, an exit through a wall cell gives hit and dep
+  !  ([IGLOO-Erosion], wallHit); a parcel no cell holds adds 1 to nLost.
   subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost, hit, dep)
     use IGLOO_particles,             only: obj_particle, outOfSector
     use IGLOO_data_block,            only: obj_block
     use IGLOO_variables,             only: mesh2D, axisym, axisDir
     use IGLOO_VectorModule,          only: rotateVector
-    use IGLOO_bcBox,                 only: axisymFold
-    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+    use IGLOO_bcBox,                 only: axisymFold, minDist
+    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell, reachTol, cellSpan
     use IGLOO_Mod_Population,        only: primFromCons
     use IGLOO_records,               only: recList, rec_push, rec_emit, STR_EXIT, L_EXIT_T
     use IGLOO_Lib_Erosion,           only: erosionOn
@@ -1179,9 +1176,9 @@ contains
     resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
     if (outOfSector(part%stateVar(1:3))) resolved = .false.
     anyRefl = .false.; nRefl = 0; tAll = 0._R8
-    !> each pass ends in a mirror (MAX_ROUNDS at most), an exit or the end, the wedge faces between met in order
+    !> each pass ends in a mirror, an exit or a cell; a pass after MAX_ROUNDS mirrors, its mirror a loss
     do round = 1, MAX_ROUNDS + 1
-      if (resolved .or. (nRefl == MAX_ROUNDS .and. .not. axisym)) exit
+      if (resolved) exit
       a = part%oldstate(1:6); e = part%stateVar(1:6)
       call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true., plane=pl, shift=sh, turned=tt)
       tAll = tAll + tt
@@ -1194,8 +1191,8 @@ contains
         a(1:3) = a(1:3) + sh; e(1:3) = e(1:3) + sh
       endif
       if (part%gone .or. .not. refl) then
-        !> on a wedge a fourth pass walks the turns left after MAX_ROUNDS mirrors; an exit there is a fourth boundary face
-        resolved = .not. (part%gone .and. nRefl == MAX_ROUNDS)
+        !> an exit or a cell, after MAX_ROUNDS mirrors too
+        resolved = .true.
         exit
       endif
       nRefl = nRefl + 1
@@ -1211,7 +1208,9 @@ contains
         resolved = part%findParticle(geoblock)
       endif
       if (.not. resolved) then
-        call mirrorChord(part, a, e, pl, geoblock(b)%center(:, part%i(2), part%i(3), part%i(4)))
+        !> tol: the cell's band, at least the set-back minDist plus an allowance for the rounding of the start's distance d
+        call mirrorChord(part, a, e, pl, geoblock(b)%center(:, part%i(2), part%i(3), part%i(4)), &
+                         max(reachTol(cellSpan(vert), maxval(abs(vert))), minDist + 64._R8*epsilon(1._R8)*maxval(abs(vert))))
         part%iold = part%i
       endif
     enddo
@@ -1226,8 +1225,7 @@ contains
         if (.not. isPointInsideCell(part%stateVar(1:3), vert, mesh2D)) resolved = part%findParticle(geoblock)
       endif
     endif
-    !> no cell holds the end state (a corner past MAX_ROUNDS mirrors, a chord past wedgeTurnCap wedge faces, a lost
-    !  locator): the parcel ends
+    !> a mirror past MAX_ROUNDS, a chord past wedgeTurnCap wedge faces or a lost locator: the parcel ends lost
     if (.not. resolved .or. part%lost) then
       part%gone = .true.; part%exitCode = 0
       nLost = nLost + 1
@@ -1252,18 +1250,24 @@ contains
 
   !> The step's chord after a mirror whose image no cell holds: from its crossing of the plane, set back minDist inside,
   !  with the velocity interpolated there along the chord (a to e, as at a wall) and mirrored, so a later crossing
-  !  is the mirrored chord's; without a crossing on the chord, from the cell centre with the start velocity mirrored.
-  subroutine mirrorChord(part, a, e, pl, centre)
+  !  is the mirrored chord's (a start past the plane within tol, the cell's containment band or a set-back past another
+  !  plane, is a crossing at the start); without a crossing on the chord, from the cell centre with the start velocity
+  !  mirrored.
+  subroutine mirrorChord(part, a, e, pl, centre, tol)
     use IGLOO_particles, only: obj_particle
     use IGLOO_bcBox,     only: minDist
     type(obj_particle), intent(inout) :: part
-    real(R8),           intent(in)    :: a(6), e(6), pl(6), centre(3)
-    real(R8) :: den, s, n(3), vr(3)
+    real(R8),           intent(in)    :: a(6), e(6), pl(6), centre(3), tol
+    real(R8) :: den, s, d, n(3), vr(3)
 
     n = pl(4:6)
     den = dot_product(e(1:3) - a(1:3), n)
-    s = -1._R8
-    if (norm2(n) > 0._R8 .and. den /= 0._R8) s = dot_product(pl(1:3) - a(1:3), n)/den
+    s = -1._R8; d = huge(1._R8)
+    if (norm2(n) > 0._R8 .and. den /= 0._R8) then
+      d = dot_product(pl(1:3) - a(1:3), n)
+      s = d/den
+    endif
+    if (s < 0._R8 .and. abs(d) <= tol) s = 0._R8
     if (s >= 0._R8 .and. s <= 1._R8) then
       vr = a(4:6) + s*(e(4:6) - a(4:6))
       part%oldstate(1:3) = a(1:3) + s*(e(1:3) - a(1:3)) - sign(minDist, den)*n
