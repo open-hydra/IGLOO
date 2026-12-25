@@ -162,7 +162,8 @@ freeze (models 6, 7) or carry a second material (model 8).
 the centre of the cell with velocity `u`, temperature `T` and diameter `d`. Births go to a **born-only** material:
 a line of the phase file with no injection groups. Such a line also holds the burnout residues of a drop that
 carries it ([The burnout residue](../theory/physics/combustion/residue.md)); births come after the residues
-(their IDs follow), and are integrated after every injected material.
+(their IDs follow), and are integrated after every injected material. The steady sweep (`solve`) takes the births: in a
+time-accurate run the call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no birth`).
 
 ---
 
@@ -189,8 +190,8 @@ model can lose droplets this way, since a removal changes no droplet's state. Re
 
 ## Refusals
 
-Every setter returns `why`: empty when accepted, otherwise the reason in plain words, and nothing changes. For
-instance:
+Every setter returns `why`: empty when accepted, otherwise the reason in plain words, and nothing changes (but
+`add_birth_rate` in a time-accurate run, which stops). For instance:
 
 | Call | Refused when |
 | :--- | :--- |
@@ -385,8 +386,9 @@ can take`), one longer than the offer by more than $10^{-12}$ of it (`the step i
 (next_step)`) and one that is not a positive finite number; an offer is void once its step has begun.
 `Shared_Step_Begin` stops on a step `give_step` has not accepted, on a stage count other than the one `next_step`
 was offered for, on a previous step not ended and on a run with an offer through `add_absorption_rate` or
-`add_removal_rate` (the exchange channels of a steady run); the stages must come in order and `Shared_Step_Events`
-once, after the last, and a stage, the events or the end of a step not begun stop. The offer stops on a parcel's cell
+`add_removal_rate` (the exchange channels of a steady run; `add_birth_rate` stops at the call); the stages must
+come in order and `Shared_Step_Events` once, after the last, and a stage, the events or the end of a step not begun
+stop. The offer stops on a parcel's cell
 whose gas is not finite or not above 0 K and, under a drag law that depends on the Mach number (Carlson-Hoglund,
 Henderson, Crowe, Hermsen), on a parcel whose slip Mach number exceeds 10, the end of the drag factor's table
 (`IGLOO: time-accurate offer: a parcel's slip Mach number ... exceeds 10.0, the end of the step bound's drag factor

@@ -21,6 +21,9 @@
 !    offer <n> [<ghost>]                       the offer's records and give_step's answers; with <ghost>, every
 !                                              value of the gas ghost ring (gas order 2) set to it after setup
 !    begin <n>                                 Shared_Step_Begin without a step give_step accepted (stops)
+!    birth                                     add_birth_rate of material 2 (a 0-group line) in cell (10, 3, 3)
+!                                              (stops); if it returns, BIRTH |why|, one 1-stage step, then LIVE
+!                                              <parcels of material 2> <births queued>
 !    seq <call>                                one step of 1 stage, then <call> (stage, events or end) without
 !                                              Shared_Step_Begin (stops)
 !    stages                                    next_step(3), give_step of the offer, Shared_Step_Begin(1) (stops)
@@ -69,7 +72,7 @@ program stepdrive
   use IGLOO_Mod_Step,     only: time_accurate, next_step, give_step, Shared_Step_Begin, Shared_Step_Stage, &
                                 Shared_Step_Events, Shared_Step_End, write_population, read_population, &
                                 relaxation_time, parcel_totals, set_time, run_time, drag_factor, injected_totals
-  use IGLOO_Mod_Exchange, only: gas_rate
+  use IGLOO_Mod_Exchange, only: gas_rate, add_birth_rate
   use IGLOO_variables,    only: axisym
   implicit none
   type(obj_IGLOO) :: igloo
@@ -88,6 +91,7 @@ program stepdrive
   case ('vary');  call run_run()
   case ('offer'); call run_offer()
   case ('begin'); call run_begin()
+  case ('birth'); call run_birth()
   case ('seq');   call run_seq()
   case ('stages'); call run_stages()
   case ('gas');   call run_gas()
@@ -101,7 +105,7 @@ program stepdrive
   case ('readstate'); call run_readstate()
   case default
     write(*,'(a)') ' usage: stepdrive pop|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|clockref|out|' // &
-                   'midout|midrates|factor|reread|readstate ...'
+                   'midout|midrates|factor|reread|readstate|birth ...'
     error stop 1
   end select
   close(lg)
@@ -572,6 +576,22 @@ contains
     write(lg, '(a,es24.16e3)') 'OFFERED ', off
     call Shared_Step_Begin(igloo, n)
   end subroutine run_begin
+
+
+  subroutine run_birth()
+    character(len=:), allocatable :: why
+    real(R8) :: off
+    call igloo%setup()
+    call add_birth_rate(igloo, 2, 1, 10, 3, 3, 1.e-6_R8, [1._R8, 0._R8, 0._R8], 600._R8, 1.e-5_R8, why)
+    write(lg, '(a)') 'BIRTH |'//why//'|'
+    off = next_step(igloo, 1)
+    call give_step(igloo, min(off, 1.e-4_R8), why)
+    call Shared_Step_Begin(igloo, 1)
+    call Shared_Step_Stage(igloo, 1)
+    call Shared_Step_Events(igloo)
+    call Shared_Step_End(igloo)
+    write(lg, '(a,i0,1x,i0)') 'LIVE ', igloo%material(2)%group(1)%nactive, igloo%material(2)%births%n
+  end subroutine run_birth
 
 
   subroutine run_seq()

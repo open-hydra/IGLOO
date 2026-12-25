@@ -39,6 +39,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The cross-rank census of the breakup children (one collective per breakup pass).
 
+### Fixed
+
+- `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so
+  no parcel was ever born. The call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no
+  birth`).
+- A steady run that pins parcels at its faces, on a boundary file with a code that carries no inlet payload (404-410,
+  412, 414-420, 501, 502), crashed at set-up: the pinning read inlet columns those cells do not have. The set-up
+  stops, the code, block and face named (`IGLOO: a steady run injects through codes 401-403, 411 and 413 only: ...`).
+- The stage lookup of a time-accurate step past a symmetry plane, off an axisymmetric wedge, went on from the centre
+  of the plane's face cell, not from its crossing: past the plane the ray towards the mirrored stage state could meet
+  another face than the stage's path does, and take its gas in another cell or at another crossing point. It goes on
+  from the crossing, as on a wedge.
+- A time-accurate step whose chord met an exit after three symmetry-plane mirrors ended the parcel lost: bc 0 in the
+  exit record, counted in the step's warning, no wall impact booked. The exit is now recorded as that exit: its code,
+  crossing point, angle and face area in the exit record, the wall's eroded and impact mass booked; the exit file counts
+  the parcel under its outlet's code and the step's warning no longer counts it lost. Off an axisymmetric wedge the walk
+  now goes on after the third mirror too, so a parcel whose chord then ends in a cell (past a periodic face) is kept,
+  where it was lost. A fourth mirror still ends the parcel with bc 0; off a wedge its exit record now holds the position
+  after that mirror, not after the third.
+- A time-accurate step whose chord, after a mirror whose image no cell held (an exit or another plane met in the same
+  step), had to go on from a point past a symmetry plane (on the side the chord moves to) went on from the centre of the
+  plane's face cell: the exit it then met was recorded at a point off the folded trajectory's crossing, and the wall's
+  impact booked there, with no warning. Such a point is a start computed on a plane not normal to an axis (past it by
+  its rounding), a start past the plane within the containment band in which its cell holds a point, the restart 1e-12 m
+  inside the first of two planes that meet at less than a right angle (it lies past the second), and the restart 1e-12 m
+  inside a plane that the walk meets again at once (a chord aimed at the line where the plane meets an exit face). On
+  cells with plane faces the chord now goes on from that point when it lies past the plane by at most the larger of the
+  cell's containment band and that 1e-12 m.
+
 ## [2.3.0] - 2026-12-24
 
 ### Added

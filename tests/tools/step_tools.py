@@ -144,6 +144,38 @@ def stage_gas_leg(blocks, p, dt, ns, x0, v0, T0, d, n, frozen=False):
     return U[0:3], v, (U[6] / M - 0.5 * sum(q * q for q in v)) / CP
 
 
+def set_gas_u(deck, nx, ny, nz, u0, u):
+    """The gas velocity along x of every cell (i, j, k) (0-based) of a one-block make_box_case.py deck set to u(i, j, k)
+    in its solfile.tec (each value u0 before: the generator's --ug)."""
+    p = os.path.join(deck, "solfile.tec")
+    L = open(p).read().split("\n")
+    z0 = next(i for i, ln in enumerate(L) if ln.lstrip().startswith("Zone"))
+    N = (nx + 1) * (ny + 1) * (nz + 1)
+    c0 = z0 + 2 + 3 * N + nx * ny * nz          # the U block: the second cell-centred variable
+    for k in range(nz):
+        for j in range(ny):
+            for i in range(nx):
+                c = c0 + i + nx * (j + ny * k)
+                assert abs(float(L[c]) - u0) < 1e-12, L[c]
+                L[c] = "  %.15E" % u(i, j, k)
+    open(p, "w").write("\n".join(L))
+
+
+def recode_face(deck, face, old, new):
+    """The records of a face of a make_box_case.py deck's bc.txt (b f m n 1 code) of code old rewritten new; their
+    count."""
+    p = os.path.join(deck, "bc.txt")
+    rows = open(p).read().split("\n")
+    n = 0
+    for i, r in enumerate(rows):
+        w = r.split()
+        if len(w) == 6 and w[0] == "1" and w[1] == str(face) and w[5] == str(old):
+            rows[i] = r[:r.rindex(str(old))] + str(new)
+            n += 1
+    open(p, "w").write("\n".join(rows))
+    return n
+
+
 def run(drv, args, tag, threads=None, expect_rc=0, fails=None):
     """Run the driver in the case directory; keep its stdout, stderr and step log as OUTPUT/<tag>.{out,err,log}."""
     env = dict(os.environ)

@@ -7,15 +7,19 @@ module IGLOO_Mod_Inject
 
 contains
 
-  !> Cells of codes 401-403, 411, 413 (nIn); the first code 404-410, 412, 414-420, 501-502 met (bad, 0: none).
-  subroutine inletCensus(geoblock, nIn, bad)
+  !> Cells of codes 401-403, 411, 413 (nIn); the first code 404-410, 412, 414-420, 501-502 met (bad, 0: none), its
+  !  block and face (badB, badF).
+  subroutine inletCensus(geoblock, nIn, bad, badB, badF)
     use IGLOO_data_block, only: obj_block
     type(obj_block), intent(in)  :: geoblock(:)
     integer,         intent(out) :: nIn, bad
+    integer, optional, intent(out) :: badB, badF
     integer :: b, f, m, n
 
     nIn = 0
     bad = 0
+    if (present(badB)) badB = 0
+    if (present(badF)) badF = 0
     do b = 1, size(geoblock)
       do f = 1, 6
         do n = 1, geoblock(b)%face(f)%Nn
@@ -24,7 +28,11 @@ contains
             case (401:403, 411, 413)
               nIn = nIn + 1
             case (404:410, 412, 414:420, 501:502)
-              if (bad == 0) bad = geoblock(b)%face(f)%cell(m, n)%bcdef
+              if (bad == 0) then
+                bad = geoblock(b)%face(f)%cell(m, n)%bcdef
+                if (present(badB)) badB = b
+                if (present(badF)) badF = f
+              endif
             end select
           enddo
         enddo
