@@ -18,7 +18,7 @@
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
 #                       restart,out-tag,out-midstep,exit-binary,snapshot,wall,wall-restart}, step-inj-{sites,refuse,
-#                       train,offer,ownborn,rotation,threads,codes,restart,v3,wedge},
+#                       train,offer,ownborn,rotation,threads,codes,ids,restart,v3,wedge},
 #                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 determinism
 #                       + 1 time-accurate refusal
@@ -177,6 +177,12 @@ endforeach()
 set_tests_properties(test_properties_reader-boiling-pressure PROPERTIES
     FAIL_REGULAR_EXPRESSION "\\[material 2\\] boiling-temperature")
 igloo_unit_test(test_rng_stream         infrastructure/rng_stream         "unit;infrastructure;rng")
+# a parcel ID through text and binary rows (J(w): an int64 carried as its bits), 2**60 + 1 exact
+igloo_unit_test(test_id_rows            infrastructure/id_rows            "unit;infrastructure;output")
+igloo_unit_test(test_child_ids          infrastructure/child_ids          "unit;infrastructure;breakup")
+# a breakup child's scatter-marker phase from the hash of its ID: 25 generation-2 first children, 1000 generation-4 IDs
+# above 2**53 and 1000 siblings, each set distinct and centred on 1/2 within four standard deviations
+igloo_unit_test(test_scatter_phase      infrastructure/scatter_phase      "unit;infrastructure;breakup")
 # Injection size distributions through the production sampleDiameter: the knots of a size-distribution
 # file (radius, mass fraction; histogram reading), one load per token, the INPUT/ fallback, a one-row
 # Dirac that draws nothing, and Kolmogorov-Smirnov + Anderson-Darling of 1e5 draws against the
@@ -1092,6 +1098,7 @@ igloo_step_case(step-inj-threads coupling/step-inj-threads "e2e;coupling;time-ac
 igloo_step_case(step-inj-restart coupling/step-inj-restart "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-v3      coupling/step-inj-v3      "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-codes   coupling/step-inj-codes   "e2e;coupling;time-accurate;injection")
+igloo_step_case(step-inj-ids     coupling/step-inj-ids     "e2e;coupling;time-accurate;injection")
 igloo_step_case(step-inj-wedge   coupling/step-inj-wedge   "e2e;coupling;time-accurate;injection;axisym")
 # chordAhead, the chord of the release rule's residence time, against closed forms (box, sheared cell, one layer)
 igloo_unit_test(test_chord_ahead coupling/chord-ahead "unit;coupling;injection")
@@ -1277,6 +1284,17 @@ igloo_e2e_case(khrt-stress breakup/khrt-stress "e2e;breakup;khrt;stress")
 # threads-khrt-stress: khrt-stress at 1, 2 and 5 threads -- 25 parents and their 701 children, two parcel loops with
 # an ordered window each, and a 5 MB scatter file.
 igloo_threads_case(threads-khrt-stress breakup/khrt-stress "e2e;breakup;khrt;omp")
+# khrt-deep: breakup children that shed children, to the fourth generation (which sheds nothing); a box deck built
+# at test time, 25 pinned parcels (18 radii that break up, 7 that do not); every child's ID by the rule, an ID above
+# 99999999 in full in every particle file; probe-ids of 64-bit IDs; the depth cap on a second deck (B1 = 1) whose
+# fourth generation would shed. mpi-khrt-deep: the deck on one rank and on 4, the particle files byte for byte.
+add_test(NAME khrt-deep
+    COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep/check.py $<TARGET_FILE:IGLOO>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep")
+set_tests_properties(khrt-deep PROPERTIES
+    LABELS "e2e;breakup;khrt"
+    ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+    TIMEOUT 900)
 # khrt-e2e-euler: the khrt-e2e case (model 3) with the Eulerian output on (out-file ALL, mollify off, out-time):
 # its oracles, no parcel lost to a solver failure or a non-finite state, and the Eulerian mass = sum over
 # exits of flow x time. RED while a breakup child enters without its state count (241 children lost at
@@ -2128,6 +2146,15 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     set_tests_properties(mpi-consistency-two-mat PROPERTIES
         LABELS "e2e;mpi;infrastructure;consistency"
         ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    # khrt-deep on one rank and on 4 (its own check.py, OUTPUT/mpi/): the 4-rank run's particle files the one-rank run's
+    add_test(NAME mpi-khrt-deep
+        COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep/check.py $<TARGET_FILE:IGLOO> 4
+                           "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep")
+    set_tests_properties(mpi-khrt-deep PROPERTIES
+        LABELS "e2e;mpi;breakup"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
         TIMEOUT 900)
     # the same gate on psd-table's 20 000 parcels, whose diameters every rank draws at pin time from the tabulated
     # law: a per-rank stream would pass the statistical oracle at every rank count and differ from the 1-rank run here

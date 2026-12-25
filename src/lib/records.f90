@@ -5,7 +5,7 @@
 !  and parcel block, and the index is gathered on the root rank for the merge.
 module IGLOO_records
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64, I4 => int32
-  use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI
+  use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI, KJ
   use IGLOO_Mod_Timing, only: tm_window
   use IGLOO_Mod_MPI, only: mpi_size_, mpi_gather_i8, mpi_abort_all, region_fail
   use IGLOO_variables, only: partBin
@@ -13,6 +13,7 @@ module IGLOO_records
   private
   public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
             ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
+  public :: rec_id_layout
 
   !> The streams (one file each per material)
   integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5, STR_INJ = 6
@@ -24,13 +25,13 @@ module IGLOO_records
                                 L_SCAT = 12, L_SCAT_F = 13, L_INJ = 14, L_POP = 15, L_INJ_T = 16
   integer, parameter :: NLAY = 16
   character(len=72) :: LAYFMT(NLAY) = [character(len=72) :: &
-    '(7F12.6,2E13.6E2,I8)', '(7F12.6,2E13.6E2,I8,ES16.8E2)', '(7F12.6,2E13.6E2,I8,F10.6)', &
-    '(7F12.6,2E13.6E2,I8,ES16.8E2,F10.6)', '(7F12.6,2E13.6E2,I8,F12.6)', '(7F12.6,2E13.6E2,I8,ES16.8E2,F12.6)', &
-    '(6F12.6,2E13.6E2,I8,I5,E13.6E2)', '(6F12.6,2E13.6E2,I8,ES16.8E2,I5,E13.6E2)', &
-    '(6F12.6,2E13.6E2,I8,I5,E13.6E2,F10.6)', '(6F12.6,2E13.6E2,I8,ES16.8E2,I5,E13.6E2,F10.6)', &
-    '(I3,7F12.6,2E13.6E2,2ES16.8E2,F10.6,2I10,ES16.8E2,I3)', '(7F12.6,2E13.6E2,I8,E13.6E2)', &
-    '(7F12.6,2E13.6E2,I8,F10.6,E13.6E2)', '(7F12.6,2E13.6E2,2ES16.8E2,I8)', '(7F12.6,2E13.6E2,I8,ES16.8E2)', &
-    '(7F12.6,2E13.6E2,2ES16.8E2,I8,ES16.8E2)']
+    '(7F12.6,2E13.6E2,J8)', '(7F12.6,2E13.6E2,J8,ES16.8E2)', '(7F12.6,2E13.6E2,J8,F10.6)', &
+    '(7F12.6,2E13.6E2,J8,ES16.8E2,F10.6)', '(7F12.6,2E13.6E2,J8,F12.6)', '(7F12.6,2E13.6E2,J8,ES16.8E2,F12.6)', &
+    '(6F12.6,2E13.6E2,J8,I5,E13.6E2)', '(6F12.6,2E13.6E2,J8,ES16.8E2,I5,E13.6E2)', &
+    '(6F12.6,2E13.6E2,J8,I5,E13.6E2,F10.6)', '(6F12.6,2E13.6E2,J8,ES16.8E2,I5,E13.6E2,F10.6)', &
+    '(I3,7F12.6,2E13.6E2,2ES16.8E2,F10.6,2J10,ES16.8E2,I3)', '(7F12.6,2E13.6E2,J8,E13.6E2)', &
+    '(7F12.6,2E13.6E2,J8,F10.6,E13.6E2)', '(7F12.6,2E13.6E2,2ES16.8E2,J8)', '(7F12.6,2E13.6E2,J8,ES16.8E2)', &
+    '(7F12.6,2E13.6E2,2ES16.8E2,J8,ES16.8E2)']
   character, parameter :: LF = achar(10)
   !> The largest block of one parcel and stream [characters], 1 GiB: a default integer indexes it with room to spare
   integer(I8), parameter :: MAXBLK = 1073741824_I8
@@ -72,7 +73,8 @@ module IGLOO_records
     logical :: on = .false.
     integer :: unit = 0
     integer :: first = 1, last = 0, next = 1, group = 0
-    integer, allocatable :: st(:), nb(:), id(:)
+    integer, allocatable :: st(:), nb(:)
+    integer(I8), allocatable :: id(:)
     integer(I8), allocatable :: off(:)
     type(heldBlock), allocatable :: mem(:)
     logical :: spillOpen = .false.
@@ -126,16 +128,23 @@ contains
   !> The trajectory, snapshot and scatter layouts of the material at hand (serial, outside the parcel loops): X Y Z,
   !  U V W (mech), T (thermo), d_p, m_p, ID, then the layout's tail, then nad non-dimensional columns (before the
   !  scatter weight).
-  subroutine rec_row_layout(mech, thermo, nad)
+  subroutine rec_row_layout(mech, thermo, nad, wideId)
     logical, intent(in) :: mech, thermo
     integer, intent(in) :: nad
+    !> a material that sheds children: ID columns J20 (an ID passes 8 digits), J8 otherwise
+    logical, intent(in) :: wideId
     character(len=:), allocatable :: base, ad
     character(len=2) :: c
     integer :: k
+    call rec_id_layout(wideId)
     base = '(3F12.6'
     if (mech) base = base//',3F12.6'
     if (thermo) base = base//',F12.6'
-    base = base//',2E13.6E2,I8'
+    if (wideId) then
+      base = base//',2E13.6E2,J20'
+    else
+      base = base//',2E13.6E2,J8'
+    endif
     ad = ''
     if (nad > 0) then
       write(c, '(I2)') nad
@@ -156,6 +165,33 @@ contains
       end select
     enddo
   end subroutine rec_row_layout
+
+
+  !> The layouts with an ID column other than the trajectory rows' (exit, plane, injection, snapshot): ID J20 and the
+  !  plane's ID and parent 2J20 for a material that sheds children (wide), else the defaults J8 and 2J10; compiled.
+  subroutine rec_id_layout(wide)
+    logical, intent(in) :: wide
+    character(len=:), allocatable :: idf, idp
+    integer :: k
+    idf = 'J8'; idp = '2J10'
+    if (wide) then
+      idf = 'J20'; idp = '2J20'
+    endif
+    LAYFMT(L_EXIT)    = '(6F12.6,2E13.6E2,'//idf//',I5,E13.6E2)'
+    LAYFMT(L_EXIT_T)  = '(6F12.6,2E13.6E2,'//idf//',ES16.8E2,I5,E13.6E2)'
+    LAYFMT(L_EXIT_F)  = '(6F12.6,2E13.6E2,'//idf//',I5,E13.6E2,F10.6)'
+    LAYFMT(L_EXIT_TF) = '(6F12.6,2E13.6E2,'//idf//',ES16.8E2,I5,E13.6E2,F10.6)'
+    LAYFMT(L_PLANE)   = '(I3,7F12.6,2E13.6E2,2ES16.8E2,F10.6,'//idp//',ES16.8E2,I3)'
+    LAYFMT(L_INJ)     = '(7F12.6,2E13.6E2,2ES16.8E2,'//idf//')'
+    LAYFMT(L_POP)     = '(7F12.6,2E13.6E2,'//idf//',ES16.8E2)'
+    LAYFMT(L_INJ_T)   = '(7F12.6,2E13.6E2,2ES16.8E2,'//idf//',ES16.8E2)'
+    do k = 1, NLAY
+      select case (k)
+      case (L_EXIT, L_EXIT_T, L_EXIT_F, L_EXIT_TF, L_PLANE, L_INJ, L_POP, L_INJ_T)
+        call fmt_compile(spec(k), trim(LAYFMT(k)))
+      end select
+    enddo
+  end subroutine rec_id_layout
 
 
   !> Append one row of layout lay (a type(recList) dummy: a class one costs each entry of the caller a set-up).
@@ -224,7 +260,8 @@ contains
   !  its rows; the list is emptied.
   subroutine rec_emit_traj(list, slot, id, parent)
     type(recList), intent(inout) :: list
-    integer, intent(in) :: slot, id, parent
+    integer,     intent(in) :: slot
+    integer(I8), intent(in) :: id, parent
     character(len=:), allocatable :: buf
     integer :: k, n, b, r0, r1, img
     integer(I8) :: nbuf
@@ -291,7 +328,8 @@ contains
   !  block included; the list is emptied.
   subroutine rec_emit(list, stream, slot, id)
     type(recList), intent(inout) :: list
-    integer, intent(in) :: stream, slot, id
+    integer,     intent(in) :: stream, slot
+    integer(I8), intent(in) :: id
     character(len=:), allocatable :: buf
     integer :: k, n
     if (.not. recOn) then
@@ -299,7 +337,7 @@ contains
       return
     endif
     if (partBin) then
-      call rec_emit_bin(list, stream, slot, id, 0)
+      call rec_emit_bin(list, stream, slot, id, 0_I8)
       return
     endif
     if (list%n == 0 .or. list%full) then
@@ -325,7 +363,8 @@ contains
   !  on the counted rows, so it stops on the parcel and the row a writing sweep stops on; the counters are reset.
   subroutine countEmit(list, stream, id)
     type(recList), intent(inout) :: list
-    integer, intent(in) :: stream, id
+    integer,     intent(in) :: stream
+    integer(I8), intent(in) :: id
     integer(I8) :: nb
     nb = 0
     if (list%cnt > 0 .and. partBin) then
@@ -340,7 +379,8 @@ contains
 
   !> A parcel whose records of one stream passed MAXBLK: the loop fails, and the run stops after it with the reason.
   subroutine tooLarge(stream, id)
-    integer, intent(in) :: stream, id
+    integer,     intent(in) :: stream
+    integer(I8), intent(in) :: id
     character(len=320) :: msg
     write(msg, '(A,I0,A,A,A)') 'IGLOO: parcel ', id, ' made more than 1 GiB of ', trim(STRNAME(stream)), &
       ' records in one sweep: it does not leave the domain. Set [IGLOO-Parameters] time-end to end such parcels'
@@ -350,7 +390,8 @@ contains
 
   !> Hand the block of slot (parcel id) to stream's writer, under that stream's critical section.
   subroutine ps_hand(stream, slot, id, blk)
-    integer, intent(in) :: stream, slot, id
+    integer,     intent(in) :: stream, slot
+    integer(I8), intent(in) :: id
     character(len=*), intent(in) :: blk
     select case (stream)
     case (STR_TRAJ)
@@ -386,7 +427,8 @@ contains
   !  ready slots that follow are written.
   subroutine ps_put(s, slot, id, blk)
     type(partStream), intent(inout) :: s
-    integer, intent(in) :: slot, id
+    integer,     intent(in) :: slot
+    integer(I8), intent(in) :: id
     character(len=*), intent(in) :: blk
     integer :: i
     integer(I8) :: n, h
@@ -496,7 +538,7 @@ contains
     integer, intent(in) :: k, group, key
     character(len=*), intent(in) :: text
     if (.not. recOn .or. partBin) return
-    call ps_out(ps(k), text, group, key)
+    call ps_out(ps(k), text, group, int(key, I8))
   end subroutine ps_text
 
 
@@ -504,7 +546,8 @@ contains
   subroutine ps_out(s, bytes, group, key)
     type(partStream), intent(inout) :: s
     character(len=*), intent(in) :: bytes
-    integer, intent(in) :: group, key
+    integer,     intent(in) :: group
+    integer(I8), intent(in) :: key
     integer(I8), allocatable :: tmp(:,:)
     write(s%unit) bytes
     if (.not. indexOn) return
@@ -630,11 +673,11 @@ contains
     character(len=*), intent(in) :: text, matName, zone
     if (.not. recOn) return
     if (.not. partBin) then
-      call ps_out(ps(k), text, 0, 0)
+      call ps_out(ps(k), text, 0, 0_I8)
       return
     endif
     call ps_layout(k, lay)
-    call ps_out(ps(k), ps_head_bin(k, text, matName, ngroups, lay, zone), 0, 0)
+    call ps_out(ps(k), ps_head_bin(k, text, matName, ngroups, lay, zone), 0, 0_I8)
   end subroutine ps_head
 
 
@@ -679,7 +722,7 @@ contains
         name = LEAD(c); ty = '<i8'; ds = '-'
       else
         name = nm(c - nlead); ty = '<f8'
-        if (spec(lay)%kind(c - nlead) == KI) ty = '<i8'
+        if (spec(lay)%kind(c - nlead) == KI .or. spec(lay)%kind(c - nlead) == KJ) ty = '<i8'
         ds = descriptor(spec(lay), c - nlead)
       endif
       hb(p+1:p+16) = name; hb(p+17:p+24) = ty; hb(p+25:p+32) = ds
@@ -787,7 +830,8 @@ contains
   !  a trajectory's parent and image, then the layout's fields, an I field as int64 and the others as real64.
   subroutine rec_emit_bin(list, stream, slot, id, parent)
     type(recList), intent(inout) :: list
-    integer, intent(in) :: stream, slot, id, parent
+    integer,     intent(in) :: stream, slot
+    integer(I8), intent(in) :: id, parent
     character(len=:), allocatable :: buf
     character(len=8) :: w8
     integer(I8) :: grp

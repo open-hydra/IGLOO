@@ -435,8 +435,8 @@ no cell holds: ended, bc 0 in the exit records`. A binary population file named 
 coupler that needs an atomic file writes `<file>.part` and renames it. The file is written in the machine's native
 byte order and carries no marker of it: it is read back on a machine of the same order (on another, its layout
 version reads as a different number and the file is refused). The binary layout (version 1; version 2 with
-`[IGLOO-Erosion]`, the same with the version field 2 and the wall window after the slots; version 3 with injection
-sites, below; stream access):
+`[IGLOO-Erosion]`, the same with the version field 2 and the wall window after the slots; version 4 with injection
+sites or a parcel ID past 2147483647, below; stream access):
 
 | Field | Type |
 | :--- | :--- |
@@ -465,29 +465,44 @@ and says so: ` [IGLOO] time-accurate: <file> holds no wall window: the wall wind
 without `[IGLOO-Erosion]`, or named by `[IGLOO-Parameters] population`, starts no window: its window is read past,
 ` [IGLOO] the population file <file> holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])`.
 
-A run with injection sites (`parcels-per-cell` > 0) writes version 3: each slot carries its birth record after its
-fields, the block and cell and the face of the site that released it (5 × int32; 0 for a parcel of a population
-file), and after the last slot comes the injection section, then the wall window when the run has one:
+A run with injection sites (`parcels-per-cell` > 0), or one whose parcel IDs pass 2147483647, writes version 4: after
+the number of materials an int32 says which sections follow the slots (1: the injection section, + 2: the wall
+window), a group's last ID given is an int64, and each slot's ID is an int64 followed by its birth record, the block
+and cell and the face of the site that released it (5 × int32; 0 for a parcel of a population file). After the last
+slot come the injection section (with sites), then the wall window (with `[IGLOO-Erosion]`):
 
 | Field | Type |
 | :--- | :--- |
 | `IGLOOINJ` | 8 characters |
-| the wall window follows (1) or not (0) | int32 |
 | per material: the released mass [kg], momentum [kg m/s] and energy [J] | real64, 3 × real64, real64 |
-| per group: the number of sites | int32 |
+| per group: the ID base of its sites, the number of sites | int64, int32 |
 | per site, in site order: its face cell (block, face, m, n), its pending mass [kg], the clock of its last release [s], its releases | 4 × int32, real64, real64, int32 |
 
-Read by `read_population` or as `[IGLOO-Parameters] population`, a version-3 file gives back the birth records, the
-site state and the released totals (`injected_totals` counts from the first run of the chain); its sites must be the
-run's, group by group, count and face cells: `IGLOO: the population file <file>: material <mat> group <g> holds <k>
-injection sites, the run <n>`, also from a run without sites, or `..., <k> injection sites in the file and <n> in the
-run: site <s> is face cell (b,f,m,n) in the file, (b,f,m,n) in the run`. Each site's pending mass must be finite and
-$\ge 0$, its last release finite and its releases $\ge 0$, each material's released totals finite: `IGLOO: the
-population file <file>: material <mat> group <g>, injection site <s> (face cell (b,f,m,n)) has a pending mass that is
-not finite and >= 0: <value> kg` (`has a last release time that is not finite: <value> s`, `has a negative release
-count: <n>`), `IGLOO: the population file <file>: material <mat> has a released total that is not finite: mass
-<value> kg, momentum (<x>, <y>, <z>) kg m/s, energy <value> J`. The sites and totals are set only from a file read
-whole: a refused file leaves them as the read's start leaves them, nothing pending, nothing released, the last
-release at the file's time (the parcels it held up to the refusal are in place, as for every refused file). A
-version-1 or -2 file, or a text file, read by a run with sites starts them with nothing pending, nothing released and
-their last release at the file's time (a text file's: the run's clock).
+The $k$-th release ($k$ from 0) of site $s$ of a group of $S$ sites takes the ID base $+ s + Sk$; the base is the
+group's last ID given when its sites started (0 without a population file).
+
+Read by `read_population` or as `[IGLOO-Parameters] population`, a file with sites gives back the birth records, the
+site state, the ID bases and the released totals (`injected_totals` counts from the first run of the chain); its
+sites must be the run's, group by group, count and face cells: `IGLOO: the population file <file>: material <mat>
+group <g> holds <k> injection sites, the run <n>`, also from a run without sites, or `..., <k> injection sites in the
+file and <n> in the run: site <s> is face cell (b,f,m,n) in the file, (b,f,m,n) in the run`. Each site's pending mass
+must be finite and $\ge 0$, its last release finite and its releases $\ge 0$, each material's released totals finite:
+`IGLOO: the population file <file>: material <mat> group <g>, injection site <s> (face cell (b,f,m,n)) has a pending
+mass that is not finite and >= 0: <value> kg` (`has a last release time that is not finite: <value> s`, `has a
+negative release count: <n>`), `IGLOO: the population file <file>: material <mat> has a released total that is not
+finite: mass <value> kg, momentum (<x>, <y>, <z>) kg m/s, energy <value> J`. A group's ID base must be $\ge 0$ and at
+most its last ID given: `IGLOO: the population file <file>: material <mat> group <g> has a negative ID base: <b>`
+(`has the ID base <b>, above its largest ID given, <l>`); and no parcel of the file may hold an ID its sites would
+give again, an ID above the base $b$ whose count $\lfloor (ID - b - 1)/S \rfloor$ is not below the release count of
+its site $((ID - b - 1) \bmod S) + 1$: `IGLOO: the population file <file>: material <mat> group <g>: parcel <id>
+holds an ID that injection site <s> gives again from its release count <n> (ID base <b>)`. In every version no parcel
+in flight may hold an ID above its group's last ID given: `IGLOO: the population file <file>: parcel <id> of <mat>
+holds an ID above its group's largest ID given, <l>`. The sites, the totals and the file's ID bases are set only from
+a file read whole: a refused file leaves the sites and totals as the read's start leaves them, nothing pending,
+nothing released, the last release at the file's time, and each group's ID base at its last ID given as the read
+leaves it (the parcels it held up to the refusal are in place, as for every refused file, none above that ID, so the
+sites number on above them). Version 3 (int32 IDs and last IDs, the
+window flag after `IGLOOINJ`, no ID base) is read as well: a group's base is its last ID given, its sites' counts as
+stored. A version-1 or -2 file, a version-4 file without sites, or a text file, read by a run with sites starts them
+with nothing pending, nothing released, the base at the group's last ID given and their last release at the file's
+time (a text file's: the run's clock).

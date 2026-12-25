@@ -1038,7 +1038,7 @@ contains
             do i = 1, 3
                 call fresh(kid)
                 rec%temp = TBS(i)
-                call birthParcel(kid, rec, 32, dr, noTab, noTab)
+                call birthParcel(kid, rec, int(32, kind(kid%ID)), dr, noTab, noTab)
                 if (k == 1) then
                     m = MCAP;  d = (6._R8*m/(pi*RRES))**(1._R8/3._R8);  np = NPD
                 else

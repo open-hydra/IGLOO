@@ -1,11 +1,17 @@
 !> Material, group and shed-list types, the material -> group -> particle property hand-off, and the birth of a
 !  parcel (a burnout residue, or a birth a coupler adds).
 module IGLOO_data_phases
-  use, intrinsic :: iso_fortran_env, only : R8 => real64
+  use, intrinsic :: iso_fortran_env, only : R8 => real64, I8 => int64
   use IGLOO_particles
   implicit none
   private
-  public :: birthParcel
+  public :: birthParcel, childID, childGen, childGenCap
+
+  !> The child-ID rule: a parent's children take the ordinals 1..CHILD_RADIX along its trajectory (the per-call shed
+  !  cap, Lib_Integration's maxShed); a solve makes at most CHILD_GENS child generations (passes 1..CHILD_GENS+1).
+  integer, parameter, public :: CHILD_RADIX = 1000, CHILD_GENS = 4
+  !> The largest ID: an int64 (the particle files carry it whole, IGLOO_fmt's J)
+  integer(I8), parameter :: ID_MAX = huge(1_I8)
 
   !> One shed child parcel (or born parcel: a burnout residue, a coupler's birth), held in a growable list (shedList).
   type, public:: obj_shed
@@ -13,7 +19,7 @@ module IGLOO_data_phases
     real(R8) :: pos(3)  = 0._R8,  vel(3)  = 0._R8
     real(R8) :: temp    = 0._R8,  diam    = 0._R8, npdot = 0._R8, time = 0._R8
     integer  :: phase   = 0       !> the parent's solidification phase at the shed
-    integer  :: parent  = 0       !> the shedding parcel's ID
+    integer(I8) :: parent = 0_I8  !> the shedding parcel's ID
     real(R8) :: mass    = 0._R8   !> a born parcel's mass per npdot: a residue's, what its parent carried; a birth's, its rate
     real(R8) :: npRef   = 0._R8   !> the parent's npRef: a breakup child keeps its parent's scatter-marker rate
   end type
@@ -48,7 +54,10 @@ module IGLOO_data_phases
     !> nInjected: pin-time census; nparticles: live count (children included).
     integer  :: nInjected = 0
     !> The group's ID counter: the largest parcel ID given (an ID is an identity, never a storage slot).
-    integer  :: lastID = 0
+    integer(I8) :: lastID = 0
+    !> Time-accurate sites: the k-th release (k from 0) of site s of the group's S is idBase + s + S k; idBase is
+    !  lastID when the sites start (0, a population's largest ID, or a version-4 file's base)
+    integer(I8) :: idBase = 0
     integer  :: mID, gID, famID, nparticles, childCounter=0
     integer  :: neq
     logical  :: cpVariable
@@ -200,6 +209,51 @@ module IGLOO_data_phases
 
 contains
 
+  !> The ID of the o-th child (1..CHILD_RADIX) of the parcel with ID `parent` in a group of n0 pinned parcels:
+  !  generation g's parents P in (B(g), B(g+1)] give B(g+1) + (P - B(g) - 1) CHILD_RADIX + o, with B(0) = 0 and
+  !  B(g+1) = B(g) + n0 CHILD_RADIX**g. Unique in the group, ascending in (generation, parent, o), local to the parent.
+  !  A group without pinned parcels has no band: -1, never an ID.
+  pure function childID(n0, parent, o) result(id)
+    integer,     intent(in) :: n0, o
+    integer(I8), intent(in) :: parent
+    integer(I8) :: id, lo, hi, s
+    id = -1_I8
+    if (n0 < 1) return
+    lo = 0_I8; s = int(n0, I8); hi = s
+    do while (parent > hi)
+      lo = hi; s = s*int(CHILD_RADIX, I8); hi = hi + s
+    enddo
+    id = hi + (parent - lo - 1_I8)*int(CHILD_RADIX, I8) + int(o, I8)
+  end function childID
+
+
+  !> The generation of ID id in a group of n0 pinned parcels (0: pinned), at most CHILD_GENS.
+  pure integer function childGen(n0, id) result(g)
+    integer,     intent(in) :: n0
+    integer(I8), intent(in) :: id
+    integer(I8) :: hi, s
+    g = 0; s = int(n0, I8); hi = s
+    do while (id > hi .and. g < CHILD_GENS)
+      s = s*int(CHILD_RADIX, I8); hi = hi + s; g = g + 1
+    enddo
+  end function childGen
+
+
+  !> The deepest child generation whose IDs all fit an int64 for a group of n0 pinned parcels (CHILD_GENS up to
+  !  n0 = 9214148, 3 for any larger default integer).
+  pure integer function childGenCap(n0) result(gcap)
+    integer, intent(in) :: n0
+    integer(I8) :: top, s
+    integer :: g
+    gcap = 0; top = int(n0, I8); s = int(n0, I8)
+    do g = 1, CHILD_GENS
+      if (s > (ID_MAX - top)/int(CHILD_RADIX, I8)) exit
+      s = s*int(CHILD_RADIX, I8); top = top + s
+      gcap = g
+    enddo
+  end function childGenCap
+
+
   !> A born parcel from its record: the record's position, velocity, temperature, time and cell locators; at the
   !  diameter dBirth with the record's mass flow npdot*mass kept, or (dBirth = 0) one parcel per record with its
   !  mass; a freezing material's parcel liquid at or above T-melt, else undercooled, f = 0; its birth row due. kid
@@ -212,7 +266,7 @@ contains
     implicit none
     type(obj_particle), intent(inout) :: kid
     type(obj_shed),     intent(in)    :: rec
-    integer,            intent(in)    :: id
+    integer(I8),        intent(in)    :: id
     real(R8),           intent(in)    :: dBirth
     real(R8),           intent(in)    :: hTab(:), rhoTab(:)
 
@@ -265,6 +319,7 @@ contains
     if (kid%bodyAccum) kid%stateVar(kid%neq-1 :kid%neq) = 0._R8
     kid%oldState = kid%stateVar
     kid%newborn  = .true.
+    kid%shedChild = .false.
 
   end subroutine birthParcel
 

@@ -16,7 +16,7 @@ contains
                         hTab,cpTab,rhoTab,mupTab,sigTab,psatTab,LvTab,cpvTab, slot,shed,noShed,resid,wallblock,klTab, &
                         epsTab,cuts)
     use, intrinsic :: iso_fortran_env, only : R8 => real64
-    use IGLOO_data_phases, only: obj_shed, shedList
+    use IGLOO_data_phases, only: obj_shed, shedList, CHILD_RADIX
     use IGLOO_variables,  only: iprint,dtprint,dsprint,dcellSet,tEnd,timeOn,snapOn,frozenOn,nMaxRefl, &
                                 nb,toll,ord2,mesh2D,                      &
                                 eulerSwitch,sourceSwitch, phaseChange,     &
@@ -47,6 +47,7 @@ contains
                        mod_bp, mod_bpMethod, mod_bpScale
     use oslo,              only: Run_ODESolver, no_jacobian
     use IGLOO_Lib_Breakup, only: nchild
+    use IGLOO_Lib_Statistics, only: childPhase
     use IGLOO_Lib_Combustion, only: imRhoC, carryLawPath, directOnset
     use IGLOO_Lib_Evaporation, only: COMB_DIRECT
     use IGLOO_Lib_Solidification, only: solidPhaseAtInjection, eventFunction, eventValue, eventCrossed, &
@@ -164,8 +165,8 @@ contains
     real(R8) :: zEnd          ! the law's carried mass at burnout over m_p0 (unused here)
     integer  :: err, nDL, innerIter, jSlot
     integer,  parameter :: nStep=10
-    !> Hard cap on child parcels one parent may shed in one call.
-    integer,  parameter :: maxShed=1000
+    !> Hard cap on child parcels one parent may shed in one call: the child-ID rule's radix.
+    integer,  parameter :: maxShed=CHILD_RADIX
     real(R8), parameter :: safety=0.99, dtMin=1.e-14_R8, tauFactor=100._R8
     !> A segment ends at most segSteps steps of deltat (the solver's largest step) ahead
     real(R8), parameter :: segSteps=20._R8
@@ -289,7 +290,7 @@ contains
       if (part%bodyAccum) part%stateVar(part%neq-1 :part%neq) = 0._R8
       !> The injection record: the parcel's state as it enters the domain.
       if (injOn) call rec_push(lInj, [part%stateVar(1:6), part%tp, part%d, part%m, part%mdot, part%npdot, &
-                                      real(part%ID, R8)], L_INJ)
+                                      transfer(part%ID, 0._R8)], L_INJ)
     endif
     !> Gas order 2 follows the geometry cell only in a boundary dual cell, unless the parcel's material absorbs or a
     !  coupler removes from it: then at every step, so that each segment lies in one geometry cell, the one its held
@@ -333,13 +334,17 @@ contains
     nReflTot = 0
     nReflW = 0; posReflW = part%stateVar(1:3)
     !> Scatter cloud: the marker rate npRef/dNscat, fixed at entry (a breakup child's is its parent's); the accumulator
-    !  seeded with the golden-ratio phase of the parcel's own ID.
+    !  seeded with the golden-ratio phase of the parcel's own ID, a breakup child's with the hash of its ID.
     if (part%time==0._R8 .or. part%npRef < 0._R8) then
       part%npRef = part%npdot
       !> the material's floor, applied only below 1e-6 of it (a rate that close keeps its own bits)
       if (part%npRef < (1._R8 - 1.e-6_R8)*npFloor) part%npRef = npFloor
     endif
-    wAcc = dNscat * mod(real(part%ID,R8)*0.6180339887498949_R8, 1._R8)
+    if (part%shedChild) then
+      wAcc = dNscat * childPhase(part%ID)
+    else
+      wAcc = dNscat * mod(real(part%ID,R8)*0.6180339887498949_R8, 1._R8)
+    endif
     do while (part%time<tEnd.and.iter<maxIter)
       iter = iter+1
       call part%initializeCell(eulerSwitch)
@@ -750,7 +755,7 @@ contains
       row(1:3) = pos; n = 3
       if (rowMech) then; row(4:6) = vel; n = 6; endif
       if (rowThermo) then; n = n + 1; row(n) = tp; endif
-      row(n+1) = d; row(n+2) = m; row(n+3) = real(part%ID, R8); n = n + 3
+      row(n+1) = d; row(n+2) = m; row(n+3) = transfer(part%ID, 0._R8); n = n + 3
     end subroutine rowCols
 
 
@@ -920,16 +925,16 @@ contains
       if (present(started)) then; if (.not.started) mdotOut = part%mdot; endif
       if (timeOn .and. frozenOn) then
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), part%time, real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_TF)
+                         transfer(part%ID, 0._R8), part%time, real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_TF)
       elseif (timeOn) then
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
+                         transfer(part%ID, 0._R8), part%time, real(part%exitCode, R8), part%d], L_EXIT_T)
       elseif (frozenOn) then
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_F)
+                         transfer(part%ID, 0._R8), real(part%exitCode, R8), part%d, part%fSolid], L_EXIT_F)
       else
         call rec_push(lExit, [part%stateVar(1:3), part%tp, norm2(part%stateVar(4:6)), part%angle, mdotOut, part%Af, &
-                         real(part%ID, R8), real(part%exitCode, R8), part%d], L_EXIT)
+                         transfer(part%ID, 0._R8), real(part%exitCode, R8), part%d], L_EXIT)
       endif
     end subroutine writeExitRow
 
@@ -992,8 +997,8 @@ contains
           d = (sixOverPi*m/rho)**oneThird
         endif
         if (ind_rs > 0) d = solidDiameter(m, f, rho, auxLocal(ind_rs))
-        call rec_push(lPlane, [real(kp, R8), planeX(kp), pos, vel, tp, d, m, mdotR, np, f, real(part%ID, R8), &
-                          real(part%parentID, R8), tc, real(idir, R8)], L_PLANE)
+        call rec_push(lPlane, [real(kp, R8), planeX(kp), pos, vel, tp, d, m, mdotR, np, f, transfer(part%ID, 0._R8), &
+                          transfer(part%parentID, 0._R8), tc, real(idir, R8)], L_PLANE)
       enddo
     end subroutine emitPlanes
 

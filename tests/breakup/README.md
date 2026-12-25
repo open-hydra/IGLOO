@@ -44,6 +44,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`etab-e2e-dopri5/`](etab-e2e-dopri5/INFO.md) | The ETAB product kick under the explicit solver |
 | [`etab-evap-frozen/`](etab-evap-frozen/INFO.md) | ETAB events under ODE model 2, evaporation at zero |
 | [`etab-hf92/`](etab-hf92/INFO.md) | ETAB products of Hsiang & Faeth's water series, the correlations drawn, not gated |
+| [`khrt-deep/`](khrt-deep/INFO.md) | KH-RT children shedding children to the fourth generation: their IDs, the depth cap, `probe-ids` |
 | [`khrt-e2e/`](khrt-e2e/INFO.md) | KH stripping rate and RT shatter across a Weber sweep |
 | [`khrt-e2e-euler/`](khrt-e2e-euler/INFO.md) | Reitz-KHRT under ODE model 3, Eulerian output on |
 | [`khrt-evap-frozen/`](khrt-evap-frozen/INFO.md) | Reitz-KHRT under ODE model 4, evaporation at zero |

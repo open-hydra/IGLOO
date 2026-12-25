@@ -5,8 +5,10 @@ rate), out-file ALL.
 
 A parcel writes markers at a constant rate r = n_ref/dNscat, n_ref the number rate it entered with raised to the
 material's floor (a breakup child keeps its parent's), at the instants its accumulator crosses a whole number, inside
-the solver's steps: the k-th marker at t_k = t_birth + (k - frac(ID phi))/r. Each marker carries its weight
-w = np(t_k)/r (column "weight"), the droplets it stands for, np interpolated linearly in its step. The floor is
+the solver's steps: the k-th marker at t_k = t_birth + (k - ph)/r, ph the parcel's phase: frac(ID phi), a breakup
+child's the top 53 bits of splitmix64's finalizer of its ID over 2**53 (tools/child_ids.child_phase). Each marker
+carries its weight w = np(t_k)/r (column "weight"), the droplets it stands for, np interpolated linearly in its
+step. The floor is
 F nbar, F the [IGLOO-IO] scatter-floor (0.1 when absent) and nbar = Ndot/nStreams the mean of the 25 injected
 streams' rates; a rate below (1 - 1e-6) F nbar takes the floor.
 
@@ -15,7 +17,7 @@ streams' rates; a rate below (1 - 1e-6) F nbar takes the floor.
       step end crowds the faces, where the steps are cut
   P2  no two markers alike (every printed column): a marker at the solver's restart point repeats the step end
   P3  the markers' fractional x in their cells against U(0,1): Kolmogorov-Smirnov p >= 1e-3
-  C   per parcel, the marker count N = floor(frac(ID phi) + r tau), tau its exit t less its birth t, r with the floor
+  C   per parcel, the marker count N = floor(ph + r tau), tau its exit t less its birth t, r with the floor
   F   the floor's premise: nbar/dNscat = fsample-traj V_ref/L_ref (the quantum's definition, nbar taken over the 25
       roots), V_ref the roots' mean first-row speed and L_ref the mesh's bounding-box diagonal
   W1  the Euler moment, the sum over cells of n_p V (euler1.tec, the ODE's integral of np dt), lies in the bracket
@@ -24,13 +26,13 @@ streams' rates; a rate below (1 - 1e-6) F nbar takes the floor.
   W3  over all parcels, the sum of w differs from the Euler moment by at most the sum of the parcels' bounds on
       |S_p - I_p|: I_hi for a parcel without a marker, B + I_hi - I_lo for the others
 
-C: the accumulator starts at frac(ID phi) and adds r h on every step the parcel keeps, and every crossing of a whole
-number writes a marker, the exit face's included, so N = floor(frac(ID phi) + r tau) whatever the steps. r is the
+C: the accumulator starts at ph and adds r h on every step the parcel keeps, and every crossing of a whole
+number writes a marker, the exit face's included, so N = floor(ph + r tau) whatever the steps. r is the
 number rate of the parcel's injected ancestor at its entry, np = mdot/m from its birth flow and its first row, raised
 to the floor F nbar when below (1 - 1e-6) of it, over dNscat (the children are all of the first generation, and the
 case has no residue); nbar is the mean of the 25 roots' rates, an interval from theirs, and a rate whose interval
 meets the floor's accepts either branch. Every printed input enters with
-its half-ULP and a parcel whose interval of frac(ID phi) + r tau holds an integer accepts either floor (dNscat's
+its half-ULP and a parcel whose interval of ph + r tau holds an integer accepts either floor (dNscat's
 ES10.3 dominates the interval); at least C_ONE of the parcels have a window of one value, where N - 1 and N + 1 both
 fail. The weight clauses gate the np factor of w, C gates r: a wrong rate leaves the sum of w a Riemann sum of the
 same integral, a wrong np leaves the count.
@@ -49,10 +51,11 @@ jump included; M for the seed and the unwritten tail). The printed inputs' round
 ES10.3 dominates B) and the weights with their half-ULP. W3 is loose where parcels hold few markers (their B exceeds
 their integral); W2 holds each parcel to its own.
 
-Non-vacuous: P1-P3 fail on markers at step ends (the solver's restart points and the steps cut at the faces); C fails
-on a child that takes its own number rate at the shed, or its parent's np at the shed, instead of its lineage's
-rate, and on a root or a child whose rate misses the floor; W2 and W3 fail on weights frozen at the parcel's entry
-(np's growth through the shatters escapes them) and on weights left at the entry rate under a floored marker rate.
+Non-vacuous: P2 and P3 fail on markers at step ends (the solver's restart points and the steps cut at the faces); C
+fails on a child that takes its own number rate at the shed, or its parent's np at the shed, instead of its lineage's
+rate, and on a root or a child whose rate misses the floor; W2 fails on weights frozen at the parcel's entry rate (np's
+growth through the shatters escapes them), W2 and W3 on weights over the rate of the last breakup event under a
+floored marker rate.
 """
 import math
 import os
@@ -62,6 +65,7 @@ from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
+import child_ids                                # noqa: E402
 import datcols                                  # noqa: E402
 import ks_ad                                    # noqa: E402
 
@@ -71,7 +75,7 @@ TOL = 1.0e-6                 # the F12.6 print resolution [m]
 FACE_MAX = 3.0 * 2.0 * TOL / DX
 P_MIN = 1.0e-3
 PHI = 0.6180339887498949     # the accumulator's per-ID phase (Lib_Integration.f90, integrate)
-C_ONE = 0.9                  # C's share of one-valued windows (measured 721 of 726)
+C_ONE = 0.9                  # C's share of one-valued windows (measured 722 of 726)
 R_I = 1.0e-4                 # the bracket's printed inputs: m, mdot (E13.6E2), t (ES16.8E2)
 R_B = 2.0e-3                 # B's: dNscat (ES10.3, 5e-4), m through TV (5e-6 per shed piece)
 R_M = 1.0e-5                 # m between rows (E13.6E2)
@@ -284,7 +288,7 @@ def counts(scat, lin, rate):
         te, tb = exits[i]["time"], rows[i][0][0]
         th = half_ulp_es(es8(te)) + half_ulp_es(es8(tb))
         r_lo, r_hi = np_lo * max(te - tb - th, 0.0), np_hi * (te - tb + th)
-        ph = math.fmod(i * PHI, 1.0)
+        ph = child_ids.child_phase(i) if lin["parent"][i] else math.fmod(i * PHI, 1.0)
         a, b = math.floor(ph + r_lo / (dn + dh)), math.floor(ph + r_hi / (dn - dh))
         if a != b:
             two.append(i)
@@ -294,9 +298,9 @@ def counts(scat, lin, rate):
         if n[i] > ph:
             d_hi = min(d_hi, r_hi / (n[i] - ph))
     for i, k, a, b in out[:10]:
-        print("   ID %d (parent %d): %d markers, floor(frac(ID phi) + r tau) in [%d, %d]" % (
+        print("   ID %d (parent %d): %d markers, floor(ph + r tau) in [%d, %d]" % (
             i, lin["parent"][i], k, a, b))
-    msg = "C %d of %d parcels off floor(frac(ID phi) + r tau) (%d markers); %d windows of one value, two on IDs %s" % (
+    msg = "C %d of %d parcels off floor(ph + r tau) (%d markers); %d windows of one value, two on IDs %s" % (
         len(out), len(ids), len(scat), len(ids) - len(two), " ".join(str(i) for i in two[:12]) or "none")
     if out:
         rc = fail(msg)

@@ -52,8 +52,11 @@
 !                                              and after its first stage, printed (stdout); the step then finished
 !    factor <points.txt>                       drag_factor at each line's Re, slip Mach number and Tp/Tg
 !    reread <n> <pop>                          next_step(n), read_population(pop) (no step between), next_step(n)
-!    readstate <pop>                           read_population(pop), READ <t> |<why>| (why empty when read), then the
-!                                              SITE lines and INJ 0 whatever the read gave (no step)
+!    readstate <pop> [<pop2>]                  read_population(pop), READ <t> |<why>| (why empty when read), then the
+!                                              SITE lines, INJ 0 and per group BASE <m> <g> <idBase> and LIVE <m> <g>
+!                                              <n> <idmax> (n slots in flight, the largest ID among them, 0 if none)
+!                                              whatever the read gave (no step); with pop2, READ1 <t> |<why>| of pop,
+!                                              then pop2 read on the state pop left and the lines of the second read
 !
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
@@ -62,7 +65,7 @@
 !  On an axisymmetric wedge, run writes ANG <step> after START and each BOOK: the parcels' sum (x X M v)_x and the
 !  gas's angular book, sum r_c q_theta of the sources (r_c a cell centre's radius) kept with the books' rows.
 program stepdrive
-  use, intrinsic :: iso_fortran_env, only: R8 => real64
+  use, intrinsic :: iso_fortran_env, only: R8 => real64, int64
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use IGLOO_module,       only: obj_IGLOO
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env
@@ -163,7 +166,7 @@ contains
           gr%particle(ip)%time = -1._R8; gr%particle(ip)%npdot = 0._R8; gr%particle(ip)%mdot = 0._R8
           gr%particle(ip)%m = 0._R8; gr%particle(ip)%d = 0._R8; gr%particle(ip)%taU = 0._R8
         enddo
-        gr%nactive = 0; gr%nparticles = 0; gr%lastID = 0; gr%freeHint = 1
+        gr%nactive = 0; gr%nparticles = 0; gr%lastID = 0; gr%idBase = 0; gr%freeHint = 1
         end associate
       enddo
     enddo
@@ -537,11 +540,30 @@ contains
   subroutine run_readstate()
     character(len=:), allocatable :: why
     real(R8) :: t
+    integer :: m, g, ip, nLive
+    integer(int64) :: idMax
     call igloo%setup()
     call read_population(igloo, trim(sarg(2)), t, why)
+    if (command_argument_count() >= 3) then
+      write(lg, '(a,es24.16e3,a)') 'READ1 ', t, ' |'//why//'|'
+      call read_population(igloo, trim(sarg(3)), t, why)
+    endif
     write(lg, '(a,es24.16e3,a)') 'READ ', t, ' |'//why//'|'
     call writeSites()
     write(lg, '(a,i0,6(1x,es24.16e3))') 'INJ ', 0, injTotals()
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        write(lg, '(a,3(1x,i0))') 'BASE ', m, g, igloo%material(m)%group(g)%idBase
+        nLive = 0; idMax = 0_int64
+        do ip = 1, igloo%material(m)%group(g)%nactive
+          if (igloo%material(m)%group(g)%particle(ip)%time >= 0._R8) then
+            nLive = nLive + 1
+            idMax = max(idMax, igloo%material(m)%group(g)%particle(ip)%ID)
+          endif
+        enddo
+        write(lg, '(a,4(1x,i0))') 'LIVE ', m, g, nLive, idMax
+      enddo
+    enddo
   end subroutine run_readstate
 
 

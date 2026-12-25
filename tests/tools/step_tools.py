@@ -264,13 +264,17 @@ def decode_window(path):
 
 def decode_pop(path, window=False, sites=False):
     """The binary population file: version, time, [(material, [(lastID, [slot, ...]) per group])]; a slot's off is its
-    byte offset (ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at off + 68).
+    byte offset (versions 1-3: ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at
+    off + 68; version 4: ID int64 at off, the cell at off + 8, the position at off + 72), offi and offx the offsets of
+    its cell and position in either layout.
     Version 2's wall window after the slots is checked and skipped (window=True: returned fourth, None in version 1).
-    Version 3: a slot carries its birth record (iInj, fInj); the injection section after the slots (sites=True:
+    Versions 3 and 4: a slot carries its birth record (iInj, fInj); the injection section after the slots (sites=True:
     returned fifth, after the window, as [dict(mass, momentum, energy, off, groups=[[dict(key, pending, tLast,
-    nReleased, off)] per group])] per material; None before version 3), then the wall window when its flag is 1. The
-    totals' off: the mass real64 at off, the momentum at off + 8, the energy at off + 32; a site's off: its key int32 at
-    off, pending and tLast real64 at off + 16 and off + 24, nReleased int32 at off + 32."""
+    nReleased, off)] per group], bases=[idBase per group], boffs=[its offset per group])] per material (version 3:
+    each group's base its lastID, its offset None); None without one), then the wall window when its flag is 1
+    (version 4: its parts word, 1 the sites, 2 the window). The totals' off: the mass real64 at off, the momentum at
+    off + 8, the energy at off + 32; a site's off: its key int32 at off, pending and tLast real64 at off + 16 and
+    off + 24, nReleased int32 at off + 32; a base's offset: its int64."""
     b = open(path, "rb").read()
     if b[:8] != b"IGLOOPOP":
         raise ValueError("%s: no IGLOOPOP magic" % path)
@@ -278,6 +282,9 @@ def decode_pop(path, window=False, sites=False):
     ver, = struct.unpack_from("<i", b, o); o += 4
     t, = struct.unpack_from("<d", b, o); o += 8
     nmat, = struct.unpack_from("<i", b, o); o += 4
+    parts = 0
+    if ver == 4:
+        parts, = struct.unpack_from("<i", b, o); o += 4
     mats = []
     for _ in range(nmat):
         n, = struct.unpack_from("<i", b, o); o += 4
@@ -285,32 +292,46 @@ def decode_pop(path, window=False, sites=False):
         ng, = struct.unpack_from("<i", b, o); o += 4
         groups = []
         for _ in range(ng):
-            last, ns = struct.unpack_from("<ii", b, o); o += 8
+            if ver == 4:
+                last, ns = struct.unpack_from("<qi", b, o); o += 12
+            else:
+                last, ns = struct.unpack_from("<ii", b, o); o += 8
             slots = []
             for _ in range(ns):
-                v = struct.unpack_from("<5iq12d", b, o)
+                v = struct.unpack_from("<q4iq12d" if ver == 4 else "<5iq12d", b, o)
+                w8 = 4 if ver == 4 else 0
                 slots.append(dict(ID=v[0], i=list(v[1:5]), rng=v[5], time=v[6], N=v[7], M=v[8], m=v[9], d=v[10],
-                                  U=list(v[11:18]), off=o))
-                o += 124
-                if ver == 3:
+                                  U=list(v[11:18]), off=o, offi=o + 4 + w8, offx=o + 68 + w8))
+                o += 124 + w8
+                if ver in (3, 4):
                     w = struct.unpack_from("<5i", b, o)
                     slots[-1].update(iInj=list(w[:4]), fInj=w[4])
                     o += 20
             groups.append((last, slots))
         mats.append((name, groups))
-    win, inj, flag = None, None, ver == 2
-    if ver == 3:
+    win, inj, flag = None, None, ver == 2 or (ver == 4 and parts & 2)
+    if ver == 3 or (ver == 4 and parts & 1):
         if b[o:o + 8] != b"IGLOOINJ":
             raise ValueError("%s: no IGLOOINJ magic after the slots" % path)
-        flag, = struct.unpack_from("<i", b, o + 8)
-        o += 12
+        if ver == 3:
+            flag, = struct.unpack_from("<i", b, o + 8)
+            o += 4
+        o += 8
         inj = []
         for name, groups in mats:
             tot = struct.unpack_from("<5d", b, o)
             at = o
             o += 40
-            per = []
-            for _ in groups:
+            per, bases, boffs = [], [], []
+            for last, _ in groups:
+                if ver == 4:
+                    base, = struct.unpack_from("<q", b, o)
+                    boffs.append(o)
+                    o += 8
+                else:
+                    base = last
+                    boffs.append(None)
+                bases.append(base)
                 ns, = struct.unpack_from("<i", b, o)
                 o += 4
                 ss = []
@@ -319,7 +340,8 @@ def decode_pop(path, window=False, sites=False):
                     ss.append(dict(key=list(v[:4]), pending=v[4], tLast=v[5], nReleased=v[6], off=o))
                     o += 36
                 per.append(ss)
-            inj.append(dict(mass=tot[0], momentum=list(tot[1:4]), energy=tot[4], off=at, groups=per))
+            inj.append(dict(mass=tot[0], momentum=list(tot[1:4]), energy=tot[4], off=at, groups=per, bases=bases,
+                            boffs=boffs))
     if flag:
         win, o = _window(b, o, path)
     if o != len(b):
@@ -329,6 +351,34 @@ def decode_pop(path, window=False, sites=False):
     if window:
         return ver, t, mats, win
     return ver, t, mats
+
+
+def to_version3(src, dst, last=None):
+    """A version-4 population file with sites rewritten as version 3 (IGLOO 2.2.0's layout: int32 IDs and lastID, the
+    window flag in the injection section, no ID base), for the reader's version-3 path; every ID must fit int32.
+    last: every group's lastID in the copy (a 2.2.0 group that numbered more parcels than it holds), else the file's."""
+    ver, t, mats, win, inj = decode_pop(src, sites=True)
+    b = open(src, "rb").read()
+    if ver != 4 or inj is None or win is not None:
+        raise ValueError("%s: not a version-4 file with sites and without a wall window" % src)
+    if any(not -2 ** 31 <= x < 2 ** 31 for _, groups in mats for gl, slots in groups
+           for x in [gl if last is None else last] + [s["ID"] for s in slots]):
+        raise ValueError("%s: an ID or lastID past int32" % src)
+    out = bytearray(b"IGLOOPOP") + struct.pack("<idi", 3, t, len(mats))
+    for name, groups in mats:
+        out += struct.pack("<i", len(name)) + name.encode() + struct.pack("<i", len(groups))
+        for glast, slots in groups:
+            out += struct.pack("<ii", glast if last is None else last, len(slots))
+            for s in slots:
+                out += struct.pack("<i", s["ID"]) + b[s["off"] + 8:s["off"] + 148]
+    out += b"IGLOOINJ" + struct.pack("<i", 0)
+    for mat in inj:
+        out += struct.pack("<5d", mat["mass"], *(mat["momentum"] + [mat["energy"]]))
+        for ss in mat["groups"]:
+            out += struct.pack("<i", len(ss))
+            for x in ss:
+                out += struct.pack("<4i2di", *(x["key"] + [x["pending"], x["tLast"], x["nReleased"]]))
+    open(dst, "wb").write(bytes(out))
 
 
 def rel(a, b):

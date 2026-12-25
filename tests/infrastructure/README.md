@@ -32,6 +32,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`axis_dispatch/`](axis_dispatch/INFO.md) | `test_axis_dispatch` | Bcdef-200 face classification |
 | `bc_families/` | `test_bc_families` | The boundary file's per-family copies and chimera (102) records |
 | [`cell_volume/`](cell_volume/INFO.md) | `test_cell_volume` | Cell and octant volumes: the trilinear volume |
+| [`child_ids/`](child_ids/INFO.md) | `test_child_ids` | The breakup children's ID rule and its depth cap |
 | [`containment/`](containment/INFO.md) | `test_containment` | The 12-plane point-in-hexahedron test and its tolerance |
 | [`dual_clip/`](dual_clip/INFO.md) | `test_dual_clip` | The ord2 dual mesh tiles the domain |
 | [`fmt/`](fmt/INFO.md) | `test_fmt` | The particle files' edit descriptors without the runtime |
@@ -41,6 +42,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`graze_standoff/`](graze_standoff/INFO.md) | `test_graze_standoff` | Reflection standoff ≤ cell |
 | [`hop_crossing/`](hop_crossing/INFO.md) | `test_hop_crossing` | A reflection's crossing from the step's two end states |
 | [`host_assoc/`](host_assoc/INFO.md) | `test_host_assoc` | Internal procedures address the main program's arrays |
+| [`id_rows/`](id_rows/INFO.md) | `test_id_rows` | A 64-bit parcel ID through a particle-file row |
 | [`ini_pipeline/`](ini_pipeline/INFO.md) | `test_ini_pipeline` | INI → module variables |
 | [`inlet_census/`](inlet_census/INFO.md) | `test_inlet_census` | The codes an inlet census counts and refuses, and the first refused cell |
 | [`material_constants/`](material_constants/INFO.md) | `test_material_constants` | The constants of the materials and their models |
@@ -50,6 +52,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`psd_table/`](psd_table/INFO.md) | `test_psd_table` | Injection size distributions |
 | [`residence_miss/`](residence_miss/INFO.md) | `test_residence_miss` | The residence estimate of a ray that meets no face |
 | [`rng_stream/`](rng_stream/INFO.md) | `test_rng_stream` | Per-particle RNG stream contract |
+| [`scatter_phase/`](scatter_phase/INFO.md) | `test_scatter_phase` | A breakup child's scatter-marker phase |
 | [`slot_order/`](slot_order/INFO.md) | `test_slot_order` | The packed property slots of the right-hand sides |
 | [`source_reduction/`](source_reduction/INFO.md) | `test_source_reduction` | Conservative ord2 source reduction |
 | [`tec_read/`](tec_read/INFO.md) | | The gas file's one-pass reader |

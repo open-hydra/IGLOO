@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A released parcel's ID is its site's: the k-th release (from 0) of site s of a group with S sites takes the ID
+  base + s + S k, base the group's largest ID when its sites started (0, or the largest ID of the population file
+  read). It no longer depends on what the other sites released in the same step, so a site's IDs, random streams and
+  drawn diameters are the same at every rank count; with sites that release at different steps the IDs of 2.3.0 move.
+  A site that has released 2147483647 parcels (its count's largest value) stops the run.
+- The population file of a run with injection sites (or with an ID above 2147483647) is version 4: 64-bit IDs and
+  ID counters, a word that says which sections follow, and each group's ID base. Versions 1 to 3 are still read; a
+  version-3 file continues its sites' counts and numbers the next releases above its largest ID. The offer that would
+  number a release past the largest 64-bit ID stops the run. A version-4 file is refused when a group's ID base is
+  negative, above its largest ID, or would give again the ID of a parcel the file holds, and when its sections word
+  holds a bit other than the sites' and the wall window's; its sites, released totals and ID bases are set only when
+  the file is read whole. A file of any version is refused when a group's largest ID is negative or a parcel in
+  flight holds an ID above it. IGLOO 2.3.0 refuses a version-4 file (by its version).
+
+- A breakup child's ID is computed from its parent's ID and its position on the parent's shed list, the same at
+  every rank count, so the children's IDs differ from 2.3.0's; the parcel IDs are 64-bit. The ID columns of the text
+  particle files of a material that sheds children are 20 characters wide (2 × 20 for the plane file's ID and
+  parent); a material that sheds none keeps 8 characters (10 for the plane file's), where an ID above 99 999 999
+  prints as asterisks (above 9 999 999 999 in the plane file), as before. The binary particle files hold every ID exactly. A family that sheds breakup
+  children takes at most 9 214 148 pinned parcels (its fourth generation's IDs stay within 64 bits); more are refused
+  at set-up.
+- A breakup child's scatter markers take their phase from a 64-bit hash of its ID (every other parcel keeps the
+  golden-ratio phase of its ID), so the children's markers differ from 2.3.0's.
+- `[IGLOO-Parameters] probe-ids` takes 64-bit IDs, in tokens of up to 40 characters (a range of two 19-digit IDs); a
+  list of more than 2147483647 IDs is refused.
+- The per-pass child counts are printed after the breakup passes.
+
+### Removed
+
+- The cross-rank census of the breakup children (one collective per breakup pass).
+
 ### Fixed
 
 - `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so

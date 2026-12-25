@@ -60,7 +60,7 @@ the ring algorithm (`I_MPI_ADJUST_ALLREDUCE=8`) and the default give different b
 given rank count are the same bytes on every run, placement and library tuning, at one
 thread per rank (inside a rank, the `!$OMP ATOMIC` deposits of several threads still land in
 scheduling order). The cost per accumulator array is p − 1 point-to-point messages per 8 MiB
-chunk plus one broadcast; the integer census and fold counters keep `MPI_Allreduce`
+chunk plus one broadcast; the per-pass child counts and fold counters keep `MPI_Allreduce`
 (integer sums are exact in any order).
 
 ## Level 1 — MPI, across ranks
@@ -110,20 +110,21 @@ on which thread or rank happens to integrate it. A shared `random_number` stream
 parallel region would diverge with thread scheduling even on identically-seeded ranks.
 
 **2 — Globally-banded parcel IDs.** Parcel IDs must be rank-*invariant*, not merely unique,
-because `part%ID` seeds scatter emission (`wAcc = dNscat·mod(ID·φ, 1)`). A storage index
-would change with the partition and silently move the scatter cloud.
+because `part%ID` seeds the scatter emission's marker phase (`mod(ID·φ, 1)`; a breakup child's from a 64-bit
+hash of its ID, `childPhase`). A storage index would change with the partition and silently move the scatter cloud.
 
-**3 — The global child-ID census.** Parcels form generations: gen 0 is the pinned parents
-(`1..nInjected`), gen *L* the pass-*L* children, each generation owning a contiguous global
-band. One `MPI_Allreduce(SUM)` per breakup pass, over a vector indexed by position in the
-current band, reconstructs the exact serial per-parent child-count vector. From it each rank
-derives a rank-uniform termination test and an exclusive prefix sum placing each parent's
-children in the band.
+**3 — Child IDs by rule.** Parcels form generations: generation 0 is the n0 pinned parents (`1..nInjected`),
+generation g + 1 the children of generation g. A child's ID is a function of its parent's ID and its ordinal o
+(1..1000) alone: a parent P of generation g, P in (B(g), B(g+1)], gives its o-th child B(g+1) + (P − B(g) − 1)·1000 + o,
+with B(0) = 0 and B(g+1) = B(g) + n0·1000^g (`childID`, `obj_condensed.f90`). Each generation owns its band, every
+ID of the group is unique, and no rank needs another rank's counts: the breakup passes hold no collective, and each
+rank's passes end when its own pass has no children. Four generations fit an int64 up to n0 = 9 214 148
+(`childGenCap`): a parcel of the fourth generation sheds nothing (the stripped mass stays on it), and a family above
+9 214 148 pinned parcels that sheds children is refused at set-up. The per-pass counts are summed over the ranks
+once, after the passes, for the printout.
 
-This is legal because **every parcel is written by exactly one rank**: on pass 1 a non-owned
-parent is cycled and keeps the `n = 0` every rank stores unconditionally; on passes ≥2 the
-window holds only locally-created children. Serial equivalence is exact by induction and is
-asserted permanently by an `mpi_size_ == 1` tripwire.
+This holds because **every parcel is integrated by exactly one rank**: on pass 1 a non-owned parent is skipped and
+must shed nothing (asserted after the pass); on passes ≥ 2 a rank holds only the children it created.
 
 **4 — Burnout residues.** A combustion product's parcels are born during the solve on the rank that
 integrated their parent, and that rank integrates them in the second pass (every burning material
@@ -238,8 +239,8 @@ the size of the cloud. The `particle files` line of the [timing report](#per-pha
 gives the budget, the most bytes held, the bytes spilled and the largest block.
 
 The writer takes its critical section once per parcel and file, not once per record: on
-`khrt-stress` the largest stream, the scatter cloud, holds 37 992 markers from 726 parcels
-(5.0 MB, 6.9 kB per parcel).
+`khrt-stress` the largest stream, the scatter cloud, holds 38 017 markers from 726 parcels
+(5.5 MB, 7.5 kB per parcel).
 
 ## Per-phase timers
 
@@ -262,7 +263,7 @@ Phases, in order: `setup:input` (input files), `setup:gas-read` (the gas field: 
 or the copy of the field a parent hands in), `setup:blocks` (block allocation, geometry, dual
 weights and metrics, block-interface links), `setup:gas-import`, `setup:pinning`; then per
 sweep `accumulators` (allocation and zeroing), `ghost-fill` (gas-order 2), `parcel-loop`,
-`census` (the child census of the breakup passes), `reduce` (cross-rank sum of the
+`census` (after each breakup pass, this rank's children counted and built; no cross-rank step), `reduce` (cross-rank sum of the
 accumulators), `finalize`, `smoothing` (the mollifier across the blocks, timed apart from the
 finalize around it), `writeout+merge`, and
 `solve-other` (the rest of `solve`: file opens, the scatter pre-pass, ODE set-up). Setup
@@ -313,7 +314,7 @@ the grid output (what `IGLOO_TEC_FAST=0` selects), the curve of `khrt-stress` IG
 
 | workload | what it loads | life at 1 × 1 |
 |---|---|---|
-| `khrt-stress` | KH-RT breakup, 726 parcels with the children, their particle files (a scatter cloud of 37 992 markers) | 6.3 s |
+| `khrt-stress` | KH-RT breakup, 726 parcels with the children, their particle files (a scatter cloud of 38 017 markers) | 6.3 s |
 | `vie-plait-dense` | 250 parcels at gas order 2 | 9.4 s, 2.0 s of it set-up |
 | `box-4fam` | 300 × 100 × 100 cells, four families, 40 000 parcels at gas order 2, source and Eulerian output, no particle output | 2269 s |
 
@@ -433,8 +434,8 @@ make them byte-reproducible) are identical to those of a build with ORION's read
 
 ## How this is verified
 
-Rank-count invariance is **gated**, not assumed. Twenty-eight MPI cases run under `mpiexec`
-(`tests/mpi/`), registered only in a `USE_MPI` build:
+Rank-count invariance is **gated**, not assumed. Thirty-three MPI cases run under `mpiexec`
+(`tests/mpi/`, and `mpi-khrt-deep` on `tests/breakup/khrt-deep/`), registered only in a `USE_MPI` build:
 
 | gate | ranks × threads |
 |---|---|
@@ -442,6 +443,7 @@ Rank-count invariance is **gated**, not assumed. Twenty-eight MPI cases run unde
 | `mpi-conv-nu` | 4 × 2 |
 | `mpi-khrt` | 4 × 2 |
 | `mpi-khrt-plane` | 4 × 2 (the planes file, children born on their parent's rank) |
+| `mpi-khrt-deep` | 4 × 1 (children to the fourth generation, against one rank) |
 | `mpi-bc-center-2grp` | 4 × 2 |
 | `mpi-two-mat` | 4 × 2 |
 | `mpi-timing-report` | 4 × 2 (the per-rank lines of the timing report) |
@@ -451,7 +453,11 @@ Rank-count invariance is **gated**, not assumed. Twenty-eight MPI cases run unde
 | `mpi-consistency-two-mat` | the same, two materials |
 | `mpi-consistency-psd` | the same, 20 000 parcels whose sizes every rank draws from a tabulated law |
 | `mpi-consistency-residue` | the same, combustion residues on their parent's rank |
+| `mpi-consistency-chimera` | the same, two overlapping blocks joined by chimera faces, the field mollifier on |
+| `mpi-consistency-chimera-shift` | the same, block 2 shifted by half a cell |
 | `mpi-determinism` | 3 and 4 × 1: grid bytes independent of the collective algorithm, within 1e-12 of n = 1 |
+| `mpi-particle-binary` | 1 and 4 × 2: the binary particle files byte for byte, no shard left |
+| `mpi-ta-refuse-ranks` | 2 × 1: a time-accurate run refused at set-up, after the rank witness |
 | `mpi-repeat-<case>` (14) | 2 × 2: every two-sweep repeatability case but `burn-box-residue` (the embedding mode) |
 
 Each case symlinks its parent case's `INPUT/`, `input.ini` and `check.py`, so the fixture and
@@ -469,8 +475,8 @@ Measured invariance: every merged `.dat` byte-identical to the one-rank file at 
 most cases (worst 1.8e-23 of field scale on `vie-plait`, from `!$OMP ATOMIC` re-association).
 Shard count scales as 3n while the merged record total stays invariant — **that is what proves
 partitioning rather than replication**. Balance at n = 7: 33–47 exit records per rank. The gates
-are falsifiable: seeding child IDs from the storage index instead of the global band turns
-`mpi-khrt` red at n ≥ 2.
+are falsifiable: a child ID that depends on the rank (the ordinal plus the rank number) turns `mpi-khrt` red at
+4 ranks (176 of the 231 children its check reads, those of parents other than 1, off the rule).
 
 ## Build
 
