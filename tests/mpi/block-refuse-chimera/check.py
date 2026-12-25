@@ -6,7 +6,8 @@
 infrastructure/chimera-2blk-mollify's deck (two overlapping blocks joined by 102 faces) at 2 ranks x 1 thread,
 `blocksweep --owner 0,1 --setup-only`:
   R1  the run reports 2 ranks and exits non-zero
-  R2  it stops with 'chimera across ranks is not supported' and writes no particle file"""
+  R2  it stops with 'chimera across ranks is not supported' and writes no particle file
+  R3  the same deck under the map 0,0 (both blocks on rank 0, rank 1 owns none) sets up on both ranks, exit 0"""
 import glob
 import os
 import sys
@@ -31,11 +32,21 @@ def main():
         fails.append("R1: exit %d, witness %s" % (rc, block_run.witness(text, 2)))
     if MSG not in text or dats:
         fails.append("R2: %r %s, %d particle files" % (MSG, "found" if MSG in text else "not found", len(dats)))
+    d0 = os.path.join(HERE, "OUTPUT", "n2-map00")
+    block_run.case_deck(d0, os.path.join("infrastructure", "chimera-2blk-mollify"))
+    rc0, t0 = block_run.launch(mpiexec, flag, 2, [exe, "--owner", "0,0", "--setup-only"], d0, "run")
+    nd = t0.count(": set-up done")
+    print("  R3 map 0,0: exit %d, witness %s, %d ranks set up, %r %s" % (rc0, block_run.witness(t0, 2), nd, MSG,
+                                                                         "found" if MSG in t0 else "not found"))
+    if rc0 != 0 or nd != 2 or MSG in t0 or not block_run.witness(t0, 2):
+        fails.append("R3: map 0,0: exit %d, %d ranks set up, %r %s" % (rc0, nd, MSG,
+                                                                     "found" if MSG in t0 else "not found"))
     for f in fails:
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] mpi-block-refuse-chimera: a chimera face across two ranks is refused at set-up")
+    print("[PASS] mpi-block-refuse-chimera: a chimera face across two ranks is refused at set-up, one within a rank "
+          "is not")
 
 
 if __name__ == "__main__":

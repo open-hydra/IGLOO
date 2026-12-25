@@ -1,6 +1,7 @@
 !> IGLOO_Mod_Packet: a parcel with every component distinct (NaN, -0.0, huge, a negative integer and both logicals
 !  among them) packed and unpacked bit for bit in layout FULL; layout TA gives back its record; a wrong magic, a
-!  length off by one word, stop (the refusals are the driver's modes).
+!  length off by one word, stop (the refusals are the driver's modes); an unallocated and a zero-size array come back
+!  unallocated and zero-size, over a target that holds them otherwise.
 !  The target's logicals start opposite the sender's, so a logical the unpack skips differs.
 program test_packet
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
@@ -9,7 +10,7 @@ program test_packet
   use IGLOO_Mod_Packet, only: pack_parcel, unpack_parcel, packet_words, PK_FULL, PK_TA, integrateCont, pack_cont, unpack_cont, PK_CONTWORDS
   use IGLOO_Mod_MPI,    only: mpi_init_env
   implicit none
-  type(obj_particle) :: p, q, r
+  type(obj_particle) :: p, q, r, a, b
   type(integrateCont) :: c1, c2
   integer(I8) :: wc(PK_CONTWORDS)
   integer(I8), allocatable :: w(:)
@@ -376,6 +377,29 @@ program test_packet
   if (any(transfer([c1%xL], 0_I8, 3) /= transfer([c2%xL], 0_I8, 3))) call bad('cont xL')
   if (any(transfer([c1%svRow], 0_I8, 6) /= transfer([c2%svRow], 0_I8, 6))) call bad('cont svRow')
   if (any(transfer([c1%gasState], 0_I8, 10) /= transfer([c2%gasState], 0_I8, 10))) call bad('cont gasState')
+  !> the allocation state: stateVar unallocated, oldstate zero-size, intE of 2, over a target holding the opposite
+  allocate(a%oldstate(0), a%intE(2)); a%intE = [0.75_R8, -2.5_R8]
+  allocate(b%stateVar(5), b%intE(7)); b%stateVar = 1._R8; b%intE = 1._R8
+  if (allocated(w)) deallocate(w)
+  allocate(w(packet_words(a, PK_FULL)))
+  call pack_parcel(a, 1, 1, PK_FULL, w)
+  call unpack_parcel(w, b)
+  if (allocated(b%stateVar)) call bad('alloc stateVar: unallocated comes back allocated')
+  if (.not. allocated(b%oldstate)) then
+    call bad('alloc oldstate: zero-size comes back unallocated')
+  elseif (size(b%oldstate) /= 0) then
+    call bad('alloc oldstate: zero-size comes back of another size')
+  endif
+  if (.not. allocated(b%intE)) then
+    call bad('alloc intE: comes back unallocated')
+  elseif (size(b%intE) /= 2) then
+    call bad('alloc intE: comes back of another size')
+  elseif (any(transfer(b%intE, 0_I8, 2) /= transfer(a%intE, 0_I8, 2))) then
+    call bad('alloc intE: its values')
+  endif
+  deallocate(w)
+  allocate(w(packet_words(p, PK_TA)))
+  call pack_parcel(p, 1, 1, PK_TA, w)
   if (trim(mode) == 'magic') then
     w(1) = w(1) + 1_I8; call unpack_parcel(w, r)
   elseif (trim(mode) == 'length') then
