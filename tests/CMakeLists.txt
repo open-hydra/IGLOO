@@ -1277,7 +1277,8 @@ igloo_e2e_case(khrt-stress breakup/khrt-stress "e2e;breakup;khrt;stress")
 igloo_threads_case(threads-khrt-stress breakup/khrt-stress "e2e;breakup;khrt;omp")
 # khrt-deep: breakup children that shed children, to the fourth generation (which sheds nothing); a box deck built
 # at test time, 25 pinned parcels (18 radii that break up, 7 that do not); every child's ID by the rule, an ID above
-# 99999999 in full in every particle file. mpi-khrt-deep: the same on one rank and on 4, byte for byte.
+# 99999999 in full in every particle file; probe-ids of 64-bit IDs; the depth cap on a second deck (B1 = 1) whose
+# fourth generation would shed. mpi-khrt-deep: the deck on one rank and on 4, the particle files byte for byte.
 add_test(NAME khrt-deep
     COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep/check.py $<TARGET_FILE:IGLOO>
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/breakup/khrt-deep")

@@ -2,10 +2,11 @@
 
 `IGLOO_fmt` (`src/lib/fmt.f90`) writes the edit descriptors of the particle files into a character buffer, byte for
 byte what the compiler runtime's internal write produces, without calling the runtime: `F12.6`, `E13.6E2`, `I8`,
-`ES16.8E2`, `F10.6`, `I3`, `I5`, `I10` and the `I0` of zone headers. `fmt_compile` turns a format such as
-`'(7F12.6,2E13.6E2,I8)'` into a record layout (`[r]Fw.d`, `[r]Ew.dEe`, `[r]ESw.dEe`, `[r]Iw` and `I0`; any other item
-stops the run); `fmt_row` appends one record of a layout from a row of reals, in which an integer column holds an exact
-integer below 2^53; `fmt_int` appends one integer. The routines are `pure` and the module holds no variable: the
+`ES16.8E2`, `F10.6`, `I3`, `I5`, `I10`, the `I0` of zone headers and the `J8`, `J10`, `J20` of the ID columns.
+`fmt_compile` turns a format such as `'(7F12.6,2E13.6E2,J8)'` into a record layout (`[r]Fw.d`, `[r]Ew.dEe`,
+`[r]ESw.dEe`, `[r]Iw`, `[r]Jw` and `I0`; any other item stops the run); `fmt_row` appends one record of a layout from a
+row of reals, in which an `I` column holds an exact integer below 2^53 and a `J` column a 64-bit integer carried as its
+bits (`transfer`), printed as `Iw` prints it; `fmt_int` appends one integer. The routines are `pure` and the module holds no variable: the
 number of fields the runtime wrote is returned to the caller.
 
 The fast path rounds the scaled value |x|·10^j, with 10^j an exact power (0 ≤ j ≤ 22), to the nearest integer. The

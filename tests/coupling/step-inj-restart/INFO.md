@@ -21,7 +21,10 @@ last release at the file's time, so its first release comes one cadence late (2.
 fails on all three files. A reader that zeroes the birth records (or a writer that drops them) frees S's site: the
 parcel of step 20 does not count after the read, a third release comes at step 58 (S fails on both files and the IDs).
 A writer that puts the materials' totals in the reverse order gives A's section B's 4.059183673469e-04 kg (M), and the
-continuation, which reads them back so, differs from the one-go run (R1 on `full.bin`).
+continuation, which reads them back so, differs from the one-go run (R1 on `full.bin`). A version-3 reader that
+reads past the wall window fails W3: the window differs, the arrived mass 0 against 7.7272727272727286e-05. One that
+leaves a version-3 file's pending mass and released totals at the reset fails W3 too: each site's pending mass 0
+against the file's 3.8636363636363645e-06 kg.
 
 It covers IGLOO's own state and files on a frozen gas (`stepdrive`): the parcels, the birth records (leg S: the
 own-born count across the read), the sites' pending mass, last release and count, the released totals, the exit and

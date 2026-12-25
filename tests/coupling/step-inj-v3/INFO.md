@@ -58,3 +58,9 @@ a site of several points (a position read outside its points); a NaN pending mas
 for good, a NaN total reaches `injected_totals`. A reader that sets the totals as it reads them fails V11's three legs
 (the file's mass after the refusal), one that sets the sites at the end of the section its trailing-bytes leg, one
 that sets each site once checked its last-check and trailing-bytes legs; without the finite tests the +inf legs run.
+A reader without the negative-last-ID refusal reads V17's file (exit 0, `x.bin` written), one without the sections
+word's check V18's. Without the count's stop V19's run goes on (exit 0). Without the first clause of the 64-bit stop
+V20 releases the ID -9223372036854775808 before the second clause stops the run. A run that numbers each group's
+releases from the other group's base, where it offers them and where it commits them, fails V21: group 1's releases
+take IDs 33, 34, ... in place of 17, 18, ...; numbered so where they are offered only, the run stops at the commit's
+own check (`a release ID off the cell rule`).

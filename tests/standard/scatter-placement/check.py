@@ -51,10 +51,11 @@ jump included; M for the seed and the unwritten tail). The printed inputs' round
 ES10.3 dominates B) and the weights with their half-ULP. W3 is loose where parcels hold few markers (their B exceeds
 their integral); W2 holds each parcel to its own.
 
-Non-vacuous: P1-P3 fail on markers at step ends (the solver's restart points and the steps cut at the faces); C fails
-on a child that takes its own number rate at the shed, or its parent's np at the shed, instead of its lineage's
-rate, and on a root or a child whose rate misses the floor; W2 and W3 fail on weights frozen at the parcel's entry
-(np's growth through the shatters escapes them) and on weights left at the entry rate under a floored marker rate.
+Non-vacuous: P2 and P3 fail on markers at step ends (the solver's restart points and the steps cut at the faces); C
+fails on a child that takes its own number rate at the shed, or its parent's np at the shed, instead of its lineage's
+rate, and on a root or a child whose rate misses the floor; W2 fails on weights frozen at the parcel's entry rate (np's
+growth through the shatters escapes them), W2 and W3 on weights over the rate of the last breakup event under a
+floored marker rate.
 """
 import math
 import os
