@@ -788,7 +788,10 @@ contains
   end subroutine readBinary
 
 
-  !> Write the population to path (exactly that file). Layout, stream access, native byte order:
+  !> Write the population to path (exactly that file; a caller that wants the previous file kept through the write
+  !  gives it a temporary name and renames it, Lib_AtomicFile). A failed write or close leaves no file at path, a failed
+  !  open leaves it as it was: status, when present, is the failure's status (0: written), else the failure is a warning
+  !  and the run goes on. Layout, stream access, native byte order:
   !    'IGLOOPOP' (8 bytes) | version int32 = 1 (2 with the wall window; 4 with sites or an ID past 32 bits) |
   !      time real64 | nmat int32 | version 4: parts int32 (1: the injection section follows, + 2: the wall window)
   !    per material: nameLen int32 | name (nameLen bytes) | ngroups int32
@@ -805,17 +808,17 @@ contains
   !    version 2, and version 4 with parts 2: 'IGLOOWIN' (8 bytes) | span, lastSpan real64 | nface int32
   !      per wall face (block-major, faces 1-6): block, face int32 | shape(acc) 4 x int32 |
   !        the open window's acc, then the last closed window's, real64 (column-major)
-  subroutine writePopulation(material, path, time, wall, last, span, lastSpan)
+  subroutine writePopulation(material, path, time, wall, last, span, lastSpan, status)
     use IGLOO_data_phases, only: obj_material
     use IGLOO_data_block,  only: obj_wallblock
-    use IGLOO_Mod_MPI,     only: stop_text
     type(obj_material), intent(in) :: material(:)
     character(len=*),   intent(in) :: path
     real(R8),           intent(in) :: time
     !> all four or none: the wall window (version 2)
     type(obj_wallblock), optional, intent(in) :: wall(:), last(:)
     real(R8),            optional, intent(in) :: span, lastSpan
-    integer :: u, ios, m, g, ip, b, f, nf, s
+    integer,             optional, intent(out) :: status
+    integer :: u, ios, cios, m, g, ip, b, f, nf, s
     integer(I4) :: ver
     logical :: inj, wide
 
@@ -828,34 +831,41 @@ contains
       enddo
     enddo
     open(newunit=u, file=path, status='replace', access='stream', form='unformatted', action='write', iostat=ios)
-    if (ios /= 0) call stop_text('IGLOO: cannot write the population file '//path)
+    if (ios /= 0) then
+      call failed(.false.)
+      return
+    endif
+    !> each write after the first that failed is skipped
     if (inj .or. wide) then
       ver = POP_ID64_VERSION
-      write(u) POP_MAGIC, ver, time, int(size(material), I4), merge(1_I4, 0_I4, inj) + merge(2_I4, 0_I4, present(wall))
+      write(u, iostat=ios) POP_MAGIC, ver, time, int(size(material), I4), &
+                           merge(1_I4, 0_I4, inj) + merge(2_I4, 0_I4, present(wall))
     elseif (present(wall)) then
       ver = POP_WALL_VERSION
-      write(u) POP_MAGIC, ver, time, int(size(material), I4)
+      write(u, iostat=ios) POP_MAGIC, ver, time, int(size(material), I4)
     else
       ver = POP_VERSION
-      write(u) POP_MAGIC, ver, time, int(size(material), I4)
+      write(u, iostat=ios) POP_MAGIC, ver, time, int(size(material), I4)
     endif
     do m = 1, size(material)
-      write(u) int(len_trim(material(m)%matName), I4), trim(material(m)%matName), int(material(m)%ngroups, I4)
+      if (ios == 0) write(u, iostat=ios) int(len_trim(material(m)%matName), I4), trim(material(m)%matName), &
+                                         int(material(m)%ngroups, I4)
       do g = 1, material(m)%ngroups
         associate(gr => material(m)%group(g))
         if (ver == POP_ID64_VERSION) then
-          write(u) gr%lastID, int(gr%nactive, I4)
+          if (ios == 0) write(u, iostat=ios) gr%lastID, int(gr%nactive, I4)
         else
-          write(u) int(gr%lastID, I4), int(gr%nactive, I4)
+          if (ios == 0) write(u, iostat=ios) int(gr%lastID, I4), int(gr%nactive, I4)
         endif
         do ip = 1, gr%nactive
           associate(part => gr%particle(ip))
           if (ver == POP_ID64_VERSION) then
-            write(u) part%ID, int(part%i, I4), part%rngState, part%time, part%npdot, part%mdot, part%m, part%d, &
-                     part%taU, int(part%iInj, I4), int(part%fInj, I4)
+            if (ios == 0) write(u, iostat=ios) part%ID, int(part%i, I4), part%rngState, part%time, part%npdot, &
+                                               part%mdot, part%m, part%d, part%taU, int(part%iInj, I4), &
+                                               int(part%fInj, I4)
           else
-            write(u) int(part%ID, I4), int(part%i, I4), part%rngState, part%time, part%npdot, part%mdot, part%m, &
-                     part%d, part%taU
+            if (ios == 0) write(u, iostat=ios) int(part%ID, I4), int(part%i, I4), part%rngState, part%time, &
+                                               part%npdot, part%mdot, part%m, part%d, part%taU
           endif
           end associate
         enddo
@@ -863,19 +873,21 @@ contains
       enddo
     enddo
     if (inj) then
-      write(u) INJ_MAGIC
+      if (ios == 0) write(u, iostat=ios) INJ_MAGIC
       do m = 1, size(material)
-        write(u) material(m)%relMass, material(m)%relMom, material(m)%relEn
+        if (ios == 0) write(u, iostat=ios) material(m)%relMass, material(m)%relMom, material(m)%relEn
         do g = 1, material(m)%ngroups
-          write(u) material(m)%group(g)%idBase
+          if (ios == 0) write(u, iostat=ios) material(m)%group(g)%idBase
           if (.not. allocated(material(m)%group(g)%site)) then
-            write(u) 0_I4
+            if (ios == 0) write(u, iostat=ios) 0_I4
             cycle
           endif
-          write(u) int(size(material(m)%group(g)%site), I4)
+          if (ios == 0) write(u, iostat=ios) int(size(material(m)%group(g)%site), I4)
           do s = 1, size(material(m)%group(g)%site)
-            write(u) int(material(m)%group(g)%site(s)%key, I4), material(m)%group(g)%site(s)%pending, &
-                     material(m)%group(g)%site(s)%tLast, int(material(m)%group(g)%site(s)%nReleased, I4)
+            if (ios == 0) write(u, iostat=ios) int(material(m)%group(g)%site(s)%key, I4), &
+                                               material(m)%group(g)%site(s)%pending, &
+                                               material(m)%group(g)%site(s)%tLast, &
+                                               int(material(m)%group(g)%site(s)%nReleased, I4)
           enddo
         enddo
       enddo
@@ -885,16 +897,47 @@ contains
       do b = 1, size(wall)
         nf = nf + count(wall(b)%on)
       enddo
-      write(u) WIN_MAGIC, span, lastSpan, int(nf, I4)
+      if (ios == 0) write(u, iostat=ios) WIN_MAGIC, span, lastSpan, int(nf, I4)
       do b = 1, size(wall)
         do f = 1, 6
           if (.not. wall(b)%on(f)) cycle
-          write(u) int(b, I4), int(f, I4), int(shape(wall(b)%face(f)%acc), I4), wall(b)%face(f)%acc, &
-                   last(b)%face(f)%acc
+          if (ios == 0) write(u, iostat=ios) int(b, I4), int(f, I4), int(shape(wall(b)%face(f)%acc), I4), &
+                                             wall(b)%face(f)%acc, last(b)%face(f)%acc
         enddo
       enddo
     endif
-    close(u)
+    if (ios == 0) then
+      close(u, iostat=ios)
+      if (ios == 0) then
+        if (present(status)) status = 0
+        return
+      endif
+    else
+      close(u, status='delete', iostat=cios)
+    endif
+    call failed(.true.)
+
+  contains
+
+    !> After a failure: the file a write or close left cut removed; the status, or the warning
+    subroutine failed(cut)
+      logical, intent(in) :: cut
+      integer :: v, dios
+      logical :: there
+      if (cut) then
+        inquire(file=path, exist=there)
+        if (there) then
+          open(newunit=v, file=path, status='old', iostat=dios)
+          if (dios == 0) close(v, status='delete', iostat=dios)
+        endif
+      endif
+      if (present(status)) then
+        status = ios
+      else
+        write(*,'(A,I0,A)') ' [WARNING] '//path//' was not written (status ', ios, ')'
+      endif
+    end subroutine failed
+
   end subroutine writePopulation
 
 

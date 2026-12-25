@@ -118,8 +118,12 @@ module IGLOO_variables
   !> Sentinel threshold for "normal" direction tokens parsed by IGLOO_IO::parse_dir_tok.
   real(R8), parameter :: threshold = 1.0e29_R8
 
-  !> Output files units
-  integer :: unitTraj, unitScat, unitExit, unitSnap, unitPlane, unitInj
+  !> [IGLOO-IO] atomic-output in force: how each whole output file takes the place of the previous one, 'true' (a
+  !  temporary file, synced and renamed over it), 'nosync' (the same without the sync) or 'false' (written in place), as
+  !  ORION's Lib_AtomicFile takes it. IGLOO_atomic_default is its value when the key is absent: 'true', or the value a
+  !  coupler sets before setup.
+  character(len=8) :: atomic_output = 'true'
+  character(len=8) :: IGLOO_atomic_default = 'true'
 
   !> [IGLOO-IO] out-traj / out-scatter output switches (default on); dNscat is the
   !  per-material scatter quantum (a parcel writes npRef/dNscat markers per second), auto-sized.

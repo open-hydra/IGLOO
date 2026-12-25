@@ -10,6 +10,7 @@ module IGLOO_Mod_TecASCII
   use, intrinsic :: iso_fortran_env, only: I8 => int64, R8 => real64, stderr => error_unit
   use Lib_ORION_data, only: orion_data
   use IR_Precision, only: str, FR_P, DR_P
+  use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort
   !$ use omp_lib, only: omp_get_max_threads, omp_get_thread_num
   implicit none
   private
@@ -36,9 +37,11 @@ module IGLOO_Mod_TecASCII
     logical :: eof = .false., ioerr = .false.
   end type stream_t
 
-  !> A grid file being written: its unit (open or not), the I/O status, the values per stream WRITE and the chunk's text.
+  !> A grid file being written: its unit (open or not), the I/O status, the values per stream WRITE and the chunk's text;
+  !  its name, the name it is written under until it is closed and the mode of Lib_AtomicFile.
   type, public :: tec_grid_t
     integer :: u = 0, ios = 0, nvar = 0
+    character(len=:), allocatable :: final, part, mode
     integer :: zone = 0                                    !> the zones written: ORION's block number of the last one
     logical :: opened = .false.
     integer(I8) :: chunk = WCHUNK_DEFAULT
@@ -113,11 +116,13 @@ contains
 
   !> Writes orion to filename as ORION's tec_write_structured_multiblock writes it in ASCII, byte for byte, for an
   !  orion_data writable accepts, through tec_grid_open, tec_grid_zone, tec_grid_field and tec_grid_close. 0 written,
-  !  1 declined (nothing opened: ORION's writer takes it), 2 an I/O error (the unit closed).
-  integer function tec_write_ascii_fast(orion, varnames, filename, chunk_values) result(stat)
+  !  1 declined (nothing opened: ORION's writer takes it), 2 an I/O error (the unit closed, the previous file kept
+  !  unless mode is 'false'). mode: as tec_grid_open's.
+  integer function tec_write_ascii_fast(orion, varnames, filename, chunk_values, mode) result(stat)
     type(orion_data), intent(in) :: orion
     character(len=*), intent(in) :: varnames, filename
     integer(I8), intent(in), optional :: chunk_values
+    character(len=*), intent(in), optional :: mode
     type(tec_grid_t) :: g
     integer(I8) :: nmax
     integer :: b, d, k, ndir, nvar, ni1, ni2, nj1, nj2, nk1, nk2
@@ -132,7 +137,7 @@ contains
     do b = 1, size(orion%block)
       nmax = max(nmax, size(orion%block(b)%mesh, kind=I8)/ndir)
     enddo
-    stat = tec_grid_open(g, filename, varnames, nvar, orion%solutiontime, nmax, chunk_values)
+    stat = tec_grid_open(g, filename, varnames, nvar, orion%solutiontime, nmax, chunk_values, mode)
     if (stat /= 0) return
     do b = 1, size(orion%block)
       associate(blk => orion%block(b))
@@ -156,14 +161,17 @@ contains
 
   !> Opens filename for a grid file of three coordinates and nvar cell-centred variables and writes ORION's VARIABLES
   !  line; nmax is the largest field's value count, solutiontime ORION's (negative: steady, static zones; else each zone
-  !  the strand of its block). 0 opened, 2 an I/O error (nothing left open).
-  integer function tec_grid_open(g, filename, varnames, nvar, solutiontime, nmax, chunk_values) result(stat)
+  !  the strand of its block). 0 opened, 2 an I/O error (nothing left open). The file is written under the temporary
+  !  name of Lib_AtomicFile and takes its name at tec_grid_close; mode ('true' when absent, 'nosync', 'false': in place)
+  !  is Lib_AtomicFile's.
+  integer function tec_grid_open(g, filename, varnames, nvar, solutiontime, nmax, chunk_values, mode) result(stat)
     type(tec_grid_t), intent(out) :: g
     character(len=*), intent(in) :: filename, varnames
     integer, intent(in) :: nvar
     real(R8), intent(in) :: solutiontime
     integer(I8), intent(in) :: nmax
     integer(I8), intent(in), optional :: chunk_values
+    character(len=*), intent(in), optional :: mode
     character(len=32768) :: tecvarname
     integer :: ndir, nvartot, ios
 
@@ -186,14 +194,22 @@ contains
                  trim(str(.true.,nvartot))//']=CELLCENTERED)'
     endif
     allocate(g%rec(min(g%chunk, nmax)))
+    g%final = trim(filename)
+    g%mode = 'true'
+    if (present(mode)) g%mode = trim(mode)
+    g%part = atomic_part_name(g%final, g%mode)
     stat = 2
     g%ios = 2
-    open(newunit=g%u, file=trim(filename), access='stream', form='unformatted', status='replace', action='write', &
+    open(newunit=g%u, file=g%part, access='stream', form='unformatted', status='replace', action='write', &
          iostat=ios)
-    if (ios /= 0) return
+    if (ios /= 0) then
+      call atomic_abort(g%part, g%final)
+      return
+    endif
     write(g%u, iostat=g%ios) trim(tecvarname)//LF
     if (g%ios /= 0) then
       close(g%u, iostat=ios)
+      call atomic_abort(g%part, g%final)
       return
     endif
     g%opened = .true.
@@ -234,7 +250,8 @@ contains
     call write_field(g%u, f, g%chunk, g%rec, g%ios)
   end subroutine tec_grid_field
 
-  !> Closes the grid file: 0 written, 2 an I/O error (the unit closed either way).
+  !> Closes the grid file and puts it in the place of its name: 0 written, 2 an I/O error or a file that could not
+  !  take its name (the unit closed either way; the temporary file removed, the previous file kept).
   integer function tec_grid_close(g) result(stat)
     type(tec_grid_t), intent(inout) :: g
     integer :: ios
@@ -243,7 +260,11 @@ contains
     close(g%u, iostat=ios)
     g%opened = .false.
     if (allocated(g%rec)) deallocate(g%rec)
-    if (g%ios == 0 .and. ios == 0) stat = 0
+    if (g%ios == 0 .and. ios == 0) then
+      if (atomic_commit(g%part, g%final, g%mode) == 0) stat = 0
+    else
+      call atomic_abort(g%part, g%final)
+    endif
   end function tec_grid_close
 
   !> The orion_data tec_write_ascii_fast writes: ASCII, no ghost cells, cell-centred variables, three coordinates over

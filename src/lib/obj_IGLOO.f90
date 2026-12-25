@@ -77,6 +77,7 @@ module IGLOO_module
     procedure, pass(self) :: solve
     procedure, pass(self) :: getSourceTerms
     procedure, pass(self) :: writeout
+    procedure, pass(self) :: clean_outputs
   end type obj_IGLOO
 
 contains
@@ -106,7 +107,7 @@ contains
     use IGLOO_IO_INI, only: read_IGLOO_input
     use IGLOO_Lib_Statistics, only: initRandomSeed
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
-    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_, stop_text
+    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_, stop_text, mpi_barrier_env
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
     use IGLOO_Mod_Population, only: loadPopulation
     use IGLOO_Mod_Inject,     only: inletCensus, buildSites
@@ -151,6 +152,9 @@ contains
 
     call tm_phase(TM_INPUT)
     call read_IGLOO_input(method,self%srcSwitch,self%eulSwitch,gasfile,pos0,vel0,temp0,mdot,diam)
+    !> The temporary files of the outputs a stopped run left, before any rank opens one of this run
+    call self%clean_outputs()
+    call mpi_barrier_env()
     call tm_phase(TM_GASREAD)
     if (present(external_gas)) then
       call copyORION(external_gas,own_gas)
@@ -540,14 +544,14 @@ contains
     use Lib_Integration,  only: integrate
     use IGLOO_particles,  only: obj_particle
     use IGLOO_variables,  only: ode_word,iopt,rtol,atol, ord2, nm, nsm, nb, pi, timeAccurate, &
-                                eulerSwitch, sourceSwitch, unitTraj, unitScat, &
-                                unitExit, IGLOO_phase_prefix, srcBodyForce,    &
+                                eulerSwitch, sourceSwitch, &
+                                IGLOO_phase_prefix, srcBodyForce,    &
                                 trajOn, scatOn, dNscat, npFloor, scatterFloor, trajSample, threshold, &
                                 probeOn, probeIDs, axisym, nSectorFold, nMultiFold, nStencilRefresh, &
                                 nConnHit, nSweepHit, nRimExit, nInjNoCell, nDualMiss, nInjMoved, nKHRTwarn, &
                                 nInjNoRatio, &
-                                unitSnap, snapOn, timeOn, tEnd, frozenOn, unitPlane, planeOn, unitInj, injOn, rowMech, rowThermo, rowAdim, adimBrk, nAdim, &
-                                massTolBurnout, kMassTol, partBin
+                                snapOn, timeOn, tEnd, frozenOn, planeOn, injOn, rowMech, rowThermo, rowAdim, adimBrk, nAdim, &
+                                massTolBurnout, kMassTol, partBin, atomic_output
     use IGLOO_IC,         only: initialize_fields
     use IGLOO_allocation, only: allocateAccumulators
     use IGLOO_Lib_Properties, only: lookupTab, tableValue, Tmin, Tmax   !> child hand-off (enthalpy slot), births' density
@@ -562,7 +566,7 @@ contains
     use IGLOO_Mod_Footprint,  only: record_footprint
     use IGLOO_overlap,        only: mirrorSource, mirrorEuler, resetCuts
     use IGLOO_Lib_Combustion, only: carryLawPath
-    use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, recOn, &
+    use IGLOO_records,        only: rec_setup, rec_row_layout, ps_create, ps_text, ps_zone, ps_close, ps_begin, ps_end, recOn, &
                                     STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, ps_head, rec_layout
     use IGLOO_Lib_Erosion,    only: zeroWall
     use oslo
@@ -687,9 +691,7 @@ contains
       endif
       !> Per-material output files: <kind>-<material><sweeptag><ranksuffix>.dat (rank suffix empty at one rank).
       if (trajOn .and. self%wroteLast) then
-        open(newunit=unitTraj, file=partFileName('trajectories-', mat%matName, self%tagLast, pext), &
-             access='stream', form='unformatted', status='replace')
-        call ps_open(STR_TRAJ, unitTraj)
+        call ps_create(STR_TRAJ, partFileName('trajectories-', mat%matName, self%tagLast, pext), atomic_output)
         if (timeOn) then
           call ps_head(STR_TRAJ, rowHead//',"time"'//trim(fHead)//trim(tsHead)//adHead//LF, mat%matName, mat%ngroups, &
                        rec_layout(STR_TRAJ, timeOn, frozenOn, mat%liqSelect == 1 .and. rowThermo), '')
@@ -699,9 +701,7 @@ contains
         endif
       endif
       if (self%wroteLast) then
-        open(newunit=unitExit, file=partFileName('outloc-', mat%matName, self%tagLast, pext), &
-             access='stream', form='unformatted', status='replace')
-        call ps_open(STR_EXIT, unitExit)
+        call ps_create(STR_EXIT, partFileName('outloc-', mat%matName, self%tagLast, pext), atomic_output)
       endif
       if (timeOn) then
         call ps_head(STR_EXIT, ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","mdot","Af","ID","time",'// &
@@ -714,26 +714,20 @@ contains
       endif
       !> One record per injected parcel: its state at injection (a born-only material injects none).
       if (injOn .and. self%wroteLast) then
-        open(newunit=unitInj, file=partFileName('injection-', mat%matName, self%tagLast, pext), &
-             access='stream', form='unformatted', status='replace')
-        call ps_open(STR_INJ, unitInj)
+        call ps_create(STR_INJ, partFileName('injection-', mat%matName, self%tagLast, pext), atomic_output)
         call ps_head(STR_INJ, ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot","ID"'//LF, &
                      mat%matName, mat%ngroups, rec_layout(STR_INJ, timeOn, frozenOn, .false.), '')
       endif
       !> One record per plane crossing.
       if (planeOn .and. self%wroteLast) then
-        open(newunit=unitPlane, file=partFileName('planes-', mat%matName, self%tagLast, pext), &
-             access='stream', form='unformatted', status='replace')
-        call ps_open(STR_PLANE, unitPlane)
+        call ps_create(STR_PLANE, partFileName('planes-', mat%matName, self%tagLast, pext), atomic_output)
         call ps_head(STR_PLANE, ' variables="plane","X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","mdot","npdot",'// &
                      '"f","ID","parent","time","dir"'//LF, mat%matName, mat%ngroups, &
                      rec_layout(STR_PLANE, timeOn, frozenOn, .false.), '')
       endif
       !> Parcels still in the domain at time-end, one record each.
       if (snapOn .and. self%wroteLast) then
-        open(newunit=unitSnap, file=partFileName('snapshot-', mat%matName, self%tagLast, pext), &
-             access='stream', form='unformatted', status='replace')
-        call ps_open(STR_SNAP, unitSnap)
+        call ps_create(STR_SNAP, partFileName('snapshot-', mat%matName, self%tagLast, pext), atomic_output)
         call ps_head(STR_SNAP, rowHead//',"time"'//trim(fHead)//adHead//LF, mat%matName, mat%ngroups, &
                      rec_layout(STR_SNAP, timeOn, frozenOn, .false.), '')
       endif
@@ -743,9 +737,7 @@ contains
       if (scatOn) then
         !> A sweep that writes no file sizes the scatter quantum all the same (npRef, the pass's counts)
         if (self%wroteLast) then
-          open(newunit=unitScat, file=partFileName('scatter-', mat%matName, self%tagLast, pext), &
-               access='stream', form='unformatted', status='replace')
-          call ps_open(STR_SCAT, unitScat)
+          call ps_create(STR_SCAT, partFileName('scatter-', mat%matName, self%tagLast, pext), atomic_output)
         endif
         call ps_head(STR_SCAT, rowHead//trim(fHead)//adHead//',"weight"'//LF, mat%matName, mat%ngroups, &
                      rec_layout(STR_SCAT, timeOn, frozenOn, .false.), 'Zone T="Mat '//trim(mat%matName)//' scatter"')
@@ -1388,6 +1380,29 @@ contains
   end subroutine writeout
 
 
+  !> Removes the temporary files of IGLOO's outputs (grid, particle and snapshot files: Lib_AtomicFile's names) that a
+  !  stopped run left in OUTPUT/: by the root rank, while no output is being written, at set-up and after the last
+  !  writeout of a run (the driver, or the coupler that runs IGLOO).
+  subroutine clean_outputs(self)
+    use IGLOO_variables, only: IGLOO_phase_prefix
+    use IGLOO_Mod_MPI,   only: mpi_is_root
+    use Lib_AtomicFile,  only: atomic_clean
+    implicit none
+    class(obj_IGLOO), intent(in) :: self
+    character(len=13), parameter :: STEMS(9) = [character(len=13) :: 'source', 'euler', 'wall', 'trajectories-', &
+                                                'outloc-', 'injection-', 'planes-', 'snapshot-', 'scatter-']
+    integer :: i, n, total
+
+    if (.not. mpi_is_root) return
+    total = 0
+    do i = 1, size(STEMS)
+      call atomic_clean('OUTPUT/'//trim(IGLOO_phase_prefix)//trim(STEMS(i)), n)
+      total = total + n
+    enddo
+    if (total > 0) write(*,'(A,I0,A)') ' [IGLOO] ', total, ' temporary file(s) a stopped run left in OUTPUT/ removed'
+  end subroutine clean_outputs
+
+
   !> A time-accurate run's outputs (one rank), never inside a step: after set_output(.false., ...) none; else the
   !  last stage's source, the wall window's rates ([IGLOO-Erosion]) and the parcels in flight, under the tag of the
   !  last set_output ('' before any call).
@@ -1421,8 +1436,8 @@ contains
   !> The parcels in flight, one file per material: OUTPUT/<prefix>snapshot-<material><tag>.dat|.bin (particle-format),
   !  X Y Z U V W T d_p N ID time; a zone per group (text) or the group column (binary), in slot order.
   subroutine writeSnapshots(self, tag)
-    use IGLOO_variables, only: partBin
-    use IGLOO_records,   only: recList, rec_push, rec_emit, ps_open, ps_head, ps_text, ps_begin, ps_end, ps_close, &
+    use IGLOO_variables, only: partBin, atomic_output
+    use IGLOO_records,   only: recList, rec_push, rec_emit, ps_create, ps_head, ps_text, ps_begin, ps_end, ps_close, &
                                STR_SNAP, L_POP, rec_id_layout
     implicit none
     class(obj_IGLOO), intent(inout) :: self
@@ -1432,14 +1447,12 @@ contains
     logical, allocatable :: skip(:)
     character(len=3) :: g3
     character, parameter :: LF = achar(10)
-    integer :: m, g, ip, u
+    integer :: m, g, ip
 
     do m = 1, size(self%material)
       associate(mat => self%material(m))
       call rec_id_layout(mat%brkupHasChild)
-      open(newunit=u, file=partFileName('snapshot-', mat%matName, tag, merge('.bin', '.dat', partBin)), &
-           access='stream', form='unformatted', status='replace')
-      call ps_open(STR_SNAP, u)
+      call ps_create(STR_SNAP, partFileName('snapshot-', mat%matName, tag, merge('.bin', '.dat', partBin)), atomic_output)
       call ps_head(STR_SNAP, ' variables="X","Y","Z","U","V","W","T","d<sub>p","N","ID","time"'//LF, mat%matName, &
                    mat%ngroups, L_POP, '')
       do g = 1, mat%ngroups

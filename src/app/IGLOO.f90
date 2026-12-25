@@ -16,6 +16,9 @@ program IGLOO
 
   call IGLOOsolver%writeout()
 
+  !> The normal end: no temporary file of an output stays
+  call IGLOOsolver%clean_outputs()
+
   call mpi_finalize_env()
 
 end program IGLOO
