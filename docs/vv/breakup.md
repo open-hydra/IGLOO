@@ -147,6 +147,7 @@ The Reitz–Diwakar constants $C_s = 20$ and $D = \pi$ are the calibrated values
     | `khrt-evap-live` | live evaporation: the evaporated mass makes no child and closes the mass budget |
     | `khrt-e2e-euler` | the Eulerian output |
     | `khrt-stress` | heavy shedding, robustness |
+    | `khrt-deep` | children of children to the fourth generation: the child-ID rule at every generation, the depth cap where it acts (the stripped mass stays on the parcel), IDs above 99 999 999 in every particle file |
 
 <figure>
   --8<-- "docs/vv/images/khrt-e2e.svg"

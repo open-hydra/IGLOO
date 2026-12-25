@@ -32,8 +32,8 @@ rank count.
 
 **Parcel IDs** are 64-bit integers. In the text files the ID columns of a material that sheds breakup children are 20
 characters wide (the plane file's ID and parent 2 × 20), so they print every ID; a material that sheds none keeps 8
-characters (the plane file's ID and parent 10 each), and an ID above 99 999 999 prints as asterisks there. The binary
-particle files hold every ID exactly.
+characters (the plane file's ID and parent 10 each), where an ID above 99 999 999 prints as asterisks (above
+9 999 999 999 in the plane file). The binary particle files hold every ID exactly.
 
 ## Trajectories
 
@@ -110,10 +110,10 @@ the region holds, as $n_p V$ does cell by cell with the Eulerian number density 
 
 **Where they fall.** The k-th marker falls at $t_b + (k - \phi_p)\,\Delta N/\dot n_\mathrm{ref}$, with $t_b$ the
 parcel's birth time and $\phi_p$ its phase: $\mathrm{frac}(\mathrm{ID}\,\varphi)$, $\varphi = 0.618…$ the fractional part
-of the golden ratio; for a breakup child the top 53 bits of splitmix64's finalizer of its ID, over $2^{53}$ (its ID
-lies in its generation's band, where $\mathrm{frac}(\mathrm{ID}\,\varphi)$ is not spread over $[0, 1)$). This is inside a step
-of the solver: the position is that of the step's cubic Hermite interpolant, and the other columns are linear in the
-step.
+of the golden ratio; for a breakup child the top 53 bits of splitmix64's finalizer of its ID, over $2^{53}$ (the
+first children of consecutive parents lie 1000 apart, so their $\mathrm{frac}(\mathrm{ID}\,\varphi)$ step by 0.034,
+and above $2^{53}$ a double holds no fraction of $\mathrm{ID}\,\varphi$). This is inside a step of the solver: the
+position is that of the step's cubic Hermite interpolant, and the other columns are linear in the step.
 
 **The weight** is $\Delta N\, \dot n_p/\dot n_\mathrm{ref}$, with $\dot n_p$ the parcel's number rate at the marker: it
 is $\Delta N$ while the rate is the entry one.

@@ -17,7 +17,7 @@ snapshot), one thread. Serially it runs in OUTPUT/serial/; with <ranks> on one r
       byte, and the coupling source within tools/compare_tec.py's scale-relative tolerance (the sum over ranks is
       re-associated)
   K6  (serial) probe-ids = the ancestors of a generation-3 parcel above 2**31, that parcel, and the range of its
-      children's IDs (a token of 29 characters): the run integrates those parcels alone, each trajectory zone the
+      children's IDs (a token longer than 24 characters): the run integrates those parcels alone, each trajectory zone the
       full run's
   K7  (serial) probe-ids = 0-9223372036854775807 is refused: 'probe-ids: more than 2147483647 IDs'
   K8  (serial) the depth cap where it acts: the same box with B1 = 1, on which a fourth-generation parcel sheds when

@@ -28,7 +28,7 @@ reach 25 025 025 025 025: past the 8 characters of the narrow ID column, and pas
 - **K5** (`mpi-khrt-deep`) The 4-rank run reports its rank count. Its particle files are the one-rank run's, byte for
   byte, and its coupling source agrees within `tools/compare_tec.py`'s scale-relative tolerance.
 - **K6** (serial) `probe-ids` lists a generation-3 parcel above 2^31, its ancestors and the range of its children's
-  IDs (a token of 29 characters). Those parcels alone are integrated, and each trajectory zone is the full run's.
+  IDs (a token longer than 24 characters). Those parcels alone are integrated, and each trajectory zone is the full run's.
 - **K7** (serial) `probe-ids = 0-9223372036854775807` is refused with "probe-ids: more than 2147483647 IDs".
 - **K8** (serial) The depth cap where it acts. On the deck above the fourth generation sheds nothing by its physics,
   so the cap is pinned on a second deck: the same box with B1 = 1, where a fourth-generation parcel sheds when the

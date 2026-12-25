@@ -79,11 +79,12 @@ At the default floor:
 
 At `scatter-floor = 0` (the floor off):
 - Markers at the end of the step in which they fall: P2 9 994 of 37 017 markers alike, P3 D = 0.182. P1 passes (64
-  near a face, 0.0017); no planted defect of this list fails P1.
+  near a face, 0.0017); no planted defect of this list fails P1, nor W1, which compares the Eulerian moment with
+  the printed states and reads no marker (it needs a defect of the deposit).
 - A breakup child given its own number rate at the shed instead of its lineage's: 314 315 markers, C fails on 675 of
   726 parcels and P3 (p = 8.9·10⁻⁴); W1-W3 pass.
 - A breakup child given its parent's `ṅ_p` at the shed instead of its `ṅ_ref`: 72 200 markers, C fails on 212 of
   726 parcels; P1-P3 and W1-W3 pass.
 - Weights frozen at the parcel's entry rate (`w = dNscat·ṅ_entry/r`): W2 fails on 312 of 726 parcels; W3 passes
-  (Σ w 99.76 % below the moment, within its bound of 117.1 % at this floor). `scatter-weight`, `scatter-weight-evap`
+  (Σ w 99.76 % below the moment): at this floor its bound, 117.1 %, is above 100 %, so W3 cannot fail from below. `scatter-weight`, `scatter-weight-evap`
   and `scatter-weight-solid` pass under it, their number rates being constant.

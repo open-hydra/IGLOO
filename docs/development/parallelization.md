@@ -434,8 +434,8 @@ make them byte-reproducible) are identical to those of a build with ORION's read
 
 ## How this is verified
 
-Rank-count invariance is **gated**, not assumed. Twenty-eight MPI cases run under `mpiexec`
-(`tests/mpi/`), registered only in a `USE_MPI` build:
+Rank-count invariance is **gated**, not assumed. Thirty-three MPI cases run under `mpiexec`
+(`tests/mpi/`, and `mpi-khrt-deep` on `tests/breakup/khrt-deep/`), registered only in a `USE_MPI` build:
 
 | gate | ranks × threads |
 |---|---|
@@ -443,6 +443,7 @@ Rank-count invariance is **gated**, not assumed. Twenty-eight MPI cases run unde
 | `mpi-conv-nu` | 4 × 2 |
 | `mpi-khrt` | 4 × 2 |
 | `mpi-khrt-plane` | 4 × 2 (the planes file, children born on their parent's rank) |
+| `mpi-khrt-deep` | 4 × 1 (children to the fourth generation, against one rank) |
 | `mpi-bc-center-2grp` | 4 × 2 |
 | `mpi-two-mat` | 4 × 2 |
 | `mpi-timing-report` | 4 × 2 (the per-rank lines of the timing report) |
@@ -452,7 +453,11 @@ Rank-count invariance is **gated**, not assumed. Twenty-eight MPI cases run unde
 | `mpi-consistency-two-mat` | the same, two materials |
 | `mpi-consistency-psd` | the same, 20 000 parcels whose sizes every rank draws from a tabulated law |
 | `mpi-consistency-residue` | the same, combustion residues on their parent's rank |
+| `mpi-consistency-chimera` | the same, two overlapping blocks joined by chimera faces, the field mollifier on |
+| `mpi-consistency-chimera-shift` | the same, block 2 shifted by half a cell |
 | `mpi-determinism` | 3 and 4 × 1: grid bytes independent of the collective algorithm, within 1e-12 of n = 1 |
+| `mpi-particle-binary` | 1 and 4 × 2: the binary particle files byte for byte, no shard left |
+| `mpi-ta-refuse-ranks` | 2 × 1: a time-accurate run refused at set-up, after the rank witness |
 | `mpi-repeat-<case>` (14) | 2 × 2: every two-sweep repeatability case but `burn-box-residue` (the embedding mode) |
 
 Each case symlinks its parent case's `INPUT/`, `input.ini` and `check.py`, so the fixture and

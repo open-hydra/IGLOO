@@ -26,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   every rank count, so the children's IDs differ from 2.3.0's; the parcel IDs are 64-bit. The ID columns of the text
   particle files of a material that sheds children are 20 characters wide (2 × 20 for the plane file's ID and
   parent); a material that sheds none keeps 8 characters (10 for the plane file's), where an ID above 99 999 999
-  prints as asterisks, as before. The binary particle files hold every ID exactly. A family that sheds breakup
+  prints as asterisks (above 9 999 999 999 in the plane file), as before. The binary particle files hold every ID exactly. A family that sheds breakup
   children takes at most 9 214 148 pinned parcels (its fourth generation's IDs stay within 64 bits); more are refused
   at set-up.
 - A breakup child's scatter markers take their phase from a 64-bit hash of its ID (every other parcel keeps the
