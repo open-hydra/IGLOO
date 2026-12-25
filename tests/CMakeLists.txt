@@ -661,6 +661,11 @@ set_tests_properties(lint-test-inputs PROPERTIES
 # known in closed form (forward and net crossings, a disc and an annulus, a second plane it must not read).
 add_test(NAME psd-plane-tool COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_psd_plane.py)
 set_tests_properties(psd-plane-tool PROPERTIES LABELS "unit;infrastructure;output")
+# thin-block-ord2: at gas order 2 a block one cell thick fills its ghost ring from its own cells, not from memory it
+# never wrote (two runs at different heap fills, byte for byte)
+add_test(NAME thin-block-ord2 COMMAND python3 -B check.py $<TARGET_FILE:IGLOO>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/infrastructure/thin-block-ord2")
+set_tests_properties(thin-block-ord2 PROPERTIES LABELS "e2e;infrastructure;interp" TIMEOUT 600)
 # every component of obj_particle in pack_parcel, unpack_parcel and test_packet's setter
 add_test(NAME packet-fields COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_packet_fields.py
                                     ${CMAKE_SOURCE_DIR}/src/lib)
