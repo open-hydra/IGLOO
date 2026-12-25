@@ -1,8 +1,9 @@
 !> Block-mode driver (steady): a parent's role against IGLOO under an owner map, on a frozen gas.
 !    blocksweep [--owner r1,r2,...] [--gas <file>] <mode>
 !  modes: --setup-only           each rank prints its rank faces (block, face)
-!         --dump-pin             each rank writes OUTPUT/pin-dump.rank<r>.txt: per group nInjected, lastID, then every
-!                                pinned parcel's ID, iInj, and pInj, vInj, dInj, tpInj, mdotInj, rngState as hex words
+!         --dump-pin             each rank writes OUTPUT/pin-dump.rank<r>.txt: every inflow cell's block, face, m, n,
+!                                mdotGas and uGasFace as hex words; per group nInjected, lastID, then every pinned
+!                                parcel's ID, iInj, and pInj, vInj, dInj, tpInj, mdotInj, rngState as hex words
 !         --partner-check        the unowned blocks' gas poisoned with 1e30, the partner layers handed from the gas
 !                                file and checked (checkPartnerSet), the ghost rings filled; each rank writes
 !                                OUTPUT/ring.rank<r>.txt: every owned
@@ -10,16 +11,24 @@
 !         --handover-selftest    rank r sends rank mod(r+k, P) a FULL packet of parcel 100 r + k, k = 0..P-1, and rank
 !                                mod(r+1, P) three packets of parcels with the IDs 1, 0x7FF0000000000001 and
 !                                0x7FF8000000000001; every packet must arrive bit for bit, in source-rank order; rank 0
-!                                broadcasts those IDs' bits as doubles, which every rank must receive bit for bit
+!                                broadcasts those IDs' bits as doubles, which every rank must receive bit for bit;
+!                                then a second round on the same outbox: every rank but the last sends rank d a
+!                                packet of parcel 1000 + 10 r + d with src + d + 1 state words, the last rank
+!                                sends nothing
 !         --sweeps N             N x (reset_state, the partner layers at gas order 2, solve, writeout)
-!         --no-partner           with --sweeps: no partner layers (the refusal leg)
+!         --no-partner           with --sweeps or --partner-check: no partner layers handed (the refusal legs)
+!         --poison-layer2        with --partner-check: layer 2 handed as 1e30 (does the ring read it)
+!         --reset-again          with --partner-check: after the check, reset_state(gas) and the check again, no
+!                                layer handed in between (refused)
 !         --shift-inj ID X       after setup_static: the pinned parcel ID's injection point moved to x = X (its y, z
 !                                kept), outside its injection cell
 !         --late-owner           setup_static, then set_block_owner (refused)
 !         --bad-partner KIND     setup_static, then one set_partner_face call with one argument out of its range:
-!                                block (beyond the mesh), owner (a block another rank owns), face (7), layer (3) or
-!                                extent (the arrays one cell longer than the face)
+!                                block (beyond the mesh), owner (a block another rank owns), face (7), layer (3),
+!                                species (density one species more), vcomp (velocity of 4 components), or density,
+!                                velocity, temperature, mil, kl, gam, R (that array one cell longer than the face)
 !  --owner-rank R LIST: rank R takes the map LIST in place of --owner's (the ranks given different maps).
+!  --no-owner-rank R: rank R calls no set_block_owner (one rank without a map).
 !  --gas: the gas file, read by every rank (external_gas); required for the partner layers.
 program blocksweep
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
@@ -42,13 +51,13 @@ program blocksweep
   integer :: na, k, nsw, s
   integer(I8) :: shiftID
   real(R8) :: shiftX
-  logical :: haveGas, noPartner
-  integer :: ownRank
+  logical :: haveGas, noPartner, poisonL2, resetAgain
+  integer :: ownRank, noOwnRank
   character(len=512) :: ownList, badKind
 
   call mpi_init_env()
   gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8
-  ownRank = -1; ownList = ''; badKind = ''
+  ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.
   na = command_argument_count()
   k = 1
   do while (k <= na)
@@ -62,6 +71,12 @@ program blocksweep
       k = k + 1; call get_command_argument(k, arg); read(arg, *) nsw; mode = '--sweeps'
     case ('--no-partner')
       noPartner = .true.
+    case ('--poison-layer2')
+      poisonL2 = .true.
+    case ('--reset-again')
+      resetAgain = .true.
+    case ('--no-owner-rank')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) noOwnRank
     case ('--shift-inj')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) shiftID
       k = k + 1; call get_command_argument(k, arg); read(arg, *) shiftX
@@ -90,7 +105,8 @@ program blocksweep
     if (allocated(owner)) deallocate(owner)
     call parseOwner(trim(ownList))
   endif
-  if (allocated(owner) .and. trim(mode) /= '--late-owner') call igloo%set_block_owner(owner)
+  if (allocated(owner) .and. trim(mode) /= '--late-owner' .and. noOwnRank /= mpi_rank_) &
+    call igloo%set_block_owner(owner)
   haveGas = len_trim(gasfile) > 0
   if (haveGas) then
     call read_TECsolfile(trim(gasfile), gas)
@@ -117,8 +133,15 @@ program blocksweep
     if (.not. haveGas) call mpi_abort_all('blocksweep: --partner-check needs --gas')
     call igloo%reset_state(gas)
     call poison()
-    call handPartners()
+    if (.not. noPartner) call handPartners()
     call igloo%checkPartnerSet()
+    if (resetAgain) then
+      write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': partner check passed'
+      flush(6)
+      call igloo%reset_state(gas)
+      call igloo%checkPartnerSet()
+      write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': partner check after a second reset returned'
+    endif
     do s = 1, size(igloo%gasblock)
       call igloo%gasblock(s)%fillGhostGradient(igloo%geoblock(s))
     enddo
@@ -192,8 +215,8 @@ contains
   subroutine badPartner(kind)
     character(len=*), intent(in) :: kind
     integer, allocatable :: rf(:,:)
-    real(R8), allocatable :: den(:,:,:), vel(:,:,:), t2(:,:)
-    integer :: b, f, layer, nm, nn, j
+    real(R8), allocatable :: den(:,:,:), vel(:,:,:), tt(:,:), ml(:,:), kk(:,:), gm(:,:), rr(:,:)
+    integer :: b, f, layer, nm, nn, j, ns, vc, e(7)
     rf = igloo%rank_faces()
     if (size(rf, 2) == 0) call mpi_abort_all('blocksweep: --bad-partner needs a rank face (gas order 2, a map)')
     b = rf(1, 1); f = rf(2, 1); layer = 1
@@ -207,12 +230,29 @@ contains
       f = 1; nm = igloo%geoblock(b)%face(1)%Nm; nn = igloo%geoblock(b)%face(1)%Nn
     case ('face');   f = 7
     case ('layer');  layer = 3
-    case ('extent'); nm = nm + 1
-    case default;    call mpi_abort_all('blocksweep: --bad-partner block|owner|face|layer|extent')
+    case ('species', 'vcomp', 'density', 'velocity', 'temperature', 'mil', 'kl', 'gam', 'R')
+    case default
+      call mpi_abort_all('blocksweep: --bad-partner block|owner|face|layer|species|vcomp|density|velocity|'// &
+                         'temperature|mil|kl|gam|R')
     end select
-    allocate(den(size(igloo%gasblock(1)%density, 1), nm, nn), vel(3, nm, nn), t2(nm, nn))
-    den = 1._R8; vel = 0._R8; t2 = 1._R8
-    call igloo%set_partner_face(b, f, layer, den, vel, t2, t2, t2, t2, t2)
+    !> the extent along m of density, velocity, temperature, mil, kl, gam, R: one cell more for the array named
+    e = nm
+    ns = size(igloo%gasblock(1)%density, 1); vc = 3
+    select case (kind)
+    case ('species');     ns = ns + 1
+    case ('vcomp');       vc = 4
+    case ('density');     e(1) = nm + 1
+    case ('velocity');    e(2) = nm + 1
+    case ('temperature'); e(3) = nm + 1
+    case ('mil');         e(4) = nm + 1
+    case ('kl');          e(5) = nm + 1
+    case ('gam');         e(6) = nm + 1
+    case ('R');           e(7) = nm + 1
+    end select
+    allocate(den(ns, e(1), nn), vel(vc, e(2), nn), tt(e(3), nn), ml(e(4), nn), kk(e(5), nn), gm(e(6), nn), &
+             rr(e(7), nn))
+    den = 1._R8; vel = 0._R8; tt = 1._R8; ml = 1._R8; kk = 1._R8; gm = 1._R8; rr = 1._R8
+    call igloo%set_partner_face(b, f, layer, den, vel, tt, ml, kk, gm, rr)
     write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': set_partner_face '//kind//' returned'
   end subroutine badPartner
 
@@ -225,9 +265,23 @@ contains
 
   subroutine dumpPin()
     character(len=64) :: fn
-    integer :: u, m, g, ip, c
+    integer :: u, m, g, ip, c, b, f, n, mm
     write(fn, '(A,I0,A)') 'OUTPUT/pin-dump.rank', mpi_rank_, '.txt'
     open(newunit=u, file=trim(fn), status='replace', action='write')
+    do b = 1, size(igloo%geoblock)
+      do f = 1, 6
+        do n = 1, igloo%geoblock(b)%face(f)%Nn
+          do mm = 1, igloo%geoblock(b)%face(f)%Nm
+            associate(cell => igloo%geoblock(b)%face(f)%cell(mm, n))
+            select case (cell%bcdef)
+            case (401:403, 411, 413)
+              write(u, '(A,4(1X,I0),*(1X,A))') 'inflow', b, f, mm, n, hx(cell%mdotGas), (hx(cell%uGasFace(c)), c = 1, 3)
+            end select
+            end associate
+          enddo
+        enddo
+      enddo
+    enddo
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
@@ -304,6 +358,9 @@ contains
             enddo
           enddo
         enddo
+        if (poisonL2 .and. layer == 2) then
+          den = 1.e30_R8; vel = 1.e30_R8; tt = 1.e30_R8; ml = 1.e30_R8; kk = 1.e30_R8; gm = 1.e30_R8; rr = 1.e30_R8
+        endif
         call igloo%set_partner_face(b, f, layer, den, vel, tt, ml, kk, gm, rr)
         deallocate(den, vel, tt, ml, kk, gm, rr)
       enddo
@@ -344,7 +401,7 @@ contains
     type(obj_particle) :: p
     integer(I8), allocatable :: pk(:), rw(:), ids(:)
     real(R8) :: dv(3)
-    integer :: kk, nr, pos, nw, src, nbad, q, ne
+    integer :: kk, nr, pos, nw, src, nbad, q, ne, ne2
     nbad = 0
     !> every component of p defined (zero words past the header and the sizes): a packet carries no undefined bits
     nw = packet_words(p, PK_FULL); allocate(pk(nw)); call pack_parcel(p, 1, 1, PK_FULL, pk)
@@ -386,12 +443,44 @@ contains
     if (mpi_rank_ /= 0) dv = 0._R8
     call mpi_bcast_r8_array(dv, 3, 0)
     if (any(transfer(dv, 0_I8, 3) /= ODD)) nbad = nbad + 1
+    !> round 2: one silent rank, packets of unequal lengths, the outbox the first round emptied
+    if (mpi_rank_ < mpi_size_ - 1) then
+      do kk = 0, mpi_size_ - 1
+        call sizedParcel(p, mpi_rank_, kk)
+        nw = packet_words(p, PK_FULL); allocate(pk(nw)); call pack_parcel(p, 1, 1, PK_FULL, pk)
+        call outbox_add(ob, pk, kk); deallocate(pk)
+      enddo
+    endif
+    call exchange_packets(ob, rw, nr)
+    pos = 0; ne2 = 0
+    do src = 0, mpi_size_ - 2
+      call sizedParcel(p, src, mpi_rank_)
+      nw = packet_words(p, PK_FULL); allocate(pk(nw)); call pack_parcel(p, 1, 1, PK_FULL, pk)
+      if (pos + nw > nr) then
+        nbad = nbad + 1
+      elseif (any(rw(pos+1:pos+nw) /= pk)) then
+        nbad = nbad + 1
+      endif
+      pos = pos + nw; ne2 = ne2 + 1; deallocate(pk)
+    enddo
+    if (pos /= nr) nbad = nbad + 1
     if (nbad > 0) then
       write(*,'(A,I0,A,I0,A)') '[FAIL] blocksweep handover-selftest: rank ', mpi_rank_, ', ', nbad, ' mismatch(es)'
       call mpi_abort_all('blocksweep: handover-selftest failed')
     endif
-    write(*,'(A,I0,A,I0,A)') '[PASS] blocksweep handover-selftest: rank ', mpi_rank_, ', ', ne, &
-      ' packets bit for bit, the odd IDs as doubles too'
+    write(*,'(A,I0,A,I0,A,I0,A)') '[PASS] blocksweep handover-selftest: rank ', mpi_rank_, ', ', ne, &
+      ' packets bit for bit, the odd IDs as doubles too; round 2: ', ne2, ' packets of unequal lengths'
   end subroutine selftest
+
+  !> Round 2's parcel from src to dst: ID 1000 + 10 src + dst, src + dst + 1 state words.
+  subroutine sizedParcel(p, src, dst)
+    type(obj_particle), intent(inout) :: p
+    integer, intent(in) :: src, dst
+    integer :: j
+    p%ID = 1000_I8 + 10_I8*src + dst
+    if (allocated(p%stateVar)) deallocate(p%stateVar)
+    allocate(p%stateVar(src + dst + 1))
+    p%stateVar = [(0.5_R8*j + src, j = 1, src + dst + 1)]
+  end subroutine sizedParcel
 
 end program blocksweep

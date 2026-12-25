@@ -209,6 +209,9 @@ For a parent solver driving IGLOO:
 - The hook is `setup_static(external_gas)` **once**, then
   `reset_state(gas)` → `solve` → `writeout` **per sweep**. `solve` hard-errors via
   `stateIsFresh` if `reset_state` did not run.
+- **Block mode at gas order 2:** a `reset_state(gas)` zeroes the gas of the blocks other ranks own, and with it the
+  partner layers. The parent hands both layers of every face in `rank_faces` (`set_partner_face`) after every
+  `reset_state(gas)`. Otherwise the partner check stops the run (`... was never handed (set_partner_face)`).
 
 Recommended placement: one rank per NUMA domain, its threads on that domain's cores with
 `OMP_PLACES=cores` and `OMP_PROC_BIND=close` ([Measured performance](#measured-performance)). With Intel
@@ -565,6 +568,17 @@ about half of it geometry.
 - **Memory does not scale**: every rank holds the full mesh, gas field and accumulators
   (see [Memory per rank](#memory-per-rank)). Breaking that wall would need shared-memory windows
   (`MPI_Win_allocate_shared`) or genuine domain decomposition — neither is implemented.
+- **Block mode refuses some partitions** (an owner map, `set_block_owner`), at set-up, on every rank:
+  - a chimera (102) overlap between blocks of two ranks: the blocks of an overlap must have one owner;
+  - at gas order 2, a partition in which a ghost node of a block reads a cell of another rank's block outside the
+    two cell layers next to the face the two blocks share. Each rank is handed only those two layers. This happens
+    where a face meets more than one block. Example: one block's face split between two blocks that meet each
+    other along the face. The two blocks must be on one rank; on two different ranks, the ghost nodes where they
+    meet read the first block's cells behind the other one's part of the face. The message names the block, the
+    ghost node and the block it reads.
+
+  The same mesh is accepted under a map that puts those blocks on one rank. A run without a map, or on one rank,
+  refuses neither.
 - The parallelization is **one-way**: the gas field is steady and read-only within a sweep.
   Two-way coupling would need the accumulators fed back, which changes the communication
   pattern entirely.

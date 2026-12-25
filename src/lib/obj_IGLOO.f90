@@ -396,6 +396,8 @@ contains
     if (present(external_gas)) then
       call copyORION(external_gas, own_gas)
       call import_gas(own_gas, self%gasblock)
+      !> the import zeroes the unowned blocks, the partner layers with them: they are handed again
+      if (allocated(self%partnerSet)) self%partnerSet = .false.
     endif
 
     !> A parent's ghost faces hold for one sweep only.
@@ -518,14 +520,30 @@ contains
     integer,          intent(in)    :: b, f, layer
     real(R8),         intent(in)    :: density(:,:,:), velocity(:,:,:)
     real(R8),         intent(in)    :: temperature(:,:), mil(:,:), kl(:,:), gam(:,:), R(:,:)
-    integer :: m, n, c(3)
+    integer :: m, n, c(3), nm, nn
     if (.not. (ord2 .and. block_mode())) return
     if (b < 1 .or. b > size(self%geoblock)) call mpi_abort_all('IGLOO: set_partner_face: the block is not in the mesh')
     if (.not. owns_block(b)) call mpi_abort_all('IGLOO: set_partner_face: a block another rank owns')
     if (f < 1 .or. f > 6 .or. layer < 1 .or. layer > 2) call mpi_abort_all('IGLOO: set_partner_face: face 1-6, layer 1 or 2')
     associate(face => self%geoblock(b)%face(f))
-    if (size(temperature, 1) /= face%Nm .or. size(temperature, 2) /= face%Nn) &
-      call mpi_abort_all('IGLOO: set_partner_face: the arrays are not the face''s cell range')
+    nm = face%Nm; nn = face%Nn
+    if (size(density, 1) /= size(self%gasblock(b)%density, 1)) &
+      call mpi_abort_all('IGLOO: set_partner_face: density does not hold the gas''s species count')
+    if (size(density, 2) /= nm .or. size(density, 3) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: density is not the face''s cell range')
+    if (size(velocity, 1) /= 3) call mpi_abort_all('IGLOO: set_partner_face: velocity does not hold 3 components')
+    if (size(velocity, 2) /= nm .or. size(velocity, 3) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: velocity is not the face''s cell range')
+    if (size(temperature, 1) /= nm .or. size(temperature, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: temperature is not the face''s cell range')
+    if (size(mil, 1) /= nm .or. size(mil, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: mil is not the face''s cell range')
+    if (size(kl, 1) /= nm .or. size(kl, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: kl is not the face''s cell range')
+    if (size(gam, 1) /= nm .or. size(gam, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: gam is not the face''s cell range')
+    if (size(R, 1) /= nm .or. size(R, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: R is not the face''s cell range')
     do n = 1, face%Nn
       do m = 1, face%Nm
         if (.not. rankFaceCell(face%cell(m,n))) cycle

@@ -90,12 +90,19 @@ contains
 
 
   !> At set-up, the mesh's block count nb known: the map holds nb ranks in 0..mpi_size_-1, the same on every rank as on
-  !  rank 0 (collective when a map is set; every rank stops on a bad map).
+  !  rank 0 (collective at several ranks; every rank stops on a bad map or on a map some ranks were not given).
   subroutine check_block_owner(nb)
     integer, intent(in) :: nb
     integer, allocatable :: root(:)
     integer :: n(1)
     character(len=160) :: msg
+    !> a map on some ranks only: every rank stops
+    if (mpi_size_ > 1) then
+      n = [merge(1, 0, allocated(blockOwner))]
+      call mpi_allreduce_sum_i4_array(n, 1)
+      if (n(1) > 0 .and. n(1) < mpi_size_) &
+        call mpi_abort_all('IGLOO: set_block_owner: some ranks were given an owner map, others none')
+    endif
     if (.not. allocated(blockOwner)) return
     if (size(blockOwner) /= nb) then
       write(msg, '(A,I0,A,I0,A)') 'IGLOO: set_block_owner: ', size(blockOwner), ' owners for a mesh of ', nb, ' blocks'

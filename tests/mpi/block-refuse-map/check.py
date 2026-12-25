@@ -11,6 +11,9 @@ blocksweep:
       owner maps', and no rank ends its set-up
   M4  --owner 0,1 --late-owner   (the map after setup_static): 'set_block_owner: after setup_static', and no rank
       returns from the call
+  M5  --owner 0,1 --no-owner-rank 1 --setup-only  (rank 1 given no map): 'some ranks were given an owner map, others
+      none', no rank ends its set-up, the run ends within 120 s (a rank left in a collective the others never enter
+      hangs: the time limit is then the witness)
 each run reporting its 2 ranks and exiting non-zero."""
 import os
 import sys
@@ -24,7 +27,10 @@ LEGS = (("M1", ["--owner", "0", "--setup-only"], "1 owners for a mesh of 2 block
         ("M3", ["--owner", "0,1", "--owner-rank", "1", "1,0", "--setup-only"], "the ranks were given different owner maps",
          ": set-up done"),
         ("M4", ["--owner", "0,1", "--late-owner"], "set_block_owner: after setup_static",
-         ": set_block_owner after setup_static returned"))
+         ": set_block_owner after setup_static returned"),
+        ("M5", ["--owner", "0,1", "--no-owner-rank", "1", "--setup-only"],
+         "some ranks were given an owner map, others none", ": set-up done"))
+TIMEOUT = 120
 
 
 def main():
@@ -34,21 +40,22 @@ def main():
     for tag, args, msg, past in LEGS:
         dd = os.path.join(HERE, "OUTPUT", tag)
         block_run.box_deck(dd, ["--blocks", "2"], ini)
-        rc, text = block_run.launch(mpiexec, flag, 2, [exe] + args, dd, "run")
+        rc, text = block_run.launch(mpiexec, flag, 2, [exe] + args, dd, "run", timeout=TIMEOUT)
         npast = text.count(past) if past else 0
-        ok = rc != 0 and msg in text and block_run.witness(text, 2) and npast == 0
-        print("  %s %s: exit %d, witness %s, %r %s%s" % (tag, " ".join(args), rc, block_run.witness(text, 2), msg,
+        ok = rc is not None and rc != 0 and msg in text and block_run.witness(text, 2) and npast == 0
+        rc = "none (not ended within %d s)" % TIMEOUT if rc is None else rc
+        print("  %s %s: exit %s, witness %s, %r %s%s" % (tag, " ".join(args), rc, block_run.witness(text, 2), msg,
                                                        "found" if msg in text else "NOT found",
                                                        ", %d ranks past the call" % npast if past else ""))
         if not ok:
-            fails.append("%s: %s: exit %d, %r %s%s" % (tag, " ".join(args), rc, msg, "found" if msg in text else "not found",
+            fails.append("%s: %s: exit %s, %r %s%s" % (tag, " ".join(args), rc, msg, "found" if msg in text else "not found",
                                                       ", %d ranks past the call" % npast if past else ""))
     for f in fails:
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
     print("[PASS] mpi-block-refuse-map: a map of the wrong length, naming a rank outside the run, differing between "
-          "ranks or given after set-up is refused")
+          "ranks, given to some ranks only or after set-up is refused")
 
 
 if __name__ == "__main__":
