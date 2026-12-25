@@ -30,6 +30,14 @@ y and z (u_g = 2 m/s along x), so a plane's mirror image of a trajectory is a tr
       the period (1e-12 m, 1e-12 of |v|), no warning
   M8  a fourth plane: lost, one exit record bc 0 at the image after the fourth plane (1e-12 m), no IMPACT line, the
       step's warning count 1
+  M9  a start on a plane moving out, then an exit: on the plane deck rotated off the axes, 3e-14 m past it (R, NoDrag
+      and Stokes), on it unrotated 1e-16 m and 0.98 of the cell's containment band past y = 0 (S1, S2) and, scaled by
+      100, half its cells' band (3.1e-12 m, beyond the set-back) past it (S3), chords beside the edge y = z = 0 3e-14 m
+      on the side where the second plane is met at the start (E1c on tri-wall, C2 on corner), the chord through the
+      edge of two planes at 60 degrees, then the wall (C60, deck c60, closed form: the reflection about the line at
+      120 degrees); M5's assertions, the point and alpha bounds with each plane's start past it by at most the
+      clamp's tolerance (the larger of the cells' band and 1e-12 m with the coordinates' rounding) besides the
+      1e-12 m restart
 
 Usage: check.py <stepdrive>
 """
@@ -322,7 +330,7 @@ def march3(codes, x0, x1, v0, v1):
         s, f, n, c = best
         q = [a[k] + s * d[k] for k in range(3)]
         sq = sa + s * (1.0 - sa)
-        code = 300 if f in (3, 4, 5) else codes.get(f, 400)
+        code = codes[f] if f in codes else (300 if f in (3, 4, 5) else 400)
         if code == 300:
             ns.append(n)
             e = [e[k] - 2.0 * (dot(n, e) - c) * n[k] for k in range(3)]
@@ -528,6 +536,208 @@ def judge3(drv, models, oka, ng, rhow):
         print("  M6 %s: wall.tec cell(s) hit %r, g-%s and g-ero %.1e off M and M E (E %.12e)" % (name, hit, mat,
                                                                                                worst, E))
 
+
+
+# Starts on a plane moving out (M9), one stage, dt 1e-3: R on the plane deck rotated by ROT, S on the plane deck, the
+# start past y = 0 by g (the rule from its foot on the plane); E1c and C2 chords beside the edge y = z = 0 on the side
+# where the walk meets the second plane at its start; C60 the chord through the edge of two planes at 60 degrees
+# (deck c60, the corner deck sheared), the second and third planes met 1e-12 cos(60) m past them after a restart
+ROT = (0.37, 0.61, -0.23)
+BAND9 = 1.0e-12 * math.sqrt((LX / NX) ** 2 + (LY / NY) ** 2 + (LZ / NZ) ** 2)
+BIG = 100.0
+
+
+def tol9(dk):
+    """the clamp's tolerance on deck dk, at most: every cell's span under 1 m and every node within 0.2 m of the
+    origin, deck big (the plane deck scaled by BIG) its cells' band, 1e-12 of a 6.1 m span"""
+    sc = BIG if dk == "big" else 1.0
+    return max(BAND9 * sc, 1.0e-12 + 64.0 * 2.0 ** -52 * 0.2 * sc)
+
+
+CODES9 = {"plane": {1: 400, 2: 301, 3: 300, 4: 400, 5: 400, 6: 400}, "corner": {1: 400, 2: 301, 3: 300, 4: 400, 5: 300,
+                                                                                6: 400}}
+CODES9["rot"] = CODES9["big"] = CODES9["plane"]
+PHI = math.radians(60.0)
+# (leg, deck, drag, material, d, x0, v0, g): x0 and v0 before the rotation or the scaling, the start at y0 - g [m];
+# S3 on deck big half its cells' band past y = 0, past the set-back
+LEGS9 = (
+    ("R1", "rot", "NoDrag", "A", 1e-4, [0.131, 0.0, 0.0213], [40.0, -20.0, 3.0], 3.0e-14),
+    ("R2", "rot", "NoDrag", "A", 1e-4, [0.1213, 0.0, 0.0337], [55.0, -31.0, -7.0], 3.0e-14),
+    ("R3", "rot", "NoDrag", "A", 1e-4, [0.0631, 0.0, 0.0213], [30.0, -79.0, 10.0], 3.0e-14),
+    ("R4", "rot", "Stokes", "A", 1e-4, [0.131, 0.0, 0.0213], [40.0, -20.0, 3.0], 3.0e-14),
+    ("S1", "plane", "NoDrag", "A", 1e-4, [0.131, 0.0, 0.0213], [40.0, -20.0, 3.0], 1.0e-16),
+    ("S2", "plane", "Stokes", "A", 1e-4, [0.1213, 0.0, 0.0337], [55.0, -31.0, -7.0], 0.98 * BAND9),
+    ("S3", "big", "NoDrag", "A", 1e-4, [0.131, 0.0, 0.0213], [40.0, -20.0, 3.0], 0.5 * BIG * BAND9),
+    ("E1c", "tri-wall", "Stokes", "A", 1e-4, [0.0937, 0.0113, 0.00565 + 3.0e-14], [70.4, -101.6, -50.8], 0.0),
+    ("C2", "corner", "Stokes", "A", 1e-4, [0.13, 0.0113, 0.00565 - 3.0e-14], [70.4, -101.6, -50.8], 0.0),
+    ("C60", "c60", "NoDrag", "A", 1e-4, None, None, 0.0),
+)
+# C60: aimed at the edge point (XE60, 0, 0) at TE60 from the angle TH60 inside the corner, radius RHO60
+XE60, TE60, TH60, RHO60, VX60 = 0.132, 3.0e-4, math.radians(23.0), 0.01, 40.0
+
+
+def c60_leg():
+    """x0, v0 of C60 and its closed form: the chord unfolded reaches x = LX in the copy of the corner past its edge
+    (angles 180 to 240 degrees), which three mirrors (an odd count) take back by the reflection about the line at 120
+    degrees; NoDrag: ('exit', 301, 2, point, velocity, alpha, Af, 3, the fraction at the edge)."""
+    y0, z0 = RHO60 * math.cos(TH60), RHO60 * math.sin(TH60)
+    x0 = [XE60 - VX60 * TE60, y0, z0]
+    v0 = [VX60, -y0 / TE60, -z0 / TE60]
+    tw = (LX - x0[0]) / VX60
+    assert TE60 < tw <= DT3
+    u = [x0[k] + tw * v0[k] for k in range(3)]
+    th = math.degrees(math.atan2(u[2], u[1])) % 360.0
+    assert 185.0 < th < 235.0, th
+    m = (math.cos(2.0 * PHI), math.sin(2.0 * PHI))
+    def ref(w):
+        r = 2.0 * (w[1] * m[0] + w[2] * m[1])
+        return [w[0], r * m[0] - w[1], r * m[1] - w[2]]
+    q, vq = ref(u), ref(v0)
+    al = math.degrees(math.acos(VX60 / math.sqrt(dot(v0, v0))))
+    return x0, v0, ("exit", 301, 2, q, vq, al, AREA[2], 3, TE60 / DT3)
+
+
+def unshear(q):
+    """a point of deck c60 in the corner deck's coordinates (the shear y = y0 + z cot(60) undone)"""
+    return [q[0], q[1] - q[2] / math.tan(PHI), q[2]]
+
+
+def rotm(a, b, c):
+    ca, sa, cb, sb, cc, sc = math.cos(a), math.sin(a), math.cos(b), math.sin(b), math.cos(c), math.sin(c)
+    rz, ry, rx = [[ca, -sa, 0.0], [sa, ca, 0.0], [0.0, 0.0, 1.0]], [[cb, 0.0, sb], [0.0, 1.0, 0.0], [-sb, 0.0, cb]], \
+        [[1.0, 0.0, 0.0], [0.0, cc, -sc], [0.0, sc, cc]]
+    mm = lambda p, q: [[sum(p[i][k] * q[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    return mm(mm(rz, ry), rx)
+
+
+RM = rotm(*ROT)
+
+
+def rot(v):
+    return [sum(RM[i][k] * v[k] for k in range(3)) for i in range(3)]
+
+
+def big_deck():
+    """deck-big/: the plane deck, its nodes scaled by BIG (cells of 6.1 m span, their band 6.1e-12 m)."""
+    src, d = os.path.join(HERE, "OUTPUT", "deck-plane"), os.path.join(HERE, "OUTPUT", "deck-big")
+    shutil.copytree(src, d, symlinks=True)
+    p = os.path.join(d, "solfile.tec")
+    L = open(p).read().split("\n")
+    head, vals = L[:4], [float(x) for x in L[4:] if x.strip()]
+    nn = (NX + 1) * (NY + 1) * (NZ + 1)
+    vals[:3 * nn] = [BIG * v for v in vals[:3 * nn]]
+    open(p, "w").write("\n".join(head + ["  %.17e" % v for v in vals]) + "\n")
+
+
+def rot_deck():
+    """deck-rot/: the plane deck, its nodes and gas velocity rotated by RM."""
+    src, d = os.path.join(HERE, "OUTPUT", "deck-plane"), os.path.join(HERE, "OUTPUT", "deck-rot")
+    shutil.copytree(src, d, symlinks=True)
+    p = os.path.join(d, "solfile.tec")
+    L = open(p).read().split("\n")
+    head, vals = L[:4], [float(x) for x in L[4:] if x.strip()]
+    nn, nc = (NX + 1) * (NY + 1) * (NZ + 1), NX * NY * NZ
+    assert len(vals) == 3 * nn + 18 * nc, len(vals)
+    P = [rot([vals[i], vals[nn + i], vals[2 * nn + i]]) for i in range(nn)]
+    cv = vals[3 * nn:]
+    G = [rot([cv[nc + i], cv[2 * nc + i], cv[3 * nc + i]]) for i in range(nc)]
+    rest = cv[:nc] + [g[0] for g in G] + [g[1] for g in G] + [g[2] for g in G] + cv[4 * nc:]
+    open(p, "w").write("\n".join(head + ["  %.17e" % q[k] for k in range(3) for q in P] + ["  %.17e" % v for v in rest])
+                       + "\n")
+
+
+def c60_deck():
+    """deck-c60/: the corner deck, its nodes sheared y -> y + z cot(60): the planes z = 0 and y = z cot(60) meet at 60
+    degrees along the x axis; the faces stay plane and the face cells' areas as they were."""
+    src, d = os.path.join(HERE, "OUTPUT", "deck-corner"), os.path.join(HERE, "OUTPUT", "deck-c60")
+    shutil.copytree(src, d, symlinks=True)
+    p = os.path.join(d, "solfile.tec")
+    L = open(p).read().split("\n")
+    head, vals = L[:4], [float(x) for x in L[4:] if x.strip()]
+    nn = (NX + 1) * (NY + 1) * (NZ + 1)
+    vals[nn:2 * nn] = [vals[nn + i] + vals[2 * nn + i] / math.tan(PHI) for i in range(nn)]
+    open(p, "w").write("\n".join(head + ["  %.17e" % v for v in vals]) + "\n")
+
+
+def judge9(drv):
+    """M9 on every leg of LEGS9, one run each."""
+    for name, dk, law, mat, dp, x0, v0, g in LEGS9:
+        p = {"mat": mat, "d": dp, "N": N3}
+        if dk == "c60":
+            x0, v0, res = c60_leg()
+        x1 = [x0[k] + DT3 * v0[k] for k in range(3)]
+        v1 = list(v0) if law == "NoDrag" else [v0[k] + DT3 * ([UG, 0.0, 0.0][k] - v0[k]) / tau(p) for k in range(3)]
+        if dk != "c60":
+            res = march3(CODES9.get(dk, TRI.get(dk)), x0, x1, v0, v1)
+        if res[0] != "exit":
+            fails.append("M9 %s: the closed form gives %r, the leg was designed for an exit" % (name, res[:3]))
+            continue
+        _, code, f, q, vq, al, af, npl, sa = res
+        sc = BIG if dk == "big" else 1.0
+        R = rot if dk == "rot" else (lambda v: [sc * c for c in v])
+        xs = R([x0[0], x0[1] - g / sc, x0[2]])
+        d = os.path.join(HERE, "OUTPUT", "m9-" + name)
+        os.makedirs(os.path.join(d, "OUTPUT"))
+        ini = open(os.path.join(HERE, "input.ini")).read()
+        open(os.path.join(d, "input.ini"), "w").write(ini.replace("drag          = NoDrag", "drag          = " + law))
+        with open(os.path.join(d, "pop.txt"), "w") as fp:
+            fp.write("material group x y z u v w T d N\n%s 1 %s %s %r %r %r\n" % (
+                mat, " ".join(repr(c) for c in xs), " ".join(repr(c) for c in R(v0)), T3, dp, N3))
+        os.symlink(os.path.join("..", "deck-" + dk), os.path.join(d, "INPUT"))
+        here = os.getcwd()
+        os.chdir(d)
+        rc, out, err, log = st.run(drv, ["impact", 1, DT3, 1, "OUTPUT/end.bin"], "impact", fails=fails)
+        os.chdir(here)
+        if rc != 0:
+            continue
+        lost = warn_count(out)
+        try:
+            ex = ipf_rows(os.path.join(d, "OUTPUT", "outloc-%s.bin" % mat))
+        except (OSError, ValueError, IndexError, KeyError) as exc:
+            fails.append("M9 %s: OUTPUT/outloc-%s.bin unreadable: %s" % (name, mat, exc))
+            continue
+        imp = [ln.split() for ln in log if ln.startswith("IMPACT")]
+        Q, VQ = R(q), R(vq)
+        # a start past a plane by at most tol9, set back 1e-12 m: the folded chord's start off by npl (1e-12 + tol9)
+        # at most; the end image exact, or (R, S) off by the start's own g past the plane, within that
+        e9 = npl * (1.0e-12 + tol9(dk))
+        atol = math.degrees(e9 / ((1.0 - sa) * sc * math.sqrt(sum((x1[k] - x0[k]) ** 2 for k in range(3)))))
+        ptol = e9 / math.cos(math.radians(al))
+        vm, sp, af = sc * math.sqrt(dot(vq, vq)), sc * math.sqrt(dot(v1, v1)), sc * sc * af
+        if lost != 0:
+            fails.append("M9 %s: the loss count %d, expected 0" % (name, lost))
+        if len(ex) != 1 or ex[0].get("bc") != code:
+            fails.append("M9 %s: %d exit record(s) %r, expected one through %d" % (name, len(ex),
+                                                                                [r.get("bc") for r in ex], code))
+        if len(ex) == 1:
+            r = ex[0]
+            dx = max(abs(r[k] - c) for k, c in zip(("X", "Y", "Z"), Q))
+            da, dA, du = abs(r["alpha"] - al), abs(r["Af"] - af) / af, abs(r["|u_p|"] - sp) / sp
+            print("  M9 %s (%s, %d plane(s), start %.1e m off): the record bc %d, point %.1e m (bound %.1e), alpha "
+                  "%.9f (%.1e degree, bound %.1e), Af %.1e, |u_p| %.1e off the closed form" % (
+                      name, dk, npl, g, r["bc"], dx, ptol, r["alpha"], da, atol, dA, du))
+            if not dx <= ptol:
+                fails.append("M9 %s: the exit point %r, the closed form %r (%.3e m, bound %.3e)" % (
+                    name, [r[k] for k in ("X", "Y", "Z")], Q, dx, ptol))
+            if not da <= atol:
+                fails.append("M9 %s: alpha %r, the closed form %r degree (bound %.3e)" % (name, r["alpha"], al, atol))
+            if not dA <= 1.0e-12:
+                fails.append("M9 %s: Af %r, the closed form %r" % (name, r["Af"], af))
+            if not du <= 1.0e-12:
+                fails.append("M9 %s: |u_p| %r, the closed form %r" % (name, r["|u_p|"], sp))
+        cand = face_cells(f, unshear(q) if dk == "c60" else q)
+        cell = tuple(int(c) for c in imp[0][6:10]) if len(imp) == 1 else None
+        if len(imp) != 1 or int(imp[0][5]) != code or cell not in cand:
+            fails.append("M9 %s: IMPACT line(s) %r, expected one through %d in %r" % (name, [w[5:10] for w in imp],
+                                                                                    code, cand))
+        if len(imp) == 1:
+            dv = max(abs(float(imp[0][13 + k]) - VQ[k]) for k in range(3)) / vm
+            print("  M9 %s: IMPACT %s cell %r, its velocity %.1e of |v| off the closed form" % (name, imp[0][5], cell,
+                                                                                               dv))
+            if not dv <= 1.0e-12:
+                fails.append("M9 %s: the impact velocity %r, the closed form %r" % (name, imp[0][13:16], VQ))
+
+
 def ipf_rows(path):
     head, r = ipf.read(path)
     return [{n: r[n][k].item() for n in r.dtype.names} for k in range(len(r))]
@@ -548,6 +758,10 @@ def main():
     for name in TRI:
         tri_deck(name)
     judge3(drv, models, oka, ng, rhow)
+    rot_deck()
+    c60_deck()
+    big_deck()
+    judge9(drv)
     if fails:
         for f in fails:
             print("[FAIL] " + f)

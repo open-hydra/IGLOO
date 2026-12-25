@@ -36,6 +36,22 @@ the period at a 201 face. Legs:
 - E4 (`tri-per`), a wrap after three planes: kept (a; b a start on `y = 0`; c the wrap on the line between two cells;
   e the wrap before the third plane), d then the outlet `z = 0.05`. K3 kept after three planes (`tri-wall`).
 
+Starts on a plane (M9), moving out, the image of the end in no cell: one parcel a run, one stage, dt 1e-3, A, d 1e-4
+m, the closed form folding the chord as in M5. A start past a plane by at most the clamp's tolerance t (the larger of
+the cell's containment band, 1e-12 of its span or at least 64 eps of its largest coordinate, and 1e-12 m plus 64 eps
+of that coordinate) crosses it at its start. Legs:
+- R1 to R4: the plane deck with its nodes and gas velocity rotated by R(0.37, 0.61, -0.23) (`deck-rot`), the start
+  the rotated point 3e-14 m past `y = 0`: R1 and R2 then the wall, R3 then the outlet `y = 0.05`, R4 R1 under Stokes.
+- S1 and S2: the plane deck, the start 1e-16 m and 0.98 of the cells' band (6.0e-14 m) past `y = 0`; S3: the plane
+  deck scaled by 100 (`deck-big`, cells of 6.1 m span, band 6.1e-12 m), half the band past `y = 0`, beyond the
+  set-back. The closed form of R and S starts at the start's foot on the plane.
+- E1c (`tri-wall`, z0 + 3e-14 m) and C2 (`corner`, z0 - 3e-14 m): beside the edge `y = z = 0`, on the side where the
+  walk meets the second plane at its start.
+- C60: the corner deck sheared so that its planes meet at 60° along the x axis (`deck-c60`, faces plane, face cells'
+  areas unchanged), the chord through the edge, then the wall: the restart 1e-12 m inside one plane lies 5e-13 m past
+  the other; the unfolded chord ends in the copy of the corner past the edge, which three mirrors take back, the
+  closed form the reflection about the line at 120°.
+
 | id | gate | oracle | tolerance |
 | :--- | :--- | :--- | :--- |
 | M1 | NoDrag: exit code 301, the wall cell, the impact position and velocity, every parcel | the straight line folded by the planes it crosses | 1e-10 m; 1e-12 of \|v\| (measured 7e-13 m, 2e-16) |
@@ -46,6 +62,7 @@ the period at a 201 face. Legs:
 | M6 | E1's `wall.tec`: the booked cell's `g-<mat>` and `g-ero`, 0 elsewhere | M/(Af dt) and M E/(Af dt) at M5's closed form | 1e-12 relative (measured 2.7e-13) |
 | M7 | kept after three planes (E4, K3): the end and its velocity, no warning | the folded end, moved by the period | 1e-12 m, 1e-12 of \|v\| (measured 1.4e-17 m, 1.2e-16) |
 | M8 | a fourth plane (E3): one exit record bc 0, no IMPACT line, the warning's count 1 | the image after the fourth plane | 1e-12 m (measured 1.4e-17 m) |
+| M9 | a start on or past a plane, then an exit (R, S, E1c, C2, C60): M5's assertions | the folded chord (R, S from the start's foot), C60 the reflection at 120° | point npl (δ + t)/cos α, alpha npl (δ + t)/L (t 1.0028e-12 m, 6.1e-12 m on `deck-big`): 2.2e-12 to 1.1e-11 m, 9.1e-11 to 9.4e-9 degree; Af and \|u_p\| 1e-12 relative, the impact velocity 1e-12 of \|v\| (measured 1.3e-13 to 8.1e-13 m, 5.8e-11 to 1.2e-9 degree, 4.5e-16) |
 
 M4's bound: to first order in h the crossing lies at the chord fraction θ + θ(1 - θ)(h/2)(v0x - u_gx)/v0x, and the
 velocity interpolated there misses the exponential's by \|v0 - u_g\| h^2 θ(1 - θ)/2 \|u_gx/v0x\|, second order in dt
@@ -60,6 +77,10 @@ from the third plane, or from a periodic face after it, which only shortens it: 
 face by at most 3 δ/cos α (5.6e-12 to 7.9e-12 m on these legs). Faces between two cells move
 the start along the chord, off it by nothing. Kept ends and the images after a fourth plane are the end state
 mirrored and moved by the period, exact up to rounding.
+
+M9's bounds: a start past a plane by at most t crosses it at the start and restarts there 1e-12 m back, so the chord
+after each plane starts at most δ + t off the folded line; the end image is exact, or for R and S off by the start's
+own distance past the plane, which is under t. The point bound is npl (δ + t)/cos α, the angle's npl (δ + t)/L.
 
 RED, the chord after a plane from the boundary cell's centre with the start velocity unmirrored: the impact of A after
 y = 0 lies 8.5e-3 m off with v_y 2.2 m/s for 20 (86.9° for 63.4°), after the corner 8.5e-3 m off with v_z -10 m/s (the
@@ -82,7 +103,20 @@ exit not booked: M6 alone, the cell's g and g-ero 0 (E1a: 2.4714 and 8.58e-4 exp
 well: the ten loss-count lines alone. Its impact velocity taken at the step's end: the impact velocity and g-ero of
 every leg with drag (g-ero 0.25 to 0.60 % low), E1b without drag passing.
 
-Not seen here: a chord through the edge where two planes meet (`y = 0` with `z = 0`), or within 1e-9 of a cell's
-size beside it; a start on a plane not normal to an axis; a connection (101) after three
-planes (the search after a mirror covers every block, so an image across a connection is found without a walk); gas
-order 2; a 200 face that is not a wedge; thread counts (the case runs at 4 threads; `../step-wall` W6).
+RED, M9. The walk before the clamp (from the face cell's centre): every leg's exit point 5.0e-3 to 2.1e-2 m off the
+closed form (S3 0.71 m on its 15 m box), alpha 0.39° to 10°; M1 to M8 pass. The tolerance without its set-back term
+(the band alone): C60 alone fails (7.7e-3 m off). Without its band term: S3 alone (0.71 m off). Not pinned by a leg:
+the upper side of the tolerance (a thousand times t passes: no leg starts farther past a plane than t, and the chords
+beside an edge that do, C2's and E1c's moved 3e-12 and 2e-11 m, end alike with either), nor the allowance above the
+set-back (no leg's start lies past a plane by the set-back itself within its rounding).
+
+Not seen here: a cell whose faces are not plane (the cell test holds a point that lies past both triangle planes of a
+face only within its band, so a point can be held farther past the face's mean plane than t: a start there still
+goes on from the face cell's centre); a chord beside the edge of two planes on the side where the walk takes the
+plane it crosses second first (within 1e-9 of a cell's size of the edge), farther past the first
+plane than t: lost with the warning (C2's chord moved 3e-12 and 2e-11 m, E1c's 3e-12 m); a chord aimed at the line
+where a plane meets the wall within 2e-11 m, whose walk meets the plane and the wall in the other order than the
+chord (it accepts a hit just beyond a face's border): the point, the angle and the speed right, the impact velocity's
+component normal to the plane turned; a connection (101)
+after three planes (the search after a mirror covers every block, so an image across a connection is found without a
+walk); gas order 2; a 200 face that is not a wedge; thread counts (the case runs at 4 threads; `../step-wall` W6).

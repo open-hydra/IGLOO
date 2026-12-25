@@ -1149,8 +1149,8 @@ contains
     use IGLOO_data_block,            only: obj_block
     use IGLOO_variables,             only: mesh2D, axisym, axisDir
     use IGLOO_VectorModule,          only: rotateVector
-    use IGLOO_bcBox,                 only: axisymFold
-    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell
+    use IGLOO_bcBox,                 only: axisymFold, minDist
+    use IGLOO_RayFaceIntersection3D, only: isPointInsideCell, reachTol, cellSpan
     use IGLOO_Mod_Population,        only: primFromCons
     use IGLOO_records,               only: recList, rec_push, rec_emit, STR_EXIT, L_EXIT_T
     use IGLOO_Lib_Erosion,           only: erosionOn
@@ -1208,7 +1208,9 @@ contains
         resolved = part%findParticle(geoblock)
       endif
       if (.not. resolved) then
-        call mirrorChord(part, a, e, pl, geoblock(b)%center(:, part%i(2), part%i(3), part%i(4)))
+        !> tol: the cell's band, at least the set-back minDist plus an allowance for the rounding of the start's distance d
+        call mirrorChord(part, a, e, pl, geoblock(b)%center(:, part%i(2), part%i(3), part%i(4)), &
+                         max(reachTol(cellSpan(vert), maxval(abs(vert))), minDist + 64._R8*epsilon(1._R8)*maxval(abs(vert))))
         part%iold = part%i
       endif
     enddo
@@ -1248,18 +1250,24 @@ contains
 
   !> The step's chord after a mirror whose image no cell holds: from its crossing of the plane, set back minDist inside,
   !  with the velocity interpolated there along the chord (a to e, as at a wall) and mirrored, so a later crossing
-  !  is the mirrored chord's; without a crossing on the chord, from the cell centre with the start velocity mirrored.
-  subroutine mirrorChord(part, a, e, pl, centre)
+  !  is the mirrored chord's (a start past the plane within tol, the cell's containment band or a set-back past another
+  !  plane, is a crossing at the start); without a crossing on the chord, from the cell centre with the start velocity
+  !  mirrored.
+  subroutine mirrorChord(part, a, e, pl, centre, tol)
     use IGLOO_particles, only: obj_particle
     use IGLOO_bcBox,     only: minDist
     type(obj_particle), intent(inout) :: part
-    real(R8),           intent(in)    :: a(6), e(6), pl(6), centre(3)
-    real(R8) :: den, s, n(3), vr(3)
+    real(R8),           intent(in)    :: a(6), e(6), pl(6), centre(3), tol
+    real(R8) :: den, s, d, n(3), vr(3)
 
     n = pl(4:6)
     den = dot_product(e(1:3) - a(1:3), n)
-    s = -1._R8
-    if (norm2(n) > 0._R8 .and. den /= 0._R8) s = dot_product(pl(1:3) - a(1:3), n)/den
+    s = -1._R8; d = huge(1._R8)
+    if (norm2(n) > 0._R8 .and. den /= 0._R8) then
+      d = dot_product(pl(1:3) - a(1:3), n)
+      s = d/den
+    endif
+    if (s < 0._R8 .and. abs(d) <= tol) s = 0._R8
     if (s >= 0._R8 .and. s <= 1._R8) then
       vr = a(4:6) + s*(e(4:6) - a(4:6))
       part%oldstate(1:3) = a(1:3) + s*(e(1:3) - a(1:3)) - sign(minDist, den)*n
