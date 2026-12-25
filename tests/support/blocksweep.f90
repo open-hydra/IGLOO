@@ -1,0 +1,397 @@
+!> Block-mode driver (steady): a parent's role against IGLOO under an owner map, on a frozen gas.
+!    blocksweep [--owner r1,r2,...] [--gas <file>] <mode>
+!  modes: --setup-only           each rank prints its rank faces (block, face)
+!         --dump-pin             each rank writes OUTPUT/pin-dump.rank<r>.txt: per group nInjected, lastID, then every
+!                                pinned parcel's ID, iInj, and pInj, vInj, dInj, tpInj, mdotInj, rngState as hex words
+!         --partner-check        the unowned blocks' gas poisoned with 1e30, the partner layers handed from the gas
+!                                file and checked (checkPartnerSet), the ghost rings filled; each rank writes
+!                                OUTPUT/ring.rank<r>.txt: every owned
+!                                block's ring entries (index outside 1..N) as hex words
+!         --handover-selftest    rank r sends rank mod(r+k, P) a FULL packet of parcel 100 r + k, k = 0..P-1, and rank
+!                                mod(r+1, P) three packets of parcels with the IDs 1, 0x7FF0000000000001 and
+!                                0x7FF8000000000001; every packet must arrive bit for bit, in source-rank order; rank 0
+!                                broadcasts those IDs' bits as doubles, which every rank must receive bit for bit
+!         --sweeps N             N x (reset_state, the partner layers at gas order 2, solve, writeout)
+!         --no-partner           with --sweeps: no partner layers (the refusal leg)
+!         --shift-inj ID X       after setup_static: the pinned parcel ID's injection point moved to x = X (its y, z
+!                                kept), outside its injection cell
+!         --late-owner           setup_static, then set_block_owner (refused)
+!         --bad-partner KIND     setup_static, then one set_partner_face call with one argument out of its range:
+!                                block (beyond the mesh), owner (a block another rank owns), face (7), layer (3) or
+!                                extent (the arrays one cell longer than the face)
+!  --owner-rank R LIST: rank R takes the map LIST in place of --owner's (the ranks given different maps).
+!  --gas: the gas file, read by every rank (external_gas); required for the partner layers.
+program blocksweep
+  use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
+  use IGLOO_module,       only: obj_IGLOO, rankFaceCell, partnerCell
+  use IGLOO_IO,           only: read_TECsolfile
+  use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env, mpi_rank_, mpi_size_, mpi_abort_all, owns_block, &
+                                mpi_barrier_env, &
+                                mpi_bcast_r8_array
+  use IGLOO_Mod_Handover, only: outbox, outbox_add, exchange_packets
+  use IGLOO_Mod_Packet,   only: pack_parcel, unpack_parcel, packet_words, PK_FULL, PK_HEAD
+  use IGLOO_particles,    only: obj_particle
+  use IGLOO_data_block,   only: fillGhostPartners
+  use IGLOO_variables,    only: ord2
+  use Lib_ORION_data,     only: orion_data
+  implicit none
+  type(obj_IGLOO)    :: igloo
+  type(orion_data)   :: gas
+  character(len=512) :: arg, gasfile, mode
+  integer, allocatable :: owner(:)
+  integer :: na, k, nsw, s
+  integer(I8) :: shiftID
+  real(R8) :: shiftX
+  logical :: haveGas, noPartner
+  integer :: ownRank
+  character(len=512) :: ownList, badKind
+
+  call mpi_init_env()
+  gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8
+  ownRank = -1; ownList = ''; badKind = ''
+  na = command_argument_count()
+  k = 1
+  do while (k <= na)
+    call get_command_argument(k, arg)
+    select case (trim(arg))
+    case ('--owner')
+      k = k + 1; call get_command_argument(k, arg); call parseOwner(trim(arg))
+    case ('--gas')
+      k = k + 1; call get_command_argument(k, gasfile)
+    case ('--sweeps')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) nsw; mode = '--sweeps'
+    case ('--no-partner')
+      noPartner = .true.
+    case ('--shift-inj')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) shiftID
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) shiftX
+    case ('--owner-rank')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) ownRank
+      k = k + 1; call get_command_argument(k, ownList)
+    case ('--bad-partner')
+      k = k + 1; call get_command_argument(k, badKind); mode = '--bad-partner'
+    case ('--setup-only', '--dump-pin', '--partner-check', '--handover-selftest', '--late-owner')
+      mode = arg
+    case default
+      call mpi_abort_all('blocksweep: unknown argument '//trim(arg))
+    end select
+    k = k + 1
+  enddo
+  if (len_trim(mode) == 0) call mpi_abort_all('blocksweep: no mode')
+
+  if (trim(mode) == '--handover-selftest') then
+    write(*,'(A,I0)') ' [blocksweep] MPI ranks = ', mpi_size_
+    call selftest()
+    call mpi_finalize_env()
+    stop
+  endif
+
+  if (ownRank == mpi_rank_) then
+    if (allocated(owner)) deallocate(owner)
+    call parseOwner(trim(ownList))
+  endif
+  if (allocated(owner) .and. trim(mode) /= '--late-owner') call igloo%set_block_owner(owner)
+  haveGas = len_trim(gasfile) > 0
+  if (haveGas) then
+    call read_TECsolfile(trim(gasfile), gas)
+    call igloo%setup_static(gas)
+  else
+    call igloo%setup_static()
+  endif
+  write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': set-up done'
+  flush(6)
+  call mpi_barrier_env()   !> every rank's line out before a refusal of the next call aborts them
+  if (shiftID > 0) call shiftInj()
+
+  select case (trim(mode))
+  case ('--setup-only')
+    call printRankFaces()
+  case ('--late-owner')
+    call igloo%set_block_owner(owner)
+    write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': set_block_owner after setup_static returned'
+  case ('--bad-partner')
+    call badPartner(trim(badKind))
+  case ('--dump-pin')
+    call dumpPin()
+  case ('--partner-check')
+    if (.not. haveGas) call mpi_abort_all('blocksweep: --partner-check needs --gas')
+    call igloo%reset_state(gas)
+    call poison()
+    call handPartners()
+    call igloo%checkPartnerSet()
+    do s = 1, size(igloo%gasblock)
+      call igloo%gasblock(s)%fillGhostGradient(igloo%geoblock(s))
+    enddo
+    call fillGhostPartners(igloo%gasblock, igloo%geoblock)
+    call dumpRings()
+  case ('--sweeps')
+    if (ord2 .and. size(igloo%rank_faces(), 2) > 0 .and. .not. haveGas .and. .not. noPartner) &
+      call mpi_abort_all('blocksweep: the partner layers need --gas')
+    do s = 1, nsw
+      if (haveGas) then
+        call igloo%reset_state(gas)
+      else
+        call igloo%reset_state()
+      endif
+      if (ord2 .and. .not. noPartner) call handPartners()
+      call igloo%solve()
+      call igloo%writeout()
+    enddo
+  end select
+  call mpi_finalize_env()
+
+contains
+
+  !> The pinned parcel shiftID's injection point to x = shiftX (every rank alike; reset_state keeps pInj).
+  subroutine shiftInj()
+    integer :: m, g, ip, nfound
+    nfound = 0
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        do ip = 1, igloo%material(m)%group(g)%nparticles
+          if (igloo%material(m)%group(g)%particle(ip)%ID /= shiftID) cycle
+          igloo%material(m)%group(g)%particle(ip)%pInj(1) = shiftX
+          nfound = nfound + 1
+        enddo
+      enddo
+    enddo
+    if (nfound /= 1) call mpi_abort_all('blocksweep: --shift-inj: no single pinned parcel of that ID')
+    if (mpi_rank_ == 0) write(*,'(A,I0,A,ES24.16E3)') ' [blocksweep] shifted the injection point of parcel ', &
+      shiftID, ' to x = ', shiftX
+  end subroutine shiftInj
+
+
+  subroutine parseOwner(list)
+    character(len=*), intent(in) :: list
+    integer :: n, i, p0
+    n = 1
+    do i = 1, len(list)
+      if (list(i:i) == ',') n = n + 1
+    enddo
+    allocate(owner(n))
+    p0 = 1; n = 0
+    do i = 1, len(list) + 1
+      if (i > len(list)) then
+        n = n + 1; read(list(p0:), *) owner(n)
+      elseif (list(i:i) == ',') then
+        n = n + 1; read(list(p0:i-1), *) owner(n); p0 = i + 1
+      endif
+    enddo
+  end subroutine parseOwner
+
+  subroutine printRankFaces()
+    integer, allocatable :: rf(:,:)
+    integer :: j
+    rf = igloo%rank_faces()
+    do j = 1, size(rf, 2)
+      write(*,'(A,I0,A,I0,A,I0)') ' [blocksweep] rank ', mpi_rank_, ' rank face: block ', rf(1, j), ' face ', rf(2, j)
+    enddo
+  end subroutine printRankFaces
+
+  !> One set_partner_face call with the argument KIND out of its range, the others valid (the first rank face).
+  subroutine badPartner(kind)
+    character(len=*), intent(in) :: kind
+    integer, allocatable :: rf(:,:)
+    real(R8), allocatable :: den(:,:,:), vel(:,:,:), t2(:,:)
+    integer :: b, f, layer, nm, nn, j
+    rf = igloo%rank_faces()
+    if (size(rf, 2) == 0) call mpi_abort_all('blocksweep: --bad-partner needs a rank face (gas order 2, a map)')
+    b = rf(1, 1); f = rf(2, 1); layer = 1
+    nm = igloo%geoblock(b)%face(f)%Nm; nn = igloo%geoblock(b)%face(f)%Nn
+    select case (kind)
+    case ('block');  b = size(igloo%geoblock) + 1
+    case ('owner')
+      do j = 1, size(igloo%geoblock)
+        if (.not. owns_block(j)) b = j
+      enddo
+      f = 1; nm = igloo%geoblock(b)%face(1)%Nm; nn = igloo%geoblock(b)%face(1)%Nn
+    case ('face');   f = 7
+    case ('layer');  layer = 3
+    case ('extent'); nm = nm + 1
+    case default;    call mpi_abort_all('blocksweep: --bad-partner block|owner|face|layer|extent')
+    end select
+    allocate(den(size(igloo%gasblock(1)%density, 1), nm, nn), vel(3, nm, nn), t2(nm, nn))
+    den = 1._R8; vel = 0._R8; t2 = 1._R8
+    call igloo%set_partner_face(b, f, layer, den, vel, t2, t2, t2, t2, t2)
+    write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': set_partner_face '//kind//' returned'
+  end subroutine badPartner
+
+  !> The 64 bits of x as 16 hex digits.
+  function hx(x) result(t)
+    real(R8), intent(in) :: x
+    character(len=16) :: t
+    write(t, '(Z16.16)') transfer(x, 0_I8)
+  end function hx
+
+  subroutine dumpPin()
+    character(len=64) :: fn
+    integer :: u, m, g, ip, c
+    write(fn, '(A,I0,A)') 'OUTPUT/pin-dump.rank', mpi_rank_, '.txt'
+    open(newunit=u, file=trim(fn), status='replace', action='write')
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        associate(gr => igloo%material(m)%group(g))
+        write(u, '(A,3(1X,I0),1X,I0)') 'group', m, g, gr%nInjected, gr%lastID
+        do ip = 1, gr%nparticles
+          associate(p => gr%particle(ip))
+          write(u, '(I0,4(1X,I0),*(1X,A))') p%ID, p%iInj, (hx(p%pInj(c)), c = 1, 3), (hx(p%vInj(c)), c = 1, 3), &
+            hx(p%dInj), hx(p%tpInj), hx(p%mdotInj), hx(transfer(p%rngState, 0._R8))
+          end associate
+        enddo
+        end associate
+      enddo
+    enddo
+    close(u)
+  end subroutine dumpPin
+
+  !> The gas of every block another rank owns: 1e30 (finite, so 0*1e30 = 0 leaves no trace; a NaN would).
+  subroutine poison()
+    integer :: b
+    do b = 1, size(igloo%gasblock)
+      if (owns_block(b)) cycle
+      associate(gb => igloo%gasblock(b))
+      gb%density = 1.e30_R8; gb%velocity = 1.e30_R8; gb%temperature = 1.e30_R8
+      gb%mil = 1.e30_R8; gb%kl = 1.e30_R8; gb%gam = 1.e30_R8; gb%R = 1.e30_R8
+      end associate
+    enddo
+  end subroutine poison
+
+  !> Every rank face's two partner layers from the gas file, with import_gas's name binding (src/lib/allocation.f90).
+  subroutine handPartners()
+    integer, allocatable :: rf(:,:)
+    real(R8), allocatable :: den(:,:,:), vel(:,:,:), tt(:,:), ml(:,:), kk(:,:), gm(:,:), rr(:,:)
+    integer :: j, b, f, layer, m, n, c(3), pb, v, sp, ns
+    character(len=64) :: vn
+    logical :: rDone
+    rf = igloo%rank_faces()
+    ns = 0
+    do v = 1, size(gas%varnames)
+      vn = adjustl(gas%varnames(v))
+      if (index(vn, 'Roi(') > 0 .or. index(vn, 'rho(') > 0) ns = ns + 1
+    enddo
+    do j = 1, size(rf, 2)
+      b = rf(1, j); f = rf(2, j)
+      associate(face => igloo%geoblock(b)%face(f))
+      do layer = 1, 2
+        allocate(den(ns, face%Nm, face%Nn), vel(3, face%Nm, face%Nn), tt(face%Nm, face%Nn), ml(face%Nm, face%Nn), &
+                 kk(face%Nm, face%Nn), gm(face%Nm, face%Nn), rr(face%Nm, face%Nn))
+        den = 0._R8; vel = 0._R8; tt = 0._R8; ml = 0._R8; kk = 0._R8; gm = 0._R8; rr = 0._R8
+        do n = 1, face%Nn
+          do m = 1, face%Nm
+            if (.not. rankFaceCell(face%cell(m, n))) cycle
+            pb = face%cell(m, n)%connection(1)
+            c = partnerCell(igloo%geoblock(pb), face%cell(m, n), layer)
+            sp = 0; rDone = .false.
+            do v = 4, size(gas%varnames)
+              vn = adjustl(gas%varnames(v))
+              associate(x => gas%block(pb)%vars(v-3, c(1), c(2), c(3)))
+              if (index(vn, 'Roi(') > 0 .or. index(vn, 'rho(') > 0) then
+                sp = sp + 1; den(sp, m, n) = x
+              endif
+              select case (trim(vn))
+              case ('U', 'u'); vel(1, m, n) = x
+              case ('V', 'v'); vel(2, m, n) = x
+              case ('W', 'w'); vel(3, m, n) = x
+              case ('T'); tt(m, n) = x
+              case ('MIL', 'mil'); ml(m, n) = x
+              case ('KL', 'kl'); kk(m, n) = x
+              case ('GAM', 'gam'); gm(m, n) = x
+              case ('R', 'r')
+                if (.not. rDone) rr(m, n) = x
+                rDone = .true.
+              end select
+              end associate
+            enddo
+          enddo
+        enddo
+        call igloo%set_partner_face(b, f, layer, den, vel, tt, ml, kk, gm, rr)
+        deallocate(den, vel, tt, ml, kk, gm, rr)
+      enddo
+      end associate
+    enddo
+  end subroutine handPartners
+
+  !> Every owned block's ghost ring (the entries with an index outside 1..N), variable by variable, as hex words.
+  subroutine dumpRings()
+    character(len=64) :: fn
+    integer :: u, b, i, j, k, sp
+    write(fn, '(A,I0,A)') 'OUTPUT/ring.rank', mpi_rank_, '.txt'
+    open(newunit=u, file=trim(fn), status='replace', action='write')
+    do b = 1, size(igloo%gasblock)
+      if (.not. owns_block(b)) cycle
+      associate(gb => igloo%gasblock(b))
+      do k = lbound(gb%temperature, 3), ubound(gb%temperature, 3)
+        do j = lbound(gb%temperature, 2), ubound(gb%temperature, 2)
+          do i = lbound(gb%temperature, 1), ubound(gb%temperature, 1)
+            if (i >= 1 .and. i <= gb%Nx .and. j >= 1 .and. j <= gb%Ny .and. k >= 1 .and. k <= gb%Nz) cycle
+            write(u, '(4(I0,1X),*(A,1X))') b, i, j, k, (hx(gb%density(sp, i, j, k)), sp = 1, size(gb%density, 1)), &
+              hx(gb%velocity(1, i, j, k)), hx(gb%velocity(2, i, j, k)), hx(gb%velocity(3, i, j, k)), &
+              hx(gb%temperature(i, j, k)), hx(gb%mil(i, j, k)), hx(gb%kl(i, j, k)), hx(gb%gam(i, j, k)), &
+              hx(gb%R(i, j, k))
+          enddo
+        enddo
+      enddo
+      end associate
+    enddo
+    close(u)
+  end subroutine dumpRings
+
+  !> The hand-over round of mpi-handover; the odd IDs (a subnormal, a signalling and a quiet NaN bit pattern) as
+  !  int64 packet words and as doubles.
+  subroutine selftest()
+    integer(I8), parameter :: ODD(3) = [1_I8, 9218868437227405313_I8, 9221120237041090561_I8]
+    type(outbox) :: ob
+    type(obj_particle) :: p
+    integer(I8), allocatable :: pk(:), rw(:), ids(:)
+    real(R8) :: dv(3)
+    integer :: kk, nr, pos, nw, src, nbad, q, ne
+    nbad = 0
+    !> every component of p defined (zero words past the header and the sizes): a packet carries no undefined bits
+    nw = packet_words(p, PK_FULL); allocate(pk(nw)); call pack_parcel(p, 1, 1, PK_FULL, pk)
+    pk(PK_HEAD+4:) = 0_I8
+    call unpack_parcel(pk, p); deallocate(pk)
+    do kk = 0, mpi_size_ - 1
+      p%ID = 100_I8*mpi_rank_ + kk
+      nw = packet_words(p, PK_FULL); allocate(pk(nw)); call pack_parcel(p, 1, 1, PK_FULL, pk)
+      call outbox_add(ob, pk, mod(mpi_rank_ + kk, mpi_size_)); deallocate(pk)
+    enddo
+    do q = 1, 3
+      p%ID = ODD(q)
+      nw = packet_words(p, PK_FULL); allocate(pk(nw)); call pack_parcel(p, 1, 1, PK_FULL, pk)
+      call outbox_add(ob, pk, mod(mpi_rank_ + 1, mpi_size_)); deallocate(pk)
+    enddo
+    call exchange_packets(ob, rw, nr)
+    !> expected, in source-rank order: from rank src its parcel 100 src + mod(r - src, P), then its three odd IDs if
+    !  mod(src + 1, P) = r
+    allocate(ids(4*mpi_size_)); ne = 0
+    do src = 0, mpi_size_ - 1
+      ne = ne + 1; ids(ne) = 100_I8*src + modulo(mpi_rank_ - src, mpi_size_)
+      if (mod(src + 1, mpi_size_) == mpi_rank_) then
+        ids(ne+1:ne+3) = ODD; ne = ne + 3
+      endif
+    enddo
+    pos = 0
+    do q = 1, ne
+      p%ID = ids(q)
+      nw = packet_words(p, PK_FULL); allocate(pk(nw)); call pack_parcel(p, 1, 1, PK_FULL, pk)
+      if (pos + nw > nr) then
+        nbad = nbad + 1
+      elseif (any(rw(pos+1:pos+nw) /= pk)) then
+        nbad = nbad + 1
+      endif
+      pos = pos + nw; deallocate(pk)
+    enddo
+    if (pos /= nr) nbad = nbad + 1
+    dv = transfer(ODD, 0._R8, 3)
+    if (mpi_rank_ /= 0) dv = 0._R8
+    call mpi_bcast_r8_array(dv, 3, 0)
+    if (any(transfer(dv, 0_I8, 3) /= ODD)) nbad = nbad + 1
+    if (nbad > 0) then
+      write(*,'(A,I0,A,I0,A)') '[FAIL] blocksweep handover-selftest: rank ', mpi_rank_, ', ', nbad, ' mismatch(es)'
+      call mpi_abort_all('blocksweep: handover-selftest failed')
+    endif
+    write(*,'(A,I0,A,I0,A)') '[PASS] blocksweep handover-selftest: rank ', mpi_rank_, ', ', ne, &
+      ' packets bit for bit, the odd IDs as doubles too'
+  end subroutine selftest
+
+end program blocksweep

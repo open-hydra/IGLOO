@@ -256,11 +256,14 @@ contains
   subroutine import_gas(orion,solblock)
     use IGLOO_variables,  only: nb, nspecies, mesh2D
     use IGLOO_data_block, only: obj_flowblock
+    use IGLOO_Mod_MPI,    only: owns_block
     use Lib_ORION_data
     implicit none
     type(obj_flowblock) :: solblock(:)
     type(orion_data)    :: orion
     integer             :: ib, v, s
+    !> block mode: the block is this rank's; another rank's block keeps a zero gas and its vars are never read
+    logical             :: own
     logical             :: bound(8)   !> U,V,W,T,MIL,MIT,KL,GAM + R tracked separately
     logical             :: gasConstantRead
     character(len=64)   :: vname
@@ -274,33 +277,46 @@ contains
       s = 0
       bound = .false.
       gasConstantRead = .false.
+      own = owns_block(ib)
       associate(oBlk => orion%block(ib), sol => solblock(ib))
+      if (.not. own) then
+        sol%density = 0._R8; sol%velocity = 0._R8; sol%temperature = 0._R8; sol%mil = 0._R8
+        sol%mit = 0._R8; sol%kl = 0._R8; sol%gam = 0._R8; sol%R = 0._R8
+      endif
       do v = 1, size(orion%varnames)
         vname = adjustl(orion%varnames(v))
         if (index(vname,'Roi(')>0 .or. index(vname,'rho(')>0) then
           s = s + 1
-          sol%density(s,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          if (own) sol%density(s,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
         endif
         select case (trim(vname))
         case ('U','u')
-          sol%velocity(1,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(1) = .true.
+          if (own) sol%velocity(1,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(1) = .true.
         case ('V','v')
-          sol%velocity(2,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(2) = .true.
+          if (own) sol%velocity(2,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(2) = .true.
         case ('W','w')
-          sol%velocity(3,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(3) = .true.
+          if (own) sol%velocity(3,1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(3) = .true.
         case ('T')
-          sol%temperature(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(4) = .true.
+          if (own) sol%temperature(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(4) = .true.
         case ('MIL','mil')
-          sol%mil(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(5) = .true.
+          if (own) sol%mil(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(5) = .true.
         case ('MIT','mit')
-          sol%mit(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(6) = .true.
+          if (own) sol%mit(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(6) = .true.
         case ('KL','kl')
-          sol%kl(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(7) = .true.
+          if (own) sol%kl(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(7) = .true.
         case ('GAM','gam')
-          sol%gam(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:); bound(8) = .true.
+          if (own) sol%gam(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+          bound(8) = .true.
         case ('R','r')
           if (.not.gasConstantRead) then
-            sol%R(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
+            if (own) sol%R(1:sol%Nx,1:sol%Ny,1:sol%Nz) = oBlk%vars(v-3,:,:,:)
             gasConstantRead = .true.
           endif
         end select
@@ -319,8 +335,8 @@ contains
         if (.not.bound(7)) write(*,*) '   - KL';  if (.not.bound(8)) write(*,*) '   - GAM'
         if (.not.gasConstantRead) write(*,*) '   - R'
       endif
-      !> 2.5D witness: report the measured max|W| per block.
-      if (mesh2D) then
+      !> 2.5D witness: report the measured max|W| per block (block mode: the owner's).
+      if (mesh2D .and. own) then
         if (bound(3)) then
           associate(sol => solblock(ib))
           maxUV = max(maxval(abs(sol%velocity(1,1:sol%Nx,1:sol%Ny,1:sol%Nz))), &

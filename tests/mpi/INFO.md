@@ -54,6 +54,12 @@ green, nothing decomposed. Without the witness this whole directory would be a v
 | `mpi-ta-refuse-ranks` | 2 | a time-accurate run (`[IGLOO-Numerics] time-accurate = true`, deck A) refused at set-up: the rank witness, a non-zero exit (128 from Intel MPI's `mpiexec`), the stop's payload `IGLOO: [IGLOO-Numerics] time-accurate = true runs on one MPI rank`, nothing placed. RED with the check removed: the run passes set-up and stops later on another message (exit 128, the payload missing) |
 | `mpi-determinism` | 1, 3, 4 | the rank-order cross-rank sum: grid bytes at n = 3 and 4 independent of the collective algorithm (below) |
 | `mpi-repeat-<case>` (14) | 2 | every `repeatability/` case but `burn-box-residue` and `chimera-shift` (their rank side is `mpi-consistency-residue`'s and `mpi-consistency-chimera-shift`'s) under `mpiexec`: the two-sweep harness (`setup_static`, then `reset_state` + `solve` + `writeout` per sweep) with the rank witness on every log, `check_twosweep.py` unchanged; the gas-refresh cycle on `drag-stokes`, `drag-stokes-time-end` (the exit code's reset: sweeps that end inside, at the outlet, inside), `vie-plait` and `swirl-wedge` |
+| `mpi-handover` | 3, 4 | block mode: the packet exchange bit for bit in source-rank order, deck-free (`block-handover/INFO.md`) |
+| `mpi-block-refuse-chimera` | 2 | block mode: a chimera (102) face whose donor block another rank owns, refused at set-up |
+| `mpi-block-refuse-map` | 2 | block mode: an owner map of the wrong length, naming a rank outside the run, differing between ranks, or given after `setup_static`, refused |
+| `mpi-partner-refuse` | 2 | block mode: `set_partner_face` with a block, owner, face, layer or extent out of range, refused |
+| `mpi-block-pin` | 2 vs 1 | block mode: every rank pins every block as one rank does (three decks, one with `mdot-max`, one where rank 0 owns no block) |
+| `mpi-partner-gas` | 2 vs 1 | block mode, gas order 2: each owned block's ghost ring from the handed partner layers, bit for bit the one-rank ring |
 
 Each variant directory **symlinks** its parent case's `INPUT/`, `input.ini` and `check.py` (`consistency-residue`
 imports the shared `check.py` and adds one assertion). The oracle is therefore the same inode as the serial case's — "the oracle passes unmodified" is not a claim to
