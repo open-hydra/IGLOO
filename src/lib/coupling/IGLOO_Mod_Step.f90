@@ -1141,8 +1141,9 @@ contains
   !> One parcel's end of step: time + dt, then the relocation of x^(n+1) from the step-start cell (the steady path's
   !  updateCell: connections, periodic transport, exits) with a symmetry plane's mirror image of the end state (the
   !  step's chord then goes on from the plane, mirrored: mirrorChord); on a wedge the chord followed through the faces in
-  !  order, turned by the sector at each wedge face (updateCell). An exit writes the record and frees the slot, an exit
-  !  through a wall cell gives hit and dep ([IGLOO-Erosion], wallHit); a parcel no cell holds adds 1 to nLost.
+  !  order, turned by the sector at each wedge face (updateCell); after MAX_ROUNDS mirrors one more pass, whose mirror
+  !  is a loss. An exit writes the record and frees the slot, an exit through a wall cell gives hit and dep
+  !  ([IGLOO-Erosion], wallHit); a parcel no cell holds adds 1 to nLost.
   subroutine eventsParcel(part, slot, dt, geoblock, hTab, rhoTab, nLost, hit, dep)
     use IGLOO_particles,             only: obj_particle, outOfSector
     use IGLOO_data_block,            only: obj_block
@@ -1175,9 +1176,9 @@ contains
     resolved = isPointInsideCell(part%stateVar(1:3), vert, mesh2D, crossedFace=part%exitFace)
     if (outOfSector(part%stateVar(1:3))) resolved = .false.
     anyRefl = .false.; nRefl = 0; tAll = 0._R8
-    !> each pass ends in a mirror (MAX_ROUNDS at most), an exit or the end, the wedge faces between met in order
+    !> each pass ends in a mirror, an exit or a cell; a pass after MAX_ROUNDS mirrors, its mirror a loss
     do round = 1, MAX_ROUNDS + 1
-      if (resolved .or. (nRefl == MAX_ROUNDS .and. .not. axisym)) exit
+      if (resolved) exit
       a = part%oldstate(1:6); e = part%stateVar(1:6)
       call part%updateCell(geoblock, reflected=refl, wrapped=wrp, mirror=.true., plane=pl, shift=sh, turned=tt)
       tAll = tAll + tt
@@ -1190,8 +1191,8 @@ contains
         a(1:3) = a(1:3) + sh; e(1:3) = e(1:3) + sh
       endif
       if (part%gone .or. .not. refl) then
-        !> on a wedge a fourth pass walks the turns left after MAX_ROUNDS mirrors; an exit there is a fourth boundary face
-        resolved = .not. (part%gone .and. nRefl == MAX_ROUNDS)
+        !> an exit or a cell, after MAX_ROUNDS mirrors too
+        resolved = .true.
         exit
       endif
       nRefl = nRefl + 1
@@ -1222,8 +1223,7 @@ contains
         if (.not. isPointInsideCell(part%stateVar(1:3), vert, mesh2D)) resolved = part%findParticle(geoblock)
       endif
     endif
-    !> no cell holds the end state (a corner past MAX_ROUNDS mirrors, a chord past wedgeTurnCap wedge faces, a lost
-    !  locator): the parcel ends
+    !> a mirror past MAX_ROUNDS, a chord past wedgeTurnCap wedge faces or a lost locator: the parcel ends lost
     if (.not. resolved .or. part%lost) then
       part%gone = .true.; part%exitCode = 0
       nLost = nLost + 1

@@ -30,8 +30,9 @@ books are those of the crossing the walk meets. The end therefore lies in the se
 turned with it; the stage's rates are turned back through the lookup's mirrors and turns to the parcel's own azimuth. A
 straight chord sweeps less than $\pi$ of azimuth, so between two mirrors the walk crosses at most $\lceil
 \pi/\Delta\theta \rceil + 1$ k-planes (the bound, set at the mesh import; these crossings and the entries after them are
-outside the walk's face cap); after three mirrors the walk goes on through the k-planes left, and a fourth mirror or an
-exit there, or a chord past the bound, ends the parcel lost (bc 0 in the exit records, counted in the step's warning). A
+outside the walk's face cap); after three mirrors the walk goes on once more, an exit there recorded as any exit and an
+end in a cell kept, and a fourth mirror or a chord past the bound ends the parcel lost (bc 0 in the exit records,
+counted in the step's warning). A
 lookup goes on in the partner cell past a connection or a periodic face and from the crossing past a mirror; past the
 bound, two mirrors or four connection passes it takes the crossing point in the cell at the face ([The end of a
 step](../../theory/numerics/time/shared-step.md#the-end-of-a-step)). This is the steady path's order, which ends its

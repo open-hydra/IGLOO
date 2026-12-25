@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   of the plane's face cell, not from its crossing: past the plane the ray towards the mirrored stage state could meet
   another face than the stage's path does, and take its gas in another cell or at another crossing point. It goes on
   from the crossing, as on a wedge.
+- A time-accurate step whose chord met an exit after three symmetry-plane mirrors ended the parcel lost: bc 0 in the
+  exit record, counted in the step's warning, no wall impact booked. The exit is now recorded as that exit: its code,
+  crossing point, angle and face area in the exit record, the wall's eroded and impact mass booked; the exit file counts
+  the parcel under its outlet's code and the step's warning no longer counts it lost. Off an axisymmetric wedge the walk
+  now goes on after the third mirror too, so a parcel whose chord then ends in a cell (past a periodic face) is kept,
+  where it was lost. A fourth mirror still ends the parcel with bc 0; off a wedge its exit record now holds the position
+  after that mirror, not after the third.
 
 ## [2.3.0] - 2026-12-24
 
