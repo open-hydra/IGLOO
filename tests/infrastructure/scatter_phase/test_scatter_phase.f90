@@ -1,7 +1,8 @@
 !> A breakup child's scatter-marker phase (IGLOO_Lib_Statistics childPhase) on three sets of child IDs (childID): the
 !  first child of each of 25 generation-1 parcels (n0 = 25, generation 2), the first generation-4 descendants of
 !  1000 pinned parcels (n0 = 9000000, IDs above 2**53) and the 1000 children of one parcel; each set's phases all
-!  distinct and their mean within four standard deviations of 1/2 (4/sqrt(12 N)).
+!  distinct, their mean within four standard deviations of 1/2 (4/sqrt(12 N)) and their empirical law within the
+!  Kolmogorov-Smirnov bound of the uniform one at 0.1 %: D_N <= 1.95/sqrt(N).
 program test_scatter_phase
   use, intrinsic :: iso_fortran_env, only: I8 => int64, R8 => real64
   use IGLOO_data_phases,    only: childID
@@ -35,7 +36,7 @@ contains
   subroutine phases(ids, what)
     integer(I8),      intent(in) :: ids(:)
     character(len=*), intent(in) :: what
-    real(R8) :: u(size(ids)), t, mean, bound
+    real(R8) :: u(size(ids)), t, mean, bound, dks, n
     integer :: i, j, nd
     do i = 1, size(ids)
       u(i) = childPhase(ids(i))
@@ -53,12 +54,18 @@ contains
       if (u(i) /= u(i - 1)) nd = nd + 1
     enddo
     mean = sum(u)/real(size(u), R8)
-    bound = 4._R8/sqrt(12._R8*real(size(u), R8))
-    write(*,'(A,I0,A,I0,A,F8.5,A,F7.5)') '  '//what//': ', nd, ' distinct of ', size(u), ', mean ', mean, &
-                                        ', |mean - 1/2| bound ', bound
+    n = real(size(u), R8)
+    bound = 4._R8/sqrt(12._R8*n)
+    dks = 0._R8
+    do i = 1, size(u)
+      dks = max(dks, real(i, R8)/n - u(i), u(i) - real(i - 1, R8)/n)
+    enddo
+    write(*,'(A,I0,A,I0,A,F8.5,A,F7.5,A,F7.5,A,F7.5)') '  '//what//': ', nd, ' distinct of ', size(u), ', mean ', mean, &
+                                        ', |mean - 1/2| bound ', bound, ', D_N ', dks, ' bound ', 1.95_R8/sqrt(n)
     call ck(nd == size(u), what//': every phase distinct')
     call ck(abs(mean - 0.5_R8) <= bound .and. minval(u) >= 0._R8 .and. maxval(u) < 1._R8, &
             what//': phases in [0, 1), mean within 4/sqrt(12 N) of 1/2')
+    call ck(dks <= 1.95_R8/sqrt(n), what//': D_N within 1.95/sqrt(N) of the uniform law')
   end subroutine phases
   subroutine ck(ok, what)
     logical, intent(in) :: ok
