@@ -10,7 +10,7 @@ one direction:
   y3  --ny 1                     one block one cell thick along y (3D)
   x2  --nx 2 --blocks 2 --nz 1   as x3, planar 2D
   y2  --ny 1 --nz 1              as y3, planar 2D
-A block one cell thick along z is planar: any block with one cell along k makes the mesh 2D (allocation.f90:55).
+A block one cell thick along z is planar: any block with one cell along k makes the mesh 2D (mesh2D, allocate_blocks).
 The side faces are 400 (linear fill, no mirror). Each deck with a uniform gas and with T linear in x (--gradient
 1000): the gas is a function of x alone.
 
