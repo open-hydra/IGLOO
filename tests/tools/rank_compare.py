@@ -27,8 +27,8 @@ Rules.
 - Population files (--pop): the file's version and time; lastID per group; the live slots (time >= 0) keyed by
   (material, group, ID), every word, the birth record too (versions 3, 4); the injection section (with sites): each
   material's released totals, each group's ID base and site count, each site's face cell, pending mass, last release
-  and count, in site order. A wall window (version 2, or 4 with one) is not compared here (G-I2-wall compares it by its
-  own rule).
+  and count, in site order. A wall window (version 2, or 4 with one) is not compared here (the wall gate,
+  tests/coupling/ta-rank-wall, compares it by its own rule).
 - Values: without --tol every float compares by its 64 bits (so -0.0 differs from 0.0) and every integer exactly;
   with --tol T a float column compares as |a - b| <= T * S_col, S_col the largest |value| of that column over both
   files, finite values only (a column of zeros compares exactly; equal values, infinities included, pass; a NaN passes only against the
