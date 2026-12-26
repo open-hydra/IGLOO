@@ -21,7 +21,8 @@ with `field-format = szplt` each grid file is `.szplt`.
 
 A parcel's rows reach the particle files (trajectories, scatter cloud, exit locations, injection records, snapshot,
 plane crossings) when
-its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID. For
+its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID (in
+block mode, a parcel's pieces then by segment). For
 one executable and one input, the files are therefore the same bytes at every thread count and, merged, at every MPI
 rank count. The time-accurate files under an owner map (block mode) are the exception named below: the exit records and
 the snapshots of such a run hold the same rows and values as the one-rank run's, in another order.
@@ -96,7 +97,7 @@ ZONE T="Mat <mat> Group <g> ID <id> parent <pid>", I=<rows>, ZONETYPE=ORDERED, D
   continues it on the next rank: each rank's piece of its trajectory is a zone of its own, titled `… parent <pid>
   segment <s>` (before ` image <k>`), s = 0, 1, … the rank faces passed before the piece. `tests/tools/rank_compare.py`
   joins the pieces.
-- The zones follow by group, then parcel ID, then image, whatever the thread and rank counts.
+- The zones follow by group, then parcel ID, then segment, then image, whatever the thread and rank counts.
 
 ## Scatter cloud
 

@@ -11,7 +11,7 @@ threads and MPI ranks.
 | [Solver failures](#solver-failures) | a parcel the ODE solver gives up on | 6 cases |
 | [Input and files](#input-and-files) | the input reader, the property table, the gas and grid files | unit tests + e2e |
 | [Repeatability](#repeatability) | two sweeps, thread counts | 16 two-sweep + 5 thread gates |
-| [MPI](#mpi) | rank-count invariance | 30 cases, MPI build only |
+| [MPI](#mpi) | rank-count invariance, block mode | 72 entries, MPI build only |
 
 ---
 
@@ -116,3 +116,9 @@ count.
 The serial gates rerun under `mpiexec` with a witness that the run really is parallel, and
 cross-rank comparisons: the merged particle files byte for byte the one-rank run's, the grid fields
 within $10^{-12}$ of their scale, the two-sweep gates at two ranks.
+
+Block mode (a parent's owner map, `mpi-block-*`, `mpi-handover`, `mpi-partner-*`, `mpi-ta-rank-*`,
+`mpi-steady-rank-*`): the time-accurate step at 2 to 4 ranks gives the one-rank parcels, and its exit records and
+snapshots are the one-rank rows in block-mode order; a steady sweep is the one-rank sweep from sweep K + 1 on, K the
+most rank faces one trajectory crosses ([Block mode](../development/parallelization.md#block-mode)). The block-mode
+cases ran with GNU Fortran 12.2.1 and Open MPI 4.1.4, TecIO off; not with the Intel compilers or Intel MPI.

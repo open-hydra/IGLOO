@@ -150,12 +150,28 @@ partition; the product's banner count is a sum over the ranks.
 
 **5 — Block mode.** The time-accurate step gives the one-rank parcels bit for bit at a fixed step; the sums over
 parcels (the books, the offer's per-cell rate sums, the stage source) are summed per rank and then in rank order:
-they differ from one rank's by the order of a sum. A steady sweep in block mode continues each handed parcel in the
-next sweep: on a fixed gas the sweep after the K-th is the one-rank sweep, K the most rank faces one trajectory
-crosses, and so are its sources. The parcels in transit survive a change of the gas: after a gas change the sources
-equal the one-rank ones from sweep K + 1 on the new gas if it is then held; with the gas changing before every
-sweep, the part of a path beyond its j-th rank face lags j sweeps, and its exit and snapshot rows arrive j sweeps
-late.
+they differ from one rank's by the order of a sum.
+
+A steady sweep in block mode integrates a parcel's path one rank-to-rank piece per sweep: the parcel stops at the
+rank face it reaches, and the next sweep continues it on the rank of the block it enters, from the state it
+stopped in. K is the most rank faces one trajectory crosses; a parcel released in another rank's block counts one
+more, and a breakup child counts its parent's crossings before its birth. Two ways to get K:
+
+- before the run, from the trajectories of a one-rank run and the owner map: along each trajectory, count the
+  changes of the rank that owns the block the path runs through (`tests/tools/steady_rank.py`, `handovers`, does it
+  for the test boxes);
+- from a block-mode run that writes every trajectory: the largest `segment` number in the zone titles of a sweep's
+  trajectory file ([Trajectories](../user/reference/output-files.md)). It grows by one a sweep and stops at K, in
+  sweep K + 1.
+
+On a gas that has stopped changing, the particle files and the sources are the one-rank run's from the (K + 1)-th
+sweep after the last change on. The parcels in transit survive a change of the gas. While the gas changes, each
+piece is integrated on the gas of the sweep that runs it, from the state at the rank face where the previous
+sweep's piece stopped; the dimensionless columns of its first row, and a breakup decision at its start, read the gas
+sample that piece ended with. The part of a path beyond its j-th rank face therefore lags j sweeps, and its exit and
+snapshot rows arrive j sweeps late. A host must not compare with a one-rank run, nor take as converged, the sources
+or particle files of the first K sweeps after the gas last changed: they hold pieces integrated on earlier gases and
+lack the parts still in transit.
 
 !!! note "The `dNscat` pre-pass stays fully replicated"
     Do **not** add an ownership guard there. It computes the scatter quantum; striping it
@@ -505,6 +521,13 @@ Rank-count invariance is **gated**, not assumed. Thirty-three MPI cases run unde
 Each case symlinks its parent case's `INPUT/`, `input.ini` and `check.py`, so the fixture and
 the oracle are shared with the serial gate — the MPI case adds only the launch and the
 witness.
+
+Block mode has cases of its own, at 2 to 4 ranks: `mpi-block-*`, `mpi-handover`, `mpi-partner-*` (the owner map and its refusals, the packets, the hand-over, the
+partner layers at gas order 2); `mpi-ta-rank-*` (the time-accurate step: the parcels, the books, the offer, the
+injection, the exit records and snapshots against the one-rank files); `mpi-steady-rank-*` (steady sweeps: from
+sweep K + 1 on every particle file and the source field the one-rank sweep's, the binary particle files byte for
+byte on two decks, each sweep up to K by the hand-over rule; the two limits of the record word). They ran with GNU
+Fortran 12.2.1 and Open MPI 4.1.4, TecIO off; not with the Intel compilers or Intel MPI.
 
 !!! warning "The rank witness is load-bearing"
     Every MPI case greps the solver log for `MPI ranks = <n>`. **Without it a serial binary
