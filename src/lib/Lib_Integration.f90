@@ -14,7 +14,7 @@ contains
   !  segment's deposits made inside that block also joins the cell's record.
   subroutine integrate(part,geoblock,gasblock,srcblock,eulblock,     &
                         hTab,cpTab,rhoTab,mupTab,sigTab,psatTab,LvTab,cpvTab, slot,shed,noShed,resid,wallblock,klTab, &
-                        epsTab,cuts)
+                        epsTab,cuts,cont)
     use, intrinsic :: iso_fortran_env, only : R8 => real64
     use IGLOO_data_phases, only: obj_shed, shedList, CHILD_RADIX
     use IGLOO_variables,  only: iprint,dtprint,dsprint,dcellSet,tEnd,timeOn,snapOn,frozenOn,nMaxRefl, &
@@ -22,7 +22,7 @@ contains
                                 eulerSwitch,sourceSwitch, phaseChange,     &
                                 bodyAccel, srcBodyForce, axisym, bodyForce, dragSelect, &
                                 nSectorFold, nMultiFold, nStencilRefresh,  &
-                                nInjNoCell, nInjMoved, nInjNoRatio,        &
+                                nInjNoCell, nInjMoved, nInjNoRatio, shedCap, &
                                 trajOn, scatOn, injOn, dNscat, npFloor, sixOverPi, pi, &
                                 rowMech, rowThermo, rowAdim, adimBrk, nAdim, stokesLen, &
                                 epsBurn, mBurnAbs,                         &
@@ -53,7 +53,9 @@ contains
     use IGLOO_Lib_Solidification, only: solidPhaseAtInjection, eventFunction, eventValue, eventCrossed, &
                                         eventPassed, solidTransition, solidTransitionTab, solidDiameter, &
                                         phUndercooled, breakupStateAtSwitch
-    use IGLOO_Mod_MPI,     only: mpi_size_, region_fail, region_failed
+    use IGLOO_Mod_MPI,     only: mpi_size_, region_fail, region_failed, owns_block
+    use IGLOO_Mod_Packet,  only: integrateCont
+    use IGLOO_records,     only: rec_slot_segment
     use IGLOO_overlap,     only: overlapCuts, chordInside
     use IGLOO_records,     only: recList, rec_emit, rec_emit_traj, rec_push, rec_break, &
                                  STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, L_INJ, &
@@ -83,6 +85,9 @@ contains
     real(R8),              intent(in),    optional :: epsTab(:)
     !> Chimera: the deposit cells cut by another block's boundary and their records; absent otherwise.
     type(overlapCuts),     intent(inout), optional :: cuts
+    !> block mode, steady: in, a parcel another rank stopped (valid: its loop locals; located: its first cell found);
+    !  out, this call's when it stops the parcel at a rank face
+    type(integrateCont),   intent(inout), optional :: cont
     !> local variables
     type(obj_shed) :: shedRec   !> staged child record, pushed once complete
     type(obj_shed) :: resRec    !> the burnout residue's record
@@ -123,6 +128,11 @@ contains
     real(R8) :: tL, xL(3), preRow(20), svRow(6), svPre(6), tRow
     integer  :: nPre, layPre
     integer  :: nWrap         !> 201 wraps so far: the number of the trajectory image the next one starts
+    integer  :: segment       !> block mode: this rank's piece of the trajectory (0 on the first rank, +1 per hand-over)
+    logical  :: contIn        !> block mode: the loop locals of another rank's stop are restored
+    logical  :: located       !> block mode: a parcel handed at time 0, its first cell already found
+    logical  :: initialised   !> block mode: a pinned parcel handed at time 0, its injection state already set
+    logical  :: resumeTail    !> block mode: the first pass of the loop runs the rest of the stopped iteration only
     integer  :: neq, nsp, ng, b, i, j, k, ngVert, iu, iw, it, iter, nCross, nE, nStall
     integer  :: nRefl         ! gas order 1: segments of this cell that ended in a reflection
     real(R8) :: posPrev(3)    ! last outer-iter position, for the zero-progress guard
@@ -167,8 +177,8 @@ contains
     real(R8) :: zEnd          ! the law's carried mass at burnout over m_p0 (unused here)
     integer  :: err, nDL, innerIter, jSlot
     integer,  parameter :: nStep=10
-    !> Hard cap on child parcels one parent may shed in one call: the child-ID rule's radix.
-    integer,  parameter :: maxShed=CHILD_RADIX
+    !> Hard cap on child parcels one parent may shed in one call: the child-ID rule's radix (a test hook's lower one)
+    integer  :: maxShed
     real(R8), parameter :: safety=0.99, dtMin=1.e-14_R8, tauFactor=100._R8
     !> A segment ends at most segSteps steps of deltat (the solver's largest step) ahead
     real(R8), parameter :: segSteps=20._R8
@@ -190,6 +200,8 @@ contains
     addChildLocal = .false.
     childDone     = .false.
     if (present(noShed)) childDone = noShed
+    maxShed = CHILD_RADIX
+    if (shedCap > 0) maxShed = min(shedCap, CHILD_RADIX)
     allocate(gasState(ng))
     if     (ord2.and.mesh2D) then; allocate(gas(ng,4)); allocate(gasVert(3,4)); ngVert=4
     elseif (     ord2      ) then; allocate(gas(ng,8)); allocate(gasVert(3,8)); ngVert=8
@@ -199,51 +211,83 @@ contains
     allocate(stateLocal(max(1,nauxstate))); allocate(oldStLocal(max(1,nauxstate)))
     allocate(eventLocal(max(1,neventvar))); allocate(oldEvLocal(max(1,neventvar)))
 
+    !> block mode: what another rank's stop hands this call (nothing at one rank)
+    contIn = .false.; located = .false.; initialised = .false.; resumeTail = .false.
+    if (present(cont)) then
+      contIn = cont%valid; located = cont%located; initialised = cont%initialised
+      cont%located = .false.; cont%initialised = .false.
+    endif
+    segment = 0
     !> PARCEL INITIALIZATION (an injected parcel; a born one, at any time, holds its birth state)
     if (part%time==0._R8 .and. .not. part%newborn) then
-      part%Ncell = 0
-      part%gone  = .false.
-      part%wasin = .false.
-      part%angle = 0._R8
-      part%i     = part%iInj
-      part%stateVar(1:3) = part%pInj
-      if (.not. injCellHolds()) then
-        if (all(part%iInj > 0)) then
-          !$OMP ATOMIC
-          nInjMoved = nInjMoved + 1
+      !> block mode: a parcel handed at time 0 was located by the rank that handed it (counted there)
+      if (.not. located) then
+        part%Ncell = 0
+        part%gone  = .false.
+        part%wasin = .false.
+        part%angle = 0._R8
+        part%i     = part%iInj
+        part%stateVar(1:3) = part%pInj
+        if (.not. injCellHolds()) then
+          if (all(part%iInj > 0)) then
+            !$OMP ATOMIC
+            nInjMoved = nInjMoved + 1
+          endif
+          call part%updateCell(geoblock)
         endif
-        call part%updateCell(geoblock)
-      endif
 
-      if (part%gone) then
-        write(*,'(A,I0,A)')                                                         &
-                '[WARNING] Particle ',part%ID,' has been initialized out of domain!'
-        call writeStartRecord()
-        call emitParcel()
-        return
-      endif
-      !> No cell holds the injection point: the parcel is not integrated (counted per sweep).
-      if (any(part%i < 1)) then
-        part%lost = .true.
-        part%gone = .true.
-        !$OMP ATOMIC
-        nInjNoCell = nInjNoCell + 1
-        call writeStartRecord()
-        call emitParcel()
-        return
+        if (part%gone) then
+          write(*,'(A,I0,A)')                                                         &
+                  '[WARNING] Particle ',part%ID,' has been initialized out of domain!'
+          call writeStartRecord()
+          call emitParcel()
+          return
+        endif
+        !> No cell holds the injection point: the parcel is not integrated (counted per sweep).
+        if (any(part%i < 1)) then
+          part%lost = .true.
+          part%gone = .true.
+          !$OMP ATOMIC
+          nInjNoCell = nInjNoCell + 1
+          call writeStartRecord()
+          call emitParcel()
+          return
+        endif
       endif
 
       b = part%i(1)
+      !> block mode: a database stream whose first cell is in another rank's block goes there as located here, before
+      !  any gas is read (that rank goes on from this line); no row on this rank
+      if (all(part%iInj==[0,0,0,0]) .and. .not. owns_block(b)) then
+        part%handTo = b
+        if (present(cont)) then
+          cont = integrateCont()
+          cont%located = .true.
+        endif
+        call emitParcel()
+        return
+      endif
       !> The injection velocity first: the face rule places a parcel on a dual face by it (initializePart reads the
       !  injection cell's gas, not the dual cell's)
       if (all(part%iInj==[0,0,0,0])) then
         part%stateVar(4:6) = part%vInj   ! DB hand-off (pin_particles can't write stateVar pre-allocation)
-      else
+      elseif (.not. initialised) then
         call part%initializePart(geoblock,gasblock,rhoTab,noRatio)
         if (noRatio) then
           !$OMP ATOMIC
           nInjNoRatio = nInjNoRatio + 1
         endif
+      endif
+      !> block mode: a pinned parcel set up here on its injection cell's gas (this rank owns iInj(1), the pass-1
+      !  skip), whose first cell is in another rank's block, goes there before that cell's gas is read; no row here
+      if (.not. owns_block(b)) then
+        part%handTo = b
+        if (present(cont)) then
+          cont = integrateCont()
+          cont%located = .true.; cont%initialised = .true.
+        endif
+        call emitParcel()
+        return
       endif
       if (ord2) then; call part%findDualCell(gasblock(b))
       else;                part%igas = part%i(2:4); endif
@@ -308,6 +352,12 @@ contains
     endif
     !> Block index and cell-entry state for every entry (children enter with time /= 0).
     b = part%i(1)
+    !> a continued parcel: the rest of handleGeoEvent's new-block branch, which the stopping rank left (gas order 2)
+    if (contIn .and. ord2) then
+      part%gasExitFace = 0
+      call part%findDualCell(gasblock(b))
+      part%igasOld = part%igas
+    endif
     call refreshCellEntry()
     !> Gas order 2: gasState is the right-hand side's sample, and the solver's first solout call (the start point of
     !  the first segment) precedes every right-hand side: the breakup event of that call takes the gas at the entry state.
@@ -347,7 +397,28 @@ contains
     else
       wAcc = dNscat * mod(real(part%ID,R8)*0.6180339887498949_R8, 1._R8)
     endif
-    do while (part%time<tEnd.and.iter<maxIter)
+    !> block mode: a continued parcel ran the entry above as any re-entry does (geoTrack, packAuxVars, rowsNew are the
+    !  same on every rank); the loop locals are the stopping rank's, those of the stopped iteration too. gasState: the
+    !  rest of the iteration (adimCols at gas order 2) and the next segment's first solout read the last right-hand
+    !  side's sample, not the entry's sample at the crossing.
+    if (contIn) then
+      haveRow = cont%haveRow; nWrap = cont%nWrap; tL = cont%tL; xL = cont%xL; tRow = cont%tRow; svRow = cont%svRow
+      iter = cont%iter; nCross = cont%nCross; tprint = cont%tprint; nStall = cont%nStall; posPrev = cont%posPrev
+      nRefl = cont%nRefl; nReflTot = cont%nReflTot; nReflW = cont%nReflW; posReflW = cont%posReflW
+      wAcc = cont%wAcc; taup = cont%taup; gasState = cont%gasState(1:ng)
+      crossedSeg = cont%crossedSeg; reflSeg = cont%reflSeg; geoSilent = cont%geoSilent; resBorn = cont%resBorn
+      segment = cont%segment + 1
+      !> the rows from here on continue image nWrap, as at one rank (a 201 wrap before the hand-over)
+      if (trajOn .and. nWrap > 0) call rec_break(lTraj, nWrap)
+      !> the shed cap counts the earlier segments' sheds (part%nShed): a parent capped there sheds no more
+      childDone = childDone .or. part%nShed >= maxShed
+      cont%valid = .false.
+      resumeTail = .true.
+    endif
+    do while ((part%time<tEnd.and.iter<maxIter) .or. resumeTail)
+      !> block mode: a continued parcel's first pass skips to the rest of the stopped iteration (the head below is not
+      !  re-indented)
+      if (.not. resumeTail) then
       iter = iter+1
       call part%initializeCell(eulerSwitch)
       !> Zero until the finalize or a revert sets them; every exit that deposits sets them first.
@@ -606,12 +677,17 @@ contains
         !> ord1: geo-driven.
         if (IamOut) then
           call relocate(); b = part%i(1)
+          !> block mode: another rank's block: the parcel stops below, its gas there not read
+          if (.not. part%gone) then
+            part%handTo = 0
+            if (.not. owns_block(b)) part%handTo = b
+          endif
           call geoblock(b)%getVertices(part%i(2:4),vert, norms=geoHexNorms, centroids=geoHexCentroids, degen=geoHexDegen, &
               tol=geoHexTol)
         endif
         if (newGas) then
           part%igas = part%i(2:4)
-          call gasblock(b)%gasProperties(gas,part%igas,part%mID)
+          if (part%handTo == 0) call gasblock(b)%gasProperties(gas,part%igas,part%mID)
         endif
         !> A periodic (201) wrap is one crossing, although the transport leaves the partner cell as both cell and old cell
         if (IamOut .and. wrp) then; nCross = nCross + 1; part%Ncell = 0; nRefl = 0; crossedSeg = .true.
@@ -619,6 +695,16 @@ contains
           if (IamOut .and. .not.part%gone) nRefl = nRefl + 1   ! a reflection is not residency
         elseif (IamOut) then;   nCross = nCross + 1;   part%Ncell = 0; nRefl = 0; crossedSeg = .true.; endif
       endif
+
+      !> block mode: the parcel entered another rank's block: this rank's rows are its segment (no exit row); that rank
+      !  restores the loop locals and runs the rest of this iteration with the block's gas
+      if (part%handTo > 0 .and. .not.part%gone) then
+        call saveCont()
+        call emitParcel()
+        return
+      endif
+      endif
+      resumeTail = .false.
 
       !> Wedge safety net: fold a segment that ended past a k-plane together with an x-y crossing.
       if (axisym) then
@@ -716,6 +802,8 @@ contains
         endif
         call writeExitRow()
         part%time = 0._R8
+        !> block mode: a parcel that entered another rank's block and left the domain in one iteration ends here
+        part%handTo = 0
         call emitParcel()
         return
       endif
@@ -1063,7 +1151,28 @@ contains
 
 
     !> The parcel's rows, one block per particle file.
+    !> Block mode: the loop locals of a parcel stopped at a rank face, for the rank that continues it.
+    subroutine saveCont()
+      if (.not. present(cont)) then
+        call region_fail('IGLOO: block mode: a parcel stopped at a rank face in a call without a continuation')
+        return
+      endif
+      if (ng > size(cont%gasState)) then
+        call region_fail('IGLOO: block mode: the gas sample is longer than a continuation holds')
+        return
+      endif
+      cont%valid = .true.; cont%located = .false.; cont%segment = segment
+      cont%haveRow = haveRow; cont%nWrap = nWrap; cont%tL = tL; cont%xL = xL; cont%tRow = tRow; cont%svRow = svRow
+      cont%iter = iter; cont%nCross = nCross; cont%tprint = tprint; cont%nStall = nStall; cont%posPrev = posPrev
+      cont%nRefl = nRefl; cont%nReflTot = nReflTot; cont%nReflW = nReflW; cont%posReflW = posReflW
+      cont%wAcc = wAcc; cont%taup = taup; cont%gasState = 0._R8; cont%gasState(1:ng) = gasState
+      cont%crossedSeg = crossedSeg; cont%reflSeg = reflSeg; cont%geoSilent = geoSilent; cont%resBorn = resBorn
+    end subroutine saveCont
+
     subroutine emitParcel()
+      !> block mode: every stream's block of this slot carries the segment (the merge sorts by group, ID, segment); a
+      !  trajectory zone is titled with it when the parcel has more than one (a no-op otherwise)
+      call rec_slot_segment(slot, segment, segment > 0 .or. (part%handTo > 0 .and. .not.part%gone))
       if (trajOn) call rec_emit_traj(lTraj, slot, part%ID, part%parentID)
       call rec_emit(lExit, STR_EXIT, slot, part%ID)
       if (planeOn) call rec_emit(lPlane, STR_PLANE, slot, part%ID)
@@ -1281,7 +1390,7 @@ contains
             shedM = shedRec%npdot * (pi/6._R8*part%rho*shedRec%diam**3._R8)
             shedV = shedRec%vel
             !> Shed cap: suppress further sheds, the parent keeps the mass.
-            if (shed%n >= maxShed) then
+            if (part%nShed + shed%n >= maxShed) then
               childDone = .true.
               write(*,'(A,I0,A,I0,A)') '[WARNING] Particle ',part%ID,                  &
                     ' hit the per-call shed cap (',maxShed,'); further sheds suppressed'
@@ -1673,6 +1782,13 @@ contains
       bPrev = b
       b = part%i(1)
       call geoblock(b)%getVertices(part%i(2:4),vert, norms=geoHexNorms, centroids=geoHexCentroids, degen=geoHexDegen, tol=geoHexTol)
+      !> block mode: another rank's block: the parcel stops at the end of the cell update, none of that block's gas is
+      !  read (a later relocation in the iteration back into this rank's blocks goes on as at one rank)
+      if (.not.part%gone) then
+        part%handTo = 0
+        if (.not. owns_block(b)) part%handTo = b
+      endif
+      if (part%handTo > 0) return
       if (.not.part%gone) then
         part%gasExitFace = 0
         if (b /= bPrev) then
@@ -1718,6 +1834,7 @@ contains
     !> Deposit the segment's net mass/momentum/energy exchange into source cell (ii,jj,kk); dOut: what it added
     !  (mass, momentum, energy; mass 0 for a material that keeps its mass).
     subroutine computeSrcField(particle,sblock,ii,jj,kk,masIn,masOut,momIn,momOut,enIn,enOut,dOut)
+      use IGLOO_variables, only: depTally, nsm
       implicit none
       class(obj_particle),   intent(in)    :: particle
       type(obj_sourceblock), intent(inout) :: sblock
@@ -1734,18 +1851,23 @@ contains
         dOut(1) = masIn - masOut
         !$OMP ATOMIC UPDATE
         sblock%sourceMass(nmat,ii,jj,kk) = sblock%sourceMass(nmat,ii,jj,kk) + (masIn-masOut)
+        if (depTally) call sblock%countDeposit(nmat, ii, jj, kk, masIn-masOut)
       else
         !> Every rank stores the same 0 (fields pre-zeroed); a non-zero constant would be summed over the ranks.
         sblock%sourceMass(nmat,ii,jj,kk) = 0.0
       endif
       !$OMP ATOMIC UPDATE
       sblock%sourceMom(1,ii,jj,kk) = sblock%sourceMom(1,ii,jj,kk) + (momIn(1)-momOut(1))
+      if (depTally) call sblock%countDeposit(nsm() + 1, ii, jj, kk, momIn(1)-momOut(1))
       !$OMP ATOMIC UPDATE
       sblock%sourceMom(2,ii,jj,kk) = sblock%sourceMom(2,ii,jj,kk) + (momIn(2)-momOut(2))
+      if (depTally) call sblock%countDeposit(nsm() + 2, ii, jj, kk, momIn(2)-momOut(2))
       !$OMP ATOMIC UPDATE
       sblock%sourceMom(3,ii,jj,kk) = sblock%sourceMom(3,ii,jj,kk) + (momIn(3)-momOut(3))
+      if (depTally) call sblock%countDeposit(nsm() + 3, ii, jj, kk, momIn(3)-momOut(3))
       !$OMP ATOMIC UPDATE
       sblock%sourceEn(ii,jj,kk)    = sblock%sourceEn(ii,jj,kk) + (enIn-enOut)
+      if (depTally) call sblock%countDeposit(nsm() + 4, ii, jj, kk, enIn-enOut)
 
     end subroutine computeSrcField
 
@@ -1830,10 +1952,12 @@ contains
 
     !> Add v to row `row` of the mass source in the deposit cell (ic, jc, kc).
     subroutine addRow(row, v)
+      use IGLOO_variables, only: depTally
       integer,  intent(in) :: row
       real(R8), intent(in) :: v
       !$OMP ATOMIC UPDATE
       srcblock(b)%sourceMass(row,ic,jc,kc) = srcblock(b)%sourceMass(row,ic,jc,kc) + v
+      if (depTally) call srcblock(b)%countDeposit(row, ic, jc, kc, v)
     end subroutine addRow
 
     !> Add v to row `row` of chimera record r.

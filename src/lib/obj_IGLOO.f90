@@ -10,7 +10,17 @@ module IGLOO_module
   use IGLOO_Lib_Mollify, only: cellLink, linkDonors
   use IGLOO_overlap,     only: overlapMap, mirroredTotals
   use IGLOO_records,     only: partIndex
+  use IGLOO_particles,   only: obj_particle
+  use IGLOO_Mod_Packet,  only: integrateCont
+  use IGLOO_Mod_Handover, only: outbox
   implicit none
+
+  !> Block mode, steady: the parcels handed to this rank at a sweep's end, and their loop locals.
+  type, public :: arrivalSet
+    type(obj_particle),  allocatable :: part(:)
+    type(integrateCont), allocatable :: cont(:)
+    integer :: n = 0
+  end type arrivalSet
 
   type, public :: obj_IGLOO
     type(obj_block),       allocatable :: geoblock(:)
@@ -70,6 +80,12 @@ module IGLOO_module
     !  the layers the coupler handed, partnerSet(layer, face, block)
     integer, allocatable :: rankFace(:,:)
     logical, allocatable :: partnerSet(:,:,:)
+    !> Block mode, steady: the parcels other ranks handed this rank at the last sweep's end, per (material, group), with
+    !  their loop locals (the next solve continues them, the next hand-over replaces them); this sweep's outgoing ones
+    type(arrivalSet), allocatable :: arrivals(:,:)
+    type(outbox) :: sweepBox
+    !> Births (birth_pass): the open pass and the last block added in it
+    integer :: birthPass = 0, birthLast = 0
     !> Block mode: the parcels this rank handed over since setup_static, at the stages of a time-accurate step, at its
     !  events, at the ends of steady sweeps
     integer(I8) :: nHanded(3) = 0_I8
@@ -83,6 +99,10 @@ module IGLOO_module
     procedure, pass(self) :: set_partner_face
     procedure, pass(self) :: rank_faces
     procedure, pass(self) :: checkPartnerSet
+    procedure, pass(self) :: appendArrivals
+    procedure, pass(self) :: arrivalConts
+    procedure, pass(self) :: boxHanded
+    procedure, pass(self) :: handOverSweep
     procedure, pass(self) :: reportHandover
     procedure, pass(self) :: set_ghost_face
     procedure, pass(self) :: sweepTag
@@ -141,6 +161,8 @@ contains
     character(len=2)     :: method
     integer              :: nTaIn, badCode, nSite, nPoint, nPts, nIn, badB, badF
     character(len=160)   :: codeMsg
+    character(len=32)    :: capText
+    integer              :: capSt
 
     if (self%staticDone) then
       write(*,*) ' [IGLOO] setup_static already completed -- repeat call ignored'
@@ -150,6 +172,9 @@ contains
 
     !> Informational prints are root-gated; contract violations print on every rank.
     if (mpi_is_root) call print_header()
+    !> test hook: a per-call shed cap below the child-ID radix (the shed-cap gate); unset, the radix
+    call get_environment_variable('IGLOO_TEST_MAX_SHED', capText, status=capSt)
+    if (capSt == 0) read(capText, *) shedCap
 
     nthreads = 1
 # if defined (_OPENMP)
@@ -472,6 +497,9 @@ contains
           part%wasin = .false.
           part%Ncell = 0
           part%angle = 0._R8
+          !> block mode: a pinned parcel starts unhanded, with no sheds on other ranks
+          part%handTo = 0
+          part%nShed  = 0
           part%i     = part%iInj
           part%iold  = [0,0,0,0]
           end associate
@@ -837,6 +865,186 @@ contains
   end subroutine reportHandover
 
 
+  !> The births' IDs less birthBase (gid) and their count over the ranks (nAll): at one rank or without a map their
+  !  order, e; in block mode offset(pass, block) + k over the (pass, block) counts of every rank (pass-major, then
+  !  block), k the birth's place among this rank's births of its (pass, block), and root prints the births per pass
+  !  of material matName when there are any. Collective in block mode (every rank, births or none).
+  subroutine birthIDs(births, nPass, nbk, matName, gid, nAll)
+    use IGLOO_data_phases, only: shedList
+    use IGLOO_Mod_MPI,     only: block_mode, mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_abort_all, &
+                                 mpi_size_, mpi_rank_, mpi_is_root
+    implicit none
+    type(shedList), intent(in) :: births
+    integer,        intent(in) :: nPass, nbk
+    character(len=*), intent(in) :: matName
+    integer(I8), allocatable, intent(out) :: gid(:)
+    integer,        intent(out) :: nAll
+    integer, allocatable :: cnt(:), off(:), kin(:)
+    integer :: e, k, np, pr(2), rmx, rmn, p
+    character(len=200) :: msg
+    allocate(gid(max(1, births%n)))
+    do e = 1, births%n
+      gid(e) = int(e, I8)
+    enddo
+    nAll = births%n
+    if (.not. block_mode()) return
+    !> the same number of birth passes on every rank (section 2.7 item 5): the most and the fewest, with a rank each
+    pr = [nPass*mpi_size_ + mpi_rank_, -nPass*mpi_size_ + mpi_rank_]
+    call mpi_allreduce_max_i4_array(pr, 2)
+    rmx = modulo(pr(1), mpi_size_); rmn = modulo(pr(2), mpi_size_)
+    if ((pr(1) - rmx)/mpi_size_ /= -(pr(2) - rmn)/mpi_size_) then
+      write(msg, '(A,I0,A,I0,A,I0,A,I0)') 'IGLOO: block mode: birth_pass was called ', (pr(1) - rmx)/mpi_size_, &
+        ' times on rank ', rmx, ' and ', -(pr(2) - rmn)/mpi_size_, ' on rank ', rmn
+      call mpi_abort_all(trim(msg))
+    endif
+    np = nPass + 1
+    allocate(cnt(np*nbk), off(np*nbk), kin(np*nbk))
+    cnt = 0
+    do e = 1, births%n
+      k = births%item(e)%pass*nbk + births%item(e)%ipos(1)
+      cnt(k) = cnt(k) + 1
+    enddo
+    call mpi_allreduce_sum_i4_array(cnt, np*nbk)
+    off(1) = 0
+    do k = 2, np*nbk
+      off(k) = off(k-1) + cnt(k-1)
+    enddo
+    nAll = sum(cnt)
+    !> the births witness (hydra's gates, I17): per pass, pass 0 first (births before the first birth_pass)
+    if (mpi_is_root .and. nAll > 0) write(*,'(A,A,A,*(1X,I0))') ' [IGLOO] block mode: births drained per pass (', &
+      trim(matName), '):', (sum(cnt(p*nbk+1:p*nbk+nbk)), p = 0, nPass)
+    kin = 0
+    do e = 1, births%n
+      k = births%item(e)%pass*nbk + births%item(e)%ipos(1)
+      kin(k) = kin(k) + 1
+      gid(e) = int(off(k) + kin(k), I8)
+    enddo
+  end subroutine birthIDs
+
+
+  !> The scatter pre-pass: this rank computes parcel p's terms (block mode: it owns the block whose gas they read, the
+  !  injection cell's, or for a database stream the cell holding its injection point, rank 0's if none; always without
+  !  block mode).
+  logical function termHere(p, geoblock)
+    use IGLOO_Mod_MPI,   only: block_mode, owns_block
+    use IGLOO_variables, only: nb
+    implicit none
+    type(obj_particle), intent(in) :: p
+    type(obj_block),    intent(in) :: geoblock(nb)
+    type(obj_particle) :: q
+    integer :: b
+    termHere = .true.
+    if (.not. block_mode()) return
+    b = p%iInj(1)
+    if (b < 1) then
+      q = p
+      q%stateVar(1:3) = q%pInj; q%i = 0
+      b = 0
+      if (q%findParticle(geoblock)) b = q%i(1)
+    endif
+    termHere = owns_block(b)
+  end function termHere
+
+
+  !> Block mode, steady: the arrivals of (m, g) appended after the group's parcels.
+  subroutine appendArrivals(self, m, g)
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    integer,          intent(in)    :: m, g
+    integer :: n0, n
+    if (.not. allocated(self%arrivals)) return
+    associate(gr => self%material(m)%group(g), ar => self%arrivals(m, g))
+    if (ar%n == 0) return
+    n0 = gr%nparticles; n = n0 + ar%n
+    if (n > size(gr%particle)) call resizeParticleArray(gr%particle, max(2*size(gr%particle), n))
+    gr%particle(n0+1:n) = ar%part(1:ar%n)
+    gr%nparticles = n
+    gr%nactive    = n
+    end associate
+  end subroutine appendArrivals
+
+
+  !> Block mode, steady: the continuations of the arrival slots arrFirst.. of (m, g) in cont(first:) (pass 1).
+  subroutine arrivalConts(self, m, g, first, arrFirst, cont)
+    implicit none
+    class(obj_IGLOO),    intent(in)    :: self
+    integer,             intent(in)    :: m, g, first, arrFirst
+    type(integrateCont), intent(inout) :: cont(first:)
+    integer :: a
+    if (.not. allocated(self%arrivals)) return
+    associate(ar => self%arrivals(m, g))
+    do a = 1, ar%n
+      cont(arrFirst + a - 1) = ar%cont(a)
+    enddo
+    end associate
+  end subroutine arrivalConts
+
+
+  !> Block mode, steady: the parcels of slots first..last of (m, g) stopped at a rank face, packed (FULL packet, then the
+  !  continuation) for the rank of the block they entered; a shedding parent's packet counts this call's sheds in nShed
+  !  (its children here take their ordinals from the slot's own nShed).
+  subroutine boxHanded(self, m, g, first, last, cont)
+    use IGLOO_Mod_MPI,      only: block_owner_of
+    use IGLOO_Mod_Handover, only: outbox_add
+    use IGLOO_Mod_Packet,   only: pack_parcel, packet_words, pack_cont, PK_FULL, PK_CONTWORDS
+    implicit none
+    class(obj_IGLOO),    intent(inout) :: self
+    integer,             intent(in)    :: m, g, first, last
+    type(integrateCont), intent(in)    :: cont(first:)
+    type(obj_particle) :: pc
+    integer(I8), allocatable :: pk(:)
+    integer :: ip, nw
+    associate(gr => self%material(m)%group(g))
+    do ip = first, last
+      if (gr%particle(ip)%handTo == 0 .or. gr%particle(ip)%gone) cycle
+      pc = gr%particle(ip)
+      if (gr%brkupHasChild) pc%nShed = pc%nShed + gr%shed(ip)%n
+      nw = packet_words(pc, PK_FULL)
+      allocate(pk(nw + PK_CONTWORDS))
+      call pack_parcel(pc, m, g, PK_FULL, pk(1:nw))
+      call pack_cont(cont(ip), pk(nw+1:nw+PK_CONTWORDS))
+      call outbox_add(self%sweepBox, pk, block_owner_of(pc%handTo))
+      self%nHanded(3) = self%nHanded(3) + 1_I8
+      deallocate(pk)
+    enddo
+    end associate
+  end subroutine boxHanded
+
+
+  !> Block mode, steady (collective, end of solve): the packed parcels to their ranks in one round; what this rank
+  !  receives replaces its arrivals, in (source rank, send order).
+  subroutine handOverSweep(self)
+    use IGLOO_Mod_Handover, only: exchange_packets
+    use IGLOO_Mod_Packet,   only: unpack_parcel, packet_header, unpack_cont, PK_CONTWORDS, PK_HEAD
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    integer(I8), allocatable :: rw(:)
+    type(obj_particle),  allocatable :: tp(:)
+    type(integrateCont), allocatable :: tc(:)
+    integer :: nr, pos, n, lay, m, g
+    call exchange_packets(self%sweepBox, rw, nr)
+    if (.not. allocated(self%arrivals)) allocate(self%arrivals(size(self%material), maxval(self%material(:)%ngroups)))
+    self%arrivals(:,:)%n = 0
+    pos = 0
+    do while (pos < nr)
+      call packet_header(rw(pos+1:pos+PK_HEAD), lay, n, m, g)
+      associate(ar => self%arrivals(m, g))
+      if (.not. allocated(ar%part)) allocate(ar%part(4), ar%cont(4))
+      if (ar%n == size(ar%part)) then
+        allocate(tp(2*ar%n), tc(2*ar%n))
+        tp(1:ar%n) = ar%part(1:ar%n); tc(1:ar%n) = ar%cont(1:ar%n)
+        call move_alloc(tp, ar%part); call move_alloc(tc, ar%cont)
+      endif
+      ar%n = ar%n + 1
+      call unpack_parcel(rw(pos+1:pos+n), ar%part(ar%n))
+      call unpack_cont(rw(pos+n+1:pos+n+PK_CONTWORDS), ar%cont(ar%n))
+      ar%part(ar%n)%handTo = 0
+      end associate
+      pos = pos + n + PK_CONTWORDS
+    enddo
+  end subroutine handOverSweep
+
+
   !> Filename tag of the current output generation: empty on sweep 0, '-sweep<N>' afterwards.
   function sweepTag(self) result(tag)
     implicit none
@@ -914,6 +1122,7 @@ contains
     use IGLOO_Lib_Statistics, only: rngSeedFor
     use IGLOO_Mod_MPI,        only: mpi_size_, mpi_abort_all, owns_particle, block_mode, &
                                     mpi_allreduce_sum_i4_array, mpi_is_root, rank_suffix, &
+                                    owns_block,                                           &
                                     mpi_allreduce_max_i4_array,                           &
                                     reduce_accumulators, region_fail_check, mpi_ordered_sum_r8_array
     use IGLOO_Mod_Timing,     only: tm_phase, tm_nest, tm_unnest, tm_parcel_begin, tm_parcel_end, &
@@ -926,6 +1135,8 @@ contains
                                     STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, ps_head, rec_layout, &
                                     rec_wide_ids
     use IGLOO_Lib_Erosion,    only: zeroWall
+    use IGLOO_data_block,     only: keepDeposits
+    use IGLOO_variables,      only: depTally
     use oslo
     use omp_lib
     implicit none
@@ -946,6 +1157,12 @@ contains
     !> A consuming group's burnout slot: its burnout mass [kg] (mass-tol = burnout), 0 otherwise
     real(R8) :: mbGrp
     logical  :: consumeGrp
+    !> block mode, steady: each slot's continuation (an arrival's in pass 1); the births' IDs less birthBase and their
+    !  count over the ranks; the group's first arrival slot; the scatter pre-pass's terms
+    type(integrateCont), allocatable :: contArr(:)
+    integer(I8), allocatable :: bgid(:)
+    integer :: arrFirst, nBirthAll, nVisit, kT, kB0
+    real(R8), allocatable :: tN(:), tV(:)
     !> The slots of a parcel loop whose parcel is not integrated here (probe filter, MPI ownership)
     logical, allocatable :: skipIp(:)
     !> Pass 1: the generation-0 IDs met so far
@@ -962,7 +1179,6 @@ contains
     character(len=4)  :: pext    !> the particle files' extension
 
     !> A time-accurate population advances by the step interface (IGLOO_Mod_Step), never by a sweep.
-    if (block_mode()) error stop 'IGLOO: block mode: solve is not available yet'
     if (timeAccurate) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true: solve is the steady sweep, a '// &
                                  'coupler advances the population by the step interface (IGLOO_Mod_Step)'
     !> Refuse to run on a stale particle state.
@@ -999,6 +1215,8 @@ contains
     call record_footprint(self%geoblock, self%gasblock, self%source, self%euler)
     call tm_phase(TM_GHOST)
     if (ord2) then
+      !> block mode: every rank face's partner layers were handed (set_partner_face)
+      call self%checkPartnerSet()
       do m = 1, nb
         call self%gasblock(m)%fillGhostGradient(self%geoblock(m))
       enddo
@@ -1102,6 +1320,10 @@ contains
       endif
 
       !> Scatter cloud: one zone per material; auto-size the weight quantum dNscat to ~trajSample points per stream.
+      !> the births' IDs and their count over the ranks, before the scatter pre-pass reads them (block mode: collective,
+      !  every rank, births or none)
+      nBirthAll = 0
+      if (mat%bornOnly) call birthIDs(mat%births, self%birthPass, nb, mat%matName, bgid, nBirthAll)
       dNscat = 0._R8; npFloor = 0._R8
       if (scatOn) then
         !> A sweep that writes no file sizes the scatter quantum all the same (npRef, the pass's counts)
@@ -1116,6 +1338,26 @@ contains
         !> Serial inject-only pre-pass over ALL particles (replicated on every rank so dNscat is
         !  identical everywhere): resolves each stream's npdot and injection speed.
         Ndot = 0._R8; nStreams = 0; Vsum = 0._R8; nValid = 0
+        !> Each stream's two terms (tN: its Ndot term, 0 if none; tV: its speed if below threshold, else -1) in the
+        !  visit order below; block mode: by the rank that holds the gas they read (termHere), +0 elsewhere, summed over
+        !  the ranks (one nonzero contributor: the term bit for bit), then accumulated in that order on every rank
+        nVisit = 0
+        if (mat%bornOnly) then
+          do m2 = 1, nm
+            do g = 1, self%material(m2)%ngroups
+              if (self%material(m2)%group(g)%resOn .and. self%material(m2)%group(g)%carriedID == m) &
+                nVisit = nVisit + self%material(m2)%group(g)%nInjected
+            enddo
+          enddo
+          nVisit = nVisit + nBirthAll
+        else
+          do g = 1, mat%ngroups
+            nVisit = nVisit + mat%group(g)%nparticles
+          enddo
+        endif
+        if (allocated(tN)) deallocate(tN, tV)
+        allocate(tN(max(1, nVisit)), tV(max(1, nVisit)))
+        tN = 0._R8; tV = 0._R8; kT = 0
         !> A born-only line: its residue-on parents' streams at their injection state (its residues are rank-local).
         if (mat%bornOnly) then
           do m2 = 1, nm
@@ -1124,6 +1366,8 @@ contains
               if (.not. (pgr%resOn .and. pgr%carriedID == m)) cycle
               call pgr%setup_particleODE()
               do ip = 1, pgr%nInjected
+                kT = kT + 1
+                if (.not. termHere(pgr%particle(ip), self%geoblock)) cycle
                 ptmp = pgr%particle(ip)
                 ptmp%d = ptmp%dInj
                 !> a database parent at the injection state reset_state restores, then its gas fallbacks
@@ -1149,31 +1393,37 @@ contains
                 else
                   if (pgr%dRes > 0._R8) rRes = pgr%carryShare*pgr%carryYield*ptmp%rho*ptmp%d**3/(pgr%rhoCar*pgr%dRes**3)
                 endif
-                if (ptmp%npdot > 0._R8) Ndot = Ndot + ptmp%npdot*rRes
+                if (ptmp%npdot > 0._R8) tN(kT) = ptmp%npdot*rRes
                 vsp = norm2(ptmp%stateVar(4:6))
-                if (vsp < threshold) then; Vsum = Vsum + vsp; nValid = nValid + 1; endif
+                tV(kT) = -1._R8
+                if (vsp < threshold) tV(kT) = vsp
               enddo
               nStreams = nStreams + pgr%nInjected
               end associate
             enddo
           enddo
-          !> its births at their birth state
+          !> its births at their birth state, at their IDs' places (block mode: every rank's)
+          kB0 = kT
           do e = 1, mat%births%n
             associate(rec => mat%births%item(e))
             rhoB = mat%rho
             if (mat%rhoVariable) rhoB = tableValue(mat%rhoTab, Tmin, Tmax, rec%temp)
-            Ndot = Ndot + rec%npdot*rec%mass/(pi/6._R8*rhoB*rec%diam**3)
+            tN(kB0 + bgid(e)) = rec%npdot*rec%mass/(pi/6._R8*rhoB*rec%diam**3)
             vsp = norm2(rec%vel)
-            if (vsp < threshold) then; Vsum = Vsum + vsp; nValid = nValid + 1; endif
+            tV(kB0 + bgid(e)) = -1._R8
+            if (vsp < threshold) tV(kB0 + bgid(e)) = vsp
             end associate
           enddo
-          nStreams = nStreams + mat%births%n
+          kT = kB0 + nBirthAll
+          nStreams = nStreams + nBirthAll
         endif
         do g = 1, mat%ngroups
           if (mat%bornOnly) exit
           associate(gr => mat%group(g))
           call gr%setup_particleODE()
           do ip = 1, gr%nparticles
+            kT = kT + 1
+            if (.not. termHere(gr%particle(ip), self%geoblock)) cycle
             !> Throwaway copy keeps the real particle pristine.
             ptmp = gr%particle(ip)
             !> DB/assigned streams: seed the velocity as integrate does, then the gas fallbacks at the injection cell.
@@ -1182,12 +1432,21 @@ contains
               call ptmp%injectionGasState(self%geoblock, self%gasblock)
             endif
             call ptmp%resolveInjectionRate(self%geoblock, self%gasblock, mat%rhoTab)
-            if (ptmp%npdot > 0._R8) Ndot = Ndot + ptmp%npdot
+            if (ptmp%npdot > 0._R8) tN(kT) = ptmp%npdot
             vsp = norm2(ptmp%stateVar(4:6))
-            if (vsp < threshold) then; Vsum = Vsum + vsp; nValid = nValid + 1; endif
+            tV(kT) = -1._R8
+            if (vsp < threshold) tV(kT) = vsp
           enddo
           nStreams = nStreams + gr%nparticles
           end associate
+        enddo
+        if (block_mode()) then
+          call mpi_ordered_sum_r8_array(tN, size(tN))
+          call mpi_ordered_sum_r8_array(tV, size(tV))
+        endif
+        do kT = 1, nVisit
+          Ndot = Ndot + tN(kT)
+          if (tV(kT) >= 0._R8) then; Vsum = Vsum + tV(kT); nValid = nValid + 1; endif
         enddo
         Vref   = 1._R8; if (nValid>0 .and. Vsum>0._R8) Vref = Vsum/real(nValid,R8)
         tauRef = Lref / max(Vref, 1.e-30_R8)           ! domain transit time at injection speed
@@ -1210,7 +1469,12 @@ contains
         group: associate(gr => mat%group(g))
         !> A born-only line: the coupler's births join its residues
         if (mat%bornOnly .and. mat%births%n > 0) &
-          call drainBirths(gr, mat%births, mat%birthBase, mat%hTab, mat%rhoTab, self%gasblock)
+          call drainBirths(gr, mat%births, mat%birthBase, mat%hTab, mat%rhoTab, self%gasblock, bgid)
+        !> block mode: the parcels handed to this rank at the last sweep's end join the group (slots arrFirst on),
+        !  before its ODE set-up, consumeGrp and the tolerances are taken (a rank whose only parcels are arrivals takes
+        !  the group's model from them)
+        arrFirst = gr%nparticles + 1
+        if (block_mode()) call self%appendArrivals(m, g)
         call gr%setup_particleODE()
         if (allocated(relTol)) deallocate(relTol); allocate(relTol(gr%neq)); relTol(:) = rtol
         if (allocated(absTol)) deallocate(absTol); allocate(absTol(gr%neq)); absTol(:) = atol
@@ -1299,8 +1563,20 @@ contains
             do ip = start, nEnd
               skipIp(ip) = .false.
               if (probeOn) skipIp(ip) = .not.any(gr%particle(ip)%ID==probeIDs)
-              if (loopCounter == 1) skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
+              if (loopCounter == 1) then
+                if (block_mode()) then
+                  !> block mode: a pinned parcel by the rank of its injection cell's block (rank 0 without one), an
+                  !  arrival (slots arrFirst on) here
+                  if (ip < arrFirst) skipIp(ip) = skipIp(ip) .or. .not.owns_block(gr%particle(ip)%iInj(1))
+                else
+                  skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
+                endif
+              endif
             enddo
+            !> the continuations: an arrival's own in pass 1, none otherwise
+            if (allocated(contArr)) deallocate(contArr)
+            allocate(contArr(start:nEnd))
+            if (loopCounter == 1 .and. block_mode()) call self%arrivalConts(m, g, start, arrFirst, contArr)
             call ps_begin(start, nEnd, skipIp, g)
 
             call tm_phase(TM_LOOP)
@@ -1312,7 +1588,7 @@ contains
                              mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab,    &
                              mat%LvTab,mat%cpvTab, slot=ip, shed=gr%shed(ip), &
                              noShed=(childGen(gr%nInjected, gr%particle(ip)%ID) >= genCap), wallblock=self%wall, &
-                             klTab=mat%klTab, epsTab=mat%epsTab, cuts=self%ovl%cuts)
+                             klTab=mat%klTab, epsTab=mat%epsTab, cuts=self%ovl%cuts, cont=contArr(ip))
               call tm_parcel_end()
             enddo
             !$OMP END PARALLEL DO
@@ -1330,21 +1606,30 @@ contains
               childLocal  = childLocal + gr%shed(ip)%n
               maxShedSeen = max(maxShedSeen, gr%shed(ip)%n)
             enddo
-            !> Pass-1 invariants: generation-0 IDs are distinct in 1..lastID; non-owned parents shed nothing.
+            !> Pass-1 invariants: generation-0 IDs are distinct in 1..lastID; non-owned parents shed nothing. Over the
+            !  pinned slots 1..nInjected only: an arrival (block mode, slots arrFirst on) is the live copy of a parcel of
+            !  any generation, whose pinned copy on this rank is never integrated.
             if (loopCounter == 1) then
               if (allocated(idSeen)) deallocate(idSeen)
               allocate(idSeen(gr%lastID))
               idSeen = .false.
-              do ip = oldStart, oldEnd
+              do ip = oldStart, min(oldEnd, gr%nInjected)
                 if (gr%particle(ip)%ID < 1_I8 .or. gr%particle(ip)%ID > int(gr%lastID, I8)) &
                   call mpi_abort_all('generation-0 IDs lie outside 1..lastID')
                 pidx = int(gr%particle(ip)%ID)
                 if (idSeen(pidx)) call mpi_abort_all('generation-0 IDs repeat within the group')
                 idSeen(pidx) = .true.
-                if (.not.owns_particle(gr%particle(ip)%ID) .and. gr%shed(ip)%n /= 0) &
+                !> the ownership the pass took: block mode, the injection cell's block (not the cell the parcel ended in)
+                if (block_mode()) then
+                  if (.not.owns_block(gr%particle(ip)%iInj(1)) .and. gr%shed(ip)%n /= 0) &
+                    call mpi_abort_all('non-owned parent shed a child (ownership gate leak)')
+                elseif (.not.owns_particle(gr%particle(ip)%ID) .and. gr%shed(ip)%n /= 0) then
                   call mpi_abort_all('non-owned parent shed a child (ownership gate leak)')
+                endif
               enddo
             endif
+            !> block mode: the parcels this pass stopped at a rank face, packed for the sweep's hand-over
+            if (block_mode()) call self%boxHanded(m, g, oldStart, oldEnd, contArr)
             kidsLoop(loopCounter)    = childLocal
             shedMaxLoop(loopCounter) = maxShedSeen
 
@@ -1369,7 +1654,7 @@ contains
                 iota = oldEnd + ch
                 associate(kid => gr%particle(iota), src => gr%shed(ip)%item(e))
                 !> The ID from the parent's ID and the child's ordinal on its list; iota is the local storage slot.
-                kid%ID            = childID(gr%nInjected, gr%particle(ip)%ID, e)
+                kid%ID            = childID(gr%nInjected, gr%particle(ip)%ID, gr%particle(ip)%nShed + e)
                 !> Own RNG stream, seeded from the ID.
                 kid%rngState      = rngSeedFor(gr%famID, kid%ID)
                 kid%stateVar(1:3) = src%pos
@@ -1461,8 +1746,16 @@ contains
             skipIp(ip) = .false.
             if (mat%bornOnly) cycle
             if (probeOn) skipIp(ip) = .not.any(gr%particle(ip)%ID==probeIDs)
-            skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
+            if (block_mode()) then
+              !> block mode: a pinned parcel by the rank of its injection cell's block; an arrival here
+              if (ip < arrFirst) skipIp(ip) = skipIp(ip) .or. .not.owns_block(gr%particle(ip)%iInj(1))
+            else
+              skipIp(ip) = skipIp(ip) .or. .not.owns_particle(gr%particle(ip)%ID)
+            endif
           enddo
+          if (allocated(contArr)) deallocate(contArr)
+          allocate(contArr(1:max(1, gr%nparticles)))
+          if (block_mode()) call self%arrivalConts(m, g, 1, arrFirst, contArr)
           call ps_begin(1, gr%nparticles, skipIp, g)
 
           call tm_phase(TM_LOOP)
@@ -1474,12 +1767,12 @@ contains
               call integrate(gr%particle(ip),self%geoblock,self%gasblock,self%source,self%euler(:,gr%famID), &
                               mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab, &
                               mat%LvTab,mat%cpvTab, slot=ip, resid=gr%resid(ip), wallblock=self%wall, klTab=mat%klTab, &
-                              epsTab=mat%epsTab, cuts=self%ovl%cuts)
+                              epsTab=mat%epsTab, cuts=self%ovl%cuts, cont=contArr(ip))
             else
               call integrate(gr%particle(ip),self%geoblock,self%gasblock,self%source,self%euler(:,gr%famID), &
                               mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab, &
                               mat%LvTab,mat%cpvTab, slot=ip, wallblock=self%wall, klTab=mat%klTab, epsTab=mat%epsTab, &
-                              cuts=self%ovl%cuts)
+                              cuts=self%ovl%cuts, cont=contArr(ip))
             endif
             call tm_parcel_end()
           enddo
@@ -1487,6 +1780,8 @@ contains
           call region_fail_check()
           call countLKFail(gr%particle(1:gr%nparticles), nLKfail(m))
           call ps_end()
+          !> block mode: the parcels this loop stopped at a rank face, packed for the sweep's hand-over
+          if (block_mode()) call self%boxHanded(m, g, 1, gr%nparticles, contArr)
           !> The residues of this group's parcels join its carried material's group, on this rank.
           if (gr%resOn) call drainResidues(self%material(gr%carriedID)%group(1), gr, &
                                            self%material(gr%carriedID)%hTab, self%material(gr%carriedID)%rhoTab, &
@@ -1508,6 +1803,9 @@ contains
 
     !> Sum the partial grid sums across ranks, in rank order, before finalize, which is nonlinear.
     call tm_phase(TM_REDUCE)
+    !> block mode: the parcels stopped at rank faces this sweep to their blocks' ranks (they replace the arrivals)
+    if (block_mode()) call self%handOverSweep()
+    call self%reportHandover()
     call reduce_accumulators(self%source, self%euler, sourceSwitch, eulerSwitch, self%wall)
     call tm_phase(TM_FINALIZE)
     !> Chimera: the cut records summed in rank order, then the overlap mirror on the summed deposits (the deposit
@@ -1533,6 +1831,12 @@ contains
     endif
     !> One dual cell per 101 vertex class, before the nonlinear finalize.
     if (allocated(self%classes)) call combineInterfaceDual(self%source, self%euler, self%classes, self%gasblock)
+    !> depTally (test drivers): the sums finalize receives, beside their counts; a chimera mirror adds after them
+    if (depTally) then
+      if (allocated(self%ovl%blk)) &
+        error stop 'IGLOO: depTally with a chimera (102) overlap: the mirror adds to the sums after the counts'
+      call keepDeposits(self%source)
+    endif
 
     !> Finalize the source/euler fields: reduce to geoblock shape under ord2, mollify across the
     !  blocks, normalize the eulerian moments.
@@ -1996,11 +2300,12 @@ contains
 
 
   !> The births a coupler added to a born-only material become parcels of its group pg, birth e on the rank that
-  !  owns e (MPI): the particle array grows, the new range is set up and each takes its birth state; ID =
-  !  birthBase + e. hTab, rhoTab: the material's tables. At gas order 2 each finds its gas dual cell.
-  subroutine drainBirths(pg, births, birthBase, hTab, rhoTab, gasblock)
+  !  owns e (striped MPI) or on the rank that added it (block mode): the particle array grows, the new range is set up
+  !  and each takes its birth state; ID = birthBase + gid(e) (birthIDs). hTab, rhoTab: the material's tables. At gas
+  !  order 2 each finds its gas dual cell.
+  subroutine drainBirths(pg, births, birthBase, hTab, rhoTab, gasblock, gid)
     use IGLOO_data_phases, only: obj_group, shedList, birthParcel
-    use IGLOO_Mod_MPI,     only: owns_particle
+    use IGLOO_Mod_MPI,     only: owns_particle, block_mode
     use IGLOO_variables,   only: ord2
     implicit none
     type(obj_group),     intent(inout) :: pg
@@ -2008,11 +2313,12 @@ contains
     integer,             intent(in)    :: birthBase
     real(R8),            intent(in)    :: hTab(:), rhoTab(:)
     type(obj_flowblock), intent(in)    :: gasblock(:)
+    integer(I8),         intent(in)    :: gid(:)
     integer :: e, k, nNew, start, nEnd
 
     nNew = 0
     do e = 1, births%n
-      if (owns_particle(e)) nNew = nNew + 1
+      if (block_mode() .or. owns_particle(e)) nNew = nNew + 1
     enddo
     if (nNew == 0) return
     start = pg%nparticles + 1
@@ -2022,10 +2328,10 @@ contains
     call pg%assign_group2particle(start, nEnd)
     k = start - 1
     do e = 1, births%n
-      if (.not. owns_particle(e)) cycle
+      if (.not. (block_mode() .or. owns_particle(e))) cycle
       k = k + 1
       associate(kid => pg%particle(k), rec => births%item(e))
-      call birthParcel(kid, rec, int(birthBase + e, I8), rec%diam, hTab, rhoTab)
+      call birthParcel(kid, rec, int(birthBase, I8) + gid(e), rec%diam, hTab, rhoTab)
       if (ord2) then
         call kid%findDualCell(gasblock(rec%ipos(1)))
         kid%igasOld = kid%igas

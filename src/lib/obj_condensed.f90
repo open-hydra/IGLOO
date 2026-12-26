@@ -16,6 +16,7 @@ module IGLOO_data_phases
   !> One shed child parcel (or born parcel: a burnout residue, a coupler's birth), held in a growable list (shedList).
   type, public:: obj_shed
     integer  :: ipos(4) = 0,      igas(3) = 0
+    integer  :: pass = 0          !> a coupler's birth: its birth_pass (0: before the first)
     real(R8) :: pos(3)  = 0._R8,  vel(3)  = 0._R8
     real(R8) :: temp    = 0._R8,  diam    = 0._R8, npdot = 0._R8, time = 0._R8
     integer  :: phase   = 0       !> the parent's solidification phase at the shed

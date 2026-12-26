@@ -23,6 +23,12 @@
 !                                layer handed in between (refused)
 !         --shift-inj ID X       after setup_static: the pinned parcel ID's injection point moved to x = X (its y, z
 !                                kept), outside its injection cell
+!         --deposits             with --sweeps: depTally on; root writes OUTPUT/deposits-<s>.txt after sweep s
+!                                (SWEEP s, then writeDeposits: every block's DEP lines)
+!         --probe-deposits       with --sweeps: after sweep 1 root prints "deposits allocated: T|F"
+!         --source-ranks         with --sweeps: after each solve every rank's own igloo%source against rank 0's, bit
+!                                for bit; root prints "sweep <s> sources on every rank: <n> values, <d> differ"
+!                                (d = -1: an array's size differs between the ranks)
 !         --late-owner           setup_static, then set_block_owner (refused)
 !         --bad-partner KIND     setup_static, then one set_partner_face call with one argument out of its range:
 !                                block (beyond the mesh), owner (a block another rank owns), face (7), layer (3),
@@ -37,12 +43,12 @@ program blocksweep
   use IGLOO_IO,           only: read_TECsolfile
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env, mpi_rank_, mpi_size_, mpi_abort_all, owns_block, &
                                 mpi_barrier_env, &
-                                mpi_bcast_r8_array
+                                mpi_bcast_r8_array, mpi_compare_root_r8_array
   use IGLOO_Mod_Handover, only: outbox, outbox_add, exchange_packets
   use IGLOO_Mod_Packet,   only: pack_parcel, unpack_parcel, packet_words, PK_FULL, PK_HEAD
   use IGLOO_particles,    only: obj_particle
-  use IGLOO_data_block,   only: fillGhostPartners
-  use IGLOO_variables,    only: ord2, timeAccurate
+  use IGLOO_data_block,   only: fillGhostPartners, writeDeposits
+  use IGLOO_variables,    only: ord2, timeAccurate, depTally
   use Lib_ORION_data,     only: orion_data
   implicit none
   type(obj_IGLOO)    :: igloo
@@ -52,12 +58,12 @@ program blocksweep
   integer :: na, k, nsw, s
   integer(I8) :: shiftID
   real(R8) :: shiftX
-  logical :: haveGas, noPartner, poisonL2, resetAgain, ringAll
+  logical :: haveGas, noPartner, poisonL2, resetAgain, ringAll, probe, ranksrc = .false.
   integer :: ownRank, noOwnRank
   character(len=512) :: ownList, badKind
 
   call mpi_init_env()
-  gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8
+  gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8; probe = .false.
   ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.; ringAll = .false.
   na = command_argument_count()
   k = 1
@@ -72,6 +78,12 @@ program blocksweep
       k = k + 1; call get_command_argument(k, arg); read(arg, *) nsw; mode = '--sweeps'
     case ('--no-partner')
       noPartner = .true.
+    case ('--deposits')
+      depTally = .true.
+    case ('--probe-deposits')
+      probe = .true.
+    case ('--source-ranks')
+      ranksrc = .true.
     case ('--poison-layer2')
       poisonL2 = .true.
     case ('--reset-again')
@@ -161,12 +173,64 @@ program blocksweep
       endif
       if (ord2 .and. .not. noPartner) call handPartners()
       call igloo%solve()
+      if (ranksrc) call sourceRanks(s)
       call igloo%writeout()
+      if (depTally) call dumpDeposits(s)
+      if (probe .and. s == 1 .and. mpi_rank_ == 0) write(*,'(A,L1)') ' [blocksweep] deposits allocated: ', &
+        any([(allocated(igloo%source(k)%depN), k = 1, size(igloo%source))])
     enddo
   end select
   call mpi_finalize_env()
 
 contains
+
+  !> Every rank's own igloo%source (mass rows, momentum, energy) against rank 0's, bit for bit; root prints the values
+  !  compared and how many differ (-1: an array's size differs between the ranks).
+  subroutine sourceRanks(sw)
+    integer, intent(in) :: sw
+    real(R8) :: none(1)
+    integer :: b, nv, nd, d
+    nv = 0; nd = 0
+    none = 0._R8
+    do b = 1, size(igloo%source)
+      if (allocated(igloo%source(b)%sourceMass)) then
+        call mpi_compare_root_r8_array(igloo%source(b)%sourceMass, size(igloo%source(b)%sourceMass), d)
+        nv = nv + size(igloo%source(b)%sourceMass)
+      else
+        call mpi_compare_root_r8_array(none, 0, d)
+      endif
+      nd = merge(-1, nd + d, nd < 0 .or. d < 0)
+      if (allocated(igloo%source(b)%sourceMom)) then
+        call mpi_compare_root_r8_array(igloo%source(b)%sourceMom, size(igloo%source(b)%sourceMom), d)
+        nv = nv + size(igloo%source(b)%sourceMom)
+      else
+        call mpi_compare_root_r8_array(none, 0, d)
+      endif
+      nd = merge(-1, nd + d, nd < 0 .or. d < 0)
+      if (allocated(igloo%source(b)%sourceEn)) then
+        call mpi_compare_root_r8_array(igloo%source(b)%sourceEn, size(igloo%source(b)%sourceEn), d)
+        nv = nv + size(igloo%source(b)%sourceEn)
+      else
+        call mpi_compare_root_r8_array(none, 0, d)
+      endif
+      nd = merge(-1, nd + d, nd < 0 .or. d < 0)
+    enddo
+    if (mpi_rank_ == 0) write(*,'(A,I0,A,I0,A,I0,A)') ' [blocksweep] sweep ', sw, ' sources on every rank: ', nv, &
+      ' values, ', nd, ' differ'
+  end subroutine sourceRanks
+
+  !> depTally: root writes OUTPUT/deposits-<sw>.txt, SWEEP sw and every block's deposit cells (writeDeposits).
+  subroutine dumpDeposits(sw)
+    integer, intent(in) :: sw
+    character(len=64) :: fn
+    integer :: lu
+    if (mpi_rank_ /= 0) return
+    write(fn, '(A,I0,A)') 'OUTPUT/deposits-', sw, '.txt'
+    open(newunit=lu, file=trim(fn), status='replace', action='write')
+    write(lu, '(A,I0)') 'SWEEP ', sw
+    call writeDeposits(igloo%source, lu)
+    close(lu)
+  end subroutine dumpDeposits
 
   !> The pinned parcel shiftID's injection point to x = shiftX (every rank alike; reset_state keeps pInj).
   subroutine shiftInj()
