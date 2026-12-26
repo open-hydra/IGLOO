@@ -22,5 +22,6 @@ At gas order 2 the multi-rank runs read the gas from `INPUT/solfile.tec` and han
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED: the source finalized on rank 0 only: `d > 0` on every `SRCRANK` line (40 of 40). The other plants of
+RED: the source finalized on rank 0 only: `d = -1` on every `SRCRANK` line (40 of 40: the arrays' sizes differ
+between the ranks). The other plants of
 `ta-rank-101` were run on the gas-order-1 deck.

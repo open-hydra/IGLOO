@@ -5,7 +5,9 @@ mesh, at 1 thread with a fixed step. The run is `tools/ta_rank.py`'s: its docstr
 
 Deck: `tools/make_box_case.py` `--blocks 3 --no-inlet --gradient 1000` (a 0.15 × 0.05 × 0.05 m box, 60 × 5 × 5 cells, gas at 10 m/s along +x,
 600 K + 1000 K/m x), three blocks with rank faces at x = 0.05 and 0.1 m, map 0,1,0 (rank 0 owns blocks 1 and 3); `coupling/step-events-e1`'s `input.ini` with Stokes drag and Stokes heat, gas order
-1; `pop.txt`: four parcels of 200 µm at 10 m/s along +x (the gas velocity), from x = 3.1 to 48.8 mm: in a step of 6 ms they move 60 mm, and the two starting at 44.3 and 48.8 mm pass both rank faces and end in block 3, back on their sender. `stepdrive --bookabs --deposits run 2 6e-3 2` (2 stages, 2
+1; `pop.txt`: four parcels of 200 µm at 10 m/s along +x (the gas velocity), from x = 3.1 to 48.8 mm: in a step of 6 ms they move 60 mm, and the two starting at 44.3 and 48.8 mm pass both rank faces and end in block 3. Their second stage is rated in
+block 1 at the first face: a stage state is looked up in the partner block of one joint only, so these two are never
+handed over under the map 0,1,0 (block 3 is rank 0's too). `stepdrive --bookabs --deposits run 2 6e-3 2` (2 stages, 2
 steps of 6e-3 s). The 4-block twin (`--blocks 4`, rank faces at x = 0.0375, 0.075, 0.1125 m) runs at 1 rank and
 at 4 (map 0,1,2,3).
 
@@ -21,6 +23,8 @@ at 4 (map 0,1,2,3).
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED: the end-of-step hand-over skipped: the 4-rank run stops (a parcel that ended in another rank's block is rated
-on that block's zero gas). The witness compares no crossing count here (the map returns every two-face crossing to
-its sender).
+Leg M: the 3-block deck at 3 ranks (map 0,1,2) against 1 rank by the same rules; the two parcels end on rank 2,
+carried by the end-of-step hand-over (at least 2 at step ends).
+
+RED: the end-of-step hand-over skipped: the 4-rank and the 3-rank runs stop in the offer, `parcel 2 rated on rank 0 in
+block 3 of rank 2` (the 3-rank run: parcel 3), and M counts no hand-over at a step's end.
