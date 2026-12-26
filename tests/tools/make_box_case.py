@@ -45,9 +45,9 @@ Geometry / BCs:
     each G times the one below, Ly unchanged (row j of thickness Ly*(G-1)*G**(j-1)/(G**Ny-1)).
   - --mesh-only: only <out_dir>/mesh.tec, the nodes in ATLAS's mesh layout (the deck of an ATLAS BCB
     run), no gas file, no bc.txt.
-  - --sym-face F: face F (1-6, not the outlet face 2) written as a symmetry plane, code 300, header only
-    (bcDef reflects the parcel); --no-inlet: face 1 written 400, no inlet record (the parcels come from
-    [IGLOO-BC] assigned positions).
+  - --sym-face F: face F (1-6, not the outlet face 2) of every block written as a symmetry plane, code 300, header
+    only (bcDef reflects the parcel; a connected face stays connected); --no-inlet: face 1 written 400, no inlet
+    record (the parcels come from [IGLOO-BC] assigned positions).
   - --periodic-y --periods P: the box P periods of Ly long along y, ny rows of thickness Ly/ny per period
     (P*ny rows in all), the --wave-y wave repeated P times; the inlet face carries P*ny*nz cells and the
     201 partner lines name rows P*ny and 1.
@@ -583,10 +583,11 @@ def main():
         p.error("--outlet-code must be a 3-digit code whose record carries no payload line")
     if a.ygrade <= 0.0:
         p.error("--ygrade must be > 0")
-    if a.sym_face is not None and (a.blocks != 1 or a.sym_face == 2 or (a.periodic_y and a.sym_face in (3, 4))
-                                   or (a.sym_face == 1 and not a.no_inlet)):
-        p.error("--sym-face needs --blocks 1, a face other than the outlet (2), no --periodic-y on faces 3/4, "
-                "and --no-inlet for face 1")
+    if a.sym_face is not None and (a.sym_face == 2 or (a.periodic_y and a.sym_face in (3, 4))
+                                   or (a.sym_face == 1 and not a.no_inlet)
+                                   or (a.blocks != 1 and (a.overlap or a.rotate2))):
+        p.error("--sym-face needs a face other than the outlet (2), no --periodic-y on faces 3/4, --no-inlet for "
+                "face 1, and with several blocks no --overlap or --rotate2")
     if a.periods < 1:
         p.error("--periods must be >= 1")
     if a.periods > 1 and (not a.periodic_y or a.blocks != 1 or a.overlap or a.rotate2 or a.ygrade != 1.0
