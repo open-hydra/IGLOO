@@ -1,0 +1,44 @@
+# steady-rank-101
+
+The steady sweep in block mode (an owner map, one rank per block group) against the one-rank sweep of the same mesh,
+with a frozen gas, at 1 thread. A parcel that enters another rank's block stops at the end of its cell update, before
+any gas of that block is read, and goes to that rank with the loop's locals at the end of the sweep; that rank runs the
+rest of the stopped iteration with the block's gas and goes on: a parcel passes one rank face per sweep. So the sweep
+after the K-th, K the most hand-overs of one trajectory, is the one-rank sweep. The arrivals survive a change of the
+gas: after one, the sources are the one-rank ones from the (K + 1)-th sweep on the new gas; while the gas changes
+before every sweep, the part of a path beyond its j-th rank face starts from a state the previous j sweeps computed,
+each on its own gas, and its exit and snapshot rows arrive j sweeps late. The run is `tools/steady_rank.py`'s: its
+docstring gives the rules.
+
+Deck: `tools/make_box_case.py --blocks 2` (a 0.15 × 0.05 × 0.05 m box, 60 × 5 × 5 cells, uniform gas at 10 m/s along
++x), two blocks joined by a 101 face at x = 0.075 m, map 0,1; `standard/drag-stokes`'s `input.ini` (Stokes drag, 25
+parcels of 11.89 µm from the inlet on block 1's face 1) with every particle stream on: a plane at x = 0.1 m,
+`[IGLOO-Parameters] time-end = 0.014` s (every parcel stops at x = 0.128 m: a snapshot of every parcel; x(t) =
+10 t − 9 τ (1 − e^(−t/τ)), τ = 1.29 ms), `mollify = off`. `-ord2`: gas order 2, the partner layers handed by the driver.
+The 4-block twin (`--blocks 4`, rank faces at x = 0.0375, 0.075, 0.1125 m) runs at 1 rank and at 4 (map 0,1,2,3).
+`blocksweep --gas INPUT/solfile.tec --deposits --sweeps 5`. Every parcel crosses each rank face once: K = 1, K = 3 on
+the twin.
+
+| id | gate | oracle | tolerance |
+| :--- | :--- | :--- | :--- |
+| conv | sweeps K + 1 to 5: the exit, scatter, snapshot, plane and injection files | the 1-rank sweep | byte for byte |
+| conv | the text trajectories, the segments of a parcel joined (`tools/rank_compare.py`) | the 1-rank sweep | every value exact |
+| conv | the deposits' dump (`tools/deposit_check.py`) | the 1-rank sweep | counts exact; each cell's sum within `2 γ(n − 1) A / (1 − γ(n − 1))` |
+| conv | the source field `source<tag>.tec`, per cell | the 1-rank sweep | the cell's sum bound (gas order 2: over its 8 octants), plus half a unit of the printed digit |
+| K | each parcel's hand-overs from its 1-rank path and the owner map; their largest | the deck's K | equal |
+| K | each sweep s ≤ K, per parcel of h hand-overs: its trajectory; its exit and snapshot rows | the 1-rank path if h < s, else its rows before the one that opens segment s; the 1-rank rows when h < s, none else | exact |
+| K | sweep K | the 1-rank sweep | at least one file differs |
+| G | the twin at 4 ranks, the gas U × 1.02 and × 1.01 on sweeps 1 and 2 (`--gas-ramp 2 0.01`), the file's gas after, 7 sweeps | the 1-rank sweeps on the file's gas | sweeps 6 = M + K + 1 and 7 by the conv rules; sweep 5 differs |
+| witness | the last hand-over line: `h = c`, no stage or event count, `c ≥ S`, `S > 0` | the segments of the trajectory zones | exact |
+| P (`-ord2`) | 2 ranks without the partner layers (`--no-partner`) | — | the solve stops: `was never handed (set_partner_face)` |
+
+Measured: every leg's six particle files from sweep K + 1 on equal the 1-rank sweep's, every source cell printed
+alike; sweep K differs in 5 of the 6 files (the 4-rank leg: sweeps 1-3); the 2-rank witness hands 125 parcels over the
+5 sweeps (S = 100), the 4-rank 300 (S = 225).
+
+RED (each a build of its own): the scatter phase not restored on the receiver: the scatter file differs; the receiver
+starting a new iteration instead of the rest of the stopped one, or the stop placed after the iteration's tail (the
+tail run on the stopping rank): the trajectories differ; the segment not advanced: the merge stops (`one parcel's
+block in two shards`). The gas sample of the last right-hand side not restored passes here: no row of this deck reads
+it (`steady-rank-khrt-ord2` does). On the library before the steady sweep in block mode: every multi-rank leg stops
+(`solve is not available yet`).

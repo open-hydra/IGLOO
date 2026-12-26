@@ -2401,6 +2401,36 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
         LABELS "e2e;mpi;infrastructure;block"
         ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
         TIMEOUT 900)
+    # steady block mode (tools/steady_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, blocksweep
+    # --sweeps with a frozen gas; from sweep K + 1 on every particle file and source field the 1-rank sweep's
+    foreach(c steady-rank-101 steady-rank-101-ord2 steady-rank-injmove steady-rank-zigzag steady-rank-zigzag-ord2
+              steady-rank-khrt steady-rank-khrt-ord2 steady-rank-db steady-rank-db-ord2 steady-rank-wrap
+              steady-rank-evap steady-rank-evap-ord2 steady-rank-births steady-rank-wedge steady-rank-wrapx
+              steady-rank-wrapx-ord2)
+        string(REGEX REPLACE "-ord2$" "" d ${c})
+        set(o "")
+        if(c MATCHES "-ord2$")
+            set(o "--ord2")
+        endif()
+        add_test(NAME mpi-${c}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} $<TARGET_FILE:blocksweep> ${o}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/${d}")
+        set_tests_properties(mpi-${c} PROPERTIES
+            LABELS "e2e;mpi;infrastructure;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 1800)
+    endforeach()
+    # the record word's two bounds: 1023 groups and 1023 rank faces run, 1024 of either stops (mpi/steady-rank-limits;
+    # the rank faces from a hand-over count the driver presets)
+    foreach(w groups faces)
+        add_test(NAME mpi-steady-rank-limits-${w}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} $<TARGET_FILE:blocksweep> ${w}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/steady-rank-limits")
+        set_tests_properties(mpi-steady-rank-limits-${w} PROPERTIES
+            LABELS "e2e;mpi;infrastructure;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 600)
+    endforeach()
 endif()
 
 # test_heat_probes: XH1, a positive transcription pin: JAXA1 is source-faithful to Shimada2006 eq.45
