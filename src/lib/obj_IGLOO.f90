@@ -925,6 +925,21 @@ contains
   !> The scatter pre-pass: this rank computes parcel p's terms (block mode: it owns the block whose gas they read, the
   !  injection cell's, or for a database stream the cell holding its injection point, rank 0's if none; always without
   !  block mode).
+  !> A group's number in a zone title: three columns right-justified (I3), whole past 999.
+  function groupWord(g) result(w)
+    integer, intent(in) :: g
+    character(len=:), allocatable :: w
+    character(len=12) :: b
+    if (g < 1000) then
+      write(b, '(I3)') g
+      w = b(1:3)
+    else
+      write(b, '(I0)') g
+      w = trim(b)
+    endif
+  end function groupWord
+
+
   logical function termHere(p, geoblock)
     use IGLOO_Mod_MPI,   only: block_mode, owns_block
     use IGLOO_variables, only: nb
@@ -1174,7 +1189,7 @@ contains
     character(len=4) :: fHead    !> the frozen-fraction header entry, blank for a material that does not solidify
     character(len=:), allocatable :: rowHead, adHead   !> the row files' leading columns and adim columns
     character(len=10) :: tsHead  !> the trajectory file's surface-temperature entry, blank for a material without P2T
-    character(len=3)  :: g3      !> a group's number as its zone line prints it (I3)
+    character(len=:), allocatable :: g3   !> a group's number as its zone line prints it (groupWord)
     character, parameter :: LF = achar(10)
     character(len=4)  :: pext    !> the particle files' extension
 
@@ -1527,7 +1542,7 @@ contains
           if (eulerSwitch) write(*,*) '       - eulerian field included'
         endif
 
-        write(g3, '(I3)') g
+        g3 = groupWord(g)
         !> trajectories: one zone per parcel image, titled by its group, ID, parent and image
         if (trajOn) call ps_zone(STR_TRAJ, 'ZONE T="Mat '//trim(mat%matName)//' Group'//g3)
         call ps_text(STR_EXIT, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
@@ -2100,7 +2115,7 @@ contains
     type(recList)   :: rows
     type(partIndex) :: idx
     logical, allocatable :: skip(:)
-    character(len=3) :: g3
+    character(len=:), allocatable :: g3
     character, parameter :: LF = achar(10)
     integer :: m, g, ip, u
 
@@ -2115,7 +2130,7 @@ contains
                    mat%ngroups, L_POP, '')
       do g = 1, mat%ngroups
         associate(gr => mat%group(g))
-        write(g3, '(I3)') g
+        g3 = groupWord(g)
         call ps_text(STR_SNAP, 'Zone T="Mat '//trim(mat%matName)//' Group'//g3//'"'//LF, g, 0)
         if (gr%nactive == 0) cycle
         if (allocated(skip)) deallocate(skip)
