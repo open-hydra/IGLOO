@@ -635,13 +635,13 @@ contains
       GL0 = GL
       do k = 1, n
         call Shared_Step_Stage(igloo, k)
-        call afterStage(s, k)
         if (reoffer .and. s == 1 .and. k == 1) then
           off2 = next_step(igloo, n)
           write(*,'(a,es24.16e3)') ' [stepdrive] offer inside step 1 ', off2
         endif
         Gb = Gb0 + RKC(n, k)*(Gb - Gb0 + dt*gasTotals())
         if (axisym) GL = GL0 + RKC(n, k)*(GL - GL0 + dt*gasAngular())
+        call afterStage(s, k)
         if (k == n) call Shared_Step_Events(igloo)
       enddo
       call Shared_Step_End(igloo)
