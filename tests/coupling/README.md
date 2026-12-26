@@ -11,6 +11,7 @@ when one fails.
 | `exchange-absorb/` | `standard/drag-stokes` | mass offered to inert drops and absorbed (`add_absorption_rate`) |
 | `exchange-remove/` | `standard/drag-stokes` | mass taken off inert drops (`add_removal_rate`) |
 | `exchange-births/` | `infrastructure/zero-group-line` | new parcels of a 0-group line (`add_birth_rate`) |
+| `exchange-nan-offer/` | `evaporation/euler-at-rest` | an offer whose velocity is not a number, absorbed by a drop at rest: the Eulerian field stays finite |
 | `exchange-absorb-ord2/` | `standard/drag-stokes` | `exchange-absorb` at gas-order 2, the parcels on faces of the dual cells |
 | `exchange-absorb-ord2-off/` | `standard/drag-stokes` | the same, the parcels given 0.3 of a cell off those faces |
 | `exchange-remove-ord2/` | `standard/drag-stokes` | `exchange-remove` at gas-order 2 |

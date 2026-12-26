@@ -53,6 +53,7 @@ adding a test) are in [`../README.md`](../README.md).
 | [`d2law-line/`](d2law-line/INFO.md) | The d²-law line with $B_T$ frozen: an input-only closed form |
 | [`d2law-varcp/`](d2law-varcp/INFO.md) | Evaporation under a varying cp (the enthalpy state of ODE model 2) |
 | [`datum-abs/`](datum-abs/INFO.md) | The properties table's enthalpy datum reaches the gas energy source |
+| [`euler-at-rest/`](euler-at-rest/INFO.md) | Eulerian field of a drop at rest: a segment with no path deposits its residence |
 | [`evap-breakup-box/`](evap-breakup-box/INFO.md) | ODE model 4: breakup, then evaporation to burnout |
 | [`evap-breakup-box-varcp/`](evap-breakup-box-varcp/INFO.md) | ODE model 4 with a varying heat capacity |
 | [`lk-neq/`](lk-neq/INFO.md) | Langmuir–Knudsen non-equilibrium |
