@@ -94,6 +94,8 @@ contains
     real(R8) :: entryPos(3)   ! cell-entry position, for the closed-form body-force work (models 1,3)
     real(R8) :: pMid(3)       ! segment mid position: azimuth of the meridian-frame source deposit
     real(R8) :: dSrc(5), dEul(6)  ! the segment's source and eulerian deposits, for a cut cell's records
+    real(R8) :: eulW0, eulZ0, eulV0(3)  ! the segment's start: euler weight, energy state, meridian velocity
+    real(R8) :: eulW1, eulZ1, eulV1(3)  ! its end, before the jumps applied at the end
     !> The segment's optional rows of the mass source (variables.f90 lists them)
     real(R8) :: carIn             ! a carrying parcel: the carried flux at cell entry
     real(R8) :: dCar(2)           !   the carried material deposited on it, the carried material it gave the gas
@@ -350,7 +352,7 @@ contains
       call part%initializeCell(eulerSwitch)
       !> Zero until the finalize or a revert sets them; every exit that deposits sets them first.
       part%deltaL = 0._R8; part%Tstay = 0._R8
-      if (eulerSwitch) part%intE = 0._R8
+      if (eulerSwitch) then; part%intE = 0._R8; eulW1 = 0._R8; eulZ1 = 0._R8; eulV1 = 0._R8; endif
       if (sourceSwitch) call part%computeSource(massIn,Pin,Ein,hTab)
       !> A tracked material: the state its processed mass leaves at, over this residence, from zero at cell entry
       procOn = sourceSwitch .and. procColumns .and. any(part%model == [2, 4, 5, 8])
@@ -1091,6 +1093,7 @@ contains
       part%timeOld  = timeLocal
       call part%updatePart(rhoTab,hTab,eulerSwitch)
       part%Tstay = timeLocal - tStart
+      if (eulerSwitch) call eulerEnd(oldLocal, eulW1, eulZ1, eulV1)
     end subroutine revertToLastAccepted
 
     !> Integrate one trajectory segment: run the ODE solver on [t1,t2] under solout interrupts,
@@ -1111,6 +1114,7 @@ contains
       !> Models 6, 7: a threshold the segment-start state has strictly passed is applied here.
       if (mod_isSolid) call solidCatchUp()
       y = part%oldState
+      if (eulerSwitch .and. innerIter == 1) call eulerEnd(y, eulW0, eulZ0, eulV0)
       timeLocal = part%time
       oldLocal  = y
       wAccOld   = wAcc
@@ -1186,6 +1190,8 @@ contains
           t1 = timeLocal + sEv*(t1 - timeLocal)
           wAcc = wAccOld + sEv*(wAcc - wAccOld)
         endif
+        !> The segment's end for a deposit without a path: before the phase jump and the breakup event.
+        if (eulerSwitch) call eulerEnd(y, eulW1, eulZ1, eulV1)
         !> Planes and scatter markers the finalized step crosses, before the phase jump and the breakup event.
         if (planeOn) call emitPlanes(timeLocal, oldLocal, t1, y)
         if (scatOn .and. dNscat>0._R8) call emitScatter(timeLocal, oldLocal, t1, y)
@@ -1744,7 +1750,8 @@ contains
     end subroutine computeSrcField
 
     !> Deposit the segment's Eulerian moments (density, number, momentum, energy) into cell (ii,jj,kk); dOut: what
-    !  it added.
+    !  it added. A segment with no path: momentum and energy at the weighted mean of its start and end states (the
+    !  end before the jumps at it), none without mass.
     subroutine computeEulField(particle,eblock,ii,jj,kk,dOut)
       implicit none
       class(obj_particle),  intent(in)    :: particle
@@ -1752,9 +1759,10 @@ contains
       integer,              intent(in)    :: ii, jj, kk
       real(R8),             intent(out)   :: dOut(6)
       real(R8) :: rho, factor, np, moment(3), energy
+      logical  :: pathless
 
       dOut = 0._R8
-      if (particle%deltaL<toll) return
+      pathless = particle%deltaL<toll
       !> Normalize by the deposition cell volume.
       if (ord2) then; vol = gasblock(b)%cellVol(ii, jj, kk)
       else;           vol = geoblock(b)%cellVol(ii, jj, kk); endif
@@ -1764,22 +1772,30 @@ contains
       case(4)
         np  = particle%intE(6)*factor
         rho = particle%intE(5)*factor
-        factor = factor*particle%Tstay/particle%deltaL
+        if (.not. pathless) factor = factor*particle%Tstay/particle%deltaL
       case(3,7)
         np  = particle%intE(5)            *factor
         rho = mdotSeg*particle%Tstay*factor
-        factor = rho/particle%deltaL
+        if (.not. pathless) factor = rho/particle%deltaL
       case(2,5,8)
         np  = particle%npdot*particle%Tstay*factor
         rho = particle%npdot*particle%intE(5)*factor   !> intE(5) = int m dt per droplet; times the number rate
-        factor = np /particle%deltaL
+        if (.not. pathless) factor = np /particle%deltaL
       case default
         np  = particle%npold*particle%Tstay*factor
         rho = particle%mdot *particle%Tstay*factor
-        factor = rho/particle%deltaL
+        if (.not. pathless) factor = rho/particle%deltaL
       end select
-      moment = particle%intE(1:3)*factor
-      energy = particle%intE( 4 )*factor !> T*rho_p (the T state) or h*rho_p (the h state: a varying cp, no solidification)
+      if (pathless) then
+        moment = 0._R8; energy = 0._R8
+        if (rho > 0._R8 .and. eulW0 + eulW1 > 0._R8) then
+          moment = rho*(eulW0*eulV0 + eulW1*eulV1)/(eulW0 + eulW1)
+          energy = rho*(eulW0*eulZ0 + eulW1*eulZ1)/(eulW0 + eulW1)
+        endif
+      else
+        moment = particle%intE(1:3)*factor
+        energy = particle%intE( 4 )*factor !> T*rho_p (the T state) or h*rho_p (the h state: a varying cp, no solidification)
+      endif
 
       !> += accumulators; velocity/temperature hold numerators until finalize.
       !$OMP ATOMIC UPDATE
@@ -1797,6 +1813,20 @@ contains
       dOut = [rho, np, moment, energy]
 
     end subroutine computeEulField
+
+    !> A state's euler weight (the RHS's: 1, the drop mass or the stream mass), energy state and meridian velocity.
+    subroutine eulerEnd(z, w, ze, v)
+      real(R8), intent(in)  :: z(:)
+      real(R8), intent(out) :: w, ze, v(3)
+      select case(part%model)
+      case(2,5); w = z(8)
+      case(8);   w = z(8) + z(9)
+      case(4);   w = z(8)*z(9)
+      case default; w = 1._R8
+      end select
+      ze = z(7)
+      v  = toMeridian(z(4:6), z(1:3))
+    end subroutine eulerEnd
 
     !> Add v to row `row` of the mass source in the deposit cell (ic, jc, kc).
     subroutine addRow(row, v)
