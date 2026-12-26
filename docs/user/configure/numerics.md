@@ -64,7 +64,9 @@ only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuse
 
 - `[IGLOO-IO] out-file = E`, `E+S` or `ALL`;
 - `[IGLOO-Physics] body-accel`, `[IGLOO-Parameters] probe-ids` and `time-end`;
-- more than one MPI rank and chimera faces (102).
+- more than one MPI rank without an owner map (`set_block_owner`): ` IGLOO: [IGLOO-Numerics] time-accurate = true runs
+  on one MPI rank, or on several with an owner map (set_block_owner)`;
+- chimera faces (102).
 
 A coupler's `add_birth_rate` stops in a time-accurate run: births join the steady sweep (`solve`), which such a run
 never takes ([Born as new parcels](../../development/coupling.md#born-as-new-parcels)).
