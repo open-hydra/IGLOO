@@ -25,7 +25,12 @@ module IGLOO_Mod_MPI
   public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion
   public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8
   public :: reduce_accumulators
+  public :: store_block_owner, check_block_owner, block_mode, owns_block, block_owner_of
+  public :: mpi_allreduce_max_r8_array, mpi_allreduce_min_r8_array, mpi_allreduce_sum_i8_array
   public :: region_fail, region_failed, region_fail_check
+
+  !> Block mode (set_block_owner): the rank of each block; unallocated without a map.
+  integer, allocatable :: blockOwner(:)
 
   !> First fatal error raised inside a parcel loop under MPI, reported after the loop joins.
   logical            :: regionFailed = .false.
@@ -75,6 +80,135 @@ contains
     call MPI_FINALIZE(ierr)
 #endif
   end subroutine mpi_finalize_env
+
+
+  !> The owner map of obj_IGLOO%set_block_owner, as given (check_block_owner checks it at set-up).
+  subroutine store_block_owner(owner)
+    integer, intent(in) :: owner(:)
+    blockOwner = owner
+  end subroutine store_block_owner
+
+
+  !> At set-up, the mesh's block count nb known: the map holds nb ranks in 0..mpi_size_-1, the same on every rank as on
+  !  rank 0 (collective at several ranks; every rank stops on a bad map or on a map some ranks were not given).
+  subroutine check_block_owner(nb)
+    integer, intent(in) :: nb
+    integer, allocatable :: root(:)
+    integer :: n(1)
+    character(len=160) :: msg
+    !> a map on some ranks only: every rank stops
+    if (mpi_size_ > 1) then
+      n = [merge(1, 0, allocated(blockOwner))]
+      call mpi_allreduce_sum_i4_array(n, 1)
+      if (n(1) > 0 .and. n(1) < mpi_size_) &
+        call mpi_abort_all('IGLOO: set_block_owner: some ranks were given an owner map, others none')
+    endif
+    if (.not. allocated(blockOwner)) return
+    if (size(blockOwner) /= nb) then
+      write(msg, '(A,I0,A,I0,A)') 'IGLOO: set_block_owner: ', size(blockOwner), ' owners for a mesh of ', nb, ' blocks'
+      call mpi_abort_all(trim(msg))
+    endif
+    if (any(blockOwner < 0 .or. blockOwner >= mpi_size_)) &
+      call mpi_abort_all('IGLOO: set_block_owner: an owner is not a rank of this run (0 to the rank count - 1)')
+    root = blockOwner
+    n = [0]
+    call mpi_bcast_i4(root, nb)
+    if (any(root /= blockOwner)) n = [1]
+    call mpi_allreduce_sum_i4_array(n, 1)
+    if (n(1) > 0) call mpi_abort_all('IGLOO: set_block_owner: the ranks were given different owner maps')
+  end subroutine check_block_owner
+
+
+  !> An owner map is set and the run is decomposed: block mode.
+  logical function block_mode()
+    block_mode = allocated(blockOwner) .and. mpi_size_ > 1
+  end function block_mode
+
+
+  !> Block b is integrated on this rank: always without a map or at one rank.
+  pure logical function owns_block(b)
+    integer, intent(in) :: b
+    owns_block = .true.
+    if (.not. allocated(blockOwner) .or. mpi_size_ <= 1) return
+    !> no block (a parcel no cell holds): rank 0's
+    if (b < 1) then
+      owns_block = mpi_rank_ == 0
+      return
+    endif
+    owns_block = blockOwner(b) == mpi_rank_
+  end function owns_block
+
+
+  !> The rank that integrates block b: this rank without a map or at one rank; rank 0 for b < 1.
+  pure integer function block_owner_of(b)
+    integer, intent(in) :: b
+    block_owner_of = mpi_rank_
+    if (.not. allocated(blockOwner) .or. mpi_size_ <= 1) return
+    block_owner_of = 0
+    if (b >= 1) block_owner_of = blockOwner(b)
+  end function block_owner_of
+
+
+  !> In-place broadcast of an integer array from rank 0.
+  subroutine mpi_bcast_i4(arr, n)
+    integer, intent(in)    :: n
+    integer, intent(inout) :: arr(*)
+#ifdef USE_MPI
+    integer :: ierr
+    if (mpi_size_ <= 1 .or. n <= 0) return
+    call MPI_BCAST(arr, n, MPI_INTEGER, 0, MPI_COMM_WORLD, ierr)
+    call check_mpi_error(ierr)
+#endif
+  end subroutine mpi_bcast_i4
+
+
+  !> In-place allreduce MAX over a real(R8) array (exact: a maximum does not depend on the order).
+  subroutine mpi_allreduce_max_r8_array(arr, n)
+    integer,  intent(in)    :: n
+    real(R8), intent(inout) :: arr(*)
+#ifdef USE_MPI
+    integer :: ierr, i0, cnt
+    if (mpi_size_ <= 1 .or. n <= 0) return
+    i0 = 1
+    do while (i0 <= n)
+      cnt = min(MAX_CHUNK, n - i0 + 1)
+      call MPI_ALLREDUCE(MPI_IN_PLACE, arr(i0), cnt, MPI_DOUBLE_PRECISION, MPI_MAX, MPI_COMM_WORLD, ierr)
+      call check_mpi_error(ierr)
+      i0 = i0 + cnt
+    enddo
+#endif
+  end subroutine mpi_allreduce_max_r8_array
+
+
+  !> In-place allreduce MIN over a real(R8) array (exact).
+  subroutine mpi_allreduce_min_r8_array(arr, n)
+    integer,  intent(in)    :: n
+    real(R8), intent(inout) :: arr(*)
+#ifdef USE_MPI
+    integer :: ierr, i0, cnt
+    if (mpi_size_ <= 1 .or. n <= 0) return
+    i0 = 1
+    do while (i0 <= n)
+      cnt = min(MAX_CHUNK, n - i0 + 1)
+      call MPI_ALLREDUCE(MPI_IN_PLACE, arr(i0), cnt, MPI_DOUBLE_PRECISION, MPI_MIN, MPI_COMM_WORLD, ierr)
+      call check_mpi_error(ierr)
+      i0 = i0 + cnt
+    enddo
+#endif
+  end subroutine mpi_allreduce_min_r8_array
+
+
+  !> In-place allreduce SUM over an int64 array (exact).
+  subroutine mpi_allreduce_sum_i8_array(arr, n)
+    integer,     intent(in)    :: n
+    integer(I8), intent(inout) :: arr(*)
+#ifdef USE_MPI
+    integer :: ierr
+    if (mpi_size_ <= 1 .or. n <= 0) return
+    call MPI_ALLREDUCE(MPI_IN_PLACE, arr, n, MPI_INTEGER8, MPI_SUM, MPI_COMM_WORLD, ierr)
+    call check_mpi_error(ierr)
+#endif
+  end subroutine mpi_allreduce_sum_i8_array
 
 
   !> Barrier over all ranks; no-op at one rank.

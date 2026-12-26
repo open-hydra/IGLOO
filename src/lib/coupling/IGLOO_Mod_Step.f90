@@ -342,12 +342,13 @@ contains
   !> Start the step give_step accepted: its index, stages, the offer's releases, each parcel's U_0 and step-start state.
   subroutine Shared_Step_Begin(igloo, nStages)
     use IGLOO_variables, only: timeAccurate, absColumns, sourceSwitch, eulerSwitch
-    use IGLOO_Mod_MPI,   only: stop_text
+    use IGLOO_Mod_MPI,   only: stop_text, block_mode
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     integer :: m, g, ip
     character(len=120) :: msg
 
+    if (block_mode()) error stop 'IGLOO: block mode: Shared_Step_Begin is not available yet'
     if (.not. timeAccurate) error stop 'IGLOO: Shared_Step_Begin: [IGLOO-Numerics] time-accurate is false'
     if (igloo%givenStep /= igloo%taStep + 1) &
       error stop 'IGLOO: Shared_Step_Begin: give_step has not accepted a step for this step (next_step, give_step first)'

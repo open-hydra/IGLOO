@@ -177,6 +177,18 @@ endforeach()
 set_tests_properties(test_properties_reader-boiling-pressure PROPERTIES
     FAIL_REGULAR_EXPRESSION "\\[material 2\\] boiling-temperature")
 igloo_unit_test(test_rng_stream         infrastructure/rng_stream         "unit;infrastructure;rng")
+igloo_unit_test(test_packet             infrastructure/packet             "unit;infrastructure;mpi")
+# test_packet's refusal modes: a packet whose magic word, or whose stated length, is off by one stops with its message
+foreach(mode_msg "magic|not a parcel packet (magic)" "length|the packet is not its stated length")
+    string(REPLACE "|" ";" mm "${mode_msg}")
+    list(GET mm 0 mode)
+    list(GET mm 1 msg)
+    add_test(NAME test_packet-${mode}
+        COMMAND bash -c "$<TARGET_FILE:test_packet> ${mode} > out-${mode}.txt 2>&1; rc=$?; cat out-${mode}.txt; test $rc -ne 0 && grep -qF '${msg}' out-${mode}.txt")
+    set_tests_properties(test_packet-${mode} PROPERTIES
+        LABELS "unit;infrastructure;mpi;refusal"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+endforeach()
 # a parcel ID through text and binary rows (J(w): an int64 carried as its bits), 2**60 + 1 exact
 igloo_unit_test(test_id_rows            infrastructure/id_rows            "unit;infrastructure;output")
 igloo_unit_test(test_child_ids          infrastructure/child_ids          "unit;infrastructure;breakup")
@@ -396,6 +408,21 @@ if(USE_TECIO)
 endif()
 if(USE_OPENMP)
     set_target_properties(stepdrive PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+# blocksweep plays a parent's role in block mode (an owner map, the partner layers, steady sweeps) on a frozen gas;
+# its cases are tests/mpi/block-*.
+add_executable(blocksweep support/blocksweep.f90)
+target_link_libraries(blocksweep PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(blocksweep PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(blocksweep PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(blocksweep PROPERTIES
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
@@ -634,6 +661,15 @@ set_tests_properties(lint-test-inputs PROPERTIES
 # known in closed form (forward and net crossings, a disc and an annulus, a second plane it must not read).
 add_test(NAME psd-plane-tool COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_psd_plane.py)
 set_tests_properties(psd-plane-tool PROPERTIES LABELS "unit;infrastructure;output")
+# thin-block-ord2: at gas order 2 a block one cell thick along x or y (3D, 2D) fills its ghost ring, faces, edges and
+# corners, from its own cells: every ring entry and node against its known value; two solves at different heap fills
+add_test(NAME thin-block-ord2 COMMAND python3 -B check.py $<TARGET_FILE:IGLOO> $<TARGET_FILE:blocksweep>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/infrastructure/thin-block-ord2")
+set_tests_properties(thin-block-ord2 PROPERTIES LABELS "e2e;infrastructure;interp" TIMEOUT 600)
+# every component of obj_particle in pack_parcel, unpack_parcel and test_packet's setter
+add_test(NAME packet-fields COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_packet_fields.py
+                                    ${CMAKE_SOURCE_DIR}/src/lib)
+set_tests_properties(packet-fields PROPERTIES LABELS "unit;infrastructure;mpi")
 # history-census: the test pages and sources carry no ledger id, plan tag, date, hash or chronology; the plants
 # refute the census. It lists the files with git and is skipped outside a git checkout.
 add_test(NAME history-census COMMAND bash -c "python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/history_census.py --plants ${CMAKE_CURRENT_SOURCE_DIR}/tools/history_census_plants.txt && python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/history_census.py")
@@ -2254,6 +2290,54 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     igloo_twosweep_case_mpi(mpi-repeat-solid-box          mpi/repeat-solid-box          2 2 "e2e;mpi;repeatability" "")
     igloo_twosweep_case_mpi(mpi-repeat-evap-breakup       mpi/repeat-evap-breakup       2 2 "e2e;mpi;repeatability" "")
     igloo_twosweep_case_mpi(mpi-repeat-swirl-wedge        mpi/repeat-swirl-wedge        2 2 "e2e;mpi;repeatability" "INPUT/solfile.tec")
+    # block mode (an owner map): the cases run blocksweep under mpiexec themselves, 1 thread per rank
+    # mpi-handover: packets of every layout bit for bit in source-rank order (3 and 4 ranks, no deck)
+    # mpi-block-refuse-chimera, -map: a chimera face across ranks; a map of the wrong length or rank, differing between
+    # ranks or given after set-up: refused; mpi-partner-refuse: set_partner_face's arguments out of range
+    # mpi-block-pin: the pinning replicated, every rank's pin the 1-rank pin; mpi-partner-gas: the ghost ring at gas
+    # order 2 from the handed partner layers, the 1-rank ring
+    add_test(NAME mpi-handover
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-handover")
+    set_tests_properties(mpi-handover PROPERTIES
+        LABELS "unit;mpi;infrastructure;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-block-refuse-chimera
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-refuse-chimera")
+    set_tests_properties(mpi-block-refuse-chimera PROPERTIES
+        LABELS "unit;mpi;refusal;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-block-refuse-map
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-refuse-map")
+    set_tests_properties(mpi-block-refuse-map PROPERTIES
+        LABELS "unit;mpi;refusal;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-partner-refuse
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-partner-refuse")
+    set_tests_properties(mpi-partner-refuse PROPERTIES
+        LABELS "unit;mpi;refusal;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-block-pin
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-pin")
+    set_tests_properties(mpi-block-pin PROPERTIES
+        LABELS "e2e;mpi;injection;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-partner-gas
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-partner-gas")
+    set_tests_properties(mpi-partner-gas PROPERTIES
+        LABELS "e2e;mpi;infrastructure;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
 endif()
 
 # test_heat_probes: XH1, a positive transcription pin: JAXA1 is source-faithful to Shimada2006 eq.45

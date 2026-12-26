@@ -1323,66 +1323,68 @@ contains
     implicit none
     class(obj_flowblock), intent(inout) :: self
     type(obj_block),      intent(in)    :: geoblock
-    integer :: i, j, k, Nx, Ny, Nz, ns
+    integer :: i, j, k, Nx, Ny, Nz, ns, i2, im, j2, jm, k2, km
     logical :: is3D
 
     Nx = self%Nx; Ny = self%Ny; Nz = self%Nz
+    !> the second cell from each face; a block one cell thick takes its one cell (2 c - c = c: no gradient)
+    i2 = min(2, Nx); im = max(Nx-1, 1); j2 = min(2, Ny); jm = max(Ny-1, 1); k2 = min(2, Nz); km = max(Nz-1, 1)
     ns = size(self%density,1)
     is3D = (Nz > 1)
 
     !> i-faces (face 1: i=0, face 2: i=Nx+1)
     do k = 1, Nz; do j = 1, Ny
-      self%density  (:,   0,j,k) = 2.0_R8*self%density  (:, 1,j,k) - self%density  (:,   2,j,k)
-      self%density  (:,Nx+1,j,k) = 2.0_R8*self%density  (:,Nx,j,k) - self%density  (:,Nx-1,j,k)
-      self%velocity (:,   0,j,k) = 2.0_R8*self%velocity (:, 1,j,k) - self%velocity (:,   2,j,k)
-      self%velocity (:,Nx+1,j,k) = 2.0_R8*self%velocity (:,Nx,j,k) - self%velocity (:,Nx-1,j,k)
-      self%temperature(   0,j,k) = 2.0_R8*self%temperature( 1,j,k) - self%temperature(   2,j,k)
-      self%temperature(Nx+1,j,k) = 2.0_R8*self%temperature(Nx,j,k) - self%temperature(Nx-1,j,k)
-      self%mil(   0,j,k) = 2.0_R8*self%mil( 1,j,k) - self%mil(   2,j,k)
-      self%mil(Nx+1,j,k) = 2.0_R8*self%mil(Nx,j,k) - self%mil(Nx-1,j,k)
-      self%kl (   0,j,k) = 2.0_R8*self%kl ( 1,j,k) - self%kl (   2,j,k)
-      self%kl (Nx+1,j,k) = 2.0_R8*self%kl (Nx,j,k) - self%kl (Nx-1,j,k)
-      self%gam(   0,j,k) = 2.0_R8*self%gam( 1,j,k) - self%gam(   2,j,k)
-      self%gam(Nx+1,j,k) = 2.0_R8*self%gam(Nx,j,k) - self%gam(Nx-1,j,k)
-      self%R  (   0,j,k) = 2.0_R8*self%R  ( 1,j,k) - self%R  (   2,j,k)
-      self%R  (Nx+1,j,k) = 2.0_R8*self%R  (Nx,j,k) - self%R  (Nx-1,j,k)
+      self%density  (:,   0,j,k) = 2.0_R8*self%density  (:, 1,j,k) - self%density  (:,  i2,j,k)
+      self%density  (:,Nx+1,j,k) = 2.0_R8*self%density  (:,Nx,j,k) - self%density  (:,  im,j,k)
+      self%velocity (:,   0,j,k) = 2.0_R8*self%velocity (:, 1,j,k) - self%velocity (:,  i2,j,k)
+      self%velocity (:,Nx+1,j,k) = 2.0_R8*self%velocity (:,Nx,j,k) - self%velocity (:,  im,j,k)
+      self%temperature(   0,j,k) = 2.0_R8*self%temperature( 1,j,k) - self%temperature(  i2,j,k)
+      self%temperature(Nx+1,j,k) = 2.0_R8*self%temperature(Nx,j,k) - self%temperature(  im,j,k)
+      self%mil(   0,j,k) = 2.0_R8*self%mil( 1,j,k) - self%mil(  i2,j,k)
+      self%mil(Nx+1,j,k) = 2.0_R8*self%mil(Nx,j,k) - self%mil(  im,j,k)
+      self%kl (   0,j,k) = 2.0_R8*self%kl ( 1,j,k) - self%kl (  i2,j,k)
+      self%kl (Nx+1,j,k) = 2.0_R8*self%kl (Nx,j,k) - self%kl (  im,j,k)
+      self%gam(   0,j,k) = 2.0_R8*self%gam( 1,j,k) - self%gam(  i2,j,k)
+      self%gam(Nx+1,j,k) = 2.0_R8*self%gam(Nx,j,k) - self%gam(  im,j,k)
+      self%R  (   0,j,k) = 2.0_R8*self%R  ( 1,j,k) - self%R  (  i2,j,k)
+      self%R  (Nx+1,j,k) = 2.0_R8*self%R  (Nx,j,k) - self%R  (  im,j,k)
     enddo; enddo
 
     !> j-faces (face 3: j=0, face 4: j=Ny+1)
     do k = 1, Nz; do i = 1, Nx
-      self%density  (:,i,   0,k) = 2.0_R8*self%density  (:,i, 1,k) - self%density  (:,i,   2,k)
-      self%density  (:,i,Ny+1,k) = 2.0_R8*self%density  (:,i,Ny,k) - self%density  (:,i,Ny-1,k)
-      self%velocity (:,i,   0,k) = 2.0_R8*self%velocity (:,i, 1,k) - self%velocity (:,i,   2,k)
-      self%velocity (:,i,Ny+1,k) = 2.0_R8*self%velocity (:,i,Ny,k) - self%velocity (:,i,Ny-1,k)
-      self%temperature(i,   0,k) = 2.0_R8*self%temperature(i, 1,k) - self%temperature(i,   2,k)
-      self%temperature(i,Ny+1,k) = 2.0_R8*self%temperature(i,Ny,k) - self%temperature(i,Ny-1,k)
-      self%mil(i,   0,k) = 2.0_R8*self%mil(i, 1,k) - self%mil(i,   2,k)
-      self%mil(i,Ny+1,k) = 2.0_R8*self%mil(i,Ny,k) - self%mil(i,Ny-1,k)
-      self%kl (i,   0,k) = 2.0_R8*self%kl (i, 1,k) - self%kl (i,   2,k)
-      self%kl (i,Ny+1,k) = 2.0_R8*self%kl (i,Ny,k) - self%kl (i,Ny-1,k)
-      self%gam(i,   0,k) = 2.0_R8*self%gam(i, 1,k) - self%gam(i,   2,k)
-      self%gam(i,Ny+1,k) = 2.0_R8*self%gam(i,Ny,k) - self%gam(i,Ny-1,k)
-      self%R  (i,   0,k) = 2.0_R8*self%R  (i, 1,k) - self%R  (i,   2,k)
-      self%R  (i,Ny+1,k) = 2.0_R8*self%R  (i,Ny,k) - self%R  (i,Ny-1,k)
+      self%density  (:,i,   0,k) = 2.0_R8*self%density  (:,i, 1,k) - self%density  (:,i,  j2,k)
+      self%density  (:,i,Ny+1,k) = 2.0_R8*self%density  (:,i,Ny,k) - self%density  (:,i,  jm,k)
+      self%velocity (:,i,   0,k) = 2.0_R8*self%velocity (:,i, 1,k) - self%velocity (:,i,  j2,k)
+      self%velocity (:,i,Ny+1,k) = 2.0_R8*self%velocity (:,i,Ny,k) - self%velocity (:,i,  jm,k)
+      self%temperature(i,   0,k) = 2.0_R8*self%temperature(i, 1,k) - self%temperature(i,  j2,k)
+      self%temperature(i,Ny+1,k) = 2.0_R8*self%temperature(i,Ny,k) - self%temperature(i,  jm,k)
+      self%mil(i,   0,k) = 2.0_R8*self%mil(i, 1,k) - self%mil(i,  j2,k)
+      self%mil(i,Ny+1,k) = 2.0_R8*self%mil(i,Ny,k) - self%mil(i,  jm,k)
+      self%kl (i,   0,k) = 2.0_R8*self%kl (i, 1,k) - self%kl (i,  j2,k)
+      self%kl (i,Ny+1,k) = 2.0_R8*self%kl (i,Ny,k) - self%kl (i,  jm,k)
+      self%gam(i,   0,k) = 2.0_R8*self%gam(i, 1,k) - self%gam(i,  j2,k)
+      self%gam(i,Ny+1,k) = 2.0_R8*self%gam(i,Ny,k) - self%gam(i,  jm,k)
+      self%R  (i,   0,k) = 2.0_R8*self%R  (i, 1,k) - self%R  (i,  j2,k)
+      self%R  (i,Ny+1,k) = 2.0_R8*self%R  (i,Ny,k) - self%R  (i,  jm,k)
     enddo; enddo
 
     !> k-faces (face 5: k=0, face 6: k=Nz+1)
     if (is3D) then
       do j = 1, Ny; do i = 1, Nx
-        self%density  (:,i,j,   0) = 2.0_R8*self%density  (:,i,j, 1) - self%density  (:,i,j,   2)
-        self%density  (:,i,j,Nz+1) = 2.0_R8*self%density  (:,i,j,Nz) - self%density  (:,i,j,Nz-1)
-        self%velocity (:,i,j,   0) = 2.0_R8*self%velocity (:,i,j, 1) - self%velocity (:,i,j,   2)
-        self%velocity (:,i,j,Nz+1) = 2.0_R8*self%velocity (:,i,j,Nz) - self%velocity (:,i,j,Nz-1)
-        self%temperature(i,j,   0) = 2.0_R8*self%temperature(i,j, 1) - self%temperature(i,j,   2)
-        self%temperature(i,j,Nz+1) = 2.0_R8*self%temperature(i,j,Nz) - self%temperature(i,j,Nz-1)
-        self%mil(i,j,   0) = 2.0_R8*self%mil(i,j, 1) - self%mil(i,j,   2)
-        self%mil(i,j,Nz+1) = 2.0_R8*self%mil(i,j,Nz) - self%mil(i,j,Nz-1)
-        self%kl (i,j,   0) = 2.0_R8*self%kl (i,j, 1) - self%kl (i,j,   2)
-        self%kl (i,j,Nz+1) = 2.0_R8*self%kl (i,j,Nz) - self%kl (i,j,Nz-1)
-        self%gam(i,j,   0) = 2.0_R8*self%gam(i,j, 1) - self%gam(i,j,   2)
-        self%gam(i,j,Nz+1) = 2.0_R8*self%gam(i,j,Nz) - self%gam(i,j,Nz-1)
-        self%R  (i,j,   0) = 2.0_R8*self%R  (i,j, 1) - self%R  (i,j,   2)
-        self%R  (i,j,Nz+1) = 2.0_R8*self%R  (i,j,Nz) - self%R  (i,j,Nz-1)
+        self%density  (:,i,j,   0) = 2.0_R8*self%density  (:,i,j, 1) - self%density  (:,i,j,  k2)
+        self%density  (:,i,j,Nz+1) = 2.0_R8*self%density  (:,i,j,Nz) - self%density  (:,i,j,  km)
+        self%velocity (:,i,j,   0) = 2.0_R8*self%velocity (:,i,j, 1) - self%velocity (:,i,j,  k2)
+        self%velocity (:,i,j,Nz+1) = 2.0_R8*self%velocity (:,i,j,Nz) - self%velocity (:,i,j,  km)
+        self%temperature(i,j,   0) = 2.0_R8*self%temperature(i,j, 1) - self%temperature(i,j,  k2)
+        self%temperature(i,j,Nz+1) = 2.0_R8*self%temperature(i,j,Nz) - self%temperature(i,j,  km)
+        self%mil(i,j,   0) = 2.0_R8*self%mil(i,j, 1) - self%mil(i,j,  k2)
+        self%mil(i,j,Nz+1) = 2.0_R8*self%mil(i,j,Nz) - self%mil(i,j,  km)
+        self%kl (i,j,   0) = 2.0_R8*self%kl (i,j, 1) - self%kl (i,j,  k2)
+        self%kl (i,j,Nz+1) = 2.0_R8*self%kl (i,j,Nz) - self%kl (i,j,  km)
+        self%gam(i,j,   0) = 2.0_R8*self%gam(i,j, 1) - self%gam(i,j,  k2)
+        self%gam(i,j,Nz+1) = 2.0_R8*self%gam(i,j,Nz) - self%gam(i,j,  km)
+        self%R  (i,j,   0) = 2.0_R8*self%R  (i,j, 1) - self%R  (i,j,  k2)
+        self%R  (i,j,Nz+1) = 2.0_R8*self%R  (i,j,Nz) - self%R  (i,j,  km)
       enddo; enddo
     endif
 
@@ -1425,12 +1427,12 @@ contains
       endif
     endif
 
-    !> edge ghosts: cascade from the face ghosts
+    !> edge ghosts: cascade from the face ghosts (one cell along y: the face ghost beside it, 2 c - c = c)
     do k = 1, Nz
-      call extrapEdge(self, 0,    0,    k, 0,    1,    k, 0,    2,    k)
-      call extrapEdge(self, Nx+1, 0,    k, Nx+1, 1,    k, Nx+1, 2,    k)
-      call extrapEdge(self, 0,    Ny+1, k, 0,    Ny,   k, 0,    Ny-1, k)
-      call extrapEdge(self, Nx+1, Ny+1, k, Nx+1, Ny,   k, Nx+1, Ny-1, k)
+      call extrapEdge(self, 0,    0,    k, 0,    1,    k, 0,    j2,   k)
+      call extrapEdge(self, Nx+1, 0,    k, Nx+1, 1,    k, Nx+1, j2,   k)
+      call extrapEdge(self, 0,    Ny+1, k, 0,    Ny,   k, 0,    jm,   k)
+      call extrapEdge(self, Nx+1, Ny+1, k, Nx+1, Ny,   k, Nx+1, jm,   k)
     enddo
     !> (a1) mirrors on the i/j-edge ghosts; partners are face ghosts. In 2D these ARE the corners.
     do k = 1, Nz

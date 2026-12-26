@@ -66,10 +66,18 @@ module IGLOO_module
     character(len=:), allocatable :: tagLast
     !> MPI: the last solve's particle-file indices (stream, material), gathered on the root rank for the merge
     type(partIndex),       allocatable :: pidx(:,:)
+    !> Block mode, gas order 2: the owned blocks' faces with a rank-face cell, rankFace(1:2, k) = (block, face), and
+    !  the layers the coupler handed, partnerSet(layer, face, block)
+    integer, allocatable :: rankFace(:,:)
+    logical, allocatable :: partnerSet(:,:,:)
   contains
     procedure, pass(self) :: setup
     procedure, pass(self) :: setup_static
     procedure, pass(self) :: reset_state
+    procedure, pass(self) :: set_block_owner
+    procedure, pass(self) :: set_partner_face
+    procedure, pass(self) :: rank_faces
+    procedure, pass(self) :: checkPartnerSet
     procedure, pass(self) :: set_ghost_face
     procedure, pass(self) :: sweepTag
     procedure, pass(self) :: set_output
@@ -106,7 +114,7 @@ contains
     use IGLOO_IO_INI, only: read_IGLOO_input
     use IGLOO_Lib_Statistics, only: initRandomSeed
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
-    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_, stop_text
+    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_, stop_text, check_block_owner, block_mode
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
     use IGLOO_Mod_Population, only: loadPopulation
     use IGLOO_Mod_Inject,     only: inletCensus, buildSites
@@ -165,6 +173,10 @@ contains
     call tm_phase(TM_BLOCKS)
     call allocate_blocks(own_gas,self%material,self%geoblock,self%gasblock, &
                          self%source,self%euler,self%srcSwitch,self%eulSwitch)
+    !> Block mode: the owner map of every rank is rank 0's, one rank per block
+    call check_block_owner(nb)
+    if (block_mode() .and. mpi_is_root) write(*,'(A,I0,A,I0,A)') ' [IGLOO] block mode: ', nb, ' blocks on ', &
+      mpi_size_, ' ranks (each integrates the parcels of its blocks)'
     !> 2D mesh: drop the out-of-plane body-acceleration component.
     if (mesh2D .and. bodyForce .and. bodyAccel(3) /= 0._R8) then
       write(*,*) ' [WARNING] 2D mesh: zeroing out-of-plane body-accel z-component'
@@ -183,6 +195,8 @@ contains
       endif
     endif
     call read_cdp_bc_file(IGLOO_phase_prefix,self%material,self%geoblock,self%gasblock)
+    !> Block mode: every block's inflow cells hold its owner's gas flow, as one rank's do (pinning reads them)
+    if (block_mode()) call shareInflowGas(self%geoblock)
     !> [IGLOO-Erosion]: the faces holding a wall cell and their sums (an empty entry per block otherwise).
     call setupWall(self%geoblock, self%wall, nm, nWallFace)
     if (erosionOn .and. mpi_is_root) then
@@ -196,6 +210,8 @@ contains
     call tm_phase(TM_BLOCKS)
     call buildInterfaceLinks(self%geoblock, self%links, self%donors)
     if (mpi_is_root) call reportNonAligned(self%links)
+    !> Block mode: no chimera (102) or 103 connection across two ranks' blocks
+    if (block_mode()) call refuseCrossRank(self%geoblock)
     self%connFaces = hasConnectedFaces(self%geoblock)
     if (timeAccurate .and. hasChimeraFaces(self%geoblock)) &
       error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no chimera face (102)'
@@ -246,6 +262,8 @@ contains
         ' of the nodes behind a plane, ', nSymFit(2), ' behind an edge and ', nSymFit(3), &
         ' behind a corner have the next node on the normal; the others are plain mirror images'
       call buildGhostLinks(self%gasblock, self%geoblock, nGhostIn, nGhostMiss, nGhostFar)
+      !> Block mode: the rank faces the coupler fills (set_partner_face), and what the ghost links read of them
+      if (block_mode()) call buildRankFaces(self)
       if (mpi_is_root .and. nGhostIn + nGhostMiss > 0) write(*,'(A,2(I0,A))') &
         ' [IGLOO] ghost nodes at connected faces: ', nGhostIn, ' interpolated, ', nGhostMiss, ' not covered'
       if (mpi_is_root .and. nGhostFar > 0) write(*,'(A,I0)') &
@@ -378,6 +396,8 @@ contains
     if (present(external_gas)) then
       call copyORION(external_gas, own_gas)
       call import_gas(own_gas, self%gasblock)
+      !> the import zeroes the unowned blocks, the partner layers with them: they are handed again
+      if (allocated(self%partnerSet)) self%partnerSet = .false.
     endif
 
     !> A parent's ghost faces hold for one sweep only.
@@ -477,6 +497,318 @@ contains
   end subroutine set_ghost_face
 
 
+  !> Block mode: owner(b) = the rank that integrates block b, the same array on every rank (setup_static checks
+  !  it). Before setup_static. Without it, or at one rank, the parcels are striped over the ranks (owns_particle).
+  subroutine set_block_owner(self, owner)
+    use IGLOO_Mod_MPI, only: store_block_owner, mpi_abort_all
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    integer,          intent(in)    :: owner(:)
+    if (self%staticDone) call mpi_abort_all('IGLOO: set_block_owner: after setup_static (call it before)')
+    call store_block_owner(owner)
+  end subroutine set_block_owner
+
+
+  !> Block mode, gas order 2: the gas of the partner cells behind face f of owned block b, layer 1 (the partner's
+  !  cell at the face) or 2 (the next one inward; a partner one cell thick repeats layer 1), over the face's cell range;
+  !  the face's cells that are no rank face are skipped. No-op at gas order 1, at one rank, without a map.
+  subroutine set_partner_face(self, b, f, layer, density, velocity, temperature, mil, kl, gam, R)
+    use IGLOO_variables, only: ord2
+    use IGLOO_Mod_MPI,   only: block_mode, owns_block, mpi_abort_all
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    integer,          intent(in)    :: b, f, layer
+    real(R8),         intent(in)    :: density(:,:,:), velocity(:,:,:)
+    real(R8),         intent(in)    :: temperature(:,:), mil(:,:), kl(:,:), gam(:,:), R(:,:)
+    integer :: m, n, c(3), nm, nn
+    if (.not. (ord2 .and. block_mode())) return
+    if (b < 1 .or. b > size(self%geoblock)) call mpi_abort_all('IGLOO: set_partner_face: the block is not in the mesh')
+    if (.not. owns_block(b)) call mpi_abort_all('IGLOO: set_partner_face: a block another rank owns')
+    if (f < 1 .or. f > 6 .or. layer < 1 .or. layer > 2) call mpi_abort_all('IGLOO: set_partner_face: face 1-6, layer 1 or 2')
+    associate(face => self%geoblock(b)%face(f))
+    nm = face%Nm; nn = face%Nn
+    if (size(density, 1) /= size(self%gasblock(b)%density, 1)) &
+      call mpi_abort_all('IGLOO: set_partner_face: density does not hold the gas''s species count')
+    if (size(density, 2) /= nm .or. size(density, 3) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: density is not the face''s cell range')
+    if (size(velocity, 1) /= 3) call mpi_abort_all('IGLOO: set_partner_face: velocity does not hold 3 components')
+    if (size(velocity, 2) /= nm .or. size(velocity, 3) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: velocity is not the face''s cell range')
+    if (size(temperature, 1) /= nm .or. size(temperature, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: temperature is not the face''s cell range')
+    if (size(mil, 1) /= nm .or. size(mil, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: mil is not the face''s cell range')
+    if (size(kl, 1) /= nm .or. size(kl, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: kl is not the face''s cell range')
+    if (size(gam, 1) /= nm .or. size(gam, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: gam is not the face''s cell range')
+    if (size(R, 1) /= nm .or. size(R, 2) /= nn) &
+      call mpi_abort_all('IGLOO: set_partner_face: R is not the face''s cell range')
+    do n = 1, face%Nn
+      do m = 1, face%Nm
+        if (.not. rankFaceCell(face%cell(m,n))) cycle
+        associate(cell => face%cell(m,n), gb => self%gasblock(face%cell(m,n)%connection(1)))
+        c = partnerCell(self%geoblock(cell%connection(1)), cell, layer)
+        gb%density(:, c(1), c(2), c(3)) = density(:, m, n)
+        gb%velocity(:, c(1), c(2), c(3)) = velocity(:, m, n)
+        gb%temperature(c(1), c(2), c(3)) = temperature(m, n)
+        gb%mil(c(1), c(2), c(3)) = mil(m, n); gb%kl(c(1), c(2), c(3)) = kl(m, n)
+        gb%gam(c(1), c(2), c(3)) = gam(m, n); gb%R(c(1), c(2), c(3))  = R(m, n)
+        end associate
+      enddo
+    enddo
+    end associate
+    if (allocated(self%partnerSet)) self%partnerSet(layer, f, b) = .true.
+  end subroutine set_partner_face
+
+
+  !> Block mode, gas order 2: the faces (block, face) of the owned blocks holding a rank-face cell; empty otherwise.
+  function rank_faces(self) result(rf)
+    implicit none
+    class(obj_IGLOO), intent(in) :: self
+    integer, allocatable :: rf(:,:)
+    if (allocated(self%rankFace)) then
+      rf = self%rankFace
+    else
+      allocate(rf(2, 0))
+    endif
+  end function rank_faces
+
+
+  !> Block mode, gas order 2: every rank face's two layers were handed (set_partner_face) at least once.
+  subroutine checkPartnerSet(self)
+    use IGLOO_Mod_MPI, only: mpi_abort_all
+    implicit none
+    class(obj_IGLOO), intent(in) :: self
+    character(len=200) :: msg
+    integer :: k, g
+    if (.not. allocated(self%rankFace)) return
+    do k = 1, size(self%rankFace, 2)
+      do g = 1, 2
+        if (self%partnerSet(g, self%rankFace(2,k), self%rankFace(1,k))) cycle
+        write(msg, '(A,I0,A,I0,A,I0,A)') 'IGLOO: block mode: the partner gas of block ', self%rankFace(1,k), &
+          ' face ', self%rankFace(2,k), ' layer ', g, ' was never handed (set_partner_face)'
+        call mpi_abort_all(trim(msg))
+      enddo
+    enddo
+  end subroutine checkPartnerSet
+
+
+  !> A face cell connected (101, 201) to a block another rank owns.
+  logical function rankFaceCell(cell)
+    use IGLOO_data_block, only: obj_bc_cell
+    use IGLOO_Mod_MPI,    only: owns_block
+    implicit none
+    type(obj_bc_cell), intent(in) :: cell
+    rankFaceCell = .false.
+    if (cell%bcdef /= 101 .and. cell%bcdef /= 201) return
+    if (cell%connection(1) <= 0) return
+    rankFaceCell = .not. owns_block(cell%connection(1))
+  end function rankFaceCell
+
+
+  !> The partner cell of a connected face cell at layer g (1: the cell at the partner's face connectionFace, 2: the next
+  !  one inward, a partner one cell thick repeating layer 1): MOSE's ghost layer g of the face.
+  function partnerCell(pgeo, cell, g) result(c)
+    use IGLOO_data_block, only: obj_bc_cell
+    implicit none
+    type(obj_block),   intent(in) :: pgeo
+    type(obj_bc_cell), intent(in) :: cell
+    integer,           intent(in) :: g
+    integer :: c(3), np(3), ax, d
+    integer, parameter :: INWARD(6) = [1, -1, 1, -1, 1, -1]
+    np = [pgeo%Nx, pgeo%Ny, pgeo%Nz]
+    ax = (cell%connectionFace + 1)/2
+    d = min(g, np(ax)) - 1
+    c = cell%connection(2:4)
+    c(ax) = c(ax) + d*INWARD(cell%connectionFace)
+  end function partnerCell
+
+
+  !> Block mode: each block's inflow cells (401-403, 411, 413) take mdotGas and uGasFace from the block's owner, the
+  !  only rank whose gas they were seeded from (initMdotGas); every rank then pins every block as one rank does.
+  subroutine shareInflowGas(geoblock)
+    use IGLOO_Mod_MPI, only: mpi_bcast_r8_array, block_owner_of
+    implicit none
+    type(obj_block), intent(inout) :: geoblock(:)
+    real(R8), allocatable :: v(:)
+    integer :: b, f, m, n, k, pass
+    do b = 1, size(geoblock)
+      do pass = 1, 3
+        k = 0
+        do f = 1, 6
+          do n = 1, geoblock(b)%face(f)%Nn
+            do m = 1, geoblock(b)%face(f)%Nm
+              associate(cell => geoblock(b)%face(f)%cell(m,n))
+              select case (cell%bcdef)
+              case (401:403, 411, 413)
+                if (pass == 2) v(k+1:k+4) = [cell%mdotGas, cell%uGasFace]
+                if (pass == 3) then
+                  cell%mdotGas = v(k+1); cell%uGasFace = v(k+2:k+4)
+                endif
+                k = k + 4
+              end select
+              end associate
+            enddo
+          enddo
+        enddo
+        if (pass == 1) then
+          if (k == 0) exit
+          allocate(v(k))
+        endif
+        if (pass == 2) call mpi_bcast_r8_array(v, k, block_owner_of(b))
+      enddo
+      if (allocated(v)) deallocate(v)
+    enddo
+  end subroutine shareInflowGas
+
+
+  !> Block mode: a chimera (102) face cell with a donor in a block, or a 103 face cell connected to a block,
+  !  that another rank owns stops the run (chimera across ranks is not supported; MOSE takes 103 as a wall, IGLOO as a
+  !  connection).
+  subroutine refuseCrossRank(geoblock)
+    use IGLOO_Mod_MPI, only: block_owner_of, mpi_abort_all
+    implicit none
+    type(obj_block), intent(in) :: geoblock(:)
+    character(len=240) :: msg
+    integer :: b, f, m, n, d
+    do b = 1, size(geoblock)
+      do f = 1, 6
+        do n = 1, geoblock(b)%face(f)%Nn
+          do m = 1, geoblock(b)%face(f)%Nm
+            associate(cell => geoblock(b)%face(f)%cell(m,n))
+            select case (cell%bcdef)
+            case (102)
+              do d = 1, cell%chimN(1)
+                if (block_owner_of(cell%chimDonor(d,1)) == block_owner_of(b)) cycle
+                write(msg, '(A,I0,A,I0,A,I0,A,I0,A,I0,A)') 'IGLOO: block mode: block ', b, ' (rank ', &
+                  block_owner_of(b), ') face ', f, ' is a chimera face (102) with donor block ', cell%chimDonor(d,1), &
+                  ' on rank ', block_owner_of(cell%chimDonor(d,1)), ': chimera across ranks is not supported'
+                call mpi_abort_all(trim(msg))
+              enddo
+            case (103)
+              if (cell%connection(1) <= 0) cycle
+              if (block_owner_of(cell%connection(1)) == block_owner_of(b)) cycle
+              write(msg, '(A,I0,A,I0,A,I0,A,I0,A)') 'IGLOO: block mode: block ', b, ' face ', f, &
+                ' is a 103 face connected to block ', cell%connection(1), ' on rank ', &
+                block_owner_of(cell%connection(1)), ': a 103 connection across ranks is not supported'
+              call mpi_abort_all(trim(msg))
+            end select
+            end associate
+          enddo
+        enddo
+      enddo
+    enddo
+  end subroutine refuseCrossRank
+
+
+  !> Block mode, gas order 2: the faces of the owned blocks holding a rank-face cell (rank_faces), and the refusal of a
+  !  ghost link of an owned block whose dual cell, in another rank's block, reads with a weight a cell outside the
+  !  two layers set_partner_face fills (a ring node of that block: the cells its linear fill reads, 1-2 or N-1..N
+  !  along each direction it lies beyond).
+  subroutine buildRankFaces(self)
+    use IGLOO_variables,  only: mesh2D
+    use IGLOO_Mod_MPI,    only: owns_block, mpi_abort_all, mpi_allreduce_sum_i4_array, mpi_rank_
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    type :: cellMask
+      logical, allocatable :: c(:,:,:)
+    end type cellMask
+    type(cellMask), allocatable :: cov(:)
+    integer, allocatable :: tmp(:,:)
+    integer :: b, f, m, n, g, l, k, nn, idx(3,8), lo(3), hi(3), i, j, kk, np(3), c(3), nf
+    character(len=240) :: msg
+    logical :: any101
+    integer :: nbad(1)
+    nf = merge(4, 6, mesh2D)
+    allocate(cov(size(self%gasblock)), tmp(2, 6*size(self%geoblock)))
+    nn = 0
+    do b = 1, size(self%geoblock)
+      if (.not. owns_block(b)) cycle
+      do f = 1, nf
+        any101 = .false.
+        do n = 1, self%geoblock(b)%face(f)%Nn
+          do m = 1, self%geoblock(b)%face(f)%Nm
+            associate(cell => self%geoblock(b)%face(f)%cell(m,n))
+            if (.not. rankFaceCell(cell)) cycle
+            any101 = .true.
+            np = [self%geoblock(cell%connection(1))%Nx, self%geoblock(cell%connection(1))%Ny, &
+                  self%geoblock(cell%connection(1))%Nz]
+            if (.not. allocated(cov(cell%connection(1))%c)) then
+              allocate(cov(cell%connection(1))%c(np(1), np(2), np(3)))
+              cov(cell%connection(1))%c = .false.
+            endif
+            do g = 1, 2
+              c = partnerCell(self%geoblock(cell%connection(1)), cell, g)
+              cov(cell%connection(1))%c(c(1), c(2), c(3)) = .true.
+            enddo
+            end associate
+          enddo
+        enddo
+        if (any101) then
+          nn = nn + 1
+          tmp(:, nn) = [b, f]
+        endif
+      enddo
+    enddo
+    self%rankFace = tmp(:, 1:nn)
+    allocate(self%partnerSet(2, 6, size(self%geoblock)))
+    self%partnerSet = .false.
+    !> every weighted node of every link into another rank's block: the cells it reads must be covered
+    nbad = 0
+    do b = 1, size(self%gasblock)
+      if (.not. owns_block(b)) cycle
+      do l = 1, size(self%gasblock(b)%glink)
+        associate(gl => self%gasblock(b)%glink(l))
+        if (gl%sb <= 0) cycle
+        if (owns_block(gl%sb)) cycle
+        np = [self%gasblock(gl%sb)%Nx, self%gasblock(gl%sb)%Ny, self%gasblock(gl%sb)%Nz]
+        call dualNodeList(gl%sc, mesh2D, nn, idx)
+        do k = 1, nn
+          if (gl%w(k) == 0._R8) cycle
+          do i = 1, 3
+            lo(i) = idx(i,k); hi(i) = idx(i,k)
+            if (idx(i,k) < 1)     then; lo(i) = 1;           hi(i) = min(2, np(i)); endif
+            if (idx(i,k) > np(i)) then; lo(i) = max(np(i) - 1, 1); hi(i) = np(i);   endif
+          enddo
+          do kk = lo(3), hi(3); do j = lo(2), hi(2); do i = lo(1), hi(1)
+            if (allocated(cov(gl%sb)%c)) then
+              if (cov(gl%sb)%c(i, j, kk)) cycle
+            endif
+            if (nbad(1) == 0) write(msg, '(A,I0,A,3(1X,I0),A,I0,A)') 'IGLOO: block mode, gas order 2: a ghost node '// &
+              'of block ', b, ' at', gl%gi, gl%gj, gl%gk, ' reads a cell of block ', gl%sb, &
+              ' (another rank''s) beyond the two layers at the shared face'
+            nbad(1) = nbad(1) + 1
+          enddo; enddo; enddo
+        enddo
+        end associate
+      enddo
+    enddo
+    !> one verdict on every rank: a rank that found such a node names the first, then every rank stops
+    if (nbad(1) > 0) write(*,'(A,I0,A)') ' [IGLOO rank ', mpi_rank_, '] '//trim(msg)
+    call mpi_allreduce_sum_i4_array(nbad, 1)
+    if (nbad(1) > 0) call mpi_abort_all('IGLOO: block mode, gas order 2: a ghost node reads a cell of another '// &
+      'rank''s block beyond the two layers at the shared face: not supported across ranks')
+  end subroutine buildRankFaces
+
+
+  !> The dual nodes of dual cell c in getVertices order (obj_block's dualNodes, which is private there).
+  pure subroutine dualNodeList(c, planar, nn, idx)
+    implicit none
+    integer, intent(in)  :: c(3)
+    logical, intent(in)  :: planar
+    integer, intent(out) :: nn, idx(3,8)
+    if (planar) then
+      nn = 4
+      idx(:,1:4) = reshape([c(1)-1, c(2)-1, 1,  c(1), c(2)-1, 1,  c(1), c(2), 1,  c(1)-1, c(2), 1], [3, 4])
+    else
+      nn = 8
+      idx = reshape([c(1)-1, c(2)-1, c(3)-1,  c(1)-1, c(2)-1, c(3),  c(1)-1, c(2), c(3),  c(1)-1, c(2), c(3)-1, &
+                     c(1),   c(2)-1, c(3)-1,  c(1),   c(2)-1, c(3),  c(1),   c(2), c(3),  c(1),   c(2), c(3)-1], [3, 8])
+    endif
+  end subroutine dualNodeList
+
+
   !> Filename tag of the current output generation: empty on sweep 0, '-sweep<N>' afterwards.
   function sweepTag(self) result(tag)
     implicit none
@@ -552,7 +884,7 @@ contains
     use IGLOO_allocation, only: allocateAccumulators
     use IGLOO_Lib_Properties, only: lookupTab, tableValue, Tmin, Tmax   !> child hand-off (enthalpy slot), births' density
     use IGLOO_Lib_Statistics, only: rngSeedFor
-    use IGLOO_Mod_MPI,        only: mpi_size_, mpi_abort_all, owns_particle,           &
+    use IGLOO_Mod_MPI,        only: mpi_size_, mpi_abort_all, owns_particle, block_mode, &
                                     mpi_allreduce_sum_i4_array, mpi_is_root, rank_suffix, &
                                     mpi_allreduce_max_i4_array,                           &
                                     reduce_accumulators, region_fail_check, mpi_ordered_sum_r8_array
@@ -601,6 +933,7 @@ contains
     character(len=4)  :: pext    !> the particle files' extension
 
     !> A time-accurate population advances by the step interface (IGLOO_Mod_Step), never by a sweep.
+    if (block_mode()) error stop 'IGLOO: block mode: solve is not available yet'
     if (timeAccurate) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true: solve is the steady sweep, a '// &
                                  'coupler advances the population by the step interface (IGLOO_Mod_Step)'
     !> Refuse to run on a stale particle state.

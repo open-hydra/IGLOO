@@ -33,6 +33,7 @@ For an output-heavy run by hand, put `OUTPUT/` on tmpfs: `mkdir -p /dev/shm/$USE
 | `two-fam-bc-2blk-ord2-dual-np3` | the gas-order-2 dual across a 101 face, 3 ranks against 1 |
 | `repeat-*` | the two-sweep gates of [`../repeatability/`](../repeatability/README.md) at two ranks |
 | `ta-refuse-ranks` | a time-accurate run on two ranks is refused at set-up, after the rank witness |
+| `block-*` | block mode (an owner map): the packet exchange, the refusals of the map and of the partner layers, the pinning and the ghost ring at gas order 2, each against the one-rank run (`blocksweep`) |
 | [`../breakup/khrt-deep/`](../breakup/khrt-deep/INFO.md) (`mpi-khrt-deep`) | breakup children to the fourth generation on 4 ranks against 1: the particle files byte for byte, the coupling source within $10^{-12}$ of its scale |
 
 [`INFO.md`](INFO.md) describes every case, the rank witness and why it is load-bearing.

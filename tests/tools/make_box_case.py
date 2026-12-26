@@ -245,8 +245,10 @@ def block_nodes(b, i0, ncx, ncy, sh, nx, ny, nz, stretch, rotated, ygrade, perio
 
 def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift=0.0, rim=False,
                   stretch=1.0, gradient=None, zgradient=0.0, wave_y=0.0, rotate2=None, ug=None, ygrade=1.0, xnodes=None,
-                  u2=None, periods=1, rho=None, kl=None, gam=None, polar=None, wave_phase=0.0):
+                  u2=None, periods=1, rho=None, kl=None, gam=None, polar=None, wave_phase=0.0, wave_x=0.0, shear=0.0):
     """xnodes: the x of every node along x of a one-block box (nx + 1 values), in place of the uniform ones;
+    wave_x: every node's x moved by wave_x dx sin(0.6 j), j its row along y (every x = const plane curved alike);
+    shear: the gas velocity of cell (j, k) U (1 + shear (y_c/Ly + 3.7 z_c/Lz)), shear U z_c/Lz, -0.5 shear U y_c/Ly;
     periods: the ny rows span that many periods of LY; polar: (R1, R2, THETA), the nodes' (y, z) mapped to
     (r cos theta, r sin theta) with r = R1 + (R2 - R1) y/LY, theta = THETA z/LZ."""
     layout = block_layout(blocks, nx, ny, overlap, shift, rim)
@@ -280,6 +282,8 @@ def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift
                                 v = r * math.cos(th) if comp == 1 else r * math.sin(th)
                             else:
                                 v = axis[(i, j, k)[comp]]
+                                if comp == 0 and wave_x:
+                                    v = v + wave_x * dx * math.sin(0.6 * j)
                             buf.append(f"  {v:.15E}\n")
                 f.writelines(buf)
             # cell-centered gas/particle vars: ncell identical constants each (T linear in x with --gradient)
@@ -291,6 +295,18 @@ def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift
                     val = tg
                 if name == "U" and ug is not None:
                     val = ug
+                if name in ("U", "V", "W") and shear:
+                    u0 = 10.0 if ug is None else ug
+                    buf = []
+                    for k in range(nz):
+                        for j in range(ncy):
+                            for i in range(ncx):
+                                yc, zc = 0.5 * (ys[j] + ys[j + 1]) / LY, 0.5 * (zs[k] + zs[k + 1]) / LZ
+                                c = {"U": u0 * (1.0 + shear * (yc + 3.7 * zc)), "V": shear * u0 * zc,
+                                     "W": -0.5 * shear * u0 * yc}[name]
+                                buf.append(f"  {c:.15E}\n")
+                    f.writelines(buf)
+                    continue
                 if name == "U" and u2 is not None:
                     row = [f"  {u2 if 0.5 * (xs[i] + xs[i + 1]) > 0.5 * LX else val:.15E}\n" for i in range(ncx)]
                     f.writelines(row * (ncy * nz))
@@ -340,7 +356,8 @@ def write_mesh(path, blocks=1, nx=NX, ny=NY, nz=NZ, rotate2=None, ygrade=1.0):
 
 def write_bc(path, kv, kt, rp, alpha=None, periodic_y=False, blocks=1, nx=NX, ny=NY, nz=NZ,
              overlap=0, shift=0.0, rim=False, families=1, outlet_code=BCDEF_WALL, rotate2=None,
-             sym_face=None, no_inlet=False, beta=None, family_kt=None, family_rp=None, rp_sweep=None):
+             sym_face=None, no_inlet=False, beta=None, family_kt=None, family_rp=None, rp_sweep=None,
+             periodic_x=False, inlet_code=BCDEF_INLET, gp_scale=12.0, tg=600.0):
     # reader loop order (IO.f90 read_cdp_bc_file): b=1..nb, [family copies], f=1..6, n=1..nend(f),
     # m=1..mend(f). mend/nend per face: f1,2->(Ny,Nz); f3,4->(Nx,Nz); f5,6->(Nx,Ny), the block's.
     # rp_sweep: one radius per face-1 inlet cell, cell (m, n) taking rp_sweep[(n-1)*ny + m-1].
@@ -350,6 +367,8 @@ def write_bc(path, kv, kt, rp, alpha=None, periodic_y=False, blocks=1, nx=NX, ny
     layout = block_layout(blocks, nx, ny, overlap, shift, rim)
     rot = rotate2 == "y"
     conn_faces = ((1, 2), (2, 2)) if rot else ((1, 2), (2, 1))
+    # unrotated: a chain, block b's face 2 meets block b+1's face 1
+    conn = conn_faces if rot else tuple([(b, 2) for b in range(1, blocks)] + [(b, 1) for b in range(2, blocks + 1)])
     outlet = (blocks, 1 if rot else 2)              # the face at x = Lx
     n_inlet = 0
     with open(path, "w") as f:
@@ -371,10 +390,14 @@ def write_bc(path, kv, kt, rp, alpha=None, periodic_y=False, blocks=1, nx=NX, ny
                         bcdef = BCDEF_PER
                     if face == sym_face:
                         bcdef = BCDEF_SYM
-                    if blocks == 2 and (b, face) in conn_faces:
+                    if blocks >= 2 and (b, face) in conn:
                         bcdef = BCDEF_CHIM if overlap else BCDEF_CONN
                     if (b, face) == outlet:
                         bcdef = outlet_code
+                    if periodic_x and (b, face) in ((1, 1), (blocks, 2)):
+                        bcdef = BCDEF_PER
+                    if bcdef == BCDEF_INLET and inlet_code != BCDEF_INLET:
+                        bcdef = inlet_code
                     for n in range(1, nend + 1):
                         for m in range(1, mend + 1):
                             code = bcdef
@@ -390,6 +413,23 @@ def write_bc(path, kv, kt, rp, alpha=None, periodic_y=False, blocks=1, nx=NX, ny
                                     f.write(inlet_data(kv, kt, rp_sweep[(n - 1) * mend + m - 1], alpha, beta=beta))
                                 if fam == 1:
                                     n_inlet += 1
+                            elif code == 403:
+                                # 403: column 1 the particle mass flux gp (krho x rho_g |u_g|), column 5 the absolute Tp
+                                krf = KRHO / fam if families > 1 else KRHO
+                                ktf = family_kt[fam - 1] if family_kt else kt
+                                rpf = (family_rp[fam - 1] if family_rp else rp * fam) if families > 1 else rp
+                                f.write(inlet_data(kv, ktf * tg, rpf, alpha, krf * gp_scale, beta))
+                                if fam == 1:
+                                    n_inlet += 1
+                            elif code == BCDEF_PER and face in (1, 2):
+                                # x-periodic: block 1's face 1 cell (m,n) partners the last block's face-2 cell, and
+                                # vice versa (the --periodic-y line format)
+                                if face == 1:
+                                    f.write(f"   {blocks:6d}{layout[blocks - 1][1]:6d}{m:6d}{n:6d}{2:6d}"
+                                            f"{1:6d}{0:6d}{0:6d}{1:6d}\n")
+                                else:
+                                    f.write(f"   {1:6d}{1:6d}{m:6d}{n:6d}{1:6d}"
+                                            f"{1:6d}{0:6d}{0:6d}{1:6d}\n")
                             elif code == BCDEF_PER:
                                 # connection line (3D reader: block,i,j,k,face + 4 int weights).
                                 # face3 cell (m,n) = geo cell (i=m, j=1,  k=n) partners face4's
@@ -405,9 +445,9 @@ def write_bc(path, kv, kt, rp, alpha=None, periodic_y=False, blocks=1, nx=NX, ny
                                 f.write(f"   {pb:6d}{pi:6d}{m:6d}{nz + 1 - n:6d}{2:6d}"
                                         f"{1:6d}{0:6d}{0:6d}{-1:6d}\n")
                             elif code == BCDEF_CONN:
-                                # partner line: block 1 face 2 cell (m,n) = (i=nxb, j=m, k=n) meets
-                                # block 2's cell (1, m, n) on its face 1, and vice versa
-                                pb, pi, pf = (2, 1, 1) if b == 1 else (1, ncx, 2)
+                                # partner line: block b's face 2 cell (m,n) = (i=nxb, j=m, k=n) meets block b+1's
+                                # cell (1, m, n) on its face 1, and block b's face 1 block b-1's (its ncx, m, n)
+                                pb, pi, pf = (b + 1, 1, 1) if face == 2 else (b - 1, layout[b - 2][1], 2)
                                 f.write(f"   {pb:6d}{pi:6d}{m:6d}{n:6d}{pf:6d}"
                                         f"{1:6d}{0:6d}{0:6d}{1:6d}\n")
                             elif code == BCDEF_CHIM:
@@ -442,7 +482,7 @@ def main():
                         "or the path of a size-distribution file (default 0.0 Dirac)")
     p.add_argument("--periodic-y", action="store_true",
                    help="faces 3/4 (y-min/y-max) become a translational periodic pair (201)")
-    p.add_argument("--blocks", type=int, choices=(1, 2), default=1,
+    p.add_argument("--blocks", type=int, choices=(1, 2, 3, 4), default=1,
                    help="2: two zones split at x = Lx/2, joined by a 101 connection")
     p.add_argument("--tg", type=float, default=None, help="gas temperature [K] (default 600)")
     p.add_argument("--rho", type=float, default=None, help="gas density [kg/m^3] (default 1.2)")
@@ -477,6 +517,14 @@ def main():
     p.add_argument("--sym-face", type=int, choices=range(1, 7), default=None,
                    help="face written as a symmetry plane (300), header only (default none)")
     p.add_argument("--no-inlet", action="store_true", help="face 1 written 400 instead of the inlet (401)")
+    p.add_argument("--periodic-x", action="store_true",
+                   help="faces x = 0 and x = Lx joined by 201 records (needs --no-inlet; replaces the outlet)")
+    p.add_argument("--wave-x", type=float, default=0.0,
+                   help="every node's x moved by A dx sin(0.6 j), j its row along y (default 0)")
+    p.add_argument("--shear", type=float, default=0.0,
+                   help="the gas velocity of cell (j, k): U (1 + S (y_c/Ly + 3.7 z_c/Lz)), S U z_c/Lz, -S U y_c/(2 Ly)")
+    p.add_argument("--inlet-code", type=int, choices=(401, 403), default=BCDEF_INLET,
+                   help="the face-1 inlet cells' code: 401 (default) or 403 (column 1 gp, column 5 Tp)")
     p.add_argument("--family-kt", default=None,
                    help="with --families F > 1: F comma-separated kt values, one per family (default kt)")
     p.add_argument("--family-rp", default=None,
@@ -514,8 +562,15 @@ def main():
         p.error("--rim needs --ny >= 2")
     if a.families < 1:
         p.error("--families must be >= 1")
-    if a.stretch <= 0.0 or (a.stretch != 1.0 and (a.overlap or a.nx % 2)):
-        p.error("--stretch must be > 0, with an even --nx and no --overlap")
+    if a.stretch <= 0.0 or (a.stretch != 1.0 and (a.overlap or a.nx % 2 or a.blocks > 2)):
+        p.error("--stretch must be > 0, with an even --nx, no --overlap and at most 2 blocks")
+    if a.periodic_x and (not a.no_inlet or a.overlap or a.rotate2 or a.sym_face in (1, 2)):
+        p.error("--periodic-x needs --no-inlet, and no --overlap, --rotate2 or --sym-face on faces 1/2")
+    if (a.wave_x or a.shear) and (a.overlap or a.rotate2 or a.polar or a.stretch != 1.0 or a.mesh_only or a.u2
+                                  is not None or a.periods > 1):
+        p.error("--wave-x and --shear refuse --overlap, --rotate2, --polar, --stretch, --mesh-only, --u2 and --periods")
+    if a.inlet_code != BCDEF_INLET and (a.no_inlet or a.rp_sweep is not None):
+        p.error("--inlet-code needs an inlet and no --rp-sweep")
     if a.rotate2 and (a.blocks != 2 or a.overlap or a.stretch != 1.0 or a.periodic_y):
         p.error("--rotate2 needs --blocks 2, no --overlap, no --stretch and no --periodic-y")
     if a.outlet_code in (BCDEF_CONN, BCDEF_CHIM, BCDEF_PER, BCDEF_INLET, 402, 403) or not 100 <= a.outlet_code <= 999:
@@ -566,20 +621,24 @@ def main():
                                           rim=a.rim, stretch=a.stretch, gradient=a.gradient,
                                           zgradient=a.zgradient, wave_y=a.wave_y, rotate2=a.rotate2,
                                           ug=a.ug, ygrade=a.ygrade, u2=a.u2, periods=a.periods,
-                                          rho=a.rho, kl=a.kl, gam=a.gam, polar=polar, wave_phase=a.wave_phase)
+                                          rho=a.rho, kl=a.kl, gam=a.gam, polar=polar, wave_phase=a.wave_phase,
+                                          wave_x=a.wave_x, shear=a.shear)
     n_inlet = write_bc(os.path.join(a.out_dir, "bc.txt"), a.kv, a.kt, a.rp, a.alpha,
                        periodic_y=a.periodic_y, blocks=a.blocks, nx=a.nx, ny=nyt, nz=a.nz,
                        overlap=a.overlap, shift=a.shift, rim=a.rim, families=a.families,
                        outlet_code=a.outlet_code, rotate2=a.rotate2, sym_face=a.sym_face, no_inlet=a.no_inlet,
-                       beta=a.beta, family_kt=fam_kt, family_rp=fam_rp, rp_sweep=rp_sweep)
+                       beta=a.beta, family_kt=fam_kt, family_rp=fam_rp, rp_sweep=rp_sweep,
+                       periodic_x=a.periodic_x, inlet_code=a.inlet_code,
+                       gp_scale=(1.2 if a.rho is None else a.rho) * abs(10.0 if a.ug is None else a.ug),
+                       tg=600.0 if a.tg is None else a.tg)
     if a.families > 1:
         write_phase(os.path.join(a.out_dir, "phase.txt"), a.families)
     print(f"[ok] box solfile: I={I} J={J} K={K} nnode={nnode} ncell={ncell} "
           + ("(3D, mesh2D=False)" if a.nz > 1 else "(one k-layer, mesh2D=True)")
           + (f" for the last block, 2 blocks overlapping by {2 * a.overlap} cells, joined by chimera (102) faces"
              if a.overlap else " per block, 2 blocks joined at the middle node plane by 101 records" if a.blocks == 2
-             else ""))
-    print(f"[ok] bc.txt: {n_inlet} inlet (401) cells on face 1; "
+             else f" per block, {a.blocks} blocks joined along x by 101 records" if a.blocks > 2 else ""))
+    print(f"[ok] bc.txt: {n_inlet} inlet ({a.inlet_code}) cells on face 1; "
           + ("faces 3/4 periodic (201), rest wall (400)" if a.periodic_y
              else "all other faces wall (400)")
           + (f"; outlet face {a.outlet_code}" if a.outlet_code != BCDEF_WALL else "")
