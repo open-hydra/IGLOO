@@ -6,10 +6,12 @@ Deck: tools/make_box_case.py --blocks 2 --no-inlet --outlet-code 301 --gradient 
 the 4-block twin --blocks 4, the wall on block 4), coupling/step-wall's input.ini with Stokes drag and Stokes heat,
 erosion/wall-flux's phase.txt (A 2 groups, B 1) and properties.dat; POP below: parcels in every block aimed at the
 wall. Legs: 2 blocks at 1 rank and at 2 (map 0,1), 4 blocks at 1 rank and at 4 (map 0,1,2,3), each 1 thread:
-  a  `stepdrive out 1 1e-5 100 50 number 0 0 0 OUTPUT/popout-half.bin`: outputs after steps 50 and 100 (wall-1,
-     wall-2, popout-1.bin, popout-2.bin); 1e-5 s is below every offer of these parcels (the first: 1.9e-5 s)
-  b  continued from a's popout-half.bin of the same rank count, `out 1 1e-5 100 50 number 0 100 2
-     OUTPUT/popout-end.bin popout-half.bin`: outputs after global steps 150 and 200 (wall-3, wall-4)
+  a  `stepdrive out 1 1e-5 75 50 number 0 0 0 OUTPUT/popout-half.bin`: an output after step 50 (wall-1,
+     popout-1.bin), the population file after step 75, inside the second window; 1e-5 s is below every offer of
+     these parcels (the first: 1.9e-5 s)
+  b  continued from a's popout-half.bin of the same rank count, `out 1 1e-5 125 50 number 0 75 1
+     OUTPUT/popout-end.bin popout-half.bin`: outputs after global steps 100, 150 and 200 (wall-2 to wall-4); the
+     second window holds steps 51-75 of leg a, read back from the file, and 76-100 of leg b
 Comparisons, each n-rank leg against the 1-rank leg:
   W1  every cell-centred value of the wall zone (B2F2; B4F2 on the twin) of wall-1..4.tec: the printed tokens equal,
       or |a - b| <= 2 g(n_c - 1) / (1 - g(n_c - 1)) max|a, b| + half a unit of the larger value's last printed digit
@@ -20,17 +22,23 @@ Comparisons, each n-rank leg against the 1-rank leg:
       bound relative (no print rule), exactly 0 where the 1-rank sum is 0
   W3  tools/rank_compare.py --pop on each leg's OUTPUT (popout files' live slots, exit records): exact
   W4  the rank witness of each n-rank run; non-vacuity, asserted on each 1-rank run: a nonzero wall value in at least
-      two windows, and an impact of a parcel that started in a block of another owner than the wall's block
+      two windows, an impact of a parcel that started in a block of another owner than the wall's block, and an
+      impact in the second window before the restart (the window the file carries, which every rank reads)
 Empty shards, the 2-block deck at 1 rank and at 2 (map 0,1), one step and one output, binary and text particle files:
   E1  POP_E1, every parcel in block 1, one step of 1e-5 s: rank 1's snapshot shard holds no row
   E2  POP_E2, every parcel 0.5 mm from the wall at 100 m/s, one step of 1e-5 s (the gap takes 5e-6 s): every parcel
       impacts, the snapshot holds no parcel
+  E3  POP_E3, a parcel of each material 0.5 and 0.2 mm before the rank face at 100 m/s, one step of 1e-5 s: both
+      cross it in the step before the output, the 2-rank run hands both over at the step's end (events >= 2, its
+      hand-over line), and the snapshot holds each once
   each: snapshot-A-1 and snapshot-B-1 byte for byte the 1-rank files (the slots are in ID order there, so slot order
-  and the merge's (group, ID) order agree), rank_compare.py on the two OUTPUT directories (no rank's shard left), and
-  the row count the case wants (E1: every parcel of the material; E2: none)
+  and the merge's (group, ID) order agree), rank_compare.py on the two OUTPUT directories (no rank's shard left; a
+  parcel held twice or lost each on its line), and the row count the case wants (E1, E3: every parcel of the
+  material; E2: none)
 Usage: check.py <mpiexec> <numproc-flag> <stepdrive>"""
 import decimal
 import os
+from struct import error as struct_error
 import shutil
 import subprocess
 import sys
@@ -65,6 +73,8 @@ POP_E1 = [("A", 1, 0.0104, 0.013, 0.024, 10.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
           ("B", 1, 0.0207, 0.043, 0.016, 10.0, 0.0, 1.5, 600.0, 3e-5, 5e4),
           ("B", 1, 0.0603, 0.006, 0.028, 10.0, 0.0, 0.0, 600.0, 4e-5, 3e4)]
 POP_E2 = [(m, gr, LX - 5e-4, y, z, 100.0, 0.0, 0.0, T, d, N) for (m, gr, _, y, z, _, _, _, T, d, N) in POP_E1]
+POP_E3 = [("A", 1, 0.5 * LX - 5e-4, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
+          ("B", 1, 0.5 * LX - 2e-4, 0.043, 0.016, 100.0, 0.0, 0.0, 600.0, 3e-5, 5e4)]
 
 
 def g(k):
@@ -97,13 +107,13 @@ def leg(mpiexec, flag, drv, root, tag, blocks, n, fails):
     da, db = os.path.join(root, tag + "-a"), os.path.join(root, tag + "-b")
     make(da, blocks)
     make(db, blocks)
-    rca, ta = block_run.launch(mpiexec, flag, n if owner else 0, pre + ["out", "1", "1e-5", "100", "50", "number",
+    rca, ta = block_run.launch(mpiexec, flag, n if owner else 0, pre + ["out", "1", "1e-5", "75", "50", "number",
                                                                        "0", "0", "0", "OUTPUT/popout-half.bin"], da,
                                "run")
     if rca == 0:
         shutil.copy(os.path.join(da, "OUTPUT", "popout-half.bin"), os.path.join(db, "popout-half.bin"))
-    rcb, tb = block_run.launch(mpiexec, flag, n if owner else 0, pre + ["out", "1", "1e-5", "100", "50", "number",
-                                                                       "0", "100", "2", "OUTPUT/popout-end.bin",
+    rcb, tb = block_run.launch(mpiexec, flag, n if owner else 0, pre + ["out", "1", "1e-5", "125", "50", "number",
+                                                                       "0", "75", "1", "OUTPUT/popout-end.bin",
                                                                        "popout-half.bin"], db, "run")
     for rc, t, x in ((rca, ta, "a"), (rcb, tb, "b")):
         if rc != 0:
@@ -185,7 +195,7 @@ def compare(one, many, fails):
     zt = "B%dF2" % one["blocks"]
     worst, nz_w = 0.0, 0
     for w, t in enumerate(TAGS):
-        d1, dn = (one["a"], many["a"]) if w < 2 else (one["b"], many["b"])
+        d1, dn = (one["a"], many["a"]) if w < 1 else (one["b"], many["b"])
         za = raw_zone(os.path.join(d1, "OUTPUT", "wall%s.tec" % t), zt)
         zb = raw_zone(os.path.join(dn, "OUTPUT", "wall%s.tec" % t), zt)
         if not za or not zb or sorted(za) != sorted(zb):
@@ -233,7 +243,9 @@ def compare(one, many, fails):
                             os.path.join(one[x], "OUTPUT"), os.path.join(many[x], "OUTPUT"), "--pop"],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         txt = p.stdout.decode()
-        print("  %s leg %s rank_compare: %s" % (lab, x, " | ".join(l for l in txt.splitlines() if l)[:300]))
+        for l in txt.splitlines():
+            if l:
+                print("  %s leg %s rank_compare: %s" % (lab, x, l[:240]))
         if p.returncode != 0 or "[PASS] popout-%s.bin" % ("half" if x == "a" else "end") not in txt:
             fails.append("%s W3 leg %s: %s" % (lab, x, [l for l in txt.splitlines() if "FAIL" in l][:3]))
     wall_block = one["blocks"]
@@ -243,20 +255,29 @@ def compare(one, many, fails):
     cross = [i for t in TAGS for i in ids[t] if starters[i[:2]][i[2] - 1] != wall_block]
     print("  %s: wall values in %d windows; %d impacts of parcels started in another block than the wall's; worst "
           "difference / bound %.3f" % (lab, nz_w, len(cross), worst))
-    if nz_w < 2 or not cross:
-        fails.append("%s W4: wall values in %d windows, %d impacts across a rank face (needs 2 and 1)" %
-                     (lab, nz_w, len(cross)))
+    carried = 0
+    for m in MATS:
+        p = os.path.join(one["a"], "OUTPUT", "outloc-%s.bin" % m)
+        carried += sum(1 for r in (ipf.read(p)[1] if os.path.isfile(p) else [])
+                       if int(r["bc"]) == 301 and r["time"] > ends[0])
+    print("  %s: %d impacts in the second window before the restart (carried by popout-half.bin)" % (lab, carried))
+    if nz_w < 2 or not cross or not carried:
+        fails.append("%s W4: wall values in %d windows, %d impacts across a rank face, %d carried by the file "
+                     "(needs 2, 1 and 1)" % (lab, nz_w, len(cross), carried))
 
 
 def snap_rows(path):
-    """The parcel rows of a snapshot file (binary or text)."""
-    if path.endswith(".bin"):
-        return len(ipf.read(path)[1])
-    return sum(1 for l in open(path) if l.strip() and l.split()[0][0] in "-0123456789")
+    """The parcel rows of a snapshot file (binary or text); None when the file does not read as one."""
+    try:
+        if path.endswith(".bin"):
+            return len(ipf.read(path)[1])
+        return sum(1 for l in open(path) if l.strip() and l.split()[0][0] in "-0123456789")
+    except (ValueError, OSError, struct_error):
+        return None
 
 
 def empty_legs(mpiexec, flag, drv, root, fails):
-    for case, pop, dt in (("E1", POP_E1, "1e-5"), ("E2", POP_E2, "1e-5")):
+    for case, pop, dt in (("E1", POP_E1, "1e-5"), ("E2", POP_E2, "1e-5"), ("E3", POP_E3, "1e-5")):
         for binary in (True, False):
             ext = ".bin" if binary else ".dat"
             ds = []
@@ -270,6 +291,12 @@ def empty_legs(mpiexec, flag, drv, root, fails):
                 if rc != 0 or (n > 1 and not block_run.witness(t, n)):
                     fails.append("%s%s at %d rank(s): exit %s, witness %s: %s" % (case, ext, n, rc, n == 1 or
                                  block_run.witness(t, n), t.strip().split("\n")[-1][:200]))
+                if case == "E3" and n > 1:
+                    hl = [l for l in t.splitlines() if "parcels handed over" in l]
+                    ev = int(hl[-1].split("events ")[1].split(",")[0]) if hl else 0
+                    print("  %s%s 2 ranks: %s" % (case, ext, hl[-1].strip() if hl else "no hand-over line"))
+                    if ev < 2:
+                        fails.append("%s%s: %d parcels handed over at the step's end, expected 2" % (case, ext, ev))
                 ds.append(dd)
             if len(fails) and any(f.startswith(case + ext) for f in fails):
                 continue
@@ -281,16 +308,18 @@ def empty_legs(mpiexec, flag, drv, root, fails):
                                                              "2 ranks"))
                     continue
                 na, nb = snap_rows(a), snap_rows(b)
-                want = sum(1 for r in pop if r[0] == m) if case == "E1" else 0
+                want = 0 if case == "E2" else sum(1 for r in pop if r[0] == m)
                 same = open(a, "rb").read() == open(b, "rb").read()
-                print("  %s%s %s: %d rows at 1 rank, %d at 2 (want %d), %s" % (case, ext, f, na, nb, want,
+                print("  %s%s %s: %s rows at 1 rank, %s at 2 (want %d), %s" % (case, ext, f, na, nb, want,
                                                                            "byte for byte" if same else "DIFFER"))
                 if not same or na != want or nb != want:
-                    fails.append("%s%s %s: %d / %d rows (want %d), byte for byte %s" % (case, ext, f, na, nb, want, same))
+                    fails.append("%s%s %s: %s / %s rows (want %d), byte for byte %s" % (case, ext, f, na, nb, want, same))
             p = subprocess.run([sys.executable, "-B", os.path.join(TOOLS, "rank_compare.py"),
                                 os.path.join(ds[0], "OUTPUT"), os.path.join(ds[1], "OUTPUT"),
                                 "--files", r"snapshot-.*\.(dat|bin)$"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             txt = p.stdout.decode()
+            for l in txt.splitlines():
+                print("  %s%s rank_compare: %s" % (case, ext, l[:200]))
             if p.returncode != 0:
                 fails.append("%s%s rank_compare: %s" % (case, ext, [l for l in txt.splitlines() if "FAIL" in l][:3]))
 
@@ -312,7 +341,8 @@ def main():
     if fails:
         sys.exit(1)
     print("[PASS] ta-rank-wall: the wall files and windows at 2 and 4 ranks within the summation bound of the 1-rank "
-          "run's; the merged snapshot of an empty shard and of no parcel byte for byte the 1-rank file")
+          "run's; the merged snapshot of an empty shard, of no parcel and after a hand-over byte for byte the 1-rank "
+          "file")
 
 
 if __name__ == "__main__":
