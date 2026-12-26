@@ -410,15 +410,16 @@ contains
     else
       wAcc = dNscat * mod(real(part%ID,R8)*0.6180339887498949_R8, 1._R8)
     endif
-    !> block mode: a continued parcel ran the entry above as any re-entry does (geoTrack, packAuxVars, rowsNew are the
-    !  same on every rank); the loop locals are the stopping rank's, those of the stopped iteration too. gasState: the
+    !> block mode: a continued parcel ran the entry above as any re-entry does (geoTrack, rowsNew are the same on every
+    !  rank); the loop locals are the stopping rank's, those of the stopped iteration too, and the auxiliary array (one
+    !  rank keeps the one packed at the parcel's first entry, the parcel's own fields move since). gasState: the
     !  rest of the iteration (adimCols at gas order 2) and the next segment's first solout read the last right-hand
     !  side's sample, not the entry's sample at the crossing.
     if (contIn) then
       haveRow = cont%haveRow; nWrap = cont%nWrap; tL = cont%tL; xL = cont%xL; tRow = cont%tRow; svRow = cont%svRow
       iter = cont%iter; nCross = cont%nCross; tprint = cont%tprint; nStall = cont%nStall; posPrev = cont%posPrev
       nRefl = cont%nRefl; nReflTot = cont%nReflTot; nReflW = cont%nReflW; posReflW = cont%posReflW
-      wAcc = cont%wAcc; taup = cont%taup; gasState = cont%gasState(1:ng)
+      wAcc = cont%wAcc; taup = cont%taup; gasState = cont%gasState(1:ng); auxLocal = cont%aux(1:nauxvar)
       crossedSeg = cont%crossedSeg; reflSeg = cont%reflSeg; geoSilent = cont%geoSilent; resBorn = cont%resBorn
       segment = cont%segment + 1
       !> the rows from here on continue image nWrap, as at one rank (a 201 wrap before the hand-over)
@@ -1170,8 +1171,8 @@ contains
         call region_fail('IGLOO: block mode: a parcel stopped at a rank face in a call without a continuation')
         return
       endif
-      if (ng > size(cont%gasState)) then
-        call region_fail('IGLOO: block mode: the gas sample is longer than a continuation holds')
+      if (ng > size(cont%gasState) .or. nauxvar > size(cont%aux)) then
+        call region_fail('IGLOO: block mode: the gas sample or the auxiliary array is longer than a continuation holds')
         return
       endif
       cont%valid = .true.; cont%located = .false.; cont%segment = segment
@@ -1179,6 +1180,7 @@ contains
       cont%iter = iter; cont%nCross = nCross; cont%tprint = tprint; cont%nStall = nStall; cont%posPrev = posPrev
       cont%nRefl = nRefl; cont%nReflTot = nReflTot; cont%nReflW = nReflW; cont%posReflW = posReflW
       cont%wAcc = wAcc; cont%taup = taup; cont%gasState = 0._R8; cont%gasState(1:ng) = gasState
+      cont%aux = 0._R8; cont%aux(1:nauxvar) = auxLocal
       cont%crossedSeg = crossedSeg; cont%reflSeg = reflSeg; cont%geoSilent = geoSilent; cont%resBorn = resBorn
     end subroutine saveCont
 

@@ -2406,7 +2406,7 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     foreach(c steady-rank-101 steady-rank-101-ord2 steady-rank-injmove steady-rank-zigzag steady-rank-zigzag-ord2
               steady-rank-khrt steady-rank-khrt-ord2 steady-rank-db steady-rank-db-ord2 steady-rank-wrap
               steady-rank-evap steady-rank-evap-ord2 steady-rank-births steady-rank-wedge steady-rank-wrapx
-              steady-rank-wrapx-ord2)
+              steady-rank-wrapx-ord2 steady-rank-residue)
         string(REGEX REPLACE "-ord2$" "" d ${c})
         set(o "")
         if(c MATCHES "-ord2$")

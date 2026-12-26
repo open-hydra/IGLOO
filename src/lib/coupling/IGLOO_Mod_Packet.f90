@@ -20,7 +20,8 @@ module IGLOO_Mod_Packet
   !> Steady block mode: the loop locals of a parcel integrate stopped at a rank face (Lib_Integration), restored by
   !  the rank that continues it (valid); located: a parcel handed at time 0, its first cell found (its
   !  initialisation goes on from there; initialised: a pinned parcel's injection state set too, on its injection
-  !  cell's rank); neither: a parcel that starts its own integration.
+  !  cell's rank); neither: a parcel that starts its own integration. aux: the auxiliary array integrate packs at the
+  !  parcel's first entry (every slot of every model fits).
   type, public :: integrateCont
     logical  :: valid = .false.
     logical  :: located = .false.
@@ -48,8 +49,9 @@ module IGLOO_Mod_Packet
     real(R8) :: xL(3) = 0._R8
     real(R8) :: svRow(6) = 0._R8
     real(R8) :: gasState(10) = 0._R8
+    real(R8) :: aux(35) = 0._R8
   end type integrateCont
-  integer, parameter, public :: PK_CONTWORDS = 46
+  integer, parameter, public :: PK_CONTWORDS = 81
 
 contains
 
@@ -418,6 +420,7 @@ contains
     w(k+1:k+3) = transfer(c%xL, 0_I8, 3); k = k + 3
     w(k+1:k+6) = transfer(c%svRow, 0_I8, 6); k = k + 6
     w(k+1:k+10) = transfer(c%gasState, 0_I8, 10); k = k + 10
+    w(k+1:k+35) = transfer(c%aux, 0_I8, 35); k = k + 35
   end subroutine pack_cont
 
   !> The continuation locals from pack_cont's words, bit for bit.
@@ -452,5 +455,6 @@ contains
     c%xL = transfer(w(k+1:k+3), 0._R8, 3); k = k + 3
     c%svRow = transfer(w(k+1:k+6), 0._R8, 6); k = k + 6
     c%gasState = transfer(w(k+1:k+10), 0._R8, 10); k = k + 10
+    c%aux = transfer(w(k+1:k+35), 0._R8, 35); k = k + 35
   end subroutine unpack_cont
 end module IGLOO_Mod_Packet
