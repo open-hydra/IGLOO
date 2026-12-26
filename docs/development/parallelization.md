@@ -82,6 +82,22 @@ in a loop condition without inhibiting optimisation.
     `solve` overwrites `nparticles` with `nactive` once children exist. Using it would make
     ownership rank-dependent — and therefore make results depend on the rank count.
 
+### Block mode
+
+A parent that partitions the mesh by blocks gives IGLOO its map, `set_block_owner(owner)` before `setup_static`
+(`owner(b)` = the rank of block b, the same array on every rank: `setup_static` compares it with rank 0's and stops
+every rank on a difference). Each rank then integrates the parcels in its blocks; a parcel that enters another
+rank's block is handed to that rank (`IGLOO_Mod_Handover`: one exchange of 64-bit packets, `IGLOO_Mod_Packet`, an
+`MPI_Alltoall` of the counts and an `MPI_Alltoallv` of the words; a receiver takes them in source-rank, then send
+order). Without a map, or at one rank, ownership is striped as above. Every rank still pins every block (the
+pin-time draws run over all blocks in one stream), from the inflow-cell gas flow each block's owner broadcasts.
+
+- **A time-accurate step** hands a parcel over at a stage (its stage state lies in another rank's block) and at the
+  step's end (its end-of-step cell does).
+- **A steady sweep** stops a parcel at the rank face it reaches, after its cell update and before any gas of the
+  next block is read, and hands it over with the integration's state at the end of the sweep; the next sweep
+  continues it on its new rank from that state. A parcel passes one rank face per sweep.
+
 ### The three choke points
 
 The whole MPI surface is three places. Everything else is serial-identical code.
@@ -131,6 +147,15 @@ integrated their parent, and that rank integrates them in the second pass (every
 before every product), without the ownership filter. A residue's ID is its group's offset plus its
 parent's ID, both rank-invariant, so its RNG stream and its scatter emission do not depend on the
 partition; the product's banner count is a sum over the ranks.
+
+**5 — Block mode.** The time-accurate step gives the one-rank parcels bit for bit at a fixed step; the sums over
+parcels (the books, the offer's per-cell rate sums, the stage source) are summed per rank and then in rank order:
+they differ from one rank's by the order of a sum. A steady sweep in block mode continues each handed parcel in the
+next sweep: on a fixed gas the sweep after the K-th is the one-rank sweep, K the most rank faces one trajectory
+crosses, and so are its sources. The parcels in transit survive a change of the gas: after a gas change the sources
+equal the one-rank ones from sweep K + 1 on the new gas if it is then held; with the gas changing before every
+sweep, the part of a path beyond its j-th rank face lags j sweeps, and its exit and snapshot rows arrive j sweeps
+late.
 
 !!! note "The `dNscat` pre-pass stays fully replicated"
     Do **not** add an ownership guard there. It computes the scatter quantum; striping it
@@ -212,6 +237,20 @@ For a parent solver driving IGLOO:
 - **Block mode at gas order 2:** a `reset_state(gas)` zeroes the gas of the blocks other ranks own, and with it the
   partner layers. The parent hands both layers of every face in `rank_faces` (`set_partner_face`) after every
   `reset_state(gas)`. Otherwise the partner check stops the run (`... was never handed (set_partner_face)`).
+- **Block mode, life cycle:** the parent calls `MPI_Init_thread` (`MPI_THREAD_FUNNELED`), then `mpi_init_env()` on
+  every rank before `mpi_bcast_orion`, and finalises MPI itself. IGLOO communicates on `MPI_COMM_WORLD` from the
+  master thread outside its parallel regions; its only point-to-point messages are the rank-ordered sum's, tag 7101.
+- **Block mode, gas:** the mesh carrier is the same on every rank; the gas of block b is read on its owner only (the
+  carrier holds every block with its full bounds, the values of the blocks other ranks own are free: IGLOO zeroes
+  them), and so are the gas mass flow and velocity of the owned blocks' inflow cells (`cell%mdotGas`,
+  `cell%uGasFace`).
+- **Block mode, collective entry points** (every rank calls them, in the same order): `setup_static`, `solve`,
+  `writeout`, `next_step`, `Shared_Step_Begin` (every rank must give the same step), `Shared_Step_Stage`,
+  `Shared_Step_Events`, `Shared_Step_End`, `relaxation_time`, `parcel_totals`, `write_population`,
+  `read_population`. `next_step`, `relaxation_time` and `parcel_totals` return the value over every rank, the same
+  on every rank; `next_step` and `relaxation_time` stop inside a step. Local: `set_partner_face`, `rank_faces`,
+  `exchange_rate`, `gas_rate`, `add_birth_rate`, `birth_pass`, `add_absorption_rate`, `add_removal_rate`,
+  `set_output`, `set_time`, `run_time`, `take_removed`, `injected_totals` (the same on every rank).
 
 Recommended placement: one rank per NUMA domain, its threads on that domain's cores with
 `OMP_PLACES=cores` and `OMP_PROC_BIND=close` ([Measured performance](#measured-performance)). With Intel
@@ -570,6 +609,7 @@ about half of it geometry.
   (`MPI_Win_allocate_shared`) or genuine domain decomposition — neither is implemented.
 - **Block mode refuses some partitions** (an owner map, `set_block_owner`), at set-up, on every rank:
   - a chimera (102) overlap between blocks of two ranks: the blocks of an overlap must have one owner;
+  - a 103 connection between blocks of two ranks;
   - at gas order 2, a partition in which a ghost node of a block reads a cell of another rank's block outside the
     two cell layers next to the face the two blocks share. Each rank is handed only those two layers. The ghost
     nodes along the edge of a face read past that edge, so this happens in two cases: the block behind the face is
@@ -582,6 +622,8 @@ about half of it geometry.
 
   The same mesh is accepted under a map that puts those blocks on one rank. A run without a map, or on one rank,
   refuses neither.
+- **Block mode's record word** holds a parcel's group and the rank faces it has crossed in a steady run: a material
+  with more than 1023 groups, and a parcel that crosses more than 1023 rank faces, stop every rank.
 - The parallelization is **one-way**: the gas field is steady and read-only within a sweep.
   Two-way coupling would need the accumulators fed back, which changes the communication
   pattern entirely.

@@ -381,6 +381,13 @@ this route the faces `set_ghost_face` provided stay in force, with the values la
 them again, since only `reset_state` drops them. Every routine is called outside a parallel region and opens its
 own.
 
+Under MPI the interface runs with an owner map (`set_block_owner`, [Block
+mode](parallelization.md#block-mode)): every rank calls the routines in the same order; `next_step`,
+`relaxation_time` and `parcel_totals` return the value over every rank, the same on every rank, and `next_step` and
+`relaxation_time` are called between steps only. With injection sites, a site's releases are made by the owner of
+its face cell's block; `injected_totals` returns the totals over every site, the same on every rank and in the same
+order at every rank count; the release record is one file, the one-rank file byte for byte.
+
 `give_step` refuses a step that `next_step` has not offered for this step (`next_step has not given the step IGLOO
 can take`), one longer than the offer by more than $10^{-12}$ of it (`the step is longer than IGLOO can take
 (next_step)`) and one that is not a positive finite number; an offer is void once its step has begun.

@@ -1,10 +1,10 @@
 # Verification matrix
 
-One row per registered CTest entry (528 in a serial build: 429 e2e + 98 unit incl. `self_test`,
-`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 33 `mpi-*`
-rows in their own section, 561), with two exceptions: the 78 time-accurate coupling entries (`step-*`, `ta-refuse-*` and
+One row per registered CTest entry (534 in a serial build: 430 e2e + 103 unit incl. `self_test`,
+`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 72 `mpi-*`
+rows in their own section, 606), with three exceptions: the 78 time-accurate coupling entries (`step-*`, `ta-refuse-*` and
 `test_chord_ahead`) have their rows in [`coupling/README.md`](coupling/README.md), the `ta-refuse-*` in one, and the four
-`vortex-cloud-st*` entries share one row.
+`vortex-cloud-st*` entries share one row, and the block-mode `mpi-*` entries have one row per family.
 Companion to [`REFERENCES.md`](REFERENCES.md) (bibliography — all `[tags]`
 below resolve there). Regenerate the reconciliation with
 `ctest --test-dir build/verif -N`.
@@ -497,6 +497,7 @@ oracle possible.
 | **repeat-tab** | — (kind 8) | *two-sweep repeatability*, steady mode — the RNG path: per-parcel streams make TAB's child-size sampling run-to-run and thread-count reproducible | as `tab-e2e` | as `tab-e2e` |
 
 ---
+| **thin-block-ord2** | — (kind 8) | at gas order 2 a block one cell thick along x or y (3D, 2D) fills its ghost ring, faces, edges and corners from its neighbours (`infrastructure/thin-block-ord2`) | box decks | — |
 
 ## Unit families (compiled Fortran, function-level)
 
@@ -581,8 +582,11 @@ box/BC. Sub-test IDs in parentheses.
 | **lint-test-inputs** | — (kind 8, contract meta-test) | *input lint*: `tools/lint_inputs.py` reads every `*.ini` under `tests/` once (a symlink through its target) and fails on a value list whose tokens are separated by anything but one blank — FiNeR counts a list's values as its blanks plus one (`vp = -1.0   -3.3` gives four values, and a get into four reals leaves two unset without an error) — and on any byte above 127. It fails on a value line `vp = 1.0  2.0`, on a single tab between values and on a comment line holding an em dash |
 | **psd-plane-tool** | — (kind 8, the planes file's size tool) | *closed form*: `tests/tools/test_psd_plane.py` runs `scripts/psd_plane.py` on a synthetic planes file (on plane 1 at r = 1 mm five forward classes d = 1…5 µm at number rates 5…1 and a forward and a backward 3 µm record of rate 3, a forward 5 µm record at r = 4 mm; a 1 µm record of rate 100 on plane 2) and holds the record counts, the number flow, D10, D32, D43, `dn50`, `dv10`, `dv50`, `dv90` (Hazen positions) and `dm` = `dv` at one density to their closed forms, within r = 2.5 mm net and forward only, and beyond r = 3 mm (1e-9 relative; 34 checks). RED: the volume weight with d² (`dv50` 3.000000 against 4.027668 µm; 24 of 34), the disc on \|Y\| alone (the r = 4 mm record enters), every plane read (the number flow 115 against 15), a sort on (d, w) (`dn50`, `dv10`; 32 of 34) |
 | **history-census** | — (kind 8, contract meta-test) | *census*: `tools/history_census.py` reads the tracked test pages (every `INFO.md`, this matrix, the comment lines of `tests/CMakeLists.txt`) and the test sources, scripts and inputs (the comments, docstrings and strings of `.py`, the comments and strings of `.f90`, the comments and quoted strings of `.sh`, the comments of `.cmake` and `.ini`, every line of the other `.md`) and fails on a line that keeps a ledger id, a plan tag, a date, a commit hash or a chronology phrase past its allowlist; first it runs its 143 plants (`tools/history_census_plants.txt`: 117 texts each caught by its class, 26 caught by none) and fails on one it misses. It lists the files with git and is skipped (exit 77) outside a git checkout. RED: a ledger id planted in a checker's comment (exit 1, the line listed) |
+| **test_packet** (+ `test_packet-magic`, `-length`) | — (kind 8) | *round trip*: every parcel component packed into 64-bit words and back, bit for bit (NaN patterns included); a packet whose magic word or stated length is off stops with its message | — | — |
+| **packet-fields** | — (kind 8, contract) | *source scan*: every component of `obj_particle` is in `pack_parcel`, `unpack_parcel` and `test_packet`'s setter (`tools/check_packet_fields.py`) | — | — |
+| **rank-compare** | — (kind 8) | *the comparison tool*: `tools/rank_compare.py` on files written by the test, no solver run: green on a one-rank file set against its block-mode form (trajectory pieces, rows in another order, other slots, a snapshot merged by group and ID), then each planted difference red (`tools/test_rank_compare.py`) | — | — |
 
-## MPI build only (`USE_MPI=ON`, 33 entries)
+## MPI build only (`USE_MPI=ON`, 72 entries)
 
 Each directory symlinks its parent case's `INPUT/`, `input.ini` and `check.py` — the oracle is the
 same inode — and every case first asserts the solver printed `MPI ranks = <n>`: a serial binary
@@ -624,19 +628,34 @@ under `mpiexec` would otherwise pass every oracle while decomposing nothing.
 | **mpi-repeat-solid-box** | — (kind 8) | `repeat-solid-box` under `mpiexec -n 2`: the two-sweep harness with the rank witness on every log, `check_twosweep.py` unchanged | as `repeat-solid-box` | as `repeat-solid-box` |
 | **mpi-repeat-evap-breakup** | — (kind 8) | `repeat-evap-breakup` under `mpiexec -n 2`: the two-sweep harness with the rank witness on every log, `check_twosweep.py` unchanged | as `repeat-evap-breakup` | as `repeat-evap-breakup` |
 | **mpi-repeat-swirl-wedge** | — (kind 8) | `repeat-swirl-wedge` under `mpiexec -n 2`: the two-sweep harness with the rank witness on every log, `check_twosweep.py` unchanged, the gas-refresh cycle included | as `repeat-swirl-wedge` | as `repeat-swirl-wedge` |
+| **mpi-handover** | — (kind 8) | the packet exchange of block mode, deck-free (`blocksweep --handover-selftest`) at 3 and 4 ranks: every packet, NaN bit patterns included, arrives once and rebuilds its parcel word for word, in source-rank then send order (`mpi/block-handover/INFO.md`) | — | — |
+| **mpi-block-refuse-chimera** | — (kind 8, refusal) | a chimera (102) face cell whose donor block another rank owns stops every rank at set-up (`mpi/block-refuse-chimera/INFO.md`) | `chimera-2blk-mollify` | as parent |
+| **mpi-block-refuse-map** | — (kind 8, refusal) | an owner map refused in each of its five ways, each with its message, on every rank (`mpi/block-refuse-map/INFO.md`) | 2-block box | `drag-stokes` |
+| **mpi-partner-refuse** | — (kind 8, refusal) | the partner layers of gas order 2: `set_partner_face`'s arguments refused (a block outside the mesh or another rank's, the face, the layer, the species count), a layer never handed, a ghost node beyond the two layers (`mpi/block-partner-refuse/INFO.md`) | box decks | — |
+| **mpi-block-pin** | — (kind 8) | the pinning under an owner map: every rank pins every block from the inflow gas each owner broadcasts, the same pins as one rank (`mpi/block-pin/INFO.md`) | box decks | 401/402 inlets |
+| **mpi-partner-gas** | — (kind 8) | at gas order 2 the ghost ring at a 101 or 201 face filled from the partner layers the parent hands: every ring value the one-rank value (`mpi/block-partner-gas/INFO.md`) | box decks | — |
+| **mpi-ta-rank-{101,201,two-faces,offer}** (8, each also `-ord2`) | — (kind 8) | the time-accurate step in block mode against one rank at 2, 3 and 4 ranks: the population and exit records exact, the books within the summation bound, the offer and the largest drag time; the offer's reductions over the ranks; crossings of two and three faces in a step, a rank without a block, a reflection at a rank face's edge (`coupling/ta-rank-*/INFO.md`) | 2-, 3-, 4-block boxes | — |
+| **mpi-ta-rank-wall** | — (kind 8) | the wall file and window, a run continued inside a window, the merged snapshot of an empty shard, of no parcel and after a hand-over, a parcel lost in a slot another freed, a parcel read into a used slot (`coupling/ta-rank-wall/INFO.md`) | 2-, 4-block boxes | 301 wall |
+| **mpi-ta-rank-wedge** | — (kind 8) | the time-accurate step on a two-block axisymmetric wedge at 1 and 2 ranks (`coupling/ta-rank-wedge/INFO.md`) | wedge | — |
+| **mpi-ta-refuse-inside** | — (kind 8, refusal) | `next_step` and `relaxation_time` inside a step refused on every rank (`coupling/ta-refuse-inside/INFO.md`) | 2-block box | — |
+| **mpi-ta-rank-inj**, `-restart`, `-stop`, `-face` | — (kind 8) | time-accurate injection in block mode: the release train against its closed forms and one rank, a restart from 2 ranks onto 4, the refusals, the 64-bit ID limit, releases that cross a rank face in their first step, the exit file's order (`coupling/ta-rank-inj/INFO.md`) | 4-block box | 401/402 inlets |
+| **mpi-steady-rank-{101,zigzag,khrt,db,evap,wrapx}** (each also `-ord2`), **-injmove**, **-wrap**, **-births**, **-wedge** | — (kind 8) | steady block mode: from sweep K + 1 on every particle file and the source field the one-rank sweep's, K computed per parcel from the one-rank path and the owner map, each sweep up to K by the hand-over rule, the hand-over witness; a changing gas, a moved injection point, alternating owners, breakup children on both sides of a face, database streams, periodic faces inside a block and as a rank face, a two-temperature liquid, births, a wedge; binary particle files byte for byte (`-wrap`, `-db-ord2`) (`mpi/steady-rank-*/INFO.md`) | 2-, 3-, 4-block boxes, a wedge | as each deck |
+| **mpi-steady-rank-limits-{groups,faces}** | — (kind 8, refusal) | the record word's limits: 1023 groups run, 1024 refused; a hand-over count the driver presets reaches 1023, the next crossing refused (`mpi/steady-rank-limits/INFO.md`) | 2-block boxes | — |
 
 ## Reconciliation
 
-429 `e2e`-labelled + 98 `unit`-labelled + the optional `vortex-cloud-3way` = **528 CTest entries** in a
-serial build (+33 `mpi-*` under `USE_MPI`, 561), all green (counted from `tests/CMakeLists.txt`). The 429
-`e2e` entries are the 206 `igloo_e2e_case` solver cases, two further oracles on `khrt-e2e`'s run
+430 `e2e`-labelled + 103 `unit`-labelled + the optional `vortex-cloud-3way` = **534 CTest entries** in a
+serial build (+72 `mpi-*` under `USE_MPI`, 606), all green (counted from `tests/CMakeLists.txt`). The 430
+`e2e` entries are the 206 `igloo_e2e_case` solver cases, `thin-block-ord2` (a one-cell-thick block's ghost ring at
+gas order 2), two further oracles on `khrt-e2e`'s run
 (`khrt-e2e-rt`, the KHRT RT-shatter persistence gate, and `khrt-e2e-threads`, the same case at 1/2/4
 threads), the five `threads-*` thread-count gates, `window-khrt-e2e` (the particle files' ordered window under a
 64 KiB budget), the sixteen `repeat-*` two-sweep gates, the three `out-sweep*` sweeps without files, the one hundred and
 thirty-six `refuse-*` setup-refusal gates, the `stop-delta-march-nonfinite` run-time stop gate, the nine `exchange-*`
 coupling gates, the 50 time-accurate step cases `step-*` labelled `e2e`, `khrt-deep` (breakup children to the fourth generation, on a deck its check builds), `vv-order`
 (the record-order independence of fourteen V&V figures) and `check-order` (of nine gate printouts). The
-98 `unit` entries are 58 compiled unit tests (`test_chord_ahead` among them), the property-table reader on its six fixtures
+103 `unit` entries are 59 compiled unit tests (`test_chord_ahead` and `test_packet` among them), `test_packet`'s two
+refusal modes, `packet-fields`, `rank-compare`, the property-table reader on its six fixtures
 (`test_properties_reader`, `-two-material`, `-atlas-water`, `-sigma-mu`, `-columns`, `-boiling-pressure`), the nineteen
 time-accurate set-up refusals `ta-refuse-*`, the eight time-accurate step cases `step-*` labelled `unit`, `self_test`, `registry-docs`, `exe-per-tree`,
 `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census`. Unit
