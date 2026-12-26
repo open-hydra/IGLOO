@@ -341,6 +341,7 @@ program test_packet
   c1%segment = -1016
   c1%tprint = 17.25_R8
   c1%wAcc = 18.25_R8
+  c1%dNscat = 28.25_R8
   c1%tL = 19.25_R8
   c1%tRow = 20.25_R8
   c1%taup = 21.25_R8
@@ -370,6 +371,7 @@ program test_packet
   if (c1%segment /= c2%segment) call bad('cont segment')
   if (any(transfer([c1%tprint], 0_I8, 1) /= transfer([c2%tprint], 0_I8, 1))) call bad('cont tprint')
   if (any(transfer([c1%wAcc], 0_I8, 1) /= transfer([c2%wAcc], 0_I8, 1))) call bad('cont wAcc')
+  if (any(transfer([c1%dNscat], 0_I8, 1) /= transfer([c2%dNscat], 0_I8, 1))) call bad('cont dNscat')
   if (any(transfer([c1%tL], 0_I8, 1) /= transfer([c2%tL], 0_I8, 1))) call bad('cont tL')
   if (any(transfer([c1%tRow], 0_I8, 1) /= transfer([c2%tRow], 0_I8, 1))) call bad('cont tRow')
   if (any(transfer([c1%taup], 0_I8, 1) /= transfer([c2%taup], 0_I8, 1))) call bad('cont taup')

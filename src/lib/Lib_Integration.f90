@@ -421,6 +421,8 @@ contains
       nRefl = cont%nRefl; nReflTot = cont%nReflTot; nReflW = cont%nReflW; posReflW = cont%posReflW
       wAcc = cont%wAcc; taup = cont%taup; gasState = cont%gasState(1:ng); auxLocal = cont%aux(1:nauxvar)
       crossedSeg = cont%crossedSeg; reflSeg = cont%reflSeg; geoSilent = cont%geoSilent; resBorn = cont%resBorn
+      !> the accumulator in this sweep's quantum (another while the gas changes): the same fraction of it
+      if (cont%dNscat > 0._R8 .and. cont%dNscat /= dNscat) wAcc = wAcc*(dNscat/cont%dNscat)
       segment = cont%segment + 1
       !> the rows from here on continue image nWrap, as at one rank (a 201 wrap before the hand-over)
       if (trajOn .and. nWrap > 0) call rec_break(lTraj, nWrap)
@@ -1179,7 +1181,7 @@ contains
       cont%haveRow = haveRow; cont%nWrap = nWrap; cont%tL = tL; cont%xL = xL; cont%tRow = tRow; cont%svRow = svRow
       cont%iter = iter; cont%nCross = nCross; cont%tprint = tprint; cont%nStall = nStall; cont%posPrev = posPrev
       cont%nRefl = nRefl; cont%nReflTot = nReflTot; cont%nReflW = nReflW; cont%posReflW = posReflW
-      cont%wAcc = wAcc; cont%taup = taup; cont%gasState = 0._R8; cont%gasState(1:ng) = gasState
+      cont%wAcc = wAcc; cont%dNscat = dNscat; cont%taup = taup; cont%gasState = 0._R8; cont%gasState(1:ng) = gasState
       cont%aux = 0._R8; cont%aux(1:nauxvar) = auxLocal
       cont%crossedSeg = crossedSeg; cont%reflSeg = reflSeg; cont%geoSilent = geoSilent; cont%resBorn = resBorn
     end subroutine saveCont

@@ -21,7 +21,7 @@ module IGLOO_Mod_Packet
   !  the rank that continues it (valid); located: a parcel handed at time 0, its first cell found (its
   !  initialisation goes on from there; initialised: a pinned parcel's injection state set too, on its injection
   !  cell's rank); neither: a parcel that starts its own integration. aux: the auxiliary array integrate packs at the
-  !  parcel's first entry (every slot of every model fits).
+  !  parcel's first entry (every slot of every model fits); dNscat: the scatter quantum wAcc counts in.
   type, public :: integrateCont
     logical  :: valid = .false.
     logical  :: located = .false.
@@ -41,6 +41,7 @@ module IGLOO_Mod_Packet
     integer  :: segment = 0
     real(R8) :: tprint = 0._R8
     real(R8) :: wAcc = 0._R8
+    real(R8) :: dNscat = 0._R8
     real(R8) :: tL = 0._R8
     real(R8) :: tRow = 0._R8
     real(R8) :: taup = 0._R8
@@ -51,7 +52,7 @@ module IGLOO_Mod_Packet
     real(R8) :: gasState(10) = 0._R8
     real(R8) :: aux(35) = 0._R8
   end type integrateCont
-  integer, parameter, public :: PK_CONTWORDS = 81
+  integer, parameter, public :: PK_CONTWORDS = 82
 
 contains
 
@@ -412,6 +413,7 @@ contains
     k = k + 1; w(k) = int(c%segment, I8)
     k = k + 1; w(k) = transfer(c%tprint, 0_I8)
     k = k + 1; w(k) = transfer(c%wAcc, 0_I8)
+    k = k + 1; w(k) = transfer(c%dNscat, 0_I8)
     k = k + 1; w(k) = transfer(c%tL, 0_I8)
     k = k + 1; w(k) = transfer(c%tRow, 0_I8)
     k = k + 1; w(k) = transfer(c%taup, 0_I8)
@@ -447,6 +449,7 @@ contains
     k = k + 1; c%segment = int(w(k))
     k = k + 1; c%tprint = transfer(w(k), 0._R8)
     k = k + 1; c%wAcc = transfer(w(k), 0._R8)
+    k = k + 1; c%dNscat = transfer(w(k), 0._R8)
     k = k + 1; c%tL = transfer(w(k), 0._R8)
     k = k + 1; c%tRow = transfer(w(k), 0._R8)
     k = k + 1; c%taup = transfer(w(k), 0._R8)
