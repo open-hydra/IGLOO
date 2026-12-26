@@ -58,7 +58,20 @@
 !                                              whatever the read gave (no step); with pop2, READ1 <t> |<why>| of pop,
 !                                              then pop2 read on the state pop left and the lines of the second read
 !
-!  Numbers go to OUTPUT/step-log.txt (ES24.16E3); the case's check.py reads them. Exit 1 on a refused step.
+!    refuse-inside <what>                      under a map: a 2-stage step begun and its first stage taken, then
+!                                              next_step (next) or relaxation_time (tau) inside it (stops)
+!
+!  Options, anywhere after the mode: --owner r1,r2,... (set_block_owner before setup_static); --gas <file> (the
+!  driver's copy of the gas, from which, at gas order 2 under a map, it hands the partner layers after set-up);
+!  --no-partner (no partner layers); --bookabs (BOOKABS after START and each STEP: the live parcels, sum M, sum |Mv|
+!  per component, sum |Me|, sum |y Mv_z| + |z Mv_y|, over every rank); --deposits (the deposits' tally, STAGE <s> <k>
+!  and DEP lines into OUTPUT/deposits.txt after each stage); --probe-deposits (after the first stage: deposits
+!  allocated T|F); --source-ranks (after each stage SRCRANK <s> <k> <n> <d>: every rank's sources against rank 0's,
+!  n values, d differing, -1 when a size differs); --pop-rank <r> <path> (readstate: rank r reads path; every rank
+!  writes its READ and BASE <m> <g> <idBase> <lastID> lines into its rank log); --reread <s> <path> (run: after step s,
+!  read_population(path), then REREAD <s> <t> in the log).
+!  Numbers go to OUTPUT/step-log.txt (ES24.16E3), written by rank 0; under a map each rank's PARCEL and FREE lines go
+!  to OUTPUT/step-log.rank<r>.txt. The case's check.py reads them. Exit 1 on a refused step.
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
 !  With injection sites, run writes INJ <step> (injected_totals summed over the materials) after START and each STEP,
 !  and with several materials INJM <step> <m> (material m's injected_totals) after each INJ.
@@ -68,20 +81,44 @@ program stepdrive
   use, intrinsic :: iso_fortran_env, only: R8 => real64, int64
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use IGLOO_module,       only: obj_IGLOO
-  use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env
+  use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env, mpi_rank_, mpi_size_, mpi_abort_all, block_mode, &
+                                mpi_ordered_sum_r8_array, mpi_compare_root_r8_array
+  use IGLOO_module,       only: rankFaceCell, partnerCell
+  use IGLOO_IO,           only: read_TECsolfile
+  use IGLOO_data_block,   only: writeDeposits
+  use Lib_ORION_data,     only: orion_data
+  use Lib_Equations,      only: toMeridian
   use IGLOO_Mod_Step,     only: time_accurate, next_step, give_step, Shared_Step_Begin, Shared_Step_Stage, &
                                 Shared_Step_Events, Shared_Step_End, write_population, read_population, &
                                 relaxation_time, parcel_totals, set_time, run_time, drag_factor, injected_totals
   use IGLOO_Mod_Exchange, only: gas_rate, add_birth_rate
-  use IGLOO_variables,    only: axisym
+  use IGLOO_variables,    only: axisym, ord2, depTally
   implicit none
   type(obj_IGLOO) :: igloo
   character(len=256) :: mode, arg
-  integer :: lg
+  integer :: lg, lgp, lgd
+  character(len=256), allocatable :: av(:)
+  integer :: nav, popRank, rereadStep
+  integer, allocatable :: owner(:)
+  logical :: noPartner, bookAbs, deposits, probeDep, srcRanks, blockRun
+  character(len=256) :: gasPath, popRankPath, rereadPath
+  type(orion_data) :: gasCopy
 
   call mpi_init_env()
-  call get_command_argument(1, mode)
-  open(newunit=lg, file='OUTPUT/step-log.txt', status='replace', action='write')
+  call parseArgs()
+  mode = av(1)
+  blockRun = allocated(owner) .and. mpi_size_ > 1
+  if (mpi_rank_ == 0) then
+    open(newunit=lg, file='OUTPUT/step-log.txt', status='replace', action='write')
+  else
+    open(newunit=lg, file='/dev/null', status='old', action='write')
+  endif
+  lgp = lg
+  if (blockRun) then
+    write(arg, '(a,i0,a)') 'OUTPUT/step-log.rank', mpi_rank_, '.txt'
+    open(newunit=lgp, file=trim(arg), status='replace', action='write')
+  endif
+  if (deposits .and. mpi_rank_ == 0) open(newunit=lgd, file='OUTPUT/deposits.txt', status='replace', action='write')
   select case (trim(mode))
   case ('pop');   call run_pop()
   case ('run');   call run_run()
@@ -103,39 +140,242 @@ program stepdrive
   case ('factor'); call run_factor()
   case ('reread'); call run_reread()
   case ('readstate'); call run_readstate()
+  case ('refuse-inside'); call run_refuse_inside()
   case default
     write(*,'(a)') ' usage: stepdrive pop|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|clockref|out|' // &
-                   'midout|midrates|factor|reread|readstate|birth ...'
+                   'midout|midrates|factor|reread|readstate|birth|refuse-inside ...'
     error stop 1
   end select
   close(lg)
+  if (lgp /= lg) close(lgp)
+  if (deposits .and. mpi_rank_ == 0) close(lgd)
   call mpi_finalize_env()
 
 contains
 
   integer function iarg(k)
     integer, intent(in) :: k
-    call get_command_argument(k, arg)
+    arg = sarg(k)
     read(arg, *) iarg
   end function iarg
 
   real(R8) function rarg(k)
     integer, intent(in) :: k
-    call get_command_argument(k, arg)
+    arg = sarg(k)
     read(arg, *) rarg
   end function rarg
 
   character(len=256) function sarg(k)
     integer, intent(in) :: k
-    call get_command_argument(k, sarg)
+    sarg = ''
+    if (k >= 1 .and. k <= nav) sarg = av(k)
   end function sarg
+
+
+  !> The arguments into av (nav of them) without the options, which set the module's switches.
+  subroutine parseArgs()
+    character(len=256) :: a
+    integer :: k, na, i, n, p0
+    noPartner = .false.; bookAbs = .false.; deposits = .false.; probeDep = .false.; srcRanks = .false.
+    popRank = -1; gasPath = ''; popRankPath = ''; rereadStep = -1; rereadPath = ''
+    na = command_argument_count()
+    allocate(av(max(na, 1))); av = ''
+    nav = 0; k = 1
+    do while (k <= na)
+      call get_command_argument(k, a)
+      select case (trim(a))
+      case ('--owner')
+        k = k + 1; call get_command_argument(k, a)
+        n = 1
+        do i = 1, len_trim(a)
+          if (a(i:i) == ',') n = n + 1
+        enddo
+        allocate(owner(n)); p0 = 1; n = 0
+        do i = 1, len_trim(a) + 1
+          if (i > len_trim(a)) then
+            n = n + 1; read(a(p0:len_trim(a)), *) owner(n)
+          elseif (a(i:i) == ',') then
+            n = n + 1; read(a(p0:i-1), *) owner(n); p0 = i + 1
+          endif
+        enddo
+      case ('--gas');            k = k + 1; call get_command_argument(k, gasPath)
+      case ('--no-partner');     noPartner = .true.
+      case ('--bookabs');        bookAbs = .true.
+      case ('--deposits');       deposits = .true.
+      case ('--probe-deposits'); probeDep = .true.
+      case ('--source-ranks');   srcRanks = .true.
+      case ('--pop-rank')
+        k = k + 1; call get_command_argument(k, a); read(a, *) popRank
+        k = k + 1; call get_command_argument(k, popRankPath)
+      case ('--reread')
+        k = k + 1; call get_command_argument(k, a); read(a, *) rereadStep
+        k = k + 1; call get_command_argument(k, rereadPath)
+      case default
+        nav = nav + 1; av(nav) = a
+      end select
+      k = k + 1
+    enddo
+  end subroutine parseArgs
+
+
+  !> set_block_owner (a map given), the deposits' tally, setup; at gas order 2 under a map the partner layers.
+  subroutine doSetup()
+    if (allocated(owner)) call igloo%set_block_owner(owner)
+    if (deposits) depTally = .true.
+    call igloo%setup()
+    if (ord2 .and. blockRun .and. .not. noPartner) call handPartners()
+  end subroutine doSetup
+
+
+  !> Every rank face's two partner layers from the driver's copy of the gas file (import_gas's name binding).
+  subroutine handPartners()
+    integer, allocatable :: rf(:,:)
+    real(R8), allocatable :: den(:,:,:), vel(:,:,:), tt(:,:), ml(:,:), kk(:,:), gm(:,:), rr(:,:)
+    integer :: j, b, f, layer, m, n, c(3), pb, v, sp, ns
+    character(len=64) :: vn
+    logical :: rDone
+    if (len_trim(gasPath) == 0) call mpi_abort_all('stepdrive: the partner layers need --gas <file>')
+    if (.not. allocated(gasCopy%varnames)) call read_TECsolfile(trim(gasPath), gasCopy)
+    rf = igloo%rank_faces()
+    ns = 0
+    do v = 1, size(gasCopy%varnames)
+      vn = adjustl(gasCopy%varnames(v))
+      if (index(vn, 'Roi(') > 0 .or. index(vn, 'rho(') > 0) ns = ns + 1
+    enddo
+    do j = 1, size(rf, 2)
+      b = rf(1, j); f = rf(2, j)
+      associate(face => igloo%geoblock(b)%face(f))
+      do layer = 1, 2
+        allocate(den(ns, face%Nm, face%Nn), vel(3, face%Nm, face%Nn), tt(face%Nm, face%Nn), ml(face%Nm, face%Nn), &
+                 kk(face%Nm, face%Nn), gm(face%Nm, face%Nn), rr(face%Nm, face%Nn))
+        den = 0._R8; vel = 0._R8; tt = 0._R8; ml = 0._R8; kk = 0._R8; gm = 0._R8; rr = 0._R8
+        do n = 1, face%Nn
+          do m = 1, face%Nm
+            if (.not. rankFaceCell(face%cell(m, n))) cycle
+            pb = face%cell(m, n)%connection(1)
+            c = partnerCell(igloo%geoblock(pb), face%cell(m, n), layer)
+            sp = 0; rDone = .false.
+            do v = 4, size(gasCopy%varnames)
+              vn = adjustl(gasCopy%varnames(v))
+              associate(x => gasCopy%block(pb)%vars(v-3, c(1), c(2), c(3)))
+              if (index(vn, 'Roi(') > 0 .or. index(vn, 'rho(') > 0) then
+                sp = sp + 1; den(sp, m, n) = x
+              endif
+              select case (trim(vn))
+              case ('U', 'u'); vel(1, m, n) = x
+              case ('V', 'v'); vel(2, m, n) = x
+              case ('W', 'w'); vel(3, m, n) = x
+              case ('T'); tt(m, n) = x
+              case ('MIL', 'mil'); ml(m, n) = x
+              case ('KL', 'kl'); kk(m, n) = x
+              case ('GAM', 'gam'); gm(m, n) = x
+              case ('R', 'r')
+                if (.not. rDone) rr(m, n) = x
+                rDone = .true.
+              end select
+              end associate
+            enddo
+          enddo
+        enddo
+        call igloo%set_partner_face(b, f, layer, den, vel, tt, ml, kk, gm, rr)
+        deallocate(den, vel, tt, ml, kk, gm, rr)
+      enddo
+      end associate
+    enddo
+  end subroutine handPartners
+
+
+  !> After stage k of step s: the deposits' dump (--deposits), whether they are allocated (--probe-deposits, after
+  !  the first stage), every rank's sources against rank 0's (--source-ranks).
+  subroutine afterStage(s, k)
+    integer, intent(in) :: s, k
+    integer :: b, c, nv, nd, ntot, dtot
+    logical :: anyDep
+    if (deposits .and. mpi_rank_ == 0) then
+      write(lgd, '(a,i0,1x,i0)') 'STAGE ', s, k
+      call writeDeposits(igloo%source, lgd)
+    endif
+    if (probeDep .and. s == 1 .and. k == 1) then
+      anyDep = .false.
+      if (allocated(igloo%source)) then
+        do b = 1, size(igloo%source)
+          anyDep = anyDep .or. allocated(igloo%source(b)%depN)
+        enddo
+      endif
+      if (mpi_rank_ == 0) write(*,'(a,l1)') ' [stepdrive] deposits allocated: ', anyDep
+    endif
+    if (srcRanks) then
+      ntot = 0; dtot = 0
+      do b = 1, size(igloo%geoblock)
+        do c = 1, 3
+          call cmpRoot(b, c, nv, nd)
+          ntot = ntot + max(nv, 0)
+          if (nd < 0) then
+            dtot = -1
+          elseif (dtot >= 0) then
+            dtot = dtot + nd
+          endif
+        enddo
+      enddo
+      write(lg, '(a,4(1x,i0))') 'SRCRANK ', s, k, ntot, dtot
+    endif
+  end subroutine afterStage
+
+
+  !> Block b's source field c (1 mass, 2 momentum, 3 energy) against rank 0's: nv values, nd differing (-1: a size
+  !  differs between the ranks); an unallocated array takes part with no values.
+  subroutine cmpRoot(b, c, nv, nd)
+    integer, intent(in)  :: b, c
+    integer, intent(out) :: nv, nd
+    real(R8), allocatable :: v(:)
+    allocate(v(0))
+    if (allocated(igloo%source)) then
+      if (b <= size(igloo%source)) then
+        associate(sb => igloo%source(b))
+        select case (c)
+        case (1)
+          if (allocated(sb%sourceMass)) v = reshape(sb%sourceMass, [size(sb%sourceMass)])
+        case (2)
+          if (allocated(sb%sourceMom)) v = reshape(sb%sourceMom, [size(sb%sourceMom)])
+        case (3)
+          if (allocated(sb%sourceEn)) v = reshape(sb%sourceEn, [size(sb%sourceEn)])
+        end select
+        end associate
+      endif
+    endif
+    nv = size(v)
+    call mpi_compare_root_r8_array(v, nv, nd)
+  end subroutine cmpRoot
+
+
+  !> BOOKABS: the live parcels and the sums of the books' terms in absolute value, over every rank.
+  subroutine writeBookAbs(s)
+    integer, intent(in) :: s
+    real(R8) :: a(7), mv(3), u(7)
+    integer :: m, g, ip
+    a = 0._R8
+    do m = 1, size(igloo%material)
+      do g = 1, igloo%material(m)%ngroups
+        do ip = 1, igloo%material(m)%group(g)%nactive
+          associate(p => igloo%material(m)%group(g)%particle(ip))
+          if (p%time < 0._R8) cycle
+          u = p%taU(1:7)
+          mv = toMeridian(u(4:6), u(1:3))
+          a = a + [1._R8, abs(p%mdot), abs(mv), abs(u(7)), abs(u(2)*u(6)) + abs(u(3)*u(5))]
+          end associate
+        enddo
+      enddo
+    enddo
+    if (block_mode()) call mpi_ordered_sum_r8_array(a, 7)
+    write(lg, '(a,i0,1x,i0,6(1x,es24.16e3))') 'BOOKABS ', s, nint(a(1)), a(2:7)
+  end subroutine writeBookAbs
 
 
   subroutine run_pop()
     character(len=:), allocatable :: why
     real(R8) :: t
     integer  :: m, g, nlive
-    call igloo%setup()
+    call doSetup()
     call write_population(igloo, trim(sarg(2)), 0._R8)
     call emptyPopulation()
     call read_population(igloo, trim(sarg(2)), t, why)
@@ -300,7 +540,7 @@ contains
 
   !> The parcels' angular momentum about the x axis, sum (x X M v)_x over those in flight [kg m2/s].
   function parcelAngular() result(L)
-    real(R8) :: L, u(6)
+    real(R8) :: L, u(6), Lr(1)
     integer :: m, g, ip
     L = 0._R8
     do m = 1, size(igloo%material)
@@ -312,6 +552,11 @@ contains
         enddo
       enddo
     enddo
+    if (block_mode()) then
+      Lr(1) = L
+      call mpi_ordered_sum_r8_array(Lr, 1)
+      L = Lr(1)
+    endif
   end function parcelAngular
 
 
@@ -329,7 +574,7 @@ contains
     window  = trim(mode) == 'reoffer2'
     vary    = trim(mode) == 'vary'
     if (vary) then
-      call get_command_argument(3, arg)
+      arg = sarg(3)
       read(arg, *, iostat=ios) dts
       if (ios /= 0) then
         read(arg, *) dts(1)
@@ -342,22 +587,23 @@ contains
       dt = rarg(3)
     endif
     off2 = 0._R8
-    call igloo%setup()
+    call doSetup()
     if (vary) call inletCells(at, md0, u0)
-    if (.not. vary .and. command_argument_count() >= 6 .and. trim(sarg(6)) /= '-') then
+    if (.not. vary .and. nav >= 6 .and. trim(sarg(6)) /= '-') then
       call read_population(igloo, trim(sarg(6)), t, why)
       if (len(why) > 0) then
         write(*,'(a)') ' [FAIL] '//why
         error stop 1
       endif
     endif
-    if (.not. vary .and. command_argument_count() >= 7) call set_time(igloo, rarg(7))
+    if (.not. vary .and. nav >= 7) call set_time(igloo, rarg(7))
     t = run_time(igloo)
     if (.not. time_accurate(igloo)) error stop 'stepdrive: input.ini sets no [IGLOO-Numerics] time-accurate = true'
     P0 = parcelTotals()
     Gb = 0._R8
     GL = 0._R8
     write(lg, '(a,i0,a,es24.16e3,5(1x,es24.16e3))') 'START ', n, ' ', t, P0
+    if (bookAbs) call writeBookAbs(0)
     if (axisym) write(lg, '(a,i0,2(1x,es24.16e3))') 'ANG ', 0, parcelAngular(), GL
     if (hasSites()) then
       call writeSites()
@@ -399,17 +645,27 @@ contains
         endif
         Gb = Gb0 + RKC(n, k)*(Gb - Gb0 + dt*gasTotals())
         if (axisym) GL = GL0 + RKC(n, k)*(GL - GL0 + dt*gasAngular())
+        call afterStage(s, k)
         if (k == n) call Shared_Step_Events(igloo)
       enddo
       call Shared_Step_End(igloo)
       t = run_time(igloo)
       write(lg, '(a,i0,7(1x,es24.16e3))') 'STEP ', s, t, off, parcelTotals()
+      if (bookAbs) call writeBookAbs(s)
       if (hasSites()) then
         write(lg, '(a,i0,6(1x,es24.16e3))') 'INJ ', s, injTotals()
         call writeInjM(s)
       endif
       write(lg, '(a,4(1x,es24.16e3))') 'BOOK ', Gb
       if (axisym) write(lg, '(a,i0,2(1x,es24.16e3))') 'ANG ', s, parcelAngular(), GL
+      if (s == rereadStep) then
+        call read_population(igloo, trim(rereadPath), t, why)
+        if (len(why) > 0) then
+          write(*,'(a)') ' [FAIL] '//why
+          error stop 1
+        endif
+        write(lg, '(a,i0,1x,es24.16e3)') 'REREAD ', s, t
+      endif
     enddo
     write(lg, '(a,es24.16e3)') 'TAU ', relaxation_time(igloo)
     do m = 1, size(igloo%material)
@@ -417,9 +673,9 @@ contains
         do ip = 1, igloo%material(m)%group(g)%nactive
           associate(p => igloo%material(m)%group(g)%particle(ip))
           if (p%time < 0._R8) then
-            write(lg, '(a,4(1x,i0))') 'FREE ', m, g, ip, p%ID
+            write(lgp, '(a,4(1x,i0))') 'FREE ', m, g, ip, p%ID
           else
-            write(lg, '(a,5(1x,i0),9(1x,es24.16e3))') 'PARCEL ', m, g, ip, p%ID, p%i(1), p%stateVar(1:6), p%tp, &
+            write(lgp, '(a,5(1x,i0),9(1x,es24.16e3))') 'PARCEL ', m, g, ip, p%ID, p%i(1), p%stateVar(1:6), p%tp, &
                                                        p%time, p%d
           endif
           end associate
@@ -458,8 +714,8 @@ contains
     real(R8) :: off, off2
     integer  :: n, k
     n = iarg(2)
-    call igloo%setup()
-    if (command_argument_count() >= 3) call setRing(rarg(3))
+    call doSetup()
+    if (nav >= 3) call setRing(rarg(3))
     call give_step(igloo, 1.e-6_R8, why);                           call say('before-next', why)
     call write_population(igloo, 'OUTPUT/pre.bin', 0._R8)
     off  = next_step(igloo, n)
@@ -509,7 +765,7 @@ contains
   subroutine run_factor()
     real(R8) :: re, ma, tr
     integer  :: u, ios
-    call igloo%setup()
+    call doSetup()
     open(newunit=u, file=trim(sarg(2)), status='old', action='read')
     do
       read(u, *, iostat=ios) re, ma, tr
@@ -525,7 +781,7 @@ contains
     real(R8) :: off, off2, t
     integer  :: n
     n = iarg(2)
-    call igloo%setup()
+    call doSetup()
     off = next_step(igloo, n)
     call read_population(igloo, trim(sarg(3)), t, why)
     if (len(why) > 0) then
@@ -542,9 +798,21 @@ contains
     real(R8) :: t
     integer :: m, g, ip, nLive
     integer(int64) :: idMax
-    call igloo%setup()
-    call read_population(igloo, trim(sarg(2)), t, why)
-    if (command_argument_count() >= 3) then
+    call doSetup()
+    if (popRank == mpi_rank_) then
+      call read_population(igloo, trim(popRankPath), t, why)
+    else
+      call read_population(igloo, trim(sarg(2)), t, why)
+    endif
+    if (popRank >= 0) then
+      write(lgp, '(a,es24.16e3,a)') 'READ ', t, ' |'//why//'|'
+      do m = 1, size(igloo%material)
+        do g = 1, igloo%material(m)%ngroups
+          write(lgp, '(a,4(1x,i0))') 'BASE ', m, g, igloo%material(m)%group(g)%idBase, igloo%material(m)%group(g)%lastID
+        enddo
+      enddo
+    endif
+    if (nav >= 3) then
       write(lg, '(a,es24.16e3,a)') 'READ1 ', t, ' |'//why//'|'
       call read_population(igloo, trim(sarg(3)), t, why)
     endif
@@ -567,11 +835,32 @@ contains
   end subroutine run_readstate
 
 
+  !> Under a map: a 2-stage step begun and its first stage taken, then next_step (next) or relaxation_time (tau)
+  !  inside it (stops).
+  subroutine run_refuse_inside()
+    character(len=:), allocatable :: why
+    real(R8) :: off, r
+    call doSetup()
+    off = next_step(igloo, 2)
+    call give_step(igloo, off, why)
+    call Shared_Step_Begin(igloo, 2)
+    call Shared_Step_Stage(igloo, 1)
+    write(lg, '(a)') 'BEGUN'
+    flush(lg)
+    select case (trim(sarg(2)))
+    case ('next'); off = next_step(igloo, 2)
+    case ('tau');  r = relaxation_time(igloo)
+    case default;  error stop 'stepdrive: refuse-inside next|tau'
+    end select
+    write(lg, '(a)') 'RETURNED '//trim(sarg(2))
+  end subroutine run_refuse_inside
+
+
   subroutine run_begin()
     real(R8) :: off
     integer  :: n
     n = iarg(2)
-    call igloo%setup()
+    call doSetup()
     off = next_step(igloo, n)
     write(lg, '(a,es24.16e3)') 'OFFERED ', off
     call Shared_Step_Begin(igloo, n)
@@ -581,7 +870,7 @@ contains
   subroutine run_birth()
     character(len=:), allocatable :: why
     real(R8) :: off
-    call igloo%setup()
+    call doSetup()
     call add_birth_rate(igloo, 2, 1, 10, 3, 3, 1.e-6_R8, [1._R8, 0._R8, 0._R8], 600._R8, 1.e-5_R8, why)
     write(lg, '(a)') 'BIRTH |'//why//'|'
     off = next_step(igloo, 1)
@@ -597,7 +886,7 @@ contains
   subroutine run_seq()
     character(len=:), allocatable :: why
     real(R8) :: off
-    call igloo%setup()
+    call doSetup()
     off = next_step(igloo, 1)
     call give_step(igloo, off, why)
     call Shared_Step_Begin(igloo, 1)
@@ -617,7 +906,7 @@ contains
   subroutine run_stages()
     character(len=:), allocatable :: why
     real(R8) :: off
-    call igloo%setup()
+    call doSetup()
     off = next_step(igloo, 3)
     call give_step(igloo, off, why)
     write(lg, '(a,es24.16e3,a)') 'OFFERED ', off, ' |'//why//'|'
@@ -630,7 +919,7 @@ contains
     character(len=:), allocatable :: why
     real(R8) :: off
     integer  :: s
-    call igloo%setup()
+    call doSetup()
     do s = 1, 2
       off = next_step(igloo, 1)
       call give_step(igloo, off, why)
@@ -647,7 +936,7 @@ contains
   subroutine run_clockref()
     character(len=:), allocatable :: why
     real(R8) :: off, t
-    call igloo%setup()
+    call doSetup()
     select case (trim(sarg(2)))
     case ('negative')
       call set_time(igloo, -1._R8)
@@ -679,7 +968,7 @@ contains
   subroutine run_gas()
     real(R8) :: off
     integer  :: c(4)
-    call igloo%setup()
+    call doSetup()
     c = igloo%material(1)%group(1)%particle(1)%i
     write(lg, '(a,4(1x,i0))') 'CELL', c
     associate(gb => igloo%gasblock(c(1)))
@@ -759,22 +1048,22 @@ contains
     n = iarg(2); nSteps = iarg(4); every = iarg(5); rule = trim(sarg(6)); last = iarg(7)
     s0 = iarg(8); k = iarg(9); k0 = k
     !> one step length, or two: dt at odd global steps, dt2 at even ones
-    call get_command_argument(3, arg)
+    arg = sarg(3)
     read(arg, *, iostat=ios) dts
     if (ios /= 0) then
       read(arg, *) dts(1)
       dts(2) = dts(1)
     endif
     if (every < 1) error stop 'stepdrive: out: every must be 1 or more'
-    call igloo%setup()
-    if (command_argument_count() >= 11 .and. trim(sarg(11)) /= '-') then
+    call doSetup()
+    if (nav >= 11 .and. trim(sarg(11)) /= '-') then
       call read_population(igloo, trim(sarg(11)), t, why)
       if (len(why) > 0) then
         write(*,'(a)') ' [FAIL] '//why
         error stop 1
       endif
     endif
-    if (command_argument_count() >= 12) call set_time(igloo, rarg(12))
+    if (nav >= 12) call set_time(igloo, rarg(12))
     if (.not. time_accurate(igloo)) error stop 'stepdrive: input.ini sets no [IGLOO-Numerics] time-accurate = true'
     t = run_time(igloo)
     do s = 1, nSteps
@@ -794,7 +1083,7 @@ contains
   subroutine run_midout()
     character(len=:), allocatable :: why
     real(R8) :: off
-    call igloo%setup()
+    call doSetup()
     off = next_step(igloo, 1)
     call give_step(igloo, off, why)
     call Shared_Step_Begin(igloo, 1)
@@ -810,7 +1099,7 @@ contains
     real(R8) :: dt, off, tau
     integer  :: n, k
     n = iarg(2); dt = rarg(3)
-    call igloo%setup()
+    call doSetup()
     off = next_step(igloo, n)
     tau = relaxation_time(igloo)
     write(*,'(a,2es24.16e3)') ' [stepdrive] before step 1: offer, relaxation time ', off, tau

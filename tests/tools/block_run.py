@@ -79,12 +79,14 @@ def split_face_deck(dd, ini):
 
 
 def case_deck(dd, case, extra=""):
-    """A stored case's INPUT/ (copied, links followed) and input.ini (plus extra) in dd."""
+    """A stored case's INPUT/ (copied, links followed), input.ini (plus extra) and population file pop.txt in dd."""
     shutil.rmtree(dd, ignore_errors=True)
     os.makedirs(os.path.join(dd, "OUTPUT"))
     src = os.path.join(TESTS, case)
     shutil.copytree(os.path.realpath(os.path.join(src, "INPUT")), os.path.join(dd, "INPUT"))
     open(os.path.join(dd, "input.ini"), "w").write(open(os.path.realpath(os.path.join(src, "input.ini"))).read() + extra)
+    if os.path.isfile(os.path.join(src, "pop.txt")):
+        shutil.copy(os.path.join(src, "pop.txt"), dd)
 
 
 def launch(mpiexec, flag, n, cmd, cwd, log, timeout=None):
@@ -101,6 +103,20 @@ def launch(mpiexec, flag, n, cmd, cwd, log, timeout=None):
             p.wait()
             rc = None
     return rc, open(os.path.join(cwd, log + ".out")).read() + open(os.path.join(cwd, log + ".err")).read()
+
+
+def stop_line(text):
+    """The run's own stop: its first ABORT or runtime-error line, else its first [FAIL] line (the reason a bare ERROR
+    STOP follows), else its first ERROR STOP line, else its last line that starts with 'IGLOO:', else its last line."""
+    lines = text.splitlines()
+    for keys in (("ABORT", "runtime error"), ("[FAIL]",), ("ERROR STOP", "Error termination")):
+        for ln in lines:
+            if any(k in ln for k in keys):
+                return ln.strip()[:240]
+    named = [ln for ln in lines if ln.strip().startswith("IGLOO:")]
+    if named:
+        return named[-1].strip()[:240]
+    return text.strip().split("\n")[-1][:200] if text.strip() else ""
 
 
 def witness(text, n):

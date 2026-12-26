@@ -41,6 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- At gas order 2 a block one cell thick along x or y read, in the fill of its ghost ring, ghost values the fill had
+  not written (the second cell from a face lay across the block, and the edge ghosts of a block one cell thick along
+  y read the ghost across it): its results depended on what that memory held. The ring now takes the block's one
+  cell (2 c - c = c); blocks of two cells or more read what they read before.
 - `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so
   no parcel was ever born. The call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no
   birth`).
@@ -67,6 +71,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   inside a plane that the walk meets again at once (a chord aimed at the line where the plane meets an exit face). On
   cells with plane faces the chord now goes on from that point when it lies past the plane by at most the larger of the
   cell's containment band and that 1e-12 m.
+- A time-accurate run that reads a population file after a step in which a parcel left (a host that continues the run
+  in the same process) put a read parcel into that parcel's slot without clearing its exit angle and face area: when
+  the read parcel was later lost (bc 0), its exit record carried them. A read parcel now starts without them.
 
 ## [2.3.0] - 2026-12-24
 

@@ -11,6 +11,8 @@ module IGLOO_IO
   public:: euler_orion
   public:: write_wallfield
   public:: merge_rank_particle_files
+  public:: merge_sorted_stream
+  public:: shard_name
 
 contains
 
@@ -1566,6 +1568,161 @@ contains
     end subroutine take
 
   end subroutine merge_one_stream
+
+
+  !> Block mode: merge `<base>.rank0<ext>` ... into `<base><ext>` from the shards' indices (idx, gathered on the root)
+  !  in (group, key) order, the one-rank file's. A line every shard holds (group 0 or key 0) is written once, from rank
+  !  0, in rank 0's order, and must be the same bytes in every shard; a parcel's item comes from one shard. A shard
+  !  need not ascend (block mode writes in slot order). append: the parcel items go after an existing `<base><ext>`,
+  !  no header line. Root only; the shards are deleted.
+  subroutine merge_sorted_stream(base, idx, ext, append)
+    use, intrinsic :: iso_fortran_env, only: I8 => int64
+    use IGLOO_Mod_MPI, only: mpi_size_, mpi_abort_all
+    use IGLOO_records, only: partIndex
+    implicit none
+    character(len=*), intent(in) :: base, ext
+    type(partIndex),  intent(in) :: idx
+    logical,          intent(in) :: append
+    integer, allocatable :: u(:), head(:), last(:), it(:), ord(:), wk(:)
+    integer(I8), allocatable :: key(:,:)
+    character(len=:), allocatable :: blk, ref
+    integer(I8) :: sz, pos, g, k
+    integer :: r, j, n, n0, uo, ios, i, j0
+
+    allocate(u(0:mpi_size_-1), head(0:mpi_size_-1), last(0:mpi_size_-1))
+    last(0) = idx%cnt(0)/4
+    head(0) = 1
+    do r = 1, mpi_size_-1
+      head(r) = last(r-1) + 1
+      last(r) = last(r-1) + idx%cnt(r)/4
+    enddo
+    !> each index tiles its shard in index order
+    do r = 0, mpi_size_-1
+      open(newunit=u(r), file=shard_name(base,r,ext), access='stream', form='unformatted', status='old', iostat=ios)
+      if (ios /= 0) call mpi_abort_all('rank-file merge: cannot open shard '//shard_name(base,r,ext))
+      inquire(unit=u(r), size=sz)
+      pos = 1
+      do j = head(r), last(r)
+        if (idx%rows(4*j-1) /= pos) call mpi_abort_all('rank-file merge: the index does not tile the shard '// &
+                                                        shard_name(base,r,ext))
+        pos = pos + idx%rows(4*j)
+      enddo
+      if (pos - 1 /= sz) call mpi_abort_all('rank-file merge: the index does not tile the shard '//shard_name(base,r,ext))
+    enddo
+    !> the header lines: every shard holds rank 0's, in its order
+    do r = 1, mpi_size_-1
+      j0 = head(0)
+      do j = head(r), last(r)
+        if (idx%rows(4*j-3) /= 0 .and. idx%rows(4*j-2) /= 0) cycle
+        do while (j0 <= last(0))
+          if (idx%rows(4*j0-3) == 0 .or. idx%rows(4*j0-2) == 0) exit
+          j0 = j0 + 1
+        enddo
+        if (j0 > last(0)) call mpi_abort_all('rank-file merge: shards disagree on a header line, '//base)
+        call readItem(0, j0, ref); call readItem(r, j, blk)
+        if (idx%rows(4*j-3) /= idx%rows(4*j0-3) .or. idx%rows(4*j-2) /= idx%rows(4*j0-2) .or. blk /= ref .or. &
+            len(blk) /= len(ref)) call mpi_abort_all('rank-file merge: shards disagree on a header line, '//base)
+        j0 = j0 + 1
+      enddo
+      do while (j0 <= last(0))
+        if (idx%rows(4*j0-3) == 0 .or. idx%rows(4*j0-2) == 0) &
+          call mpi_abort_all('rank-file merge: shards disagree on a header line, '//base)
+        j0 = j0 + 1
+      enddo
+    enddo
+    !> the items to write: rank 0's header lines (unless append), every shard's parcel items; sort keys
+    n = last(mpi_size_-1)
+    allocate(it(n), key(3, n))
+    n0 = 0
+    do r = 0, mpi_size_-1
+      do j = head(r), last(r)
+        g = idx%rows(4*j-3); k = idx%rows(4*j-2)
+        if (g == 0 .or. k == 0) then
+          if (r /= 0 .or. append) cycle
+        endif
+        n0 = n0 + 1
+        it(n0) = j
+        key(:, n0) = [g, k, 0_I8]
+      enddo
+    enddo
+    !> stable merge sort of 1..n0 by key; equal keys: a header line keeps rank 0's order, two parcel items abort
+    allocate(ord(n0), wk(n0))
+    ord = [(i, i = 1, n0)]
+    call sortItems(1, n0)
+    do i = 2, n0
+      if (all(key(:, ord(i)) == key(:, ord(i-1))) .and. key(1, ord(i)) /= 0 .and. key(2, ord(i)) /= 0) &
+        call mpi_abort_all('rank-file merge: one parcel''s block in two shards, '//base)
+    enddo
+    if (append) then
+      open(newunit=uo, file=base//ext, access='stream', form='unformatted', status='old', position='append', &
+           action='write', iostat=ios)
+    else
+      open(newunit=uo, file=base//ext, access='stream', form='unformatted', status='replace', action='write', &
+           iostat=ios)
+    endif
+    if (ios /= 0) call mpi_abort_all('rank-file merge: cannot write '//base//ext)
+    do i = 1, n0
+      j = it(ord(i))
+      do r = 0, mpi_size_-1
+        if (j >= head(r) .and. j <= last(r)) exit
+      enddo
+      call readItem(r, j, blk)
+      write(uo) blk
+    enddo
+    close(uo)
+    do r = 0, mpi_size_-1
+      close(u(r), status='delete')
+    enddo
+
+  contains
+
+    !> Item j of rank r's shard.
+    subroutine readItem(r, j, b)
+      integer, intent(in) :: r, j
+      character(len=:), allocatable, intent(out) :: b
+      integer :: ios
+      allocate(character(len=idx%rows(4*j)) :: b)
+      if (idx%rows(4*j) == 0) return
+      read(u(r), pos=idx%rows(4*j-1), iostat=ios) b
+      if (ios /= 0) call mpi_abort_all('rank-file merge: block read failed, '//shard_name(base,r,ext))
+    end subroutine readItem
+
+    !> key(:, a) before key(:, b) (lexicographic)
+    logical function before(a, b)
+      integer, intent(in) :: a, b
+      integer :: c
+      before = .false.
+      do c = 1, 3
+        if (key(c, a) < key(c, b)) then
+          before = .true.; return
+        elseif (key(c, a) > key(c, b)) then
+          return
+        endif
+      enddo
+    end function before
+
+    !> Stable top-down merge sort of ord(lo:hi).
+    recursive subroutine sortItems(lo, hi)
+      integer, intent(in) :: lo, hi
+      integer :: mid, a, b, c
+      if (hi <= lo) return
+      mid = (lo + hi)/2
+      call sortItems(lo, mid); call sortItems(mid+1, hi)
+      a = lo; b = mid + 1; c = lo
+      do while (a <= mid .and. b <= hi)
+        if (before(ord(b), ord(a))) then
+          wk(c) = ord(b); b = b + 1
+        else
+          wk(c) = ord(a); a = a + 1
+        endif
+        c = c + 1
+      enddo
+      do while (a <= mid); wk(c) = ord(a); a = a + 1; c = c + 1; enddo
+      do while (b <= hi);  wk(c) = ord(b); b = b + 1; c = c + 1; enddo
+      ord(lo:hi) = wk(lo:hi)
+    end subroutine sortItems
+
+  end subroutine merge_sorted_stream
 
 
   !> Per-rank shard file name `<base>.rank<r><ext>`.

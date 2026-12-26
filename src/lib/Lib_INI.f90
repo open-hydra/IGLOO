@@ -112,13 +112,14 @@ contains
   !  sweep it reads and ignores.
   subroutine check_time_accurate()
     use IGLOO_variables,   only: bodyForce, probeOn, snapOn, eulerSwitch, perCell
-    use IGLOO_Mod_MPI,     only: mpi_size_, mpi_is_root
+    use IGLOO_Mod_MPI,     only: mpi_size_, mpi_is_root, block_mode
     implicit none
     character(len=:), allocatable :: txt
     if (eulerSwitch) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true writes the coupling source only: '// &
                                 'set [IGLOO-IO] out-file = S'
     if (bodyForce) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Physics] body-accel'
-    if (mpi_size_ > 1) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true runs on one MPI rank'
+    if (mpi_size_ > 1 .and. .not. block_mode()) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true runs on '// &
+      'one MPI rank, or on several with an owner map (set_block_owner)'
     if (probeOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] probe-ids'
     if (snapOn) error stop 'IGLOO: [IGLOO-Numerics] time-accurate = true takes no [IGLOO-Parameters] time-end'
     if (perCell > 0) then

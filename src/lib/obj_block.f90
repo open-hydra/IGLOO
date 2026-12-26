@@ -7,6 +7,7 @@ module IGLOO_data_block
   public :: buildInterfaceLinks, reportNonAligned, hasConnectedFaces, buildGhostLinks
   public :: mollifyEulerBlocks, mollifySourceBlocks
   public :: combineInterfaceDual
+  public :: keepDeposits, writeDeposits
   public :: symPlanes, symSpan, symFoot, symFitWeight
 
   type, public :: obj_bc_cell
@@ -119,10 +120,15 @@ module IGLOO_data_block
     !  removed: what left the parcels this sweep, (mass, momentum (3), energy, material, i, j, k) [per second]
     real(R8), dimension(:,:,:,:,:), allocatable :: offered, absorbed, removed
     real(R8), dimension(:,:,:,:),   allocatable :: held, heldLast, asked
+    !> depTally: per component (mass rows, momentum 3, energy) and deposit cell, the deposits' count and |d| sum,
+    !  and the sums finalize receives
+    integer,  dimension(:,:,:,:), allocatable :: depN
+    real(R8), dimension(:,:,:,:), allocatable :: depA, depS
     contains
     private
     procedure, pass(self), public :: allocate => allocateSRC
     procedure, pass(self), public :: finalize => finalizeSRC
+    procedure, pass(self), public :: countDeposit
   end type obj_sourceblock
 
   type, extends(obj_block), public :: obj_eulerblock
@@ -220,6 +226,50 @@ contains
     allocate(self%sourceEn         (1:ii,1:jj,1:kk))
 
   end subroutine allocateSRC
+
+  !> depTally: one deposit d into component c of deposit cell (i, j, k), its count and |d|.
+  subroutine countDeposit(self, c, i, j, k, d)
+    implicit none
+    class(obj_sourceblock), intent(inout) :: self
+    integer,                intent(in)    :: c, i, j, k
+    real(R8),               intent(in)    :: d
+    !$OMP ATOMIC UPDATE
+    self%depN(c, i, j, k) = self%depN(c, i, j, k) + 1
+    !$OMP ATOMIC UPDATE
+    self%depA(c, i, j, k) = self%depA(c, i, j, k) + abs(d)
+  end subroutine countDeposit
+
+  !> depTally: the source sums as finalize receives them, beside their counts.
+  subroutine keepDeposits(src)
+    use IGLOO_variables, only: nsm
+    implicit none
+    type(obj_sourceblock), intent(inout) :: src(:)
+    integer :: b, n
+    n = nsm()
+    do b = 1, size(src)
+      if (.not. allocated(src(b)%depS)) cycle
+      src(b)%depS(1:n, :, :, :)     = src(b)%sourceMass
+      src(b)%depS(n+1:n+3, :, :, :) = src(b)%sourceMom
+      src(b)%depS(n+4, :, :, :)     = src(b)%sourceEn
+    enddo
+  end subroutine keepDeposits
+
+  !> depTally: DEP b i j k c n S A for every block, deposit cell and component, to unit lu.
+  subroutine writeDeposits(src, lu)
+    implicit none
+    type(obj_sourceblock), intent(in) :: src(:)
+    integer,               intent(in) :: lu
+    integer :: b, i, j, k, c
+    do b = 1, size(src)
+      if (.not. allocated(src(b)%depN)) cycle
+      do k = 1, size(src(b)%depN, 4); do j = 1, size(src(b)%depN, 3); do i = 1, size(src(b)%depN, 2)
+        do c = 1, size(src(b)%depN, 1)
+          write(lu, '(a,6(1x,i0),2(1x,es24.16e3))') 'DEP', b, i, j, k, c, src(b)%depN(c, i, j, k), &
+            src(b)%depS(c, i, j, k), src(b)%depA(c, i, j, k)
+        enddo
+      enddo; enddo; enddo
+    enddo
+  end subroutine writeDeposits
 
   !> Allocate the eulerian accumulators (density, velocity, temperature, number).
   subroutine allocateEUL(self,ii,jj,kk)
@@ -401,6 +451,8 @@ contains
     real(R8), allocatable :: sm(:)
     real(R8) :: smom(3), sen, e(6), v
     integer  :: c, n, b, i, j, k, fam
+    integer,  allocatable :: cn(:)
+    real(R8), allocatable :: ca(:)
 
     do c = 1, size(classes)
       associate(cm => classes(c)%m)
@@ -420,6 +472,22 @@ contains
           src(b)%sourceMom (:, i, j, k) = smom
           src(b)%sourceEn  (   i, j, k) = sen
         enddo
+        !> depTally: a class's count and |d| sum are its members' totals
+        if (allocated(src(cm(1,1))%depN)) then
+          allocate(cn(size(src(cm(1,1))%depN, 1)), ca(size(src(cm(1,1))%depN, 1)))
+          cn = 0; ca = 0._R8
+          do n = 1, size(cm, 2)
+            b = cm(1,n); i = cm(2,n); j = cm(3,n); k = cm(4,n)
+            cn = cn + src(b)%depN(:, i, j, k)
+            ca = ca + src(b)%depA(:, i, j, k)
+          enddo
+          do n = 1, size(cm, 2)
+            b = cm(1,n); i = cm(2,n); j = cm(3,n); k = cm(4,n)
+            src(b)%depN(:, i, j, k) = cn
+            src(b)%depA(:, i, j, k) = ca
+          enddo
+          deallocate(cn, ca)
+        endif
         deallocate(sm)
       endif
       if (classes(c)%w > toll) then

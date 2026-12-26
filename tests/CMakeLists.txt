@@ -426,6 +426,10 @@ if(USE_OPENMP)
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
+# rank_compare.py, the comparison of IGLOO's particle files of the block-mode gates (and of hydra's), on fake OUTPUT
+# directories: GREEN on a one-rank set against its block-mode form, then each planted RED.
+add_test(NAME rank-compare COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_rank_compare.py)
+set_tests_properties(rank-compare PROPERTIES LABELS "unit;infrastructure")
 # A stepdrive case: the driver run(s) and the oracle are the case's check.py (it gets the driver's path).
 function(igloo_step_case name casedir labels)
     add_test(NAME ${name}
@@ -2296,6 +2300,32 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     # ranks or given after set-up: refused; mpi-partner-refuse: set_partner_face's arguments out of range
     # mpi-block-pin: the pinning replicated, every rank's pin the 1-rank pin; mpi-partner-gas: the ghost ring at gas
     # order 2 from the handed partner layers, the 1-rank ring
+    # time-accurate block mode (tools/ta_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, stepdrive
+    foreach(c ta-rank-101 ta-rank-101-ord2 ta-rank-201 ta-rank-201-ord2 ta-rank-two-faces ta-rank-two-faces-ord2
+              ta-rank-wall ta-rank-wedge ta-refuse-inside ta-rank-offer ta-rank-offer-ord2)
+        add_test(NAME mpi-${c}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/coupling/${c}")
+        set_tests_properties(mpi-${c} PROPERTIES
+            LABELS "e2e;mpi;coupling;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 900)
+    endforeach()
+    # time-accurate injection in block mode (coupling/ta-rank-inj): the train, the restart and refusals, the ID limit
+    foreach(leg train restart stop face)
+        if(leg STREQUAL "train")
+            set(t mpi-ta-rank-inj)
+        else()
+            set(t mpi-ta-rank-inj-${leg})
+        endif()
+        add_test(NAME ${t}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${CMAKE_CURRENT_BINARY_DIR}/stepdrive ${leg}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/coupling/ta-rank-inj")
+        set_tests_properties(${t} PROPERTIES
+            LABELS "e2e;mpi;coupling;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 900)
+    endforeach()
     add_test(NAME mpi-handover
         COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-handover")

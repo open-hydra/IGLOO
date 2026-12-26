@@ -70,6 +70,11 @@ module IGLOO_module
     !  the layers the coupler handed, partnerSet(layer, face, block)
     integer, allocatable :: rankFace(:,:)
     logical, allocatable :: partnerSet(:,:,:)
+    !> Block mode: the parcels this rank handed over since setup_static, at the stages of a time-accurate step, at its
+    !  events, at the ends of steady sweeps
+    integer(I8) :: nHanded(3) = 0_I8
+    !> the total of the last witness line (reportHandover)
+    integer(I8) :: nHandShown = 0_I8
   contains
     procedure, pass(self) :: setup
     procedure, pass(self) :: setup_static
@@ -78,6 +83,7 @@ module IGLOO_module
     procedure, pass(self) :: set_partner_face
     procedure, pass(self) :: rank_faces
     procedure, pass(self) :: checkPartnerSet
+    procedure, pass(self) :: reportHandover
     procedure, pass(self) :: set_ghost_face
     procedure, pass(self) :: sweepTag
     procedure, pass(self) :: set_output
@@ -112,11 +118,11 @@ contains
     use IGLOO_variables
     use IGLOO_allocation
     use IGLOO_IO_INI, only: read_IGLOO_input
-    use IGLOO_Lib_Statistics, only: initRandomSeed
+    use IGLOO_Lib_Statistics, only: initRandomSeed, statAbort
     use IGLOO_overlap,        only: hasChimeraFaces, buildOverlapMap
-    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_, stop_text, check_block_owner, block_mode
+    use IGLOO_Mod_MPI,        only: mpi_is_root, mpi_size_, stop_text, check_block_owner, block_mode, mpi_abort_all
     use IGLOO_Mod_Timing,     only: tm_phase, TM_IDLE, TM_INPUT, TM_GASREAD, TM_BLOCKS, TM_IMPORT, TM_PIN
-    use IGLOO_Mod_Population, only: loadPopulation
+    use IGLOO_Mod_Population, only: loadPopulation, keepOwned
     use IGLOO_Mod_Inject,     only: inletCensus, buildSites
     use IGLOO_Lib_Erosion,    only: erosionOn, eroModelWord, checkErosionInput, setupWall, describeErosion
     use Lib_ORION_data
@@ -284,6 +290,8 @@ contains
     endif
     call tm_phase(TM_PIN)
     call initRandomSeed(rng_seed)   ! before pinning: stochastic injection diameters
+    !> block mode: a release's draw is its site's rank's alone, so its failure ends every rank
+    if (block_mode()) statAbort => mpi_abort_all
     fam = 0
     nSite = 0
     nPoint = 0
@@ -370,6 +378,8 @@ contains
     enddo
     !> Time-accurate: model 1 only, then the initial population
     if (timeAccurate) call loadPopulation(self%material, self%geoblock, self%taClock, self%taClockFixed)
+    !> block mode: each rank keeps the parcels of its blocks (every rank read the whole file)
+    if (timeAccurate) call keepOwned(self%material)
     call tm_phase(TM_IDLE)
     self%staticDone = .true.
 
@@ -807,6 +817,24 @@ contains
                      c(1),   c(2)-1, c(3)-1,  c(1),   c(2)-1, c(3),  c(1),   c(2), c(3),  c(1),   c(2), c(3)-1], [3, 8])
     endif
   end subroutine dualNodeList
+
+
+  !> Block mode: the parcels handed over since setup_static, summed over the ranks, printed by root when the total
+  !  moved since the last line (a run's last such line is its total; none without a hand-over). Collective; nothing at
+  !  one rank or without a map.
+  subroutine reportHandover(self)
+    use IGLOO_Mod_MPI, only: block_mode, mpi_allreduce_sum_i8_array, mpi_is_root
+    implicit none
+    class(obj_IGLOO), intent(inout) :: self
+    integer(I8) :: c(3)
+    if (.not. block_mode()) return
+    c = self%nHanded
+    call mpi_allreduce_sum_i8_array(c, 3)
+    if (sum(c) == self%nHandShown) return
+    self%nHandShown = sum(c)
+    if (mpi_is_root) write(*,'(A,I0,A,I0,A,I0,A,I0,A)') ' [IGLOO] block mode: parcels handed over ', sum(c), &
+      ' (stages ', c(1), ', events ', c(2), ', sweeps ', c(3), ')'
+  end subroutine reportHandover
 
 
   !> Filename tag of the current output generation: empty on sweep 0, '-sweep<N>' afterwards.
@@ -1721,7 +1749,7 @@ contains
   end subroutine writeout
 
 
-  !> A time-accurate run's outputs (one rank), never inside a step: after set_output(.false., ...) none; else the
+  !> A time-accurate run's outputs, never inside a step: after set_output(.false., ...) none; else the
   !  last stage's source, the wall window's rates ([IGLOO-Erosion]) and the parcels in flight, under the tag of the
   !  last set_output ('' before any call).
   subroutine writeTimeAccurate(self)
@@ -1752,11 +1780,14 @@ contains
 
 
   !> The parcels in flight, one file per material: OUTPUT/<prefix>snapshot-<material><tag>.dat|.bin (particle-format),
-  !  X Y Z U V W T d_p N ID time; a zone per group (text) or the group column (binary), in slot order.
+  !  X Y Z U V W T d_p N ID time; a zone per group (text) or the group column (binary), in slot order (block mode: each
+  !  rank's shard, merged by the root in (group, ID) order).
   subroutine writeSnapshots(self, tag)
-    use IGLOO_variables, only: partBin
+    use IGLOO_variables, only: partBin, IGLOO_phase_prefix
     use IGLOO_records,   only: recList, rec_push, rec_emit, ps_open, ps_head, ps_text, ps_begin, ps_end, ps_close, &
                                STR_SNAP, L_POP, rec_id_layout
+    use IGLOO_IO,        only: merge_sorted_stream
+    use IGLOO_Mod_MPI,   only: block_mode, mpi_is_root, mpi_barrier_env
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=*), intent(in)    :: tag
@@ -1796,6 +1827,11 @@ contains
         end associate
       enddo
       call ps_close(STR_SNAP, idx)
+      if (block_mode()) then
+        if (mpi_is_root) call merge_sorted_stream('OUTPUT/'//trim(IGLOO_phase_prefix)//'snapshot-'//trim(mat%matName)// &
+                                                  tag, idx, merge('.bin', '.dat', partBin), .false.)
+        call mpi_barrier_env()
+      endif
       end associate
     enddo
   end subroutine writeSnapshots
@@ -1806,7 +1842,8 @@ contains
   subroutine closeWallWindow(self, tag)
     use IGLOO_IO,          only: write_wallfield
     use IGLOO_Lib_Erosion, only: zeroWall
-    use IGLOO_Mod_MPI,     only: mpi_is_root
+    use IGLOO_Mod_MPI,     only: mpi_is_root, block_mode, mpi_sum_wall
+    use IGLOO_variables,   only: timeAccurate
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     character(len=*), intent(in)    :: tag
@@ -1819,6 +1856,9 @@ contains
     endif
     if (self%winSpan > 0._R8) then
       self%wallLast = self%wall
+      !> block mode, time-accurate: each rank's impacts of the window (its parcels'), summed in rank order; the root
+      !  writes them. (A steady sweep's wall sums are summed in solve already.)
+      if (timeAccurate .and. block_mode()) call mpi_sum_wall(self%wallLast)
       self%lastSpan = self%winSpan
       call zeroWall(self%wall)
       self%winSpan = 0._R8

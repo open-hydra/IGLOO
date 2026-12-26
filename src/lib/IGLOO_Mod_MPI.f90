@@ -22,11 +22,13 @@ module IGLOO_Mod_MPI
     module procedure owns_particle4, owns_particle8
   end interface owns_particle
   public :: rank_suffix
-  public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion
-  public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8
+  public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion, mpi_bcast_i4
+  public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8, mpi_allgatherv_r8
   public :: reduce_accumulators
+  public :: mpi_compare_root_r8_array
   public :: store_block_owner, check_block_owner, block_mode, owns_block, block_owner_of
   public :: mpi_allreduce_max_r8_array, mpi_allreduce_min_r8_array, mpi_allreduce_sum_i8_array
+  public :: mpi_sum_wall
   public :: region_fail, region_failed, region_fail_check
 
   !> Block mode (set_block_owner): the rank of each block; unallocated without a map.
@@ -198,6 +200,20 @@ contains
   end subroutine mpi_allreduce_min_r8_array
 
 
+  !> Block mode, time-accurate: a wall window's sums of every rank, in rank order, on every rank (the faces with wall
+  !  sums are the same on every rank: the erosion set-up reads the replicated bc file). Collective.
+  subroutine mpi_sum_wall(w)
+    type(obj_wallblock), intent(inout) :: w(:)
+    integer :: b, f
+    if (mpi_size_ <= 1) return
+    do b = 1, size(w)
+      do f = 1, 6
+        if (w(b)%on(f)) call mpi_ordered_sum_r8_array(w(b)%face(f)%acc, size(w(b)%face(f)%acc))
+      enddo
+    enddo
+  end subroutine mpi_sum_wall
+
+
   !> In-place allreduce SUM over an int64 array (exact).
   subroutine mpi_allreduce_sum_i8_array(arr, n)
     integer,     intent(in)    :: n
@@ -310,6 +326,32 @@ contains
     enddo
 #endif
   end subroutine mpi_bcast_r8_array
+
+
+  !> Every rank's arr(1:n) against rank 0's, bit for bit (a NaN's payload and the sign of zero count): nd, the same on
+  !  every rank, the (rank, element) pairs that differ; -1 when n is not the same on every rank. Collective.
+  subroutine mpi_compare_root_r8_array(arr, n, nd)
+    integer,  intent(in)  :: n
+    real(R8), intent(in)  :: arr(*)
+    integer,  intent(out) :: nd
+    real(R8), allocatable :: ref(:)
+    integer :: k(2), d(1)
+    nd = 0
+    if (mpi_size_ <= 1) return
+    k = [n, -n]
+    call mpi_allreduce_max_i4_array(k, 2)
+    if (k(1) /= -k(2)) then
+      nd = -1
+      return
+    endif
+    if (n <= 0) return
+    allocate(ref(n))
+    ref = arr(1:n)
+    call mpi_bcast_r8_array(ref, n, 0)
+    d(1) = count(transfer(ref, 0_I8, n) /= transfer(arr(1:n), 0_I8, n))
+    call mpi_allreduce_sum_i4_array(d, 1)
+    nd = d(1)
+  end subroutine mpi_compare_root_r8_array
 
 
   !> Gives every rank rank 0's gas/mesh field: variable names, solution time, data location (the
@@ -449,6 +491,39 @@ contains
   end subroutine mpi_gather_i8
 
 
+  !> Every rank's real64 array loc(1:n) on every rank: all = the arrays in rank order (copied, never summed), cnt(r) =
+  !  rank r's n (cnt(0:)); at one rank the array itself. MPI counts are int32: n < 2**31 per rank.
+  subroutine mpi_allgatherv_r8(loc, n, all, cnt)
+    integer,  intent(in) :: n
+    real(R8), intent(in) :: loc(*)
+    real(R8), allocatable, intent(out) :: all(:)
+    integer,  allocatable, intent(out) :: cnt(:)
+#ifdef USE_MPI
+    integer, allocatable :: displ(:)
+    integer :: ierr, r
+#endif
+    allocate(cnt(0:mpi_size_-1))
+    if (mpi_size_ <= 1) then
+      cnt(0) = n
+      allocate(all(n))
+      all = loc(1:n)
+      return
+    endif
+#ifdef USE_MPI
+    call MPI_ALLGATHER(n, 1, MPI_INTEGER, cnt, 1, MPI_INTEGER, MPI_COMM_WORLD, ierr)
+    call check_mpi_error(ierr)
+    allocate(displ(0:mpi_size_-1))
+    displ = 0
+    do r = 1, mpi_size_-1
+      displ(r) = displ(r-1) + cnt(r-1)
+    enddo
+    allocate(all(max(1, sum(cnt))))
+    call MPI_ALLGATHERV(loc, n, MPI_DOUBLE_PRECISION, all, cnt, displ, MPI_DOUBLE_PRECISION, MPI_COMM_WORLD, ierr)
+    call check_mpi_error(ierr)
+#endif
+  end subroutine mpi_allgatherv_r8
+
+
   !> Sums the per-rank partial source/euler accumulators, and the wall sums when given, in rank order so
   !  every rank holds the same raw totals. Called inside solve, before finalize (which is nonlinear).
   subroutine reduce_accumulators(srcblock, eulblock, srcSwitch, eulSwitch, wallblock)
@@ -483,6 +558,10 @@ contains
           call mpi_ordered_sum_r8_array(srcblock(b)%removed,    size(srcblock(b)%removed))
         if (allocated(srcblock(b)%held)) &
           call mpi_ordered_sum_r8_array(srcblock(b)%held,       size(srcblock(b)%held))
+        if (allocated(srcblock(b)%depN)) &
+          call mpi_allreduce_sum_i4_array(srcblock(b)%depN, size(srcblock(b)%depN))
+        if (allocated(srcblock(b)%depA)) &
+          call mpi_ordered_sum_r8_array(srcblock(b)%depA,       size(srcblock(b)%depA))
       endif
       if (eulSwitch) then
         do fam = 1, size(eulblock, 2)

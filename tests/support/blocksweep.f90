@@ -3,7 +3,8 @@
 !  modes: --setup-only           each rank prints its rank faces (block, face)
 !         --dump-pin             each rank writes OUTPUT/pin-dump.rank<r>.txt: every inflow cell's block, face, m, n,
 !                                mdotGas and uGasFace as hex words; per group nInjected, lastID, then every pinned
-!                                parcel's ID, iInj, and pInj, vInj, dInj, tpInj, mdotInj, rngState as hex words
+!                                parcel (time-accurate: every parcel in flight): ID, iInj, and pInj, vInj, dInj, tpInj,
+!                                mdotInj, rngState as hex words, then (time-accurate) 'block' and its cell's block
 !         --partner-check        the unowned blocks' gas poisoned with 1e30, the partner layers handed from the gas
 !                                file and checked (checkPartnerSet), the ghost rings filled; each rank writes
 !                                OUTPUT/ring.rank<r>.txt: every owned block's ring entries (index outside 1..N) as hex
@@ -41,7 +42,7 @@ program blocksweep
   use IGLOO_Mod_Packet,   only: pack_parcel, unpack_parcel, packet_words, PK_FULL, PK_HEAD
   use IGLOO_particles,    only: obj_particle
   use IGLOO_data_block,   only: fillGhostPartners
-  use IGLOO_variables,    only: ord2
+  use IGLOO_variables,    only: ord2, timeAccurate
   use Lib_ORION_data,     only: orion_data
   implicit none
   type(obj_IGLOO)    :: igloo
@@ -267,6 +268,13 @@ contains
     write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': set_partner_face '//kind//' returned'
   end subroutine badPartner
 
+  !> n as text.
+  function itoa(n) result(t)
+    integer, intent(in) :: n
+    character(len=12) :: t
+    write(t, '(I0)') n
+  end function itoa
+
   !> The 64 bits of x as 16 hex digits.
   function hx(x) result(t)
     real(R8), intent(in) :: x
@@ -297,10 +305,16 @@ contains
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         write(u, '(A,3(1X,I0),1X,I0)') 'group', m, g, gr%nInjected, gr%lastID
-        do ip = 1, gr%nparticles
+        do ip = 1, merge(gr%nactive, gr%nparticles, timeAccurate)
           associate(p => gr%particle(ip))
-          write(u, '(I0,4(1X,I0),*(1X,A))') p%ID, p%iInj, (hx(p%pInj(c)), c = 1, 3), (hx(p%vInj(c)), c = 1, 3), &
-            hx(p%dInj), hx(p%tpInj), hx(p%mdotInj), hx(transfer(p%rngState, 0._R8))
+          if (timeAccurate .and. p%time < 0._R8) cycle
+          if (timeAccurate) then
+            write(u, '(I0,4(1X,I0),*(1X,A))') p%ID, p%iInj, (hx(p%pInj(c)), c = 1, 3), (hx(p%vInj(c)), c = 1, 3), &
+              hx(p%dInj), hx(p%tpInj), hx(p%mdotInj), hx(transfer(p%rngState, 0._R8)), 'block', trim(itoa(p%i(1)))
+          else
+            write(u, '(I0,4(1X,I0),*(1X,A))') p%ID, p%iInj, (hx(p%pInj(c)), c = 1, 3), (hx(p%vInj(c)), c = 1, 3), &
+              hx(p%dInj), hx(p%tpInj), hx(p%mdotInj), hx(transfer(p%rngState, 0._R8))
+          endif
           end associate
         enddo
         end associate
