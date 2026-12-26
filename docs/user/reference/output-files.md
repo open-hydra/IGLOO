@@ -22,7 +22,8 @@ with `field-format = szplt` each grid file is `.szplt`.
 A parcel's rows reach the particle files (trajectories, scatter cloud, exit locations, injection records, snapshot,
 plane crossings) when
 its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID (in
-block mode, a parcel's pieces then by segment). For
+block mode, a parcel's pieces then by segment; two items of one key, which a steady sweep writes while its gas
+changes, by rank, then in the rank's file order). For
 one executable and one input, the files are therefore the same bytes at every thread count and, merged, at every MPI
 rank count. The time-accurate files under an owner map (block mode) are the exception named below: the exit records and
 the snapshots of such a run hold the same rows and values as the one-rank run's, in another order.

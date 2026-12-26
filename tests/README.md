@@ -210,13 +210,13 @@ tolerance).
 
 ## Counts
 
-534 tests in a serial build: 449 end-to-end entries (206 solver cases, `thin-block-ord2`, two more oracles on
+535 tests in a serial build: 449 end-to-end entries (206 solver cases, `thin-block-ord2`, two more oracles on
 `khrt-e2e`'s run, 156 setup refusals (19 of them a time-accurate run's), one run-time stop, 16 two-sweep gates, two
 three-sweep output gates and the size stop of a sweep without files, 5 thread-count gates, three order gates, nine
 `exchange-*` coupling gates and 50 `step-*` gates of the step interface; with TecIO one refusal,
 `refuse-field-format-szplt`, is the solver case `field-format-szplt`)
-and 84 unit entries (`test_packet` and its two refusal modes, `packet-fields` and `rank-compare` among them; eight
+and 85 unit entries (`test_packet` and its two refusal modes, `packet-fields`, `rank-compare` and `steady-rank-tool` among them; eight
 `step-*` cases of the step interface's driver: seven refusals and `step-drag-mach`, the drag factor's table), plus the
 optional
 `vortex-cloud-3way`, which runs hydra's three-way comparison and is skipped where hydra or an ICE
-binary is absent. An MPI build registers 72 more `mpi-*` cases, 606 in all.
+binary is absent. An MPI build registers 73 more `mpi-*` cases, 608 in all.

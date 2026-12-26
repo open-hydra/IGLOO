@@ -155,21 +155,24 @@ they differ from one rank's by the order of a sum.
 A steady sweep in block mode integrates a parcel's path one rank-to-rank piece per sweep: the parcel stops at the
 rank face it reaches, and the next sweep continues it on the rank of the block it enters, from the state it
 stopped in. K is the most rank faces one trajectory crosses; a parcel released in another rank's block counts one
-more, and a breakup child counts its parent's crossings before its birth. Two ways to get K:
-
-- before the run, from the trajectories of a one-rank run and the owner map: along each trajectory, count the
-  changes of the rank that owns the block the path runs through (`tests/tools/steady_rank.py`, `handovers`, does it
-  for the test boxes);
-- from a block-mode run that writes every trajectory: the largest `segment` number in the zone titles of a sweep's
-  trajectory file ([Trajectories](../user/reference/output-files.md)). It grows by one a sweep and stops at K, in
-  sweep K + 1.
+more, and a breakup child or a burnout residue counts its parent's crossings before its birth. K comes before the
+run from the trajectories of a one-rank run and the owner map: along each trajectory, count the changes of the rank
+that owns the block the path runs through (`tests/tools/steady_rank.py`, `handovers`, does it for the test boxes, rows
+written per cell crossing).
 
 On a gas that has stopped changing, the particle files and the sources are the one-rank run's from the (K + 1)-th
 sweep after the last change on. The parcels in transit survive a change of the gas. While the gas changes, each
 piece is integrated on the gas of the sweep that runs it, from the state at the rank face where the previous
 sweep's piece stopped; the dimensionless columns of its first row, and a breakup decision at its start, read the gas
 sample that piece ended with. The part of a path beyond its j-th rank face therefore lags j sweeps, and its exit and
-snapshot rows arrive j sweeps late. A host must not compare with a one-rank run, nor take as converged, the sources
+snapshot rows arrive j sweeps late: a sweep's exit file can hold two rows of one parcel or none, and a breakup child or
+a burnout residue can appear twice, born from the parcel's new piece and from the arrival of its earlier one. The
+merge writes both items of one key, rank 0's first, then in each rank's file order, and root prints per sweep
+`[IGLOO] block mode: particle-file items sharing a parcel key: <n>`; on a gas that holds, n is 0 from sweep K + 1. A
+material that absorbs from an offer or loses mass to a removal takes each cell's share from the mass the parcels held
+there in the sweep before, so its sweeps are an iteration of that held mass, which block mode runs with the lag: they
+differ from the one-rank sweeps on a fixed gas too, and the two runs share only their converged state (a held mass
+that reproduces itself gives every sweep the same pieces). A host must not compare with a one-rank run, nor take as converged, the sources
 or particle files of the first K sweeps after the gas last changed: they hold pieces integrated on earlier gases and
 lack the parts still in transit.
 
@@ -201,7 +204,8 @@ and group loops are fully replicated (only the parcels inside them are striped),
 shard holds the same shared lines: root writes each once and checks its bytes against every
 shard. The merged file is the one-rank file byte for byte. Structural disagreement is
 **fatal**, never patched over: a shared line that differs between shards, one parcel's block
-in two shards, or an index that does not tile its shard or leaves (group, ID) order aborts
+in two shards (a steady sweep in block mode writes both items of one key: above), or an index that does not tile its
+shard or leaves (group, ID) order aborts
 the run, because merging anyway would produce a file that loads in Tecplot and is wrong.
 
 At one rank the suffix is empty and nothing is indexed or merged, so **a serial run keeps
