@@ -68,7 +68,8 @@
 !  and DEP lines into OUTPUT/deposits.txt after each stage); --probe-deposits (after the first stage: deposits
 !  allocated T|F); --source-ranks (after each stage SRCRANK <s> <k> <n> <d>: every rank's sources against rank 0's,
 !  n values, d differing, -1 when a size differs); --pop-rank <r> <path> (readstate: rank r reads path; every rank
-!  writes its READ and BASE <m> <g> <idBase> <lastID> lines into its rank log).
+!  writes its READ and BASE <m> <g> <idBase> <lastID> lines into its rank log); --reread <s> <path> (run: after step s,
+!  read_population(path), then REREAD <s> <t> in the log).
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3), written by rank 0; under a map each rank's PARCEL and FREE lines go
 !  to OUTPUT/step-log.rank<r>.txt. The case's check.py reads them. Exit 1 on a refused step.
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
@@ -97,10 +98,10 @@ program stepdrive
   character(len=256) :: mode, arg
   integer :: lg, lgp, lgd
   character(len=256), allocatable :: av(:)
-  integer :: nav, popRank
+  integer :: nav, popRank, rereadStep
   integer, allocatable :: owner(:)
   logical :: noPartner, bookAbs, deposits, probeDep, srcRanks, blockRun
-  character(len=256) :: gasPath, popRankPath
+  character(len=256) :: gasPath, popRankPath, rereadPath
   type(orion_data) :: gasCopy
 
   call mpi_init_env()
@@ -176,7 +177,7 @@ contains
     character(len=256) :: a
     integer :: k, na, i, n, p0
     noPartner = .false.; bookAbs = .false.; deposits = .false.; probeDep = .false.; srcRanks = .false.
-    popRank = -1; gasPath = ''; popRankPath = ''
+    popRank = -1; gasPath = ''; popRankPath = ''; rereadStep = -1; rereadPath = ''
     na = command_argument_count()
     allocate(av(max(na, 1))); av = ''
     nav = 0; k = 1
@@ -206,6 +207,9 @@ contains
       case ('--pop-rank')
         k = k + 1; call get_command_argument(k, a); read(a, *) popRank
         k = k + 1; call get_command_argument(k, popRankPath)
+      case ('--reread')
+        k = k + 1; call get_command_argument(k, a); read(a, *) rereadStep
+        k = k + 1; call get_command_argument(k, rereadPath)
       case default
         nav = nav + 1; av(nav) = a
       end select
@@ -654,6 +658,14 @@ contains
       endif
       write(lg, '(a,4(1x,es24.16e3))') 'BOOK ', Gb
       if (axisym) write(lg, '(a,i0,2(1x,es24.16e3))') 'ANG ', s, parcelAngular(), GL
+      if (s == rereadStep) then
+        call read_population(igloo, trim(rereadPath), t, why)
+        if (len(why) > 0) then
+          write(*,'(a)') ' [FAIL] '//why
+          error stop 1
+        endif
+        write(lg, '(a,i0,1x,es24.16e3)') 'REREAD ', s, t
+      endif
     enddo
     write(lg, '(a,es24.16e3)') 'TAU ', relaxation_time(igloo)
     do m = 1, size(igloo%material)

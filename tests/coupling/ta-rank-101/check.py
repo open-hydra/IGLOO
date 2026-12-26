@@ -2,8 +2,9 @@
 """ta-rank-101: time-accurate block mode, the runs of tools/ta_rank.py (its docstring gives the rules), and the
 ballistic leg (ta_rank.ballistic: step-events-e1 at 2 ranks against the closed forms of free flight).
 Crossings, each against one rank by the same rules:
-F  the 4-block twin at 4 ranks, one parcel at 1000 m/s from x = 0.0123 m: it passes two rank faces in a step (three
-   ranks), with the deck's parcels;
+F  the 4-block twin at 4 ranks, 3 stages a step, one parcel at 1000 m/s from x = 0.0123 m with the deck's parcels: its
+   first step's three stages are rated on ranks 0, 1 and 2 (by the stage rule; with 2 stages it goes from rank 0 to
+   rank 2 at the step's end);
 N  the 2-block deck at 3 ranks, map 0,2: rank 1 owns no block;
 E  the 2-block deck with a symmetry plane at y = 0 (`--sym-face 3`): a parcel 0.5 mm before the rank face and 0.4 mm
    above the plane at 10 m/s along x and -10 m/s along y meets the plane at the rank face's edge in its first step
@@ -24,7 +25,7 @@ def crossings(mpiexec, flag, drv, root, fails):
     ta_rank.ballistic(mpiexec, flag, drv, root, fails)
     base = ta_rank.named("ta-rank-101")
     f = copy.copy(base)
-    f.name, f.pop = "F", base.pop + [FAST]
+    f.name, f.pop, f.stages = "F", base.pop + [FAST], 3
     a = ta_rank.leg(f, mpiexec, flag, drv, "F1", 4, 1, None, root)
     f.owner = [0, 1, 2, 3]
     b = ta_rank.leg(f, mpiexec, flag, drv, "F4", 4, 4, "0,1,2,3", root)

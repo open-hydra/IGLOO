@@ -106,10 +106,10 @@ def launch(mpiexec, flag, n, cmd, cwd, log, timeout=None):
 
 
 def stop_line(text):
-    """The run's own stop: its first ABORT or ERROR STOP line, else its first [FAIL] line, else its last line that
-    starts with 'IGLOO:', else its last line."""
+    """The run's own stop: its first ABORT or runtime-error line, else its first [FAIL] line (the reason a bare ERROR
+    STOP follows), else its first ERROR STOP line, else its last line that starts with 'IGLOO:', else its last line."""
     lines = text.splitlines()
-    for keys in (("ABORT", "ERROR STOP", "Error termination", "runtime error"), ("[FAIL]",)):
+    for keys in (("ABORT", "runtime error"), ("[FAIL]",), ("ERROR STOP", "Error termination")):
         for ln in lines:
             if any(k in ln for k in keys):
                 return ln.strip()[:240]

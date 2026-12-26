@@ -13,7 +13,7 @@ The oracle (train below): per step the release test on the state at its start (p
 site's cell <= N, clock - last >= tau_res / (N + 1) (1 - 1e-12), tau_res = (dx - eps) / |v|), the whole pending
 mass released, pending += gp A dt; each parcel at its release velocity; IDs base + s + 4 k, base 0.
 
-    check.py <mpiexec> <numproc-flag> <stepdrive> train|restart|stop
+    check.py <mpiexec> <numproc-flag> <stepdrive> train|restart|stop|face
 
 train    (each layout) T1 the release record against the oracle: count, clock (1e-12), site's point, ID, M (1e-12),
          d_p by its ID's stream (1e-13), velocity (1e-11); T2 the exit record's IDs and M; T3 every INJ line:
@@ -21,7 +21,11 @@ train    (each layout) T1 the release record against the oracle: count, clock (1
          in-flight IDs; (2 and 4 ranks against one) S1 injection-A.bin byte for byte, S2 rank_compare.py --pop exact
          (outloc-A.bin, popout-end.bin), S3 the INJ lines equal as text, S4 the books (STEP within
          2 g(n_p - 1) A / (1 - g(n_p - 1)), A of BOOKABS), S5 the hand-over count a + b >= the oracle's rank-face
-         crossings at step ends
+         crossings at step ends, S6 the exit file in the order output-files.md gives: in block mode step after step,
+         each step's records by group, then ID, the one-rank file's records reordered so; one rank (no block mode)
+         step after step, by group (within a group by slot); non-vacuity: a step whose records lie in two ranks'
+         blocks, and a step of the one-rank file whose IDs are not in order
+face     see leg_face; S6 as in train
 restart  R1 200 steps on 2 ranks (popout-half.bin), 200 more on 4 from it: the release and exit records of the
          continuation = the one-rank run's rows after the half time, its popout-end.bin by rank_compare --pop, its INJ
          lines the one-rank lines of steps 201-400; R2 (refuse) the one-rank popout-end.bin continued on 2 ranks by
@@ -252,6 +256,33 @@ def rank_compare(a, b, want, fails, label):
     return txt
 
 
+def exit_order(d1, dn, n, own, label, fails):
+    """S6: dn's exit file (block mode) by (step, group, ID) and equal to d1's (one rank) reordered so, d1's by (step,
+    group); returned: the steps whose records lie in blocks of two ranks of own (the block owners), and d1's rows whose
+    ID is below the one before it in their step and group."""
+    ra = it.rows(os.path.join(d1, "OUTPUT", "outloc-A.bin"))
+    rb = it.rows(os.path.join(dn, "OUTPUT", "outloc-A.bin"))
+    ka = [(r["time"], r["group"]) for r in ra]
+    kb = [(r["time"], r["group"], r["ID"]) for r in rb]
+    bad_a = sum(1 for i in range(1, len(ka)) if ka[i] < ka[i - 1])
+    bad_b = sum(1 for i in range(1, len(kb)) if kb[i] < kb[i - 1])
+    slot = sum(1 for i in range(1, len(ra)) if ka[i] == ka[i - 1] and ra[i]["ID"] < ra[i - 1]["ID"])
+    same = sorted(ra, key=lambda r: (r["time"], r["group"], r["ID"])) == rb
+    steps = {}
+    for r in ra:
+        b = min(max(int(r["X"] / (LX / len(own))), 0), len(own) - 1)
+        steps.setdefault(r["time"], set()).add(own[b])
+    mixed = sum(1 for v in steps.values() if len(v) > 1)
+    print("  %s %d ranks exits: %d records in %d steps, %d steps with records of two ranks' blocks; by step, group, ID "
+          "%s; the one-rank file reordered so %s; the one-rank file by step and group %s, %d rows below the ID before "
+          "them" % (label, n, len(rb), len(steps), mixed, "yes" if not bad_b else "NO (%d rows)" % bad_b,
+                    "equal" if same else "DIFFERS", "yes" if not bad_a else "NO (%d rows)" % bad_a, slot))
+    if not rb or bad_b or not same or bad_a:
+        fails.append("%s %d ranks exits: %d rows out of (step, group, ID), the one-rank file reordered %s, %d one-rank "
+                     "rows out of (step, group)" % (label, n, bad_b, "equal" if same else "differs", bad_a))
+    return mixed, slot
+
+
 def leg_train(mpiexec, flag, drv, root, fails):
     tot = {n: 0 for n in MAPL}
     for gr in (1, 2):
@@ -262,6 +293,7 @@ def leg_train(mpiexec, flag, drv, root, fails):
     d1, ok1, t1, l1 = run_layout(1, mpiexec, flag, drv, root, fails)
     if ok1:
         check_train(1, d1, l1, fails)
+    mixed, slots = 0, 0
     for n in (2, 4):
         dn, okn, tn, ln = run_layout(n, mpiexec, flag, drv, root, fails)
         if not (okn and ok1):
@@ -271,6 +303,9 @@ def leg_train(mpiexec, flag, drv, root, fails):
                       "S1 %d ranks" % n, fails)
         rank_compare(os.path.join(d1, "OUTPUT"), os.path.join(dn, "OUTPUT"), "popout-end.bin", fails,
                      "S2 %d ranks" % n)
+        mx, sl = exit_order(d1, dn, n, MAPL[n], "S6", fails)
+        mixed += mx
+        slots += sl
         if inj_lines(l1) != inj_lines(ln):
             fails.append("S3 %d ranks: the INJ lines differ from the one-rank run's" % n)
         books(n, l1, ln, fails)
@@ -282,6 +317,9 @@ def leg_train(mpiexec, flag, drv, root, fails):
         print("  witness %d ranks: %s; a + b %s >= %d" % (n, w[-1].strip() if w else None, ab, tot[n]))
         if ab is None or ab < tot[n]:
             fails.append("S5 %d ranks: hand-overs %s, crossings %d" % (n, ab, tot[n]))
+    if not mixed or not slots:
+        fails.append("S6: %d steps whose exit records lie in two ranks' blocks, %d one-rank rows out of ID order "
+                     "(both must be above 0)" % (mixed, slots))
 
 
 def leg_restart(mpiexec, flag, drv, root, fails):
@@ -388,6 +426,7 @@ def leg_face(mpiexec, flag, drv, root, fails):
                   "F releases", fails)
     txt = rank_compare(os.path.join(ds[1][0], "OUTPUT"), os.path.join(ds[2][0], "OUTPUT"), "popout-end.bin", fails,
                        "F")
+    exit_order(ds[1][0], ds[2][0], 2, MAPL[2], "F S6", fails)
     nrel = re.search(r"injection-A\.bin: (\d+) keys", txt)
     w = [l for l in ds[2][1].splitlines() if "block mode: parcels handed over" in l]
     ab = None

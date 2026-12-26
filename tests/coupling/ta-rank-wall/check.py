@@ -46,6 +46,11 @@ A lost parcel in a reused slot, the 2-block deck with symmetry planes at y = 0 a
       the exit file byte for byte the 1-rank file (parcel 2's exit angle and face area 0, not parcel 1's);
       non-vacuity: parcel 1's record bc 301, parcel 2's bc 0, a hand-over at the end of a step. The rows are read by
       the layout's widths (6F12.6, 2E13.6, I8, ES16.8, I5, E13.6): parcel 2's speed fills its column
+  R   a parcel read into a used slot: `run 1 1e-5 1` of parcel 2 alone at 1 rank writes p2.bin at 1e-5 s; the oracle
+      continues it alone (`run 1 1e-5 1 ... p2.bin`: one record, bc 0); `run 1 1e-5 2 ... --reread 1 p2.bin` of
+      parcel 1 alone, at 1 rank and at 2: parcel 1 leaves through the wall in step 1, p2.bin is read into its slot
+      after it, parcel 2 is lost in step 2: its record the oracle's row byte for byte (angle and face area 0);
+      non-vacuity: the first record bc 301 with a face area above 0, the second bc 0
 Usage: check.py <mpiexec> <numproc-flag> <stepdrive>"""
 import decimal
 import os
@@ -278,7 +283,7 @@ def compare(one, many, fails):
             fails.append("%s W3 leg %s: %s" % (lab, x, [l for l in txt.splitlines() if "FAIL" in l][:3]))
     # O: the merge's order: each snapshot and exit file byte for byte the 1-rank file (one rank keeps slot order = ID
     # order here); non-vacuous where a parcel of a lower ID than another of its group lies in a block of a higher rank
-    nfile, inv = 0, 0
+    nfile, nsame, inv = 0, 0, 0
     for x in ("a", "b"):
         for f in sorted(os.listdir(os.path.join(one[x], "OUTPUT"))):
             if not (f.startswith(("snapshot-", "outloc-")) and f.endswith(".bin")):
@@ -287,13 +292,15 @@ def compare(one, many, fails):
             nfile += 1
             if not os.path.isfile(fb) or open(fa, "rb").read() != open(fb, "rb").read():
                 fails.append("%s O leg %s %s: not byte for byte the 1-rank file" % (lab, x, f))
+            else:
+                nsame += 1
             if f.startswith("snapshot-"):
                 rows = ipf.read(fa)[1]
                 own = [int(min(r["X"] / (LX / many["blocks"]), many["blocks"] - 1)) for r in rows]
                 inv += sum(1 for i in range(len(rows)) for j in range(len(rows)) if rows[i]["group"] == rows[j]["group"]
                            and rows[i]["ID"] < rows[j]["ID"] and own[i] > own[j])
-    print("  %s O: %d snapshot and exit files byte for byte the 1-rank files; %d parcel pairs of one group whose "
-          "lower ID lies on a higher rank" % (lab, nfile, inv))
+    print("  %s O: %d of %d snapshot and exit files byte for byte the 1-rank files; %d parcel pairs of one group "
+          "whose lower ID lies on a higher rank" % (lab, nsame, nfile, inv))
     if not nfile or not inv:
         fails.append("%s O: %d files compared, %d inverted pairs (needs both > 0)" % (lab, nfile, inv))
     wall_block = one["blocks"]
@@ -416,6 +423,71 @@ def lost_leg(mpiexec, flag, drv, root, fails):
         fails.append("L: exit file %s, bc %r, %d hand-overs at a step's end" % ("equal" if same else "differs", bc, ev))
 
 
+def exit_lines(path, fails, label):
+    """The exit rows of a text exit file, each (line, its fields by the layout's widths, the column names)."""
+    out, cols = [], None
+    for line in open(path):
+        w = line.split()
+        if w and w[0].lower().startswith("variables"):
+            cols = [c.strip('"') for c in line.split("=", 1)[1].strip().split(",")]
+        elif cols and w and w[0][0] in "-0123456789.":
+            body = line.rstrip("\n")
+            if len(cols) != len(EXIT_W) or len(body) != sum(EXIT_W):
+                fails.append("%s: an exit row of %d characters for the layout's %d (%d columns, %d named): %s" %
+                             (label, len(body), sum(EXIT_W), len(EXIT_W), len(cols), body))
+                return None, cols
+            ends = [sum(EXIT_W[:i + 1]) for i in range(len(EXIT_W))]
+            out.append((body, [body[e - n:e].strip() for e, n in zip(ends, EXIT_W)]))
+    return out, cols
+
+
+def reread_leg(mpiexec, flag, drv, root, fails):
+    da = os.path.join(root, "R-a")
+    make(da, 2, POP_L[1:], binary=False, sym=True)
+    rc, t = block_run.launch(mpiexec, flag, 0, [drv, "run", "1", "1e-5", "1", "OUTPUT/p2.bin"], da, "run")
+    p2 = os.path.join(da, "OUTPUT", "p2.bin")
+    if rc != 0 or not os.path.isfile(p2):
+        fails.append("R a: exit %s, p2.bin %s: %s" % (rc, os.path.isfile(p2), block_run.stop_line(t)))
+        return
+    got = {}
+    for tag, n, pop, args in (("b", 1, POP_L[1:], ["run", "1", "1e-5", "1", "OUTPUT/popout-r.bin", "p2.bin"]),
+                              ("c1", 1, POP_L[:1], ["run", "1", "1e-5", "2", "OUTPUT/popout-r.bin", "--reread", "1",
+                                                    "p2.bin"]),
+                              ("c2", 2, POP_L[:1], ["run", "1", "1e-5", "2", "OUTPUT/popout-r.bin", "--reread", "1",
+                                                    "p2.bin"])):
+        dd = os.path.join(root, "R-" + tag)
+        make(dd, 2, pop, binary=False, sym=True)
+        shutil.copy(p2, os.path.join(dd, "p2.bin"))
+        pre = [drv] + (["--owner", "0,1"] if n > 1 else [])
+        rc, t = block_run.launch(mpiexec, flag, n if n > 1 else 0, pre + args, dd, "run")
+        if rc != 0 or (n > 1 and not block_run.witness(t, n)):
+            fails.append("R %s: exit %s: %s" % (tag, rc, block_run.stop_line(t)))
+            return
+        f = os.path.join(dd, "OUTPUT", "outloc-A.dat")
+        if not os.path.isfile(f):
+            fails.append("R %s: outloc-A.dat missing" % tag)
+            return
+        rows, cols = exit_lines(f, fails, "R " + tag)
+        if rows is None:
+            return
+        got[tag] = (rows, cols)
+    rb, cols = got["b"]
+    ib, ia = cols.index("bc"), 7
+    for tag in ("c1", "c2"):
+        rc_, _ = got[tag]
+        print("  R %s: %d exit records, bc %s, face area %s; the read parcel's record %s the oracle's" %
+              (tag, len(rc_), [r[1][ib] for r in rc_], [r[1][ia] for r in rc_],
+               "byte for byte" if len(rc_) == 2 and len(rb) == 1 and rc_[1][0] == rb[0][0] else "NOT"))
+        if len(rb) != 1 or len(rc_) != 2:
+            fails.append("R %s: %d records (want 2), the oracle %d (want 1)" % (tag, len(rc_), len(rb)))
+            continue
+        if rc_[1][0] != rb[0][0]:
+            fails.append("R %s: the read parcel's record %r, the oracle's %r" % (tag, rc_[1][0], rb[0][0]))
+        if int(rc_[0][1][ib]) != 301 or not float(rc_[0][1][ia]) > 0 or int(rc_[1][1][ib]) != 0:
+            fails.append("R %s: records bc %s, face area %s (want 301 with a face area, then 0)" %
+                         (tag, [r[1][ib] for r in rc_], [r[1][ia] for r in rc_]))
+
+
 def main():
     mpiexec, flag, drv = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
     root = os.path.join(HERE, "OUTPUT")
@@ -429,6 +501,7 @@ def main():
             compare(one, many, fails)
     empty_legs(mpiexec, flag, drv, root, fails)
     lost_leg(mpiexec, flag, drv, root, fails)
+    reread_leg(mpiexec, flag, drv, root, fails)
     for f in fails:
         print("[FAIL] " + f)
     if fails:
