@@ -1,0 +1,28 @@
+# ta-rank-wall
+
+The wall file and the population file's wall window of a time-accurate run in block mode, against the one-rank run
+of the same mesh; the merged snapshot of a rank with no parcel and of a run with none.
+
+Deck: `tools/make_box_case.py --blocks 2 --no-inlet --outlet-code 301 --gradient 1000` (the wall x = Lx on block 2;
+the 4-block twin `--blocks 4`, the wall on block 4), `coupling/step-wall`'s `input.ini` with Stokes drag and Stokes
+heat (binary particle files), `erosion/wall-flux`'s `phase.txt` (A 2 groups, B 1) and `properties.dat`; `pop.txt`: nine
+parcels in every block aimed at the wall. Legs at 1 thread: 2 blocks at 1 rank and at 2 (map 0,1), 4 blocks at 1 rank
+and at 4 (map 0,1,2,3): `stepdrive out 1 1e-5 100 50` (outputs after steps 50 and 100), then 100 more steps continued
+from that run's population file (outputs after steps 150 and 200). A step of 1e-5 s is below every offer of these
+parcels.
+
+| id | gate | oracle | tolerance |
+| :--- | :--- | :--- | :--- |
+| W1 | every wall cell's printed values of `wall-1` … `wall-4.tec` | the 1-rank files | equal tokens, or `2 γ(n_c − 1)/(1 − γ(n_c − 1))` relative plus half a unit of the last printed digit and the read-back; `n_c` the cell's impacts in the window; exactly 0 where the 1-rank value is 0 |
+| W2 | the closed window's raw sums in `popout-1` … `popout-4.bin` | the 1-rank files | spans bit for bit; sums within the same bound, no print rule |
+| W3 | `tools/rank_compare.py --pop` on each leg's output: live slots, exit records, snapshots (one row per parcel, keyed), no rank's shard left | the 1-rank run | exact |
+| W4 | the rank witness; non-vacuity on the 1-rank run: a nonzero wall value in two windows, an impact of a parcel started in another owner's block | | |
+| E1 | every parcel in block 1, one step of 1e-5 s, one output, binary and text: rank 1's snapshot shard holds no row | the 1-rank `snapshot-A-1`, `snapshot-B-1` | bytes; the row count of each material |
+| E2 | every parcel 0.5 mm from the wall at 100 m/s, one step of 1e-5 s: all impact, the snapshot holds no parcel | the 1-rank files | bytes; no row |
+
+The snapshot's rows are in slot order at one rank and in (group, ID) order merged; in E1 and E2 the slots are in ID
+order, so the merged file is the 1-rank file byte for byte.
+
+RED: the wall sums not reduced across ranks (`mpi_sum_wall` emptied): W1 and W2 fail in the wall's cells; the
+continued run without the non-root zeroing of the read window: the window doubles at 2 ranks (W2); the snapshot
+shards not merged: W3 and E1/E2 fail on the shard lines and the missing snapshot.

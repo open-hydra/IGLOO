@@ -6,22 +6,22 @@ Leg A, the walk across the block connection, sector planes and a wall: deck L2 o
 x = 1), Stokes drag, gas order 1, the parcels of its legs n1 (one stage) and fn2 (two stages), `run p 0.05 1`, map
 0,1. Their ends, by step-wedge-wall's closed form of those legs (block 2 both): n1 walks past x = 1, 7 sector planes
 and a mirror; fn2's stage-2 lookup lands in block 2 (a stage hand-over) and its walk passes x = 1 and 4 planes.
-  A1  each rank count's PARCEL line (the rank logs merged) against those ends: 1e-12 m, 1e-12 m/s, block 2
-  A2  rank_compare.py --pop, 2 ranks against one: exact; A3 the hand-over count: n1 events >= 1, fn2 stages >= 1
+  W1  each rank count's PARCEL line (the rank logs merged) against those ends: 1e-12 m, 1e-12 m/s, block 2
+  W2  rank_compare.py --pop, 2 ranks against one: exact; W3 the hand-over count: n1 events >= 1, fn2 stages >= 1
 Leg B, a release on a wedge inlet in a block rank 0 does not own, swirl on: deck W2 (make_wedge_case.py --nx 4 --nr 8
 --lx 0.04 --omega 5 --blocks 2), block 1's face-1 cells 402 (gp 0.5 kg/s/m^2, |v| 1 m/s along x, radius 5.945e-5 m,
 Dirac), Stokes drag (density 1800, tau 0.0785 s), NoHeat, gas order 1, parcels-per-cell 3, `run 3 1e-4 500`, maps
 one rank and 1,0. The axial slip is 0 (gas and parcels at 1 m/s along x), so inj_tools.release_train is the train:
 152 releases (19 per site from step 26 every 25, IDs by the cell rule), 32 exits; the site rates gp A_j,
 A_j = (r_(j+1)^2 - r_j^2) sin(delta/2) cos(delta/2).
-  B1  (each layout) the release record against the train: count, clock (1e-12), ID, M (1e-12); the exit record's IDs;
+  J1  (each layout) the release record against the train: count, clock (1e-12), ID, M (1e-12); the exit record's IDs;
       every INJ line: released + pending = the summed rates x t (1e-12)
-  B2  2 ranks against one: injection-A.bin byte for byte, rank_compare.py --pop exact (outloc-A.bin, popout-end.bin),
+  J2  2 ranks against one: injection-A.bin byte for byte, rank_compare.py --pop exact (outloc-A.bin, popout-end.bin),
       the INJ lines equal as text
-  B3  the books: each STEP line within 2 g(n_p - 1) A / (1 - g(n_p - 1)) (A of BOOKABS), the ANG line's parcel
+  J3  the books: each STEP line within 2 g(n_p - 1) A / (1 - g(n_p - 1)) (A of BOOKABS), the ANG line's parcel
       column within 2 g(2 n_p) A_ang / (1 - g(2 n_p)) (A_ang the last BOOKABS column), its gas column by
       tools/deposit_check.py --ang (rmax 0.99 m)
-  B4  the hand-over count a + b >= 96, the parcels of the train that pass x = 0.02 by step 500
+  J4  the hand-over count a + b >= 96, the parcels of the train that pass x = 0.02 by step 500
 Usage: check.py <mpiexec> <numproc-flag> <stepdrive>"""
 import math
 import os
@@ -110,7 +110,7 @@ def leg_a(mpiexec, flag, drv, root, fails):
                 [os.path.join(dd, "OUTPUT", "step-log.rank%d.txt" % r) for r in range(n)]
             par = [q for lg in logs for q in st.parse_log(open(lg).read().splitlines())["PARCEL"]]
             if len(par) != 1:
-                fails.append("A1 %s %d ranks: %d PARCEL lines, expected 1" % (name, n, len(par)))
+                fails.append("W1 %s %d ranks: %d PARCEL lines, expected 1" % (name, n, len(par)))
                 continue
             q = par[0]
             dx = max(abs(a - b) for a, b in zip(q["x"], xe))
@@ -118,16 +118,16 @@ def leg_a(mpiexec, flag, drv, root, fails):
             print("  A %s %d ranks: block %d, |x - x_e| %.1e m, |v - v_e| %.1e m/s, handed %s" %
                   (name, n, q["block"], dx, dv, handed(text)))
             if dx > 1e-12 or dv > 1e-12 or q["block"] != 2:
-                fails.append("A1 %s %d ranks: block %d, x %r, v %r (expected block 2, %r, %r)" %
+                fails.append("W1 %s %d ranks: block %d, x %r, v %r (expected block 2, %r, %r)" %
                              (name, n, q["block"], q["x"], q["v"], xe, ve))
             if n == 2:
                 h = handed(text)
                 if h is None or (h[0] if kind == "stages" else h[1]) < 1:
-                    fails.append("A3 %s: hand-overs %s, expected %s >= 1" % (name, h, kind))
+                    fails.append("W3 %s: hand-overs %s, expected %s >= 1" % (name, h, kind))
             dirs[n] = dd
         if len(dirs) == 2:
             rank_compare(os.path.join(dirs[1], "OUTPUT"), os.path.join(dirs[2], "OUTPUT"), "popout-end.bin",
-                         "A2 " + name, fails)
+                         "W2 " + name, fails)
 
 
 def books(la, lb, fails):
@@ -136,7 +136,7 @@ def books(la, lb, fails):
     aa = {int(l.split()[1]): float(l.split()[2]) for l in la if l.startswith("ANG ")}
     ab = {int(l.split()[1]): float(l.split()[2]) for l in lb if l.startswith("ANG ")}
     if len(sa) != NSTEP or len(sb) != NSTEP or len(ka) != NSTEP + 1 or sorted(aa) != sorted(ab) or not aa:
-        fails.append("B3: %d and %d STEP lines, %d BOOKABS lines, ANG steps %d / %d" % (len(sa), len(sb), len(ka),
+        fails.append("J3: %d and %d STEP lines, %d BOOKABS lines, ANG steps %d / %d" % (len(sa), len(sb), len(ka),
                                                                                        len(aa), len(ab)))
         return
     wb, wa = 0.0, 0.0
@@ -147,16 +147,16 @@ def books(la, lb, fails):
             bound = 2 * g(npl - 1) * A[c] / (1 - g(npl - 1))
             d = abs(float(sa[s][4 + c]) - float(sb[s][4 + c]))
             if d > bound:
-                fails.append("B3 step %d book %d: %.3e > %.3e" % (s + 1, c, d, bound))
+                fails.append("J3 step %d book %d: %.3e > %.3e" % (s + 1, c, d, bound))
                 return
             wb = max(wb, d / bound if bound else 0.0)
         bound = 2 * g(2 * npl) * A[5] / (1 - g(2 * npl))
         d = abs(aa[s + 1] - ab[s + 1])
         if d > bound:
-            fails.append("B3 step %d ANG parcel column: %.3e > %.3e" % (s + 1, d, bound))
+            fails.append("J3 step %d ANG parcel column: %.3e > %.3e" % (s + 1, d, bound))
             return
         wa = max(wa, d / bound if bound else 0.0)
-    print("  B3 books: worst |S_n - S_1| / bound %.3f; ANG parcel column %.3f" % (wb, wa))
+    print("  J3 books: worst |S_n - S_1| / bound %.3f; ANG parcel column %.3f" % (wb, wa))
 
 
 def leg_b(mpiexec, flag, drv, root, fails):
@@ -195,32 +195,32 @@ def leg_b(mpiexec, flag, drv, root, fails):
         inj = {int(w.split()[1]): [float(x) for x in w.split()[2:]] for w in log if w.startswith("INJ ")}
         badi = [k for k in range(1, NSTEP + 1) if it.rel(inj.get(k, [math.nan] * 6)[0] + inj.get(k, [math.nan] * 6)[5],
                                                          rate * DT * k) > 1e-12 or k not in inj]
-        print("  B1 %d ranks: %d releases (%d off), %d exits, INJ lines off %d; handed %s" %
+        print("  J1 %d ranks: %d releases (%d off), %d exits, INJ lines off %d; handed %s" %
               (n, len(got), len(bad), len(ext), len(badi), handed(text)))
         if len(got) != len(want) or bad or ext != sorted(w["ID"] for w in wext) or badi:
-            fails.append("B1 %d ranks: %d releases (%d off, first %s), exits %d (expected %d), INJ steps off %s" %
+            fails.append("J1 %d ranks: %d releases (%d off, first %s), exits %d (expected %d), INJ steps off %s" %
                          (n, len(got), len(bad), bad[:1], len(ext), len(wext), badi[:3]))
         res[n] = (dd, log, text)
     if len(res) != 2:
         return
     (d1, l1, t1), (d2, l2, t2) = res[1], res[2]
-    it.same_bytes(os.path.join(d1, "OUTPUT", "injection-A.bin"), os.path.join(d2, "OUTPUT", "injection-A.bin"), "B2",
+    it.same_bytes(os.path.join(d1, "OUTPUT", "injection-A.bin"), os.path.join(d2, "OUTPUT", "injection-A.bin"), "J2",
                   fails)
-    rank_compare(os.path.join(d1, "OUTPUT"), os.path.join(d2, "OUTPUT"), "popout-end.bin", "B2", fails)
+    rank_compare(os.path.join(d1, "OUTPUT"), os.path.join(d2, "OUTPUT"), "popout-end.bin", "J2", fails)
     if [l for l in l1 if l.startswith("INJ ")] != [l for l in l2 if l.startswith("INJ ")]:
-        fails.append("B2: the INJ lines differ from the one-rank run's")
+        fails.append("J2: the INJ lines differ from the one-rank run's")
     books(l1, l2, fails)
     p = subprocess.run([sys.executable, "-B", os.path.join(TOOLS, "deposit_check.py"),
                         os.path.join(d1, "OUTPUT", "deposits.txt"), os.path.join(d2, "OUTPUT", "deposits.txt"),
                         "--ang", os.path.join(d1, "OUTPUT", "step-log.txt"), os.path.join(d2, "OUTPUT", "step-log.txt"),
                         "--rmax", repr(wt.R1), "--dt", repr(DT)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     out = p.stdout.decode().strip().splitlines()
-    print("  B3 deposit_check --ang: %s" % (out or [""])[-1][:200])
+    print("  J3 deposit_check --ang: %s" % (out or [""])[-1][:200])
     if p.returncode != 0:
-        fails.append("B3 deposit_check --ang: %s" % [l for l in out if "FAIL" in l][:3])
+        fails.append("J3 deposit_check --ang: %s" % [l for l in out if "FAIL" in l][:3])
     h = handed(t2)
     if h is None or h[0] + h[1] < 96:
-        fails.append("B4: hand-overs %s, expected stages + events >= 96" % (h,))
+        fails.append("J4: hand-overs %s, expected stages + events >= 96" % (h,))
 
 
 def main():
