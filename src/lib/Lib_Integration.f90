@@ -352,6 +352,19 @@ contains
     endif
     !> Block index and cell-entry state for every entry (children enter with time /= 0).
     b = part%i(1)
+    !> block mode: a newborn in another rank's block goes there as it is (that rank writes its first row)
+    if (part%newborn .and. .not. owns_block(b)) then
+      part%handTo = b
+      if (present(cont)) cont = integrateCont()
+      call emitParcel()
+      return
+    endif
+    !> block mode: no parcel starts in a block whose gas another rank holds
+    if (.not. owns_block(b)) then
+      call region_fail('IGLOO: block mode: a parcel would start in a block of another rank')
+      call emitParcel()
+      return
+    endif
     !> a continued parcel: the rest of handleGeoEvent's new-block branch, which the stopping rank left (gas order 2)
     if (contIn .and. ord2) then
       part%gasExitFace = 0
