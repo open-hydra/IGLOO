@@ -1172,9 +1172,11 @@ contains
     !> A consuming group's burnout slot: its burnout mass [kg] (mass-tol = burnout), 0 otherwise
     real(R8) :: mbGrp
     logical  :: consumeGrp
-    !> block mode, steady: each slot's continuation (an arrival's in pass 1); the births' IDs less birthBase and their
-    !  count over the ranks; the group's first arrival slot; the scatter pre-pass's terms
-    type(integrateCont), allocatable :: contArr(:)
+    !> block mode, steady: each slot's continuation (an arrival's in pass 1; none at one rank, contP then null: absent);
+    !  the births' IDs less birthBase and their count over the ranks; the group's first arrival slot; the scatter
+    !  pre-pass's terms
+    type(integrateCont), allocatable, target :: contArr(:)
+    type(integrateCont), pointer :: contP
     integer(I8), allocatable :: bgid(:)
     integer :: arrFirst, nBirthAll, nVisit, kT, kB0
     real(R8), allocatable :: tN(:), tV(:)
@@ -1590,20 +1592,21 @@ contains
             enddo
             !> the continuations: an arrival's own in pass 1, none otherwise
             if (allocated(contArr)) deallocate(contArr)
-            allocate(contArr(start:nEnd))
+            if (block_mode()) allocate(contArr(start:nEnd))
             if (loopCounter == 1 .and. block_mode()) call self%arrivalConts(m, g, start, arrFirst, contArr)
             call ps_begin(start, nEnd, skipIp, g)
 
             call tm_phase(TM_LOOP)
-            !$OMP PARALLEL DO SCHEDULE(DYNAMIC)
+            !$OMP PARALLEL DO SCHEDULE(DYNAMIC) PRIVATE(contP)
             do ip = start, nEnd
               if (skipIp(ip)) cycle
               call tm_parcel_begin()
+              contP => null(); if (allocated(contArr)) contP => contArr(ip)
               call integrate(gr%particle(ip),self%geoblock,self%gasblock,self%source,self%euler(:,gr%famID), &
                              mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab,    &
                              mat%LvTab,mat%cpvTab, slot=ip, shed=gr%shed(ip), &
                              noShed=(childGen(gr%nInjected, gr%particle(ip)%ID) >= genCap), wallblock=self%wall, &
-                             klTab=mat%klTab, epsTab=mat%epsTab, cuts=self%ovl%cuts, cont=contArr(ip))
+                             klTab=mat%klTab, epsTab=mat%epsTab, cuts=self%ovl%cuts, cont=contP)
               call tm_parcel_end()
             enddo
             !$OMP END PARALLEL DO
@@ -1769,25 +1772,26 @@ contains
             endif
           enddo
           if (allocated(contArr)) deallocate(contArr)
-          allocate(contArr(1:max(1, gr%nparticles)))
+          if (block_mode()) allocate(contArr(1:max(1, gr%nparticles)))
           if (block_mode()) call self%arrivalConts(m, g, 1, arrFirst, contArr)
           call ps_begin(1, gr%nparticles, skipIp, g)
 
           call tm_phase(TM_LOOP)
-          !$OMP PARALLEL DO SCHEDULE(DYNAMIC)
+          !$OMP PARALLEL DO SCHEDULE(DYNAMIC) PRIVATE(contP)
           do ip = 1,gr%nparticles
             if (skipIp(ip)) cycle
             call tm_parcel_begin()
+            contP => null(); if (allocated(contArr)) contP => contArr(ip)
             if (gr%resOn) then
               call integrate(gr%particle(ip),self%geoblock,self%gasblock,self%source,self%euler(:,gr%famID), &
                               mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab, &
                               mat%LvTab,mat%cpvTab, slot=ip, resid=gr%resid(ip), wallblock=self%wall, klTab=mat%klTab, &
-                              epsTab=mat%epsTab, cuts=self%ovl%cuts, cont=contArr(ip))
+                              epsTab=mat%epsTab, cuts=self%ovl%cuts, cont=contP)
             else
               call integrate(gr%particle(ip),self%geoblock,self%gasblock,self%source,self%euler(:,gr%famID), &
                               mat%hTab,mat%cpTab,mat%rhoTab,mat%mupTab,mat%sigTab,mat%psatTab, &
                               mat%LvTab,mat%cpvTab, slot=ip, wallblock=self%wall, klTab=mat%klTab, epsTab=mat%epsTab, &
-                              cuts=self%ovl%cuts, cont=contArr(ip))
+                              cuts=self%ovl%cuts, cont=contP)
             endif
             call tm_parcel_end()
           enddo
