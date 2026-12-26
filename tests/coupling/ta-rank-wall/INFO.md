@@ -17,6 +17,7 @@ parcels.
 | W1 | every wall cell's printed values of `wall-1` … `wall-4.tec` | the 1-rank files | equal tokens, or `2 γ(n_c − 1)/(1 − γ(n_c − 1))` relative plus half a unit of the last printed digit and the read-back; `n_c` the cell's impacts in the window; exactly 0 where the 1-rank value is 0 |
 | W2 | the closed window's raw sums in `popout-1` … `popout-4.bin` | the 1-rank files | spans bit for bit; sums within the same bound, no print rule |
 | W3 | `tools/rank_compare.py --pop` on each leg's output: live slots, exit records, snapshots (one row per parcel, keyed), no rank's shard left | the 1-rank run | exact |
+| O | each snapshot and exit file of both legs, byte for byte; non-vacuity: a snapshot pair of one group whose lower ID lies on a higher rank | the 1-rank files (slot order, ID order here) | equal bytes |
 | W4 | the rank witness; non-vacuity on the 1-rank run: a nonzero wall value in two windows, an impact of a parcel started in another owner's block, an impact in the second window before the restart (the open window the file carries) | | |
 | E1 | every parcel in block 1, one step of 1e-5 s, one output, binary and text: rank 1's snapshot shard holds no row | the 1-rank `snapshot-A-1`, `snapshot-B-1` | bytes; the row count of each material |
 | E2 | every parcel 0.5 mm from the wall at 100 m/s, one step of 1e-5 s: all impact, the snapshot holds no parcel | the 1-rank files | bytes; no row |

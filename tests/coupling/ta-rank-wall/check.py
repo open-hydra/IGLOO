@@ -21,6 +21,9 @@ Comparisons, each n-rank leg against the 1-rank leg:
   W2  the closed window of popout-1..4.bin (its raw sums): span and last span bit for bit, each sum within the same
       bound relative (no print rule), exactly 0 where the 1-rank sum is 0
   W3  tools/rank_compare.py --pop on each leg's OUTPUT (popout files' live slots, exit records): exact
+  O   each snapshot and exit file of both legs byte for byte the 1-rank file (the merge's (group, ID) order; one
+      rank writes slot order, ID order here); non-vacuity, asserted: a pair of parcels of one group in a snapshot
+      whose lower ID lies in a block of a higher rank (a merge that kept the shards' order would invert it)
   W4  the rank witness of each n-rank run; non-vacuity, asserted on each 1-rank run: a nonzero wall value in at least
       two windows, an impact of a parcel that started in a block of another owner than the wall's block, and an
       impact in the second window before the restart (the window the file carries, which every rank reads)
@@ -248,6 +251,26 @@ def compare(one, many, fails):
                 print("  %s leg %s rank_compare: %s" % (lab, x, l[:240]))
         if p.returncode != 0 or "[PASS] popout-%s.bin" % ("half" if x == "a" else "end") not in txt:
             fails.append("%s W3 leg %s: %s" % (lab, x, [l for l in txt.splitlines() if "FAIL" in l][:3]))
+    # O: the merge's order: each snapshot and exit file byte for byte the 1-rank file (one rank keeps slot order = ID
+    # order here); non-vacuous where a parcel of a lower ID than another of its group lies in a block of a higher rank
+    nfile, inv = 0, 0
+    for x in ("a", "b"):
+        for f in sorted(os.listdir(os.path.join(one[x], "OUTPUT"))):
+            if not (f.startswith(("snapshot-", "outloc-")) and f.endswith(".bin")):
+                continue
+            fa, fb = os.path.join(one[x], "OUTPUT", f), os.path.join(many[x], "OUTPUT", f)
+            nfile += 1
+            if not os.path.isfile(fb) or open(fa, "rb").read() != open(fb, "rb").read():
+                fails.append("%s O leg %s %s: not byte for byte the 1-rank file" % (lab, x, f))
+            if f.startswith("snapshot-"):
+                rows = ipf.read(fa)[1]
+                own = [int(min(r["X"] / (LX / many["blocks"]), many["blocks"] - 1)) for r in rows]
+                inv += sum(1 for i in range(len(rows)) for j in range(len(rows)) if rows[i]["group"] == rows[j]["group"]
+                           and rows[i]["ID"] < rows[j]["ID"] and own[i] > own[j])
+    print("  %s O: %d snapshot and exit files byte for byte the 1-rank files; %d parcel pairs of one group whose "
+          "lower ID lies on a higher rank" % (lab, nfile, inv))
+    if not nfile or not inv:
+        fails.append("%s O: %d files compared, %d inverted pairs (needs both > 0)" % (lab, nfile, inv))
     wall_block = one["blocks"]
     starters = {}
     for r in POP:
