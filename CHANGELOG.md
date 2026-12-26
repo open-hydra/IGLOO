@@ -41,6 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- At gas order 2 a block one cell thick along x or y read, in the fill of its ghost ring, ghost values the fill had
+  not written (the second cell from a face lay across the block, and the edge ghosts of a block one cell thick along
+  y read the ghost across it): its results depended on what that memory held. The ring now takes the block's one
+  cell (2 c - c = c); blocks of two cells or more read what they read before.
 - `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so
   no parcel was ever born. The call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no
   birth`).
