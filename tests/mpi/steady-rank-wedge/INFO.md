@@ -10,8 +10,12 @@ from x = 0.105 m, a solid-body swirl); `blocksweep --gas INPUT/solfile.tec --dep
 | id | gate | oracle | tolerance |
 | :--- | :--- | :--- | :--- |
 | conv, K, witness | as `steady-rank-101` (`tests/mpi/steady-rank-101/INFO.md`): from sweep K + 1 on every particle file and the source field the 1-rank sweep's; sweeps up to K by the hand-over rule; the hand-over line | the 1-rank sweep | as there |
+| B | the legs in text and with `particle-format = binary` | the 1-rank file | byte for byte, sweep 2 |
 | F | every leg's sweep-2 trajectories: a parcel with a row beyond x = 0.8 m and, after it, a row pair whose azimuth changes by more than half the wedge's angle | — | present |
 
-Measured: K = 1 (3 paths), 6 hand-overs; F: 3 of 3 parcels fold a sector after the face at 1 and 2 ranks.
+Measured: K = 1 (3 paths), 6 hand-overs; F: 3 of 3 parcels fold a sector after the face at 1 and 2 ranks; B: 4 binary
+particle files, 0 differ.
 
-RED: the receiver not resuming the tail: sweep 2's trajectories differ.
+RED: the receiver not resuming the tail: sweep 2's trajectories differ; the continued parcel's velocity one unit in the
+last place off at the restore: B, 3 of 4 binary particle files differ, the source cells too. The gas sample not
+restored and the scatter accumulator one unit off both pass: nothing on this deck reads either after the face.

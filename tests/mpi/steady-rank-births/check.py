@@ -13,7 +13,7 @@ N  at 1 rank (no block mode) the birth of pass p in block b has ID (p - 1) nb + 
    pass-major), on both decks.
 W  the 2- and 4-rank legs print ` [IGLOO] block mode: births drained per pass (B): 0 <nb> <nb>`; no 1-rank leg prints it.
 O  births of block 1 only (`--births-only 1`) at 2 ranks against 1 rank: sweep 2 the 1-rank sweep (a rank without
-   births joins the IDs' collective).
+   births joins the IDs' collective); the 2-rank leg has 60 s (a rank that skips the collective waits for ever).
 Ra the twin at 2 ranks, map 0,1,0,1, without the second birth_pass: rank 0's birth of block 1 in pass 2 refused,
    'births of block 1 after block 3 in one pass'.
 Rb the same at 4 ranks (one block per rank): not refused, and the births' IDs differ from the 1-rank IDs.
@@ -79,8 +79,10 @@ def extra(c, legs, fails, argv):
             fails.append("W %s: %r, expected %r" % (tag, w[-1] if w else None, want))
     root = os.path.join(sr.TESTS, "mpi", "steady-rank-births", "OUTPUT", "refuse")
     o1 = sr.leg(c, mpiexec, flag, drv, "O-n1", 2, 1, None, root, extra=("--births-only", "1"))
-    o2 = sr.leg(c, mpiexec, flag, drv, "O-n2", 2, 2, "0,1", root, extra=("--births-only", "1"))
-    if o1["rc"] != 0 or o2["rc"] != 0:
+    o2 = sr.leg(c, mpiexec, flag, drv, "O-n2", 2, 2, "0,1", root, extra=("--births-only", "1"), timeout=60)
+    if o2["rc"] is None:
+        fails.append("O: no end in 60 s: a rank skipped the births' collective")
+    elif o1["rc"] != 0 or o2["rc"] != 0:
         fails.append("O: exit %s / %s: %s" % (o1["rc"], o2["rc"], block_run.stop_line(o2["text"])))
     else:
         bad, _, sa = sr.differing(o1, o2, 2)

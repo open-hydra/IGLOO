@@ -62,6 +62,7 @@ def main():
             print("  F %s: %d of %d parcels fold a sector after the face" % (lg["tag"], n, tot))
             if not n:
                 fails.append("F %s: no parcel folds a sector after the face" % lg["tag"])
+        sr.pair_legs(c, [mpiexec, flag, drv], fails, "B")
     for f in fails:
         print("[FAIL] " + f)
     if fails:

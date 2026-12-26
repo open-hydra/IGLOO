@@ -29,16 +29,23 @@ the twin.
 | K | each sweep s ≤ K, per parcel of h hand-overs: its trajectory; its exit and snapshot rows | the 1-rank path if h < s, else its rows before the one that opens segment s; the 1-rank rows when h < s, none else | exact |
 | K | sweep K | the 1-rank sweep | at least one file differs |
 | G | the twin at 4 ranks, the gas U × 1.02 and × 1.01 on sweeps 1 and 2 (`--gas-ramp 2 0.01`), the file's gas after, 7 sweeps | the 1-rank sweeps on the file's gas | sweeps 6 = M + K + 1 and 7 by the conv rules; sweep 5 differs |
-| witness | the last hand-over line: `h = c`, no stage or event count, `c ≥ S`, `S > 0` | the segments of the trajectory zones | exact |
+| witness | the last hand-over line: `h = c`, no stage or event count, `c ≥ S`, `S > 0`; c the paths' count: over the sweeps s and the parcels p, max(0, min(h_p, s) − j_p) (h_p the parcel's hand-overs, j_p its parent's before its birth: each sweep moves every unfinished path one face) | the segments of the trajectory zones; the 1-rank paths | exact |
+| shared | every n-rank leg: root's line `[IGLOO] block mode: particle-file items sharing a parcel key: n`, one per sweep | — | n = 0 from sweep K + 1 |
+| D | (gas order 1) rows by distance (`print-ds = 0.002` in place of `print-dcell`; the cadence the continuation's last-row position, time and state carry): the 2-block legs in text and with `particle-format = binary`, sweeps 2-5; the hand-over rule not applied (it needs a row per cell crossing) | the 1-rank sweep | as conv; binary byte for byte |
 | P (`-ord2`) | 2 ranks without the partner layers (`--no-partner`) | — | the solve stops: `was never handed (set_partner_face)` |
+
+The continuation also carries the reflection counters (nRefl, nReflTot, nReflW and their checkpoint) and the stall
+counter (nStall and the last position): no deck makes them non-zero across a rank face, they are not gated.
 
 Measured: every leg's six particle files from sweep K + 1 on equal the 1-rank sweep's, every source cell printed
 alike; sweep K differs in 5 of the 6 files (the 4-rank leg: sweeps 1-3); the 2-rank witness hands 125 parcels over the
-5 sweeps (S = 100), the 4-rank 300 (S = 225).
+5 sweeps (S = 100), the 4-rank 300 (S = 225), the paths' counts; 0 shared keys in every sweep; D: 6 binary particle
+files per sweep, 0 differ (sweeps 2-5).
 
 RED (each a build of its own): the scatter phase not restored on the receiver: the scatter file differs; the receiver
-starting a new iteration instead of the rest of the stopped one, or the stop placed after the iteration's tail (the
-tail run on the stopping rank): the trajectories differ; the segment not advanced: the merge stops (`one parcel's
-block in two shards`). The gas sample of the last right-hand side not restored passes here: no row of this deck reads
-it (`steady-rank-khrt-ord2` does). On the library before the steady sweep in block mode: every multi-rank leg stops
-(`solve is not available yet`).
+starting a new iteration instead of the rest of the stopped one, or the stop placed after the iteration's tail (the tail
+run on the stopping rank): the trajectories differ; the segment not advanced: the trajectories differ in sweeps 2-5, 50
+items share a key in each of sweeps 2-5, S = 0; rows by distance with the last-row position not restored: D, the
+trajectories differ in text and binary in sweeps 2-5. The gas sample of the last right-hand side not restored passes
+here: no row of this deck reads it (`steady-rank-db-ord2`'s binary leg sees it). On the library before the steady sweep
+in block mode: every multi-rank leg stops (`solve is not available yet`).

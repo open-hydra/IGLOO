@@ -15,6 +15,7 @@ K = 3 on the twin. `-ord2`: gas order 2.
 | conv, K, witness | as `steady-rank-101` (`tests/mpi/steady-rank-101/INFO.md`): from sweep K + 1 on every particle file and the source field the 1-rank sweep's; sweeps up to K by the hand-over rule; the hand-over line | the 1-rank sweep | as there |
 | T | every leg's last injection file holds each database parcel's row once | IDs 1-4 | exact |
 | Q | the scatter quantum line of every sweep (`tools/steady_rank.py`) | the 1-rank line | as text |
+| S | (gas order 1) the 2-block deck at 2 ranks on `--gas-ramp 2 -0.2` (U × 0.6 and × 0.8 in sweeps 1 and 2; the two gas-velocity streams set the mean injection speed: the scatter quantum falls from sweep to sweep), `fsample-traj = 5000`, 3 sweeps: each parcel's scatter rows before x = 0.075 m, sweeps 1-3 | the 1-rank run on the same ramp | row for row; the quantum differs between sweeps 1-3 |
 | B | `-ord2`: the legs again with `particle-format = binary` (every column real64); from sweep K + 1 on every binary particle file | the 1-rank file | byte for byte |
 
 The scatter quantum sums each stream's rate and averages its injection speed over the streams, each term taken on
@@ -32,4 +33,6 @@ IDs 1-4 on every leg; the scatter quantum 1.161E+04 on every leg. B (`-ord2`): 6
 RED: the time-0 hand-over removed: K sweep 1, exit rows of 2 parcels where the rule gives 0; the scatter terms taken
 on every rank: Q, the quantum 2.129E+04 at 2 ranks (3.650E+04 at 4) against 1.161E+04; the hand-over's gas sample
 not restored (the receiver's own sample at the crossing): B, the binary trajectory file differs at 2 ranks (sweeps
-2-4) and 4 ranks (sweep 4), every text file the 1-rank one.
+2-4) and 4 ranks (sweep 4), every text file the 1-rank one; the continued parcel's scatter accumulator not rescaled
+to its sweep's quantum (also the library before the rescaling): S, sweep 2 the rows before the face of 1 parcel differ
+(1 row more at 2 ranks), sweep 3 of 2 parcels (2 rows).

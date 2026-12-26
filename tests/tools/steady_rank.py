@@ -65,13 +65,15 @@ class Case:
 
     def __init__(self, name, template, blocks, owner, order, sweeps, K, K4, gen=(), replace=(), add="",
                  copy=("phase.txt", "properties.dat"), drv_args=(), mollify=False, need_segments=True, folder=None,
-                 k_rule=True, pin_block=1, lx=0.15, bounds=None, born=(), make=None):
+                 k_rule=True, pin_block=1, lx=0.15, bounds=None, born=(), make=None, parents=None):
         self.name, self.template, self.blocks, self.owner, self.order = name, template, blocks, owner, order
         self.folder = folder or name
         self.k_rule, self.pin_block, self.lx = k_rule, pin_block, lx
         # bounds: the blocks' x boundaries, or {blocks: boundaries} (default equal slabs of lx); born: materials whose
         # parcels start on the owner of their first row (births); make: make(dd, blocks) in place of the generator
         self.bounds, self.born, self.make = bounds, tuple(born), make
+        # parents: {material: its parents' material} (a burnout residue's), default each material its own
+        self.parents = dict(parents or {})
         # gen: the generator's arguments, or {blocks: arguments}
         self.sweeps, self.K, self.K4, self.replace, self.add = sweeps, K, K4, replace, add
         self.gen = {b: list(v) for b, v in gen.items()} if isinstance(gen, dict) else list(gen)
@@ -102,12 +104,12 @@ def make_deck(dd, case, blocks):
     open(os.path.join(dd, "input.ini"), "w").write(ini_text(case))
 
 
-def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root, extra=(), threads=1):
+def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root, extra=(), threads=1, timeout=TIMEOUT):
     dd = os.path.join(root, tag)
     make_deck(dd, case, blocks)
     args = [drv] + (["--owner", owner] if owner else []) + ["--gas", "INPUT/solfile.tec", "--deposits"] + \
         case.drv_args + list(extra) + ["--sweeps", str(case.sweeps)]
-    rc, text = block_run.launch(mpiexec, flag, nranks if owner else 0, args, dd, "run", timeout=TIMEOUT,
+    rc, text = block_run.launch(mpiexec, flag, nranks if owner else 0, args, dd, "run", timeout=timeout,
                                 threads=threads)
     return dict(dir=dd, rc=rc, text=text, nranks=nranks if owner else 1, blocks=blocks, tag=tag, owner=owner)
 
@@ -286,13 +288,14 @@ def handovers(case, a, blocks, owner):
     parcel's hand-overs (those of its parent before its birth included), at[q] the index of the row that opens its
     (j + q + 1)-th segment, j the parent's. A row is the owner's of the block its path runs through after it (the rows
     lie on faces; the last row: before it; a box's blocks are equal slabs along x; a 201 wrap's face row: the block
-    before the wrap, and its re-entry row too under the parcel rule, which writes both before the stop; with
-    `print-dcell` the re-entry cell's row is written after it). An injected parcel starts on its pin block's owner
+    before the wrap, the re-entry cell's row written after it). An injected parcel starts on its pin block's owner
     (a first row in another owner's block: the time-0 hand-over), a child on its parent's owner.
-    Domain: rows per cell crossing (`print-dcell`), each path crossing each rank face at most once (a 201 wrap along x
-    apart), no first row on a rank face. Outside it the count is wrong (a row before a face written by distance is
-    given to the block after it; a dip back across a face gives two rows on the face; a point on a face is the lower
-    block's in the code), so the tool refuses those inputs (SystemExit)."""
+    Domain: rows per cell crossing (`print-dcell`), every rank face crossed along +x only (a 201 wrap's jump along x
+    apart), no first or last row on a rank face (within 1e-5 of the box length: a printed row is rounded). Outside it
+    the count is wrong (a row before a face written by distance is given to the block after it; a dip back across a
+    face gives two rows on the face; a point on a face is the lower block's in the code; a path whose last row lies
+    on a face, a burnout past it writing none, goes on in a block no row shows), so the tool refuses those inputs
+    (SystemExit)."""
     own = [int(x) for x in owner.split(",")]
     dcell = any(re.match(r"\s*print-dcell\s*=", ln) for ln in open(os.path.join(a["dir"], "input.ini")))
     if not dcell:
@@ -307,13 +310,11 @@ def handovers(case, a, blocks, owner):
         if len(xs) == 1:
             return [owner_at(xs[0])]
         mid = [0.5 * (u + v) for u, v in zip(xs, xs[1:])]
-        # a 201 wrap along x (the rows jump by more than half the box): the face row is the block's before the wrap;
-        # the re-entry row too under the parcel rule, by its midpoint with print-dcell
+        # a 201 wrap along x (the rows jump by more than half the box): the face row is the block's before the wrap,
+        # the re-entry row by its midpoint
         for i in range(len(mid)):
             if abs(xs[i + 1] - xs[i]) > 0.5 * case.lx:
                 mid[i] = mid[i - 1] if i > 0 else xs[i]
-                if not dcell and i + 1 < len(mid):
-                    mid[i + 1] = mid[i]
         return [owner_at(m) for m in mid + mid[-1:]]
     tag = sweep_tag(case.sweeps)
     paths = {}
@@ -334,18 +335,26 @@ def handovers(case, a, blocks, owner):
             return memo[pk]
         mat, key = pk
         xs = paths[pk]
+        tol = 1.e-5 * case.lx
         for v in bnd:
-            if xs[0] == v:
+            if abs(xs[0] - v) <= tol:
                 raise SystemExit("[FAIL] %s: parcel %r starts on the rank face x = %r" % (case.name, key[:3], v))
-            n = sum(1 for u, w in zip(xs, xs[1:]) if abs(w - u) <= 0.5 * case.lx and (u >= v) != (w >= v))
-            if n > 1:
-                raise SystemExit("[FAIL] %s: parcel %r crosses the rank face x = %r %d times" %
+            if len(xs) > 1 and abs(xs[-1] - v) <= tol:
+                raise SystemExit("[FAIL] %s: parcel %r ends on the rank face x = %r" % (case.name, key[:3], v))
+            n = sum(1 for u, w in zip(xs, xs[1:]) if abs(w - u) <= 0.5 * case.lx and u >= v > w)
+            if n:
+                raise SystemExit("[FAIL] %s: parcel %r crosses the rank face x = %r back (%d times)" %
                                  (case.name, key[:3], v, n))
         ow = owners(xs)
         if key[3] == 0:
             prev, j = (ow[0] if mat in case.born else own[case.pin_block - 1]), 0
         else:
-            par = byid.get((mat, key[1], key[3]))
+            pm = case.parents.get(mat, mat)
+            if pm == mat:
+                par = byid.get((mat, key[1], key[3]))
+            else:
+                cand = [p for (m_, _, i_), p in byid.items() if m_ == pm and i_ == key[3]]
+                par = cand[0] if len(cand) == 1 else None
             if par is None:
                 raise SystemExit("[FAIL] %s: child %r has no parent path in the 1-rank file" % (case.name, key))
             pj, pat, pow_ = walk(par)
@@ -526,6 +535,94 @@ def binary_legs(case, argv, fails):
                 fails.append("B %d ranks sweep %d: %d binary files, %r differ" % (n, s, nbin, bad[:4]))
 
 
+def scatter_rows(path, xf):
+    """{ID: [row text, ...]} of a text scatter file's rows with x < xf, in file order."""
+    out, cols = {}, []
+    for line in open(path):
+        st = line.strip()
+        if st.lower().startswith("variables"):
+            cols = re.findall(r'"([^"]*)"', st)
+            continue
+        if not st or not (st[0].isdigit() or st[0] in "-+."):
+            continue
+        v = st.split()
+        if float(v[0]) < xf:
+            out.setdefault(int(float(v[cols.index("ID")])), []).append(st)
+    return out
+
+
+def scatter_ramp(case, argv, fails, xf, eps, M=2):
+    """The scatter accumulator across a changing quantum: the deck's legs at 1 rank and at its owner map on
+    `--gas-ramp M eps` and `fsample-traj = 5000`. A parcel's piece up to the rank face xf is the 1-rank computation on
+    the same gas and quantum: in sweeps 1 to M + K each parcel's scatter rows before xf are the 1-rank run's, row for
+    row; the quantum differs between those sweeps (non-vacuity)."""
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    c = copy.copy(case)
+    c.name = case.name + "-scatter-ramp"
+    c.sweeps = M + case.K + 1
+    c.replace = case.replace + (("[IGLOO-IO]\n", "[IGLOO-IO]\nfsample-traj = 5000\n"),)
+    root = os.path.join(TESTS, "mpi", case.folder, "OUTPUT", c.name)
+    ramp_ = ("--gas-ramp", str(M), repr(eps))
+    n2 = len(set(case.owner.split(",")))
+    a = leg(c, mpiexec, flag, drv, "ramp-n1", case.blocks, 1, None, root, extra=ramp_)
+    b = leg(c, mpiexec, flag, drv, "ramp-n%d" % n2, case.blocks, n2, case.owner, root, extra=ramp_)
+    for lg in (a, b):
+        if lg["rc"] != 0:
+            fails.append("S %s: exit %s: %s" % (lg["tag"], lg["rc"], block_run.stop_line(lg["text"])))
+            return
+    q = quanta(a["text"])
+    print("  S quantum per sweep at 1 rank: %s" % [(re.findall(r"dNscat=\s*(\S+)", x) or [x])[0] for x in q])
+    if len(set(q[:M + case.K])) < M + case.K:
+        fails.append("S: the quantum of sweeps 1-%d does not change (%r): the leg tests nothing" %
+                     (M + case.K, q[:M + case.K]))
+    for s in range(1, M + case.K + 1):
+        f = sorted(n for n, (k, e) in streams(a["dir"], s).items() if k == "scatter" and e == "dat")
+        if not f:
+            fails.append("S sweep %d: no text scatter file" % s)
+            continue
+        ra = scatter_rows(os.path.join(a["dir"], "OUTPUT", f[0]), xf)
+        rb = scatter_rows(os.path.join(b["dir"], "OUTPUT", f[0]), xf)
+        n = sum(len(v) for v in ra.values())
+        more = sum(max(0, len(rb.get(k, [])) - len(ra.get(k, []))) for k in set(ra) | set(rb))
+        bad = sorted(k for k in set(ra) | set(rb) if ra.get(k) != rb.get(k))
+        print("  S sweep %d: %d scatter rows before the face at 1 rank; %d parcels differ, %d rows more at %d ranks" %
+              (s, n, len(bad), more, n2))
+        if not n:
+            fails.append("S sweep %d: no scatter row before the face (non-vacuity)" % s)
+        if bad:
+            fails.append("S sweep %d: the rows before the face of parcels %r differ from the 1-rank run's" %
+                         (s, bad[:6]))
+
+
+def pair_legs(case, argv, fails, label):
+    """The deck's 2-block legs (1 rank, its owner map), in text by compare and with binary particle files byte for
+    byte, from sweep K + 1 on the 1-rank sweep's; the failures prefixed with label."""
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    own = []
+    n2 = len(set(case.owner.split(",")))
+    for fmt in ("text", "binary"):
+        cc = copy.copy(case)
+        if fmt == "binary":
+            cc.name = case.name + "-bin"
+            cc.replace = case.replace + (("[IGLOO-IO]\n", "[IGLOO-IO]\nparticle-format = binary\n"),)
+        root = os.path.join(TESTS, "mpi", case.folder, "OUTPUT", cc.name)
+        a = leg(cc, mpiexec, flag, drv, "b%d-n1" % case.blocks, case.blocks, 1, None, root)
+        b = leg(cc, mpiexec, flag, drv, "b%d-n%d" % (case.blocks, n2), case.blocks, n2, case.owner, root)
+        if a["rc"] != 0 or b["rc"] != 0:
+            own.append("%s exit %s / %s: %s" % (fmt, a["rc"], b["rc"], block_run.stop_line(b["text"])))
+            continue
+        if fmt == "text":
+            compare(cc, a, b, case.K, own)
+            continue
+        for s in range(case.K + 1, case.sweeps + 1):
+            bad, _, sa = differing(a, b, s)
+            nbin = sum(1 for f in sa if f.endswith(".bin"))
+            print("  %s B sweep %d: %d binary particle files, %d differ %s" % (label, s, nbin, len(bad), bad[:4]))
+            if bad or not nbin:
+                own.append("B sweep %d: %d binary files, %r differ" % (s, nbin, bad[:4]))
+    fails.extend("%s: %s" % (label, f) for f in own)
+
+
 def run_case(case, argv, extra_checks=None):
     """argv: <mpiexec> <numproc-flag> <blocksweep>. The four legs, the comparisons, extra_checks(legs, fails)."""
     mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
@@ -564,13 +661,16 @@ def run_case(case, argv, extra_checks=None):
 
 def selftest():
     """The hand-over rule on hand-made one-rank paths (2 blocks, the rank face at x = 0.075 m): a path along +x counts
-    one hand-over; rows not per cell crossing, a path that crosses the face back and a first row on the face are
-    refused."""
+    one hand-over, a path that crosses the face again after a 201 wrap three (the wrap from rank 1's block to rank
+    0's is one); rows not per cell crossing, a path that crosses the face back, a first row on the face and a last
+    one 0.4 um from it are refused."""
     import tempfile
-    cases = (("one way", True, [0.01, 0.05, 0.075, 0.1], None),
+    cases = (("one way", True, [0.01, 0.05, 0.075, 0.1], "h = [1]"),
+             ("again after a wrap", True, [0.01, 0.075, 0.12, 0.15, 0.0, 0.05, 0.075, 0.1], "h = [3]"),
              ("rows by distance", False, [0.01, 0.05, 0.075, 0.1], "needs a row per cell crossing"),
              ("back and forth", True, [0.01, 0.08, 0.07, 0.1], "crosses the rank face"),
-             ("start on the face", True, [0.075, 0.1], "starts on the rank face"))
+             ("start on the face", True, [0.075, 0.1], "starts on the rank face"),
+             ("end on the face, printed rounded", True, [0.01, 0.05, 0.0750004], "ends on the rank face"))
     fails = []
     for name, dcell, xs, want in cases:
         d = tempfile.mkdtemp(prefix="steady-rank-selftest-")
@@ -585,21 +685,21 @@ def selftest():
             try:
                 hv = handovers(c, dict(dir=d), 2, "0,1")
                 got = "h = %s" % sorted(v[0] for v in hv.values())
-                ok = want is None and got == "h = [1]"
+                ok = got == want
             except SystemExit as e:
                 got = str(e)
-                ok = want is not None and want in got
+                ok = not want.startswith("h = ") and want in got
         finally:
             shutil.rmtree(d, ignore_errors=True)
         print("  %s: %s" % (name, got))
         if not ok:
-            fails.append("%s: %s, expected %s" % (name, got, want or "h = [1]"))
+            fails.append("%s: %s, expected %s" % (name, got, want))
     for f in fails:
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] steady_rank.py: one hand-over on a path along +x; rows by distance, a path back across the face and "
-          "a start on the face refused")
+    print("[PASS] steady_rank.py: one hand-over on a path along +x, three across a wrap; rows by distance, a path "
+          "back across the face, a start and an end on the face refused")
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--selftest"]:

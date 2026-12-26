@@ -16,6 +16,9 @@ G  (gas order 1) a gas that changes, then holds: the twin at 4 ranks with `--gas
    the gas with U times 1.02 and 1.01, the later ones the file's), 7 sweeps, against a 1-rank run of 7 sweeps on the
    file's gas: from sweep M + K + 1 = 6 on, every sweep equals the 1-rank sweep (the arrivals keep nothing of the
    earlier gases); sweep 5 differs (non-vacuity).
+D  (gas order 1) rows by distance (`print-ds = 0.002` in place of `print-dcell`: the row cadence the continuation's
+   last-row position, time and state carry): the 2-block legs in text and with binary particle files, from sweep K + 1
+   on the 1-rank sweep's byte for byte (the hand-over rule needs a row per cell crossing: not applied).
 --ord2 adds P (the partner check in solve): the 2-block deck at 2 ranks with --no-partner stops on every rank with
 'was never handed (set_partner_face)', no rank past the first solve."""
 import copy
@@ -52,6 +55,14 @@ def partner(legs, fails, argv):
                      (rc, NEVER, n, os.path.isfile(os.path.join(dd, "OUTPUT", "source.tec"))))
 
 
+def by_distance(fails, argv):
+    c = copy.copy(case(1))
+    c.name = "steady-rank-101-ds"
+    c.k_rule = False
+    c.replace = c.replace + (("print-dcell = 1\n", "print-ds = 0.002\n"),)
+    sr.pair_legs(c, argv, fails, "D")
+
+
 def ramp(legs, fails, argv):
     mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
     c = copy.copy(case(1))
@@ -85,4 +96,4 @@ if __name__ == "__main__":
     if ord2:
         c.name = "steady-rank-101-ord2"
     sr.run_case(c, argv, (lambda legs, fails: partner(legs, fails, argv)) if ord2 else
-                (lambda legs, fails: ramp(legs, fails, argv)))
+                (lambda legs, fails: (ramp(legs, fails, argv), by_distance(fails, argv))))

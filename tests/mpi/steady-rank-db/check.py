@@ -16,6 +16,10 @@ A database stream is pinned on rank 0 (iInj = 0): a point in another rank's bloc
 then each rank face once more: K = 1 on the 2-block deck, K = 3 on the twin (block-1 points: three faces; block-3
 points: the time-0 hand-over and one face). Legs and comparisons: tools/steady_rank.py.
 T  time 0: every leg's last injection file holds each database parcel's row once (IDs 1-4).
+S  (gas order 1) the scatter accumulator across a changing quantum: the 2-block deck with `--gas-ramp 2 -0.2` (U times
+   0.6 and 0.8 in sweeps 1 and 2; the two gas-velocity streams set the mean injection speed, so the quantum falls
+   from sweep to sweep) and `fsample-traj = 5000`, against a 1-rank run on the same ramp: in sweeps 1 to 3 each
+   parcel's scatter rows before x = 0.075 m are the 1-rank run's (tools/steady_rank.py, scatter_ramp).
 B  --ord2: the legs again with binary particle files, from sweep K + 1 on each the 1-rank file byte for byte (the text
    files print the dimensionless columns to 7 digits; the receiver's own sample at the crossing, which the hand-over
    replaces by the sender's, differs from it by about one unit in the last place)."""
@@ -58,4 +62,6 @@ if __name__ == "__main__":
         time0(c, legs, fails)
         if ord2:
             sr.binary_legs(c, argv, fails)
+        else:
+            sr.scatter_ramp(c, argv, fails, 0.075, -0.2)
     sr.run_case(c, argv, extra)

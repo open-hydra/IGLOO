@@ -13,11 +13,21 @@ A child's hand-overs count from where its parent's path reaches its first row.
 | :--- | :--- | :--- | :--- |
 | conv, K, witness | as `steady-rank-101` (`tests/mpi/steady-rank-101/INFO.md`): from sweep K + 1 on every particle file and the source field the 1-rank sweep's; sweeps up to K by the hand-over rule; the hand-over line | the 1-rank sweep | as there |
 | D | every leg's last sweep: each child's ID child_id(25, parent's ID, ordinal) (`tools/child_ids.py`) | the rule | exact; children born before and beyond x = 10 mm on the 2-block 1-rank leg |
+| R | (gas order 1) a gas that changes, then holds: 2 ranks on `--gas-ramp 2 -0.05` (U × 0.90 and × 0.95 in sweeps 1 and 2, the file's after), 7 sweeps, again at 2 threads per rank | the 1-rank sweeps on the file's gas; root's shared-key line | sweeps 4-7 by the conv rules; the count above 0 in a sweep up to M + K = 3, 0 after; items of one key in rank order, by their first row's block; 2 threads: the same bytes and counts |
+| B | `-ord2`: the 2-block legs in text and with `particle-format = binary` | the 1-rank file | byte for byte, sweeps 2-5 |
 | C | (gas order 1) the shed cap set to C (`IGLOO_TEST_MAX_SHED`), C the fewest children a parent has before the face among the parents with children on both sides: 2 ranks against 1 by the sweep rules, no parent above C children; the parent's log line 'hit the per-call shed cap (C)', its path beyond the face | the 1-rank run | as conv |
 
 Measured (gas order 1): 250 children on every leg, 150 born before x = 10 mm and 100 beyond, 0 off the rule; K = 1
 at 2 ranks (275 paths), K = 3 at 4 ranks; 875 and 3300 hand-overs; C: parent 1, C = 6, 150 children with the cap
-(250 without), the cap line present, the parent's path to x = 0.15 m.
+(250 without), the cap line present, the parent's path to x = 0.15 m. R: items sharing a key 0, 90, 39, 0, 0, 0, 0
+per sweep, the same at 2 threads; sweeps 4-7 0 of 6 particle files differ, 0 source cells printed differently; 75
+pairs of trajectory items of one key, every one from two ranks and in rank order; 0 files differ between 1 and 2
+threads. B (`-ord2`): 6 binary particle files per sweep, 0 differ.
 
-RED: the shed cap not carried across the hand-over: sweep 2's particle files differ; the child ordinals counted from 1
-on each rank: the 2-rank leg stops in the merge, `one parcel's block in two shards` (two children of one ID).
+RED: the steady merge without the shared-key count (the time-accurate merge's stop): R stops, `rank-file merge: one
+parcel's block in two shards, OUTPUT/trajectories-A-sweep1`; equal keys in reverse order: R, `parcel (1, 29, 0) of rank
+1's block before rank 0's` (children born twice); the count not incremented: R, `shared keys [0, 0, 0, 0, 0, 0, 0]`; the
+scatter accumulator restored one unit in the last place off: B, the binary scatter file differs in sweeps 2-5, every
+text file passes. The shed cap not carried across the hand-over: sweep 2's particle files differ; the child ordinals
+counted from 1 on each rank: the 2-rank leg's files differ from sweep 2, 200 items share a key in each of sweeps 2-5
+(children of one ID born on both ranks), D finds a zone out of parcel order.

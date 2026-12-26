@@ -13,8 +13,14 @@ the stopping rank's array.
 F  the face after the burnout point, R = 1.0, 1.02, 1.04, 1.06 (75.0, 74.3, 73.5, 72.8 mm): the residues cross it.
    The standard legs at R = 1.0 (tools/steady_rank.py); at each R the 2-block legs, from sweep 2 on every particle
    file the 1-rank sweep's, in text and with binary particle files byte for byte.
-P  the face before it, R = 1.08, 1.1 (72.1, 71.4 mm): the parents cross it and burn out on rank 1; the same legs."""
-import copy
+P  the face before it, R = 1.08, 1.1 (72.1, 71.4 mm): the parents cross it and burn out on rank 1; the same legs
+   without the hand-over rule (a parent's last row lies on the rank face, its burnout past it writes none).
+N  the face inside the parent's last solver step before burnout, R = 1.0762280196660314 and 1.0762258643068745
+   (72.24640 and 72.24648 mm; the step runs from 72.24633 to 72.24652 mm at R = 1.0): the step that crosses the
+   face burns the parent out, which ends on the face, and its residue is born in the cell past it, rank 1's block:
+   rank 0 hands it over before its first step (no residue in rank 0's sweep 1); the same legs without the hand-over
+   rule (the parent's last row lies on the face) and with no segment zone (a newborn handed before its first row
+   starts its zone on the receiver)."""
 import os
 import sys
 
@@ -25,6 +31,7 @@ import steady_rank as sr  # noqa: E402
 GEN = ["--kv", "1.0", "--kt", "1.0", "--rp", "15e-6"]
 AFTER = (1.0, 1.02, 1.04, 1.06)
 BEFORE = (1.08, 1.1)
+INSIDE = (1.0762280196660314, 1.0762258643068745)
 
 
 def case(R):
@@ -32,36 +39,27 @@ def case(R):
     name = "steady-rank-residue" + ("" if R == 1.0 else "-R%s" % R)
     return sr.Case(name, "combustion/burn-box-residue", 2, "0,1", 1, sweeps=5, K=1, K4=3,
                    gen={2: GEN + (["--stretch", repr(R)] if R != 1.0 else []), 4: GEN}, bounds={2: [xf]},
-                   folder="steady-rank-residue"), xf
+                   folder="steady-rank-residue", parents={"OX": "A"}), xf
 
 
 def two_block(R, argv, fails):
-    """The 2-block legs at R, text and binary, from sweep K + 1 on the 1-rank sweep's."""
-    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
     c, xf = case(R)
+    c.k_rule = R not in BEFORE + INSIDE
+    c.need_segments = R not in INSIDE
     print("  R = %s, the rank face at x = %.6f m:" % (R, xf))
-    own = []
-    for fmt in ("text", "binary"):
-        cc = copy.copy(c)
-        if fmt == "binary":
-            cc.name = c.name + "-bin"
-            cc.replace = c.replace + (("[IGLOO-IO]\n", "[IGLOO-IO]\nparticle-format = binary\n"),)
-        root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", cc.name)
-        a = sr.leg(cc, mpiexec, flag, drv, "b2-n1", 2, 1, None, root)
-        b = sr.leg(cc, mpiexec, flag, drv, "b2-n2", 2, 2, "0,1", root)
-        if a["rc"] != 0 or b["rc"] != 0:
-            own.append("%s exit %s / %s" % (fmt, a["rc"], b["rc"]))
-            continue
-        if fmt == "text":
-            sr.compare(cc, a, b, c.K, own)
-            continue
-        for s in range(c.K + 1, c.sweeps + 1):
-            bad, _, sa = sr.differing(a, b, s)
-            nbin = sum(1 for f in sa if f.endswith(".bin"))
-            print("  B sweep %d: %d binary particle files, %d differ %s" % (s, nbin, len(bad), bad[:4]))
-            if bad or nbin < 4:
-                own.append("B sweep %d: %d binary files, %r differ" % (s, nbin, bad[:4]))
-    fails.extend("R = %s: %s" % (R, f) for f in own)
+    sr.pair_legs(c, argv, fails, "R = %s" % R)
+
+
+def newborn(R, argv, fails):
+    """N: the residues of the 2-rank leg's sweep 1 (rank 0's file): none; in the 1-rank run they start on the face."""
+    c, xf = case(R)
+    root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", c.name)
+    for tag, want in (("b2-n2", 0), ("b2-n1", 25)):
+        p = os.path.join(root, tag, "OUTPUT", "trajectories-OX.dat")
+        n = sum(1 for ln in open(p) if ln.lstrip().upper().startswith("ZONE")) if os.path.isfile(p) else -1
+        print("  N R = %s %s: %d residue zones in sweep 1" % (R, tag, n))
+        if n != want:
+            fails.append("N R = %s %s: %d residue zones in sweep 1, expected %d" % (R, tag, n, want))
 
 
 if __name__ == "__main__":
@@ -70,6 +68,8 @@ if __name__ == "__main__":
 
     def extra(legs, fails):
         sr.binary_legs(c0, argv, fails)
-        for R in AFTER[1:] + BEFORE:
+        for R in AFTER[1:] + BEFORE + INSIDE:
             two_block(R, argv, fails)
+        for R in INSIDE:
+            newborn(R, argv, fails)
     sr.run_case(c0, argv, extra)

@@ -193,4 +193,6 @@ if __name__ == "__main__":
         if not ord2:
             cap(c, legs, argv, fails)
             ramp(c, argv, fails)
+        else:
+            sr.pair_legs(c, argv, fails, "B")
     sr.run_case(c, argv, extra)

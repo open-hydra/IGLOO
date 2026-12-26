@@ -41,4 +41,5 @@ if __name__ == "__main__":
     ord2 = "--ord2" in sys.argv
     argv = [a for a in sys.argv[1:] if a != "--ord2"]
     c = case(2 if ord2 else 1)
-    sr.run_case(c, argv, lambda legs, fails: surface(c, legs, fails))
+    sr.run_case(c, argv, lambda legs, fails: (surface(c, legs, fails),
+                                              sr.pair_legs(c, argv, fails, "B") if ord2 else None))

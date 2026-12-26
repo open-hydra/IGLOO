@@ -16,4 +16,16 @@ the last bit. The rank that continues a residue takes the stopping rank's array.
 | conv, K, witness | as `steady-rank-101` (`tests/mpi/steady-rank-101/INFO.md`), at R = 1.0 | the 1-rank sweep | as there |
 | B | R = 1.0: the legs again with `particle-format = binary`; from sweep K + 1 on every binary particle file | the 1-rank file | byte for byte |
 | F | the face after the burnout point, R = 1.02, 1.04, 1.06 (74.3, 73.5, 72.8 mm): the 2-block legs in text and binary, from sweep 2 on | the 1-rank sweep | as conv; binary byte for byte |
-| P | the face before it, R = 1.08, 1.1 (72.1, 71.4 mm): the parents cross it and burn out on rank 1; the same legs | the 1-rank sweep | as F |
+| P | the face before it, R = 1.08, 1.1 (72.1, 71.4 mm): the parents cross it and burn out on rank 1; the same legs, without the hand-over rule (a parent's last row lies on the face, its burnout past it writes none) | the 1-rank sweep | as F |
+| N | the face inside a parent's last solver step before burnout, R = 1.0762280196660314 and 1.0762258643068745 (72.24640 and 72.24648 mm; at R = 1.0 the step runs from 72.24633 to 72.24652 mm): the parent ends on the face, its residue is born in the cell past it, rank 1's block, and rank 0 hands it over before its first step; the same legs (no hand-over rule, no segment zone) and the residue zones of sweep 1 | the 1-rank sweep; rank 0's file: none, the 1-rank file: 25 | as F; counts exact |
+
+Measured: K = 1 at 2 ranks (50 paths, hand-overs 0 and 1 per parcel), K = 3 at 4 ranks; 125 and 300 hand-overs (N:
+125, the newborns'); every binary leg 8 binary particle files per sweep, 0 differ (sweeps 2-5, the 4-rank twin 4-5);
+N: 0 residue zones in rank 0's sweep 1, 25 at 1 rank.
+
+RED: the auxiliary array not carried (the receiver packs it again): R = 1.0, outloc, scatter and trajectories-OX.bin
+differ in sweeps 2-5, the text files and block 2's source cells too; on the library before the carry the same at R =
+1.0, 1.04, 1.06 (2, 2 and 6 of 25 residues differ in text). The newborn's hand-over removed: N stops on every leg at 2
+ranks, `IGLOO: block mode: a parcel would start in a block of another rank`; with that stop removed too (the library
+before both): N's residues are integrated by rank 0 in rank 1's block, the OX files and block 2's source differ (cell
+(1, 1, 1), variable 6: 4.5E-13 against 4.82). The stop removed alone: N passes (the hand-over covers the newborn).
