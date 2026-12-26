@@ -119,6 +119,8 @@ within $10^{-12}$ of their scale, the two-sweep gates at two ranks.
 
 Block mode (a parent's owner map, `mpi-block-*`, `mpi-handover`, `mpi-partner-*`, `mpi-ta-rank-*`,
 `mpi-steady-rank-*`): the time-accurate step at 2 to 4 ranks gives the one-rank parcels, and its exit records and
-snapshots are the one-rank rows in block-mode order; a steady sweep is the one-rank sweep from sweep K + 1 on, K the
-most rank faces one trajectory crosses ([Block mode](../development/parallelization.md#block-mode)). The block-mode
+snapshots are the one-rank rows in block-mode order; a steady sweep is the one-rank sweep from sweep K + 1 after the
+last change of what it integrates (the gas, the births, the offers, the removals, the switch of the Eulerian moments)
+on, K the most rank faces one trajectory crosses; a material that absorbs from an offer or loses mass to a removal
+meets the one-rank sweeps at its converged state only ([Block mode](../development/parallelization.md#block-mode)). The block-mode
 cases ran with GNU Fortran 12.2.1 and Open MPI 4.1.4, TecIO off; not with the Intel compilers or Intel MPI.

@@ -45,7 +45,7 @@ No prior build is needed. The script
 A healthy run ends with
 
 ```
-100% tests passed, 0 tests failed out of 534
+100% tests passed, 0 tests failed out of 535
 [report] .../build/verif/tests/verification_report.md: N/N rows PASS, M csv files
 ```
 

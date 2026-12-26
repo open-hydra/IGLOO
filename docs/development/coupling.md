@@ -74,9 +74,11 @@ Offers and births stay until `clear_import_rates`: a parent that sets them again
 
 Under an owner map ([Block mode](parallelization.md#block-mode)) a sweep integrates each parcel's path one
 rank-to-rank piece per sweep: what `exchange_rate` and `gas_rate` return equals the one-rank run's from the
-(K + 1)-th sweep after the gas last changed, K the most rank faces one trajectory crosses ([how to get
-K](parallelization.md#rank-invariance-is-the-hard-part)). A parent that tests the coupling for convergence compares
-sweeps from that one on.
+(K + 1)-th sweep after the gas, the births, the offers, the removals or the switch of the Eulerian moments last
+changed, K the most rank faces one trajectory crosses ([how to get K](parallelization.md#rank-invariance-is-the-hard-part)).
+A material that absorbs from an offer or loses mass to a removal is the exception: its sweeps iterate the mass held in
+the sweep before, which block mode runs with that lag, so they meet the one-rank sweeps at the converged state only. A
+parent that tests the coupling for convergence compares sweeps from that one on.
 
 ---
 

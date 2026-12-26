@@ -160,21 +160,25 @@ run from the trajectories of a one-rank run and the owner map: along each trajec
 that owns the block the path runs through (`tests/tools/steady_rank.py`, `handovers`, does it for the test boxes, rows
 written per cell crossing).
 
-On a gas that has stopped changing, the particle files and the sources are the one-rank run's from the (K + 1)-th
-sweep after the last change on. The parcels in transit survive a change of the gas. While the gas changes, each
+Once what a sweep integrates holds (the gas, the births, the coupler's offers and removals, the switch of the
+Eulerian moments), the particle files and the sources are the one-rank run's from the (K + 1)-th sweep after the last
+change on. The parcels in transit survive each change (across a switch of the moments a parcel's state keeps its
+physical slots and the moments start at zero, as at any cell entry); the moments enter the solver's error norm, so a
+switch moves the steps as a change of the gas does. While the gas changes, each
 piece is integrated on the gas of the sweep that runs it, from the state at the rank face where the previous
 sweep's piece stopped; the dimensionless columns of its first row, and a breakup decision at its start, read the gas
 sample that piece ended with. The part of a path beyond its j-th rank face therefore lags j sweeps, and its exit and
 snapshot rows arrive j sweeps late: a sweep's exit file can hold two rows of one parcel or none, and a breakup child or
 a burnout residue can appear twice, born from the parcel's new piece and from the arrival of its earlier one. The
-merge writes both items of one key, rank 0's first, then in each rank's file order, and root prints per sweep
-`[IGLOO] block mode: particle-file items sharing a parcel key: <n>`; on a gas that holds, n is 0 from sweep K + 1. A
+merge writes both items of one key, rank 0's first, then in each rank's file order, and root prints, for each sweep
+that writes its files, `[IGLOO] block mode: particle-file items sharing a parcel key: <n>`; once what a sweep
+integrates holds, n is 0 from sweep K + 1. A
 material that absorbs from an offer or loses mass to a removal takes each cell's share from the mass the parcels held
 there in the sweep before, so its sweeps are an iteration of that held mass, which block mode runs with the lag: they
 differ from the one-rank sweeps on a fixed gas too, and the two runs share only their converged state (a held mass
 that reproduces itself gives every sweep the same pieces). A host must not compare with a one-rank run, nor take as converged, the sources
-or particle files of the first K sweeps after the gas last changed: they hold pieces integrated on earlier gases and
-lack the parts still in transit.
+or particle files of the first K sweeps after the gas, the births, the offers, the removals or the switch of the
+moments last changed: they hold pieces integrated in earlier sweeps and lack the parts still in transit.
 
 !!! note "The `dNscat` pre-pass stays fully replicated"
     Do **not** add an ownership guard there. It computes the scatter quantum; striping it
@@ -530,7 +534,8 @@ Block mode has cases of its own, at 2 to 4 ranks: `mpi-block-*`, `mpi-handover`,
 partner layers at gas order 2); `mpi-ta-rank-*` (the time-accurate step: the parcels, the books, the offer, the
 injection, the exit records and snapshots against the one-rank files); `mpi-steady-rank-*` (steady sweeps: from
 sweep K + 1 on every particle file and the source field the one-rank sweep's, the binary particle files byte for
-byte on two decks, each sweep up to K by the hand-over rule; the two limits of the record word). They ran with GNU
+byte on seven decks (wrap, database, 101 with rows by distance and with the moments switched, KH-RT, evaporation,
+wedge, residue), each sweep up to K by the hand-over rule; the two limits of the record word). They ran with GNU
 Fortran 12.2.1 and Open MPI 4.1.4, TecIO off; not with the Intel compilers or Intel MPI.
 
 !!! warning "The rank witness is load-bearing"
