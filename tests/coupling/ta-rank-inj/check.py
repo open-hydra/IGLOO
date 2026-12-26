@@ -34,6 +34,7 @@ stop     a 2-rank half file with group 1's lastID and idBase at 2^63 - 2, contin
 RUN_TIMEOUT: 300 s (a leg runs in seconds; a rank left waiting in a collective ends there)."""
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -42,6 +43,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, "..", "..", "tools")
 sys.path.insert(0, TOOLS)
+import block_run  # noqa: E402
 import inj_tools as it  # noqa: E402
 import step_tools as st  # noqa: E402
 
@@ -115,10 +117,10 @@ def dp(fam, ID):
     return 2 * RP[fam] * (-math.log(it.first_uniform(fam, ID))) ** (1.0 / 2.5)
 
 
-def make(dd, refuse=False):
-    """The deck in dd/INPUT, input.ini in dd; refuse: block 4 face 2 cell (2, 2) a 400 cell."""
+def make(dd, refuse=False, nx=NX, speed=None):
+    """The deck in dd/INPUT, input.ini in dd; refuse: block 4 face 2 cell (2, 2) a 400 cell; speed: every site's |v|."""
     shutil.rmtree(dd, ignore_errors=True)
-    deck = it.make_deck(os.path.join(dd, "INPUT"), ["--nx", 8, "--ny", 2, "--nz", 2, "--kv", 1, "--kt", 1, "--blocks",
+    deck = it.make_deck(os.path.join(dd, "INPUT"), ["--nx", nx, "--ny", 2, "--nz", 2, "--kv", 1, "--kt", 1, "--blocks",
                                                     4, "--inlet-last", "--families", 2, "--law", 2.5, "RosinRammler"])
     if os.path.lexists(os.path.join(deck, "phase.txt")):
         os.remove(os.path.join(deck, "phase.txt"))
@@ -129,6 +131,8 @@ def make(dd, refuse=False):
         if key not in SITES or (refuse and key == SITES[3]):
             return None
         gp, v = PAY[fam][SITES.index(key)]
+        if speed:
+            v = speed
         w = payload.split()
         return 402, " ".join(["%.6E" % gp, "%.6E" % v, "0.0", "0.0", "6.0E+02"] + w[5:9])
     it.rewrite_inlets_bf(deck, fn)
@@ -164,7 +168,7 @@ def run_layout(n, mpiexec, flag, drv, root, fails, nstep=NSTEP, name=None, src=N
         args.append("popout-half.bin")
     rc, text, log = launch(drv, n, args, dd, "run", mpiexec, flag)
     if rc != 0:
-        fails.append("%s: exit %s: %s" % (os.path.basename(dd), rc, text.strip().split("\n")[-1][:200]))
+        fails.append("%s: exit %s: %s" % (os.path.basename(dd), rc, block_run.stop_line(text)))
     return dd, rc == 0, text, log
 
 
@@ -245,6 +249,7 @@ def rank_compare(a, b, want, fails, label):
     print("  %s rank_compare: %s" % (label, " | ".join(l for l in txt.splitlines() if l)[:300]))
     if p.returncode != 0 or "[PASS] %s" % want not in txt:
         fails.append("%s: rank_compare --pop: %s" % (label, [l for l in txt.splitlines() if "FAIL" in l][:3]))
+    return txt
 
 
 def leg_train(mpiexec, flag, drv, root, fails):
@@ -365,6 +370,35 @@ def leg_stop(mpiexec, flag, drv, root, fails):
         fails.append("stop: exit %s, %r %s" % (rc, STOP, "found" if STOP in text else "not found"))
 
 
+def leg_face(mpiexec, flag, drv, root, fails):
+    """F: --nx 4 (one cell per block along x), every site at 400 m/s: each release enters a cell beside a rank face
+    and passes it in its first step (400 m/s x 1e-4 s > dx = 0.0375 m), 20 steps at 1 rank and at 2 (map 1,0,0,1):
+    the population and exit records (rank_compare --pop) and the release file byte for byte the 1-rank files; the
+    2-rank run's hand-overs at stages and step ends at least the releases (every site's block borders another
+    rank's)."""
+    ds = {}
+    for n in (1, 2):
+        dd = make(os.path.join(root, "F%d" % n), nx=4, speed=400.0)
+        rc, text, log = launch(drv, n, ["run", 3, repr(DT), 20, "OUTPUT/popout-end.bin"], dd, "run", mpiexec, flag)
+        if rc != 0:
+            fails.append("F %d rank(s): exit %s: %s" % (n, rc, block_run.stop_line(text)))
+            return
+        ds[n] = (dd, text)
+    it.same_bytes(os.path.join(ds[1][0], "OUTPUT", "injection-A.bin"), os.path.join(ds[2][0], "OUTPUT", "injection-A.bin"),
+                  "F releases", fails)
+    txt = rank_compare(os.path.join(ds[1][0], "OUTPUT"), os.path.join(ds[2][0], "OUTPUT"), "popout-end.bin", fails,
+                       "F")
+    nrel = re.search(r"injection-A\.bin: (\d+) keys", txt)
+    w = [l for l in ds[2][1].splitlines() if "block mode: parcels handed over" in l]
+    ab = None
+    if w:
+        x = w[-1].replace("(", " ").replace(")", " ").replace(",", " ").split()
+        ab = int(x[x.index("stages") + 1]) + int(x[x.index("events") + 1])
+    print("  F 2 ranks: %s; releases %s" % (w[-1].strip() if w else "no hand-over line", nrel.group(1) if nrel else None))
+    if ab is None or not nrel or ab < int(nrel.group(1)) or int(nrel.group(1)) == 0:
+        fails.append("F: hand-overs %s, releases %s" % (ab, nrel.group(1) if nrel else None))
+
+
 def main():
     mpiexec, flag, drv, what = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3]), sys.argv[4]
     root = os.path.join(HERE, "OUTPUT", what)
@@ -376,12 +410,15 @@ def main():
     if (len(rel1), max(r["ID"] for r in rel1), len(rel2), max(r["ID"] for r in rel2)) != (230, 315, 211, 261):
         fails.append("the oracle: %d and %d releases, lastIDs %d and %d (expected 230, 315, 211, 261)" %
                      (len(rel1), len(rel2), max(r["ID"] for r in rel1), max(r["ID"] for r in rel2)))
-    {"train": leg_train, "restart": leg_restart, "stop": leg_stop}[what](mpiexec, flag, drv, root, fails)
+    {"train": leg_train, "restart": leg_restart, "stop": leg_stop, "face": leg_face}[what](mpiexec, flag, drv, root,
+                                                                                         fails)
     it.finish(fails, "ta-rank-inj " + what, {"train": "the release train at 1, 2 and 4 ranks, its closed forms and "
                                                       "the one-rank files",
                                              "restart": "a 2-rank half continued on 4 ranks is the one-rank run; a "
                                                         "refused read stops every rank alike",
-                                             "stop": "the 64-bit ID limit stops the job from the owning rank"}[what])
+                                             "stop": "the 64-bit ID limit stops the job from the owning rank",
+                                             "face": "releases that pass a rank face in their first step are the "
+                                                     "one-rank run"}[what])
 
 
 if __name__ == "__main__":

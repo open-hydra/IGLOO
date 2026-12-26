@@ -105,6 +105,20 @@ def launch(mpiexec, flag, n, cmd, cwd, log, timeout=None):
     return rc, open(os.path.join(cwd, log + ".out")).read() + open(os.path.join(cwd, log + ".err")).read()
 
 
+def stop_line(text):
+    """The run's own stop: its first ABORT or ERROR STOP line, else its first [FAIL] line, else its last line that
+    starts with 'IGLOO:', else its last line."""
+    lines = text.splitlines()
+    for keys in (("ABORT", "ERROR STOP", "Error termination", "runtime error"), ("[FAIL]",)):
+        for ln in lines:
+            if any(k in ln for k in keys):
+                return ln.strip()[:240]
+    named = [ln for ln in lines if ln.strip().startswith("IGLOO:")]
+    if named:
+        return named[-1].strip()[:240]
+    return text.strip().split("\n")[-1][:200] if text.strip() else ""
+
+
 def witness(text, n):
     """The run reported n ranks (the library's line, or the driver's when it calls no set-up)."""
     return n <= 1 or ("MPI ranks = %d" % n) in text

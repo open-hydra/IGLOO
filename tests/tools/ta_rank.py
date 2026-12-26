@@ -56,13 +56,15 @@ class Case:
         self.witness = True
 
 
+DRAG = {"stokes": "Stokes", "ballistic": "NoDrag", "henderson": "Henderson"}
+HEAT = {"stokes": "Stokes", "ballistic": "NoHeat", "henderson": "Ranz-Marshall"}
+
+
 def ini_text(case):
     s = open(os.path.join(TESTS, "coupling", "step-events-e1", "input.ini")).read()
     for old, new in (("gas-order      = 1\n", "gas-order      = %d\n" % case.order),
-                     ("drag          = NoDrag\n", "drag          = %s\n" % ("Stokes" if case.physics == "stokes"
-                                                                          else "NoDrag")),
-                     ("heat-transfer = NoHeat\n", "heat-transfer = %s\n" % ("Stokes" if case.physics == "stokes"
-                                                                          else "NoHeat"))):
+                     ("drag          = NoDrag\n", "drag          = %s\n" % DRAG[case.physics]),
+                     ("heat-transfer = NoHeat\n", "heat-transfer = %s\n" % HEAT[case.physics])):
         if s.count(old) != 1:
             raise SystemExit("[FAIL] the template input.ini lacks %r" % old)
         s = s.replace(old, new)
@@ -70,8 +72,8 @@ def ini_text(case):
 
 
 def make_deck(dd, case, blocks):
-    gen = ["--blocks", str(blocks), "--no-inlet"] + (["--gradient", str(GRAD)] if case.physics == "stokes" else
-                                                     ["--ug", "0"]) + case.gen
+    gen = ["--blocks", str(blocks), "--no-inlet"] + (["--ug", "0"] if case.physics == "ballistic" else
+                                                     ["--gradient", str(GRAD)]) + case.gen
     block_run.box_deck(dd, gen, ini_text(case))
     with open(os.path.join(dd, "pop.txt"), "w") as f:
         f.write("material x y z u v w T d N\n")
@@ -138,6 +140,9 @@ def parcels(paths):
     return out
 
 
+stop_line = block_run.stop_line
+
+
 def lines(log, key):
     return [ln.split() for ln in log if ln.startswith(key + " ")]
 
@@ -146,8 +151,8 @@ def compare(case, a, b, fails):
     tagb = "%d ranks (%d blocks)" % (b["nranks"], b["blocks"])
     for x in (a, b):
         if x["rc"] != 0:
-            fails.append("%s: %s: the run exited %d: %s" % (case.name, os.path.basename(x["dir"]), x["rc"],
-                                                            x["text"].strip().split("\n")[-1][:200]))
+            fails.append("%s: %s: the run exited %s: %s" % (case.name, os.path.basename(x["dir"]), x["rc"],
+                                                            stop_line(x["text"])))
     if a["rc"] or b["rc"]:
         return
     if not block_run.witness(b["text"], b["nranks"]):
@@ -202,6 +207,13 @@ def compare(case, a, b, fails):
             fails.append("%s: %s: step %d offer differs by %.3e relative > %.3e" % (case.name, tagb, s + 1, do, bo))
     print("  %s %s books: worst |S_n - S_1| / bound %.3f; offer: worst / bound %.3f (n_p up to %d)" %
           (case.name, tagb, worst_b, worst_o, npmax))
+    # the largest drag time: a maximum over the parcels, exact
+    ta_, tb_ = lines(a["root"], "TAU"), lines(b["root"], "TAU")
+    if not ta_ or ta_ != tb_:
+        fails.append("%s: %s: TAU %s against the 1-rank %s" % (case.name, tagb, tb_[-1:] if tb_ else None,
+                                                               ta_[-1:] if ta_ else None))
+    else:
+        print("  %s %s TAU: %d lines, every one the 1-rank line (%s)" % (case.name, tagb, len(ta_), ta_[-1][1]))
     # sources
     dc = os.path.join(TOOLS, "deposit_check.py")
     p = subprocess.run([sys.executable, "-B", dc, os.path.join(a["dir"], "OUTPUT", "deposits.txt"),
@@ -219,7 +231,9 @@ def compare(case, a, b, fails):
     nx = sum(1 for q in b["parcels"] if b["owner"][q["block"] - 1] !=
              b["owner"][start_block(case.pop[q["ID"] - 1][0], b["blocks"]) - 1])
     if not w:
-        fails.append("%s: %s: no hand-over line" % (case.name, tagb))
+        print("  %s %s witness: no hand-over line, N_x %d" % (case.name, tagb, nx))
+        if case.witness or nx > 0:
+            fails.append("%s: %s: no hand-over line" % (case.name, tagb))
     else:
         h, sa_, ev, sw = (int(x) for x in w[-1])
         print("  %s %s witness: handed %d (stages %d, events %d, sweeps %d), N_x %d" % (case.name, tagb, h, sa_, ev,
@@ -274,7 +288,7 @@ def ballistic(mpiexec, flag, drv, root, fails):
                                 dd, "run")
     if rc != 0 or not block_run.witness(text, 2):
         fails.append("ballistic: exit %d, witness %s: %s" % (rc, block_run.witness(text, 2),
-                                                             text.strip().split("\n")[-1][:200]))
+                                                             block_run.stop_line(text)))
         return
     logs = sorted(os.path.join(dd, "OUTPUT", f) for f in os.listdir(os.path.join(dd, "OUTPUT"))
                   if f.startswith("step-log.rank"))
@@ -353,7 +367,17 @@ P2F = [(0.0031, 0.0237, 0.0262, 10.0, 0.0, 0.0, 600.0, 2.0e-4, 100.0),
        (0.0212, 0.0313, 0.0188, 10.0, 0.0, 0.0, 600.0, 2.0e-4, 100.0),
        (0.0443, 0.0163, 0.0337, 10.0, 0.0, 0.0, 600.0, 2.0e-4, 100.0),
        (0.0488, 0.0412, 0.0213, 10.0, 0.0, 0.0, 600.0, 2.0e-4, 100.0)]
+# offer: a small parcel in block 1 binds the offer (its cell's drag rate), a fast hot large one in block 2 sets the
+# maxima of Re, Ma and Tp/Tg (Henderson's factor) and the largest drag time; -ord2: block 1's last cells bind it, their
+# dual cells at x = 72.5 mm (a 7 um parcel of rank 0, 1e4 drops: the sum) and at the joint (a 5 um parcel of rank 1:
+# the largest single rate, the cell maximum the ranks share)
+POFF = [(0.0313, 0.0237, 0.0262, 10.0, 0.0, 0.0, 631.3, 5.0e-6, 100.0),
+        (0.1137, 0.0263, 0.0237, 210.0, 0.0, 0.0, 15000.0, 2.0e-4, 100.0)]
+POFF2 = [(0.0731, 0.0237, 0.0262, 10.0, 0.0, 0.0, 674.3, 7.0e-6, 1.0e4),
+         (0.07575, 0.0237, 0.0262, 10.0, 0.0, 0.0, 675.8, 5.0e-6, 100.0),
+         (0.1137, 0.0263, 0.0237, 210.0, 0.0, 0.0, 15000.0, 2.0e-4, 100.0)]
 DECKS = {"101": dict(blocks=2, owner=[0, 1], pop=P101, dt=1.0e-4, steps=20),
+         "offer": dict(blocks=2, owner=[0, 1], pop=POFF, pop2=POFF2, dt=2.0e-6, steps=10, physics="henderson"),
          "201": dict(blocks=2, owner=[0, 1], pop=P201, dt=1.0e-4, steps=20, gen=["--periodic-x"]),
          "two-faces": dict(blocks=3, owner=[0, 1, 0], pop=P2F, dt=6.0e-3, steps=2)}
 
@@ -364,7 +388,8 @@ def named(name):
     order = 2 if key.endswith("-ord2") else 1
     key = key[:-5] if order == 2 else key
     d = DECKS[key]
-    c = Case(name, d["blocks"], d["owner"], order, d["pop"], d["dt"], d["steps"], gen=d.get("gen", ()),
-             srcranks=(key == "101" and order == 2))
+    c = Case(name, d["blocks"], d["owner"], order, d.get("pop2", d["pop"]) if order == 2 else d["pop"], d["dt"],
+             d["steps"], gen=d.get("gen", ()), srcranks=(key == "101" and order == 2),
+             physics=d.get("physics", "stokes"))
     c.witness = key in ("101", "201")
     return c

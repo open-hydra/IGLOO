@@ -2302,7 +2302,7 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     # order 2 from the handed partner layers, the 1-rank ring
     # time-accurate block mode (tools/ta_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, stepdrive
     foreach(c ta-rank-101 ta-rank-101-ord2 ta-rank-201 ta-rank-201-ord2 ta-rank-two-faces ta-rank-two-faces-ord2
-              ta-rank-wall ta-rank-wedge ta-refuse-inside)
+              ta-rank-wall ta-rank-wedge ta-refuse-inside ta-rank-offer ta-rank-offer-ord2)
         add_test(NAME mpi-${c}
             COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/coupling/${c}")
@@ -2312,7 +2312,7 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
             TIMEOUT 900)
     endforeach()
     # time-accurate injection in block mode (coupling/ta-rank-inj): the train, the restart and refusals, the ID limit
-    foreach(leg train restart stop)
+    foreach(leg train restart stop face)
         if(leg STREQUAL "train")
             set(t mpi-ta-rank-inj)
         else()

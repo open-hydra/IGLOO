@@ -59,7 +59,7 @@ def ta_leg(mpiexec, flag, exe, fails):
     block_run.case_deck(one, os.path.join("coupling", "step-stage-gas"))
     rc1, t1 = block_run.launch(mpiexec, flag, 0, [exe, "--dump-pin"], one, "run")
     if rc1 != 0:
-        fails.append("P5: step-stage-gas: exit %d at 1 rank: %s" % (rc1, t1.strip().split("\n")[-1][:200]))
+        fails.append("P5: step-stage-gas: exit %d at 1 rank: %s" % (rc1, block_run.stop_line(t1)))
         return
     ref = [l.rstrip("\n") for l in open(os.path.join(one, "OUTPUT", "pin-dump.rank0.txt"))]
     rp = [ta_key(l) for l in ref if not l.startswith(("group", "inflow"))]
@@ -71,7 +71,7 @@ def ta_leg(mpiexec, flag, exe, fails):
         rc2, t2 = block_run.launch(mpiexec, flag, 2, [exe, "--owner", owner, "--dump-pin"], two, "run")
         if rc2 != 0 or not block_run.witness(t2, 2):
             fails.append("P5: step-stage-gas map %s: exit %d, witness %s: %s" %
-                         (owner, rc2, block_run.witness(t2, 2), t2.strip().split("\n")[-1][:200]))
+                         (owner, rc2, block_run.witness(t2, 2), block_run.stop_line(t2)))
             continue
         held, gl = {}, {}
         for r in (0, 1):
@@ -146,7 +146,7 @@ def main():
         rc, text = block_run.launch(mpiexec, flag, 0, [exe, "--setup-only"], dd, "run")
         print("  P4 smoke %s: exit %d" % (tag, rc))
         if rc != 0:
-            fails.append("P4: %s: set-up exit %d (%s)" % (tag, rc, text.strip().split("\n")[-1][:200]))
+            fails.append("P4: %s: set-up exit %d (%s)" % (tag, rc, block_run.stop_line(text)))
     for f in fails:
         print("[FAIL] " + f)
     if fails:

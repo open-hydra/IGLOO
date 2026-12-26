@@ -38,6 +38,14 @@ Empty shards, the 2-block deck at 1 rank and at 2 (map 0,1), one step and one ou
   and the merge's (group, ID) order agree), rank_compare.py on the two OUTPUT directories (no rank's shard left; a
   parcel held twice or lost each on its line), and the row count the case wants (E1, E3: every parcel of the
   material; E2: none)
+A lost parcel in a reused slot, the 2-block deck with symmetry planes at y = 0 and y = Ly, at 1 rank and at 2 (map
+0,1), two steps of 1e-5 s, one output, text files:
+  L   POP_L: parcel 1 0.5 mm from the wall at 100 m/s (it leaves through the wall in step 1 and frees its slot on
+      rank 1); parcel 2 0.5 mm before the rank face at 100 m/s along x and 19000 m/s along y from y = 1 mm (3 mirrors
+      in step 1, the rank face crossed: handed into the freed slot at the step's end; 4 mirrors in step 2: lost, bc 0):
+      the exit file byte for byte the 1-rank file (parcel 2's exit angle and face area 0, not parcel 1's);
+      non-vacuity: parcel 1's record bc 301, parcel 2's bc 0, a hand-over at the end of a step. The rows are read by
+      the layout's widths (6F12.6, 2E13.6, I8, ES16.8, I5, E13.6): parcel 2's speed fills its column
 Usage: check.py <mpiexec> <numproc-flag> <stepdrive>"""
 import decimal
 import os
@@ -76,6 +84,9 @@ POP_E1 = [("A", 1, 0.0104, 0.013, 0.024, 10.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
           ("B", 1, 0.0207, 0.043, 0.016, 10.0, 0.0, 1.5, 600.0, 3e-5, 5e4),
           ("B", 1, 0.0603, 0.006, 0.028, 10.0, 0.0, 0.0, 600.0, 4e-5, 3e4)]
 POP_E2 = [(m, gr, LX - 5e-4, y, z, 100.0, 0.0, 0.0, T, d, N) for (m, gr, _, y, z, _, _, _, T, d, N) in POP_E1]
+POP_L = [("A", 1, LX - 5e-4, 0.025, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
+         ("A", 1, 0.5 * LX - 5e-4, 0.001, 0.024, 100.0, 19000.0, 0.0, 600.0, 3e-5, 1e5)]
+EXIT_W = [12] * 6 + [13, 13, 8, 16, 5, 13]   # the time-accurate exit row: 6F12.6, 2E13.6E2, J8, ES16.8E2, I5, E13.6E2
 POP_E3 = [("A", 1, 0.5 * LX - 5e-4, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
           ("B", 1, 0.5 * LX - 2e-4, 0.043, 0.016, 100.0, 0.0, 0.0, 600.0, 3e-5, 5e4)]
 
@@ -84,7 +95,7 @@ def g(k):
     return k * U / (1.0 - k * U) if k > 0 else 0.0
 
 
-def make(dd, blocks, pop=POP, binary=True):
+def make(dd, blocks, pop=POP, binary=True, sym=False):
     ini = open(os.path.join(TESTS, "coupling", "step-wall", "input.ini")).read()
     if not binary:
         if ini.count("particle-format = binary\n") != 1:
@@ -95,7 +106,21 @@ def make(dd, blocks, pop=POP, binary=True):
         if ini.count(a) != 1:
             raise SystemExit("[FAIL] step-wall's input.ini lacks %r" % a)
         ini = ini.replace(a, b)
-    block_run.box_deck(dd, ["--blocks", str(blocks), "--no-inlet", "--outlet-code", "301", "--gradient", "1000"], ini)
+    block_run.box_deck(dd, ["--blocks", str(blocks), "--no-inlet", "--outlet-code", "301", "--gradient", "1000"] +
+                       (["--sym-face", "3"] if sym else []), ini)
+    if sym:
+        # face 4 a symmetry plane too: its 400 header records (b face m n 1 code) written 300
+        bc = os.path.join(dd, "INPUT", "bc.txt")
+        out, n = [], 0
+        for line in open(bc):
+            w = line.split()
+            if len(w) == 6 and w[1] == "4" and w[5] == "400":
+                line = line[:line.rstrip().rfind("400")] + "300\n"
+                n += 1
+            out.append(line)
+        if not n:
+            raise SystemExit("[FAIL] make: no face-4 record of code 400 in bc.txt")
+        open(bc, "w").write("".join(out))
     for f in ("phase.txt", "properties.dat"):
         shutil.copy(os.path.join(TESTS, "erosion", "wall-flux", "INPUT", f), os.path.join(dd, "INPUT", f))
     with open(os.path.join(dd, "pop.txt"), "w") as f:
@@ -120,7 +145,7 @@ def leg(mpiexec, flag, drv, root, tag, blocks, n, fails):
                                                                        "popout-half.bin"], db, "run")
     for rc, t, x in ((rca, ta, "a"), (rcb, tb, "b")):
         if rc != 0:
-            fails.append("%s leg %s: exit %d: %s" % (tag, x, rc, t.strip().split("\n")[-1][:200]))
+            fails.append("%s leg %s: exit %d: %s" % (tag, x, rc, block_run.stop_line(t)))
         if owner and not block_run.witness(t, n):
             fails.append("%s leg %s: no rank witness 'MPI ranks = %d'" % (tag, x, n))
     return dict(a=da, b=db, ok=rca == 0 and rcb == 0, blocks=blocks, n=n)
@@ -313,7 +338,7 @@ def empty_legs(mpiexec, flag, drv, root, fails):
                                          dd, "run")
                 if rc != 0 or (n > 1 and not block_run.witness(t, n)):
                     fails.append("%s%s at %d rank(s): exit %s, witness %s: %s" % (case, ext, n, rc, n == 1 or
-                                 block_run.witness(t, n), t.strip().split("\n")[-1][:200]))
+                                 block_run.witness(t, n), block_run.stop_line(t)))
                 if case == "E3" and n > 1:
                     hl = [l for l in t.splitlines() if "parcels handed over" in l]
                     ev = int(hl[-1].split("events ")[1].split(",")[0]) if hl else 0
@@ -347,6 +372,50 @@ def empty_legs(mpiexec, flag, drv, root, fails):
                 fails.append("%s%s rank_compare: %s" % (case, ext, [l for l in txt.splitlines() if "FAIL" in l][:3]))
 
 
+def lost_leg(mpiexec, flag, drv, root, fails):
+    ds, texts = [], []
+    for n in (1, 2):
+        dd = os.path.join(root, "L-n%d" % n)
+        make(dd, 2, POP_L, binary=False, sym=True)
+        pre = [drv] + (["--owner", "0,1"] if n > 1 else [])
+        rc, t = block_run.launch(mpiexec, flag, n if n > 1 else 0,
+                                 pre + ["out", "1", "1e-5", "2", "2", "number", "0", "0", "0", "OUTPUT/popout-l.bin"],
+                                 dd, "run")
+        if rc != 0 or (n > 1 and not block_run.witness(t, n)):
+            fails.append("L at %d rank(s): exit %s: %s" % (n, rc, block_run.stop_line(t)))
+            return
+        ds.append(dd)
+        texts.append(t)
+    fa, fb = (os.path.join(d, "OUTPUT", "outloc-A.dat") for d in ds)
+    if not (os.path.isfile(fa) and os.path.isfile(fb)):
+        fails.append("L: outloc-A.dat missing (%s, %s)" % (os.path.isfile(fa), os.path.isfile(fb)))
+        return
+    rows = {}
+    cols = None
+    for line in open(fb):
+        w = line.split()
+        if w and w[0].lower().startswith("variables"):
+            cols = [c.strip('"') for c in line.split("=", 1)[1].strip().split(",")]
+        elif cols and w and w[0][0] in "-0123456789.":
+            body = line.rstrip("\n")
+            if len(cols) != len(EXIT_W) or len(body) != sum(EXIT_W):
+                fails.append("L: an exit row of %d characters for the layout's %d (%d columns, %d named): %s" %
+                             (len(body), sum(EXIT_W), len(EXIT_W), len(cols), body))
+                return
+            ends = [sum(EXIT_W[:i + 1]) for i in range(len(EXIT_W))]
+            w = [body[e - n:e].strip() for e, n in zip(ends, EXIT_W)]
+            rows[int(w[cols.index("ID")])] = w
+    hl = [l for l in texts[1].splitlines() if "parcels handed over" in l]
+    ev = int(hl[-1].split("events ")[1].split(",")[0]) if hl else 0
+    same = open(fa, "rb").read() == open(fb, "rb").read()
+    print("  L 2 ranks: %s; exit records %s; %s" % (hl[-1].strip() if hl else "no hand-over line",
+                                                    {i: (r[cols.index("bc")], r[5], r[7]) for i, r in rows.items()},
+                                                    "byte for byte the 1-rank file" if same else "DIFFERS"))
+    bc = {i: int(r[cols.index("bc")]) for i, r in rows.items()}
+    if not same or bc.get(1) != 301 or bc.get(2) != 0 or ev < 1:
+        fails.append("L: exit file %s, bc %r, %d hand-overs at a step's end" % ("equal" if same else "differs", bc, ev))
+
+
 def main():
     mpiexec, flag, drv = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
     root = os.path.join(HERE, "OUTPUT")
@@ -359,6 +428,7 @@ def main():
         if one["ok"] and many["ok"]:
             compare(one, many, fails)
     empty_legs(mpiexec, flag, drv, root, fails)
+    lost_leg(mpiexec, flag, drv, root, fails)
     for f in fails:
         print("[FAIL] " + f)
     if fails:

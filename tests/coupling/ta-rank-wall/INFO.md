@@ -22,6 +22,7 @@ parcels.
 | E1 | every parcel in block 1, one step of 1e-5 s, one output, binary and text: rank 1's snapshot shard holds no row | the 1-rank `snapshot-A-1`, `snapshot-B-1` | bytes; the row count of each material |
 | E2 | every parcel 0.5 mm from the wall at 100 m/s, one step of 1e-5 s: all impact, the snapshot holds no parcel | the 1-rank files | bytes; no row |
 | E3 | a parcel of each material just before the rank face at 100 m/s, one step of 1e-5 s: both handed over at the step's end (events ≥ 2), then the output | the 1-rank files | bytes; one row each |
+| L | symmetry planes at y = 0 and y = Ly, text files, two steps of 1e-5 s: parcel 1 leaves through the wall in step 1 and frees its slot on rank 1; parcel 2, 0.5 mm before the rank face at 100 m/s along x and 19000 m/s along y, is handed into that slot at the step's end and lost in step 2 (four mirrors in a step) | the 1-rank exit file | bytes; bc 301 and 0, a hand-over at a step's end |
 
 The snapshot's rows are in slot order at one rank and in (group, ID) order merged; in E1 and E2 the slots are in ID
 order, so the merged file is the 1-rank file byte for byte.
@@ -31,4 +32,9 @@ continued run without the non-root zeroing of the read window: the window double
 shards not merged: W3 and E1-E3 fail on the shard lines and the missing snapshot; the merge one item short: E1 and E3
 lose a parcel, E2's binary file its header; a hand-over that leaves the parcel on the sender: E3's merge stops on one
 parcel in two shards (with that refusal removed too, E3's comparison finds the parcel held twice); the end-of-step
-hand-over skipped: legs a and b stop, E3 hands no parcel at the step's end.
+hand-over skipped: legs a and b stop, E3 hands no parcel at the step's end; the receiver's exit angle and face area
+not cleared: L's exit file differs (parcel 2's record carries parcel 1's wall angle and face area).
+
+Measured, L: the 2-rank exit file is the 1-rank file byte for byte; parcel 1 bc 301, face area 1.0e-4; parcel 2 bc
+0, angle and face area 0; one hand-over at a step's end. The rows are read by the layout's widths: parcel 2's speed,
+18953.918057 m/s, fills its 12-character column.

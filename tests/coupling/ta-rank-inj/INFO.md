@@ -21,6 +21,10 @@ gp A dt; each parcel at its release velocity; IDs base + s + 4 k.
 | `restart` (`mpi-ta-rank-inj-restart`) | R1 200 steps on 2 ranks, 200 more on 4 from that file: the records and `INJ` lines of steps 201–400 | the 1-rank run | exact |
 | `restart` | R2 the 1-rank file continued on 2 ranks with a site cell turned 400: the stop, a non-zero exit; R3 one rank given a missing file, then a cut one: every rank refuses, rank 0's reason names the other rank, its ID bases at lastID | | text |
 | `stop` (`mpi-ta-rank-inj-stop`) | a file whose group-1 lastID and base sit at 2⁶³ − 2, continued on 2 ranks: rank 1's ABORT line with the 64-bit limit, a non-zero exit within 300 s | | text |
+| `face` (`mpi-ta-rank-inj-face`) | `--nx 4` (one cell per block along x), every site at 400 m/s, 20 steps at 1 and 2 ranks: each release passes a rank face in its first step (400 m/s × 1e-4 s > 37.5 mm); `injection-A.bin` byte for byte, `rank_compare.py --pop` on the exit records and the population; the hand-overs at stages and step ends at least the releases | the 1-rank run | exact |
+
+Measured, `face`: 152 releases, the 2-rank run's files those of the 1-rank run, 864 hand-overs (576 at stages, 288 at
+step ends).
 
 RED (each alone): the release evaluated on every rank, not the site's owner: a key twice in the merge or the counts × r
 (`train`); the step's release shards not merged: the release file holds its header only (`train`); the gathered site

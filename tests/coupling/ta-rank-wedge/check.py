@@ -104,7 +104,7 @@ def leg_a(mpiexec, flag, drv, root, fails):
             rc, text = block_run.launch(mpiexec, flag, n if n > 1 else 0, args, dd, "run")
             if rc != 0 or not block_run.witness(text, n):
                 fails.append("A %s %d ranks: exit %d, witness %s: %s" % (name, n, rc, block_run.witness(text, n),
-                                                                        text.strip().split("\n")[-1][:200]))
+                                                                        block_run.stop_line(text)))
                 continue
             logs = [os.path.join(dd, "OUTPUT", "step-log.txt")] if n == 1 else \
                 [os.path.join(dd, "OUTPUT", "step-log.rank%d.txt" % r) for r in range(n)]
@@ -184,7 +184,7 @@ def leg_b(mpiexec, flag, drv, root, fails):
         rc, text = block_run.launch(mpiexec, flag, n if n > 1 else 0, args, dd, "run")
         if rc != 0 or not block_run.witness(text, n):
             fails.append("B %d ranks: exit %d, witness %s: %s" % (n, rc, block_run.witness(text, n),
-                                                                 text.strip().split("\n")[-1][:200]))
+                                                                 block_run.stop_line(text)))
             continue
         log = open(os.path.join(dd, "OUTPUT", "step-log.txt")).read().splitlines()
         got = sorted(it.rows(os.path.join(dd, "OUTPUT", "injection-A.bin")), key=lambda r: (r["time"], r["ID"]))

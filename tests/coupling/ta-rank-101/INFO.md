@@ -21,8 +21,19 @@ at 4 (map 0,1,2,3).
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED (each a build of its own): `keepOwned` removed from set-up: every rank integrates every parcel, and the runs stop
-on another block's zero gas; the hand-over at a stage skipped: the population and the books differ (step 7 by
-2.8e-10 against a bound of 1.0e-22); the hand-over count dropped: no witness line. This deck hands every crossing at a
+Crossings, each against one rank by the rules above:
+
+| leg | deck | what it crosses |
+| :--- | :--- | :--- |
+| F | the 4-block twin at 4 ranks, the deck's parcels and one at 1000 m/s from x = 12.3 mm | two rank faces in one step (three ranks): 6 hand-overs, 5 at stages, 1 at a step's end |
+| N | the 2-block deck at 3 ranks, map 0,2 | a rank that owns no block |
+| E | the 2-block deck with a symmetry plane at y = 0 (`--sym-face 3`), one parcel 0.5 mm before the rank face and 0.4 mm above the plane at (10, −10, 0) m/s | the reflection at x = 74.9 mm, the rank face's edge, in the step that hands it over at a stage; no exit |
+
+RED (each a build of its own): `keepOwned` removed from set-up: every rank keeps every parcel, and the offer stops on
+the first parcel of another rank's block, `time-accurate offer: parcel 3 rated on rank 0 in block 2 of rank 1`; the
+hand-over at a stage skipped: the stage stops, `Shared_Step_Stage: parcel 3 rated in block 1 of another rank at stage
+2`; the sender keeping the parcel it handed: the same stop; one rank giving a step 0.1 % shorter: `Shared_Step_Begin:
+the ranks gave different steps, from 9.9900000000000002E-005 to 1.0000000000000000E-004`; the hand-over count
+dropped: no witness line. This deck hands every crossing at a
 stage: skipping the end-of-step hand-over changes nothing here; `ta-rank-two-faces` (4 ranks) and `ta-rank-wall`
 (leg E3) fail on it.
