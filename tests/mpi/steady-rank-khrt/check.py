@@ -17,7 +17,14 @@ D  child IDs, on every leg's last sweep: each child's ID is child_id(25, its par
 C  the shed cap (gas order 1 only): from the 1-rank leg L0 a parent P with c >= 1 children born before x = XF and at
    least one beyond, C the smallest such c; L1 (1 rank) and L2 (2 ranks) with IGLOO_TEST_MAX_SHED=C: L2 equals L1 by
    the sweep rules, no parent of L1 or L2 has more than C children; non-vacuity: L1's log holds P's
-   'hit the per-call shed cap (C)', P's path reaches x > XF, L1 has fewer children than L0."""
+   'hit the per-call shed cap (C)', P's path reaches x > XF, L1 has fewer children than L0.
+R  a gas that changes, then holds (gas order 1): 7 sweeps at 2 ranks with `--gas-ramp 2 -0.05` (U times 0.90 and 0.95
+   in sweeps 1 and 2, the file's from sweep 3), against a 1-rank run on the file's gas. A parent's new piece and the
+   arrival of its earlier piece shed children of one ID: the run ends; root's count of the
+   particle-file items that share a key is above 0 in a sweep up to M + K = 3 and 0 from sweep 4 on; from sweep 4 on
+   every particle file and the source field are the 1-rank sweep's; items of one key follow by the rank of the block
+   their first row lies in (rank, then slot); the run at 2 threads per rank writes the same bytes and counts."""
+import copy
 import os
 import sys
 
@@ -110,6 +117,72 @@ def cap(c, legs, argv, fails):
                      (most, C, warn in l1["text"], reach, n1, n0))
 
 
+RAMP = ("--gas-ramp", "2", "-0.05")
+M = 2
+
+
+def items(path):
+    """The trajectory file's items: (key, the x of its first row), a parcel's piece one item, two pieces of one key
+    two items (each restarting at image 0)."""
+    out = []
+    for z in datcols.parcel_zones(path, shared=True):
+        key = (z["group"], z["id"], z["segment"])
+        if out and out[-1][0] == key and z["image"] > out[-1][2]:
+            out[-1] = (key, out[-1][1], z["image"])
+        else:
+            out.append((key, z["rows"][0]["X"], z["image"]))
+    return out
+
+
+def ramp(c, argv, fails):
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    r = copy.copy(c)
+    r.sweeps = 7
+    root = os.path.join(sr.TESTS, "mpi", "steady-rank-khrt", "OUTPUT", "steady-rank-khrt", "ramp")
+    a = sr.leg(r, mpiexec, flag, drv, "held-n1", 2, 1, None, root)
+    b = sr.leg(r, mpiexec, flag, drv, "ramp-n2", 2, 2, "0,1", root, extra=RAMP)
+    b2 = sr.leg(r, mpiexec, flag, drv, "ramp-n2-t2", 2, 2, "0,1", root, extra=RAMP, threads=2)
+    for lg in (a, b, b2):
+        if lg["rc"] != 0:
+            fails.append("R %s: exit %s: %s" % (lg["tag"], lg["rc"], block_run.stop_line(lg["text"])))
+            return
+    sh = [int(x) for x in sr.SHARED.findall(b["text"])]
+    sh2 = [int(x) for x in sr.SHARED.findall(b2["text"])]
+    print("  R shared keys per sweep: %s (2 threads: %s)" % (sh, sh2))
+    if len(sh) != r.sweeps or not any(sh[:M + r.K]) or any(sh[M + r.K:]):
+        fails.append("R shared keys %r: one line per sweep, above 0 in a sweep up to %d, 0 after expected" %
+                     (sh, M + r.K))
+    if sh2 != sh:
+        fails.append("R shared keys at 2 threads %r against %r" % (sh2, sh))
+    for s in range(M + r.K + 1, r.sweeps + 1):
+        bad, _, sa = sr.differing(a, b, s)
+        print("  R sweep %d: %d of %d particle files differ from the 1-rank sweep on the held gas" %
+              (s, len(bad), len(sa)))
+        if bad:
+            fails.append("R sweep %d: %r differ from the held 1-rank sweep" % (s, bad[:4]))
+        sr.compare_tec(r, a, b, s, "R", fails)
+    nthr, npair, nrank = 0, 0, 0
+    for s in range(1, r.sweeps + 1):
+        for f in sorted(sr.streams(b["dir"], s)):
+            if not sr.same_bytes(os.path.join(b["dir"], "OUTPUT", f), os.path.join(b2["dir"], "OUTPUT", f)):
+                nthr += 1
+                fails.append("R sweep %d: %s differs between 1 and 2 threads per rank" % (s, f))
+        it = items(os.path.join(b["dir"], "OUTPUT", "trajectories-A%s.dat" % sr.sweep_tag(s)))
+        for (k1, x1, _), (k2, x2, _) in zip(it, it[1:]):
+            if k1 != k2:
+                continue
+            npair += 1
+            o1, o2 = int(x1 >= XF), int(x2 >= XF)
+            if o1 != o2:
+                nrank += 1
+                if o1 > o2:
+                    fails.append("R sweep %d: parcel %r of rank %d's block before rank %d's" % (s, k1, o1, o2))
+    print("  R: %d particle files differ between 1 and 2 threads; %d pairs of trajectory items of one key, %d of "
+          "them from two ranks, in rank order" % (nthr, npair, nrank))
+    if not nrank:
+        fails.append("R: no pair of trajectory items of one key from two ranks (non-vacuity)")
+
+
 if __name__ == "__main__":
     ord2 = "--ord2" in sys.argv
     argv = [a for a in sys.argv[1:] if a != "--ord2"]
@@ -119,4 +192,5 @@ if __name__ == "__main__":
         ids(c, legs, fails)
         if not ord2:
             cap(c, legs, argv, fails)
+            ramp(c, argv, fails)
     sr.run_case(c, argv, extra)

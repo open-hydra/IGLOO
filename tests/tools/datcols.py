@@ -144,11 +144,12 @@ def segment(title):
     return None if m is None else int(m.group(5) or 0)
 
 
-def parcel_zones(path):
+def parcel_zones(path, shared=False):
     """The zones of a trajectory file, each with its title's fields (mat, group, id, parent, image, segment).
     ValueError unless every zone is a parcel image's -- its title parses, I= equals its rows, every row carries the
     title's ID -- and the zones are in parcel order: by group, then parcel ID, a parcel's segments and their images
-    together in ascending order."""
+    together in ascending order. shared: two parcels of one key may follow each other (a steady block-mode run while
+    its gas changes), each zone's key not below the one before."""
     out, prev = zones(path), None
     for n, z in enumerate(out, 1):
         where = "%s: zone %d (%s)" % (os.path.basename(path), n, z["title"])
@@ -163,7 +164,8 @@ def parcel_zones(path):
         if bad:
             raise ValueError("%s: %d rows of another ID (%s)" % (where, len(bad), bad[0]))
         key = (z["group"], z["id"], z["segment"], z["image"])
-        if prev is not None and key <= prev:
+        if prev is not None and (key < prev or (key == prev and not shared) or
+                                 (shared and key[:3] < prev[:3])):
             raise ValueError("%s after group %d ID %d segment %d image %d: not in parcel order" % ((where,) + prev))
         prev = key
     return out

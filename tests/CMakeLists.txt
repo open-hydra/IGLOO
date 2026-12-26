@@ -430,6 +430,10 @@ endif()
 # directories: GREEN on a one-rank set against its block-mode form, then each planted RED.
 add_test(NAME rank-compare COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_rank_compare.py)
 set_tests_properties(rank-compare PROPERTIES LABELS "unit;infrastructure")
+# steady_rank.py, the hand-over rule of the steady block-mode gates, on hand-made one-rank paths: one hand-over on a
+# path along +x, rows by distance, a path back across the face and a start on the face refused.
+add_test(NAME steady-rank-tool COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/steady_rank.py --selftest)
+set_tests_properties(steady-rank-tool PROPERTIES LABELS "unit;infrastructure")
 # A stepdrive case: the driver run(s) and the oracle are the case's check.py (it gets the driver's path).
 function(igloo_step_case name casedir labels)
     add_test(NAME ${name}

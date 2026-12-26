@@ -44,6 +44,7 @@ import deposit_check  # noqa: E402
 
 U = 2.0 ** -53
 WITNESS = re.compile(r"\[IGLOO\] block mode: parcels handed over (\d+) \(stages (\d+), events (\d+), sweeps (\d+)\)")
+SHARED = re.compile(r"\[IGLOO\] block mode: particle-file items sharing a parcel key: (\d+)")
 STREAM = re.compile(r"^(?P<kind>trajectories|outloc|scatter|snapshot|planes|injection)-(?P<mat>[^.]+?)"
                     r"(?P<tag>-sweep\d+)?\.(?P<ext>dat|bin)$")
 TIMEOUT = 600
@@ -101,12 +102,13 @@ def make_deck(dd, case, blocks):
     open(os.path.join(dd, "input.ini"), "w").write(ini_text(case))
 
 
-def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root, extra=()):
+def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root, extra=(), threads=1):
     dd = os.path.join(root, tag)
     make_deck(dd, case, blocks)
     args = [drv] + (["--owner", owner] if owner else []) + ["--gas", "INPUT/solfile.tec", "--deposits"] + \
         case.drv_args + list(extra) + ["--sweeps", str(case.sweeps)]
-    rc, text = block_run.launch(mpiexec, flag, nranks if owner else 0, args, dd, "run", timeout=TIMEOUT)
+    rc, text = block_run.launch(mpiexec, flag, nranks if owner else 0, args, dd, "run", timeout=TIMEOUT,
+                                threads=threads)
     return dict(dir=dd, rc=rc, text=text, nranks=nranks if owner else 1, blocks=blocks, tag=tag, owner=owner)
 
 
@@ -286,9 +288,15 @@ def handovers(case, a, blocks, owner):
     lie on faces; the last row: before it; a box's blocks are equal slabs along x; a 201 wrap's face row: the block
     before the wrap, and its re-entry row too under the parcel rule, which writes both before the stop; with
     `print-dcell` the re-entry cell's row is written after it). An injected parcel starts on its pin block's owner
-    (a first row in another owner's block: the time-0 hand-over), a child on its parent's owner."""
+    (a first row in another owner's block: the time-0 hand-over), a child on its parent's owner.
+    Domain: rows per cell crossing (`print-dcell`), each path crossing each rank face at most once (a 201 wrap along x
+    apart), no first row on a rank face. Outside it the count is wrong (a row before a face written by distance is
+    given to the block after it; a dip back across a face gives two rows on the face; a point on a face is the lower
+    block's in the code), so the tool refuses those inputs (SystemExit)."""
     own = [int(x) for x in owner.split(",")]
     dcell = any(re.match(r"\s*print-dcell\s*=", ln) for ln in open(os.path.join(a["dir"], "input.ini")))
+    if not dcell:
+        raise SystemExit("[FAIL] %s: the hand-over rule needs a row per cell crossing (print-dcell)" % case.name)
     bnd = (case.bounds.get(blocks) if isinstance(case.bounds, dict) else case.bounds) or \
         [case.lx * i / blocks for i in range(1, blocks)]
 
@@ -326,6 +334,13 @@ def handovers(case, a, blocks, owner):
             return memo[pk]
         mat, key = pk
         xs = paths[pk]
+        for v in bnd:
+            if xs[0] == v:
+                raise SystemExit("[FAIL] %s: parcel %r starts on the rank face x = %r" % (case.name, key[:3], v))
+            n = sum(1 for u, w in zip(xs, xs[1:]) if abs(w - u) <= 0.5 * case.lx and (u >= v) != (w >= v))
+            if n > 1:
+                raise SystemExit("[FAIL] %s: parcel %r crosses the rank face x = %r %d times" %
+                                 (case.name, key[:3], v, n))
         ow = owners(xs)
         if key[3] == 0:
             prev, j = (ow[0] if mat in case.born else own[case.pin_block - 1]), 0
@@ -415,6 +430,12 @@ def check_k(case, a, b, K, fails):
               "snapshot %d present, %d held: %s" % ((label, s) + tuple(seen["trajectories"]) + tuple(seen["outloc"]) +
                                                     tuple(seen["snapshot"]) + ("as the rule says" if not nbad else
                                                                                "NOT as the rule says",)))
+    return hv
+
+
+def witness_count(hv, sweeps):
+    """The hand-overs of sweeps 1..sweeps: per sweep s and parcel, those q with j < q <= min(h, s), j its parent's."""
+    return sum(max(0, min(h, s) - j) for (h, j, _, _) in hv.values() for s in range(1, sweeps + 1))
 
 
 def quanta(text):
@@ -425,8 +446,7 @@ def quanta(text):
 def compare(case, a, b, K, fails):
     """Leg b (n ranks) against leg a (1 rank, the same mesh)."""
     label = "%d ranks (%d blocks)" % (b["nranks"], b["blocks"])
-    if case.k_rule:
-        check_k(case, a, b, K, fails)
+    hv = check_k(case, a, b, K, fails) if case.k_rule else None
     qa, qb = quanta(a["text"]), quanta(b["text"])
     print("  %s scatter quantum: %d lines, %s (first: %s)" % (label, len(qb), "every one the 1-rank line" if qa == qb
                                                               else "DIFFER", (qb or [""])[0][:60]))
@@ -462,15 +482,21 @@ def compare(case, a, b, K, fails):
               and not re.match(r"^(step-log|pin-dump|ring)\.rank\d+\.txt$", f)]
     if shards:
         fails.append("%s: a rank's shard left in OUTPUT: %s" % (label, shards[:4]))
+    sh = [int(x) for x in SHARED.findall(b["text"])]
+    print("  %s shared keys per sweep: %s" % (label, sh))
+    if len(sh) != case.sweeps or any(sh[K:]):
+        fails.append("%s shared keys: %r per sweep, one line per sweep and 0 from sweep %d expected" %
+                     (label, sh, K + 1))
     hl = WITNESS.findall(b["text"])
     S = segments_sum(b["dir"])
     if not hl:
         fails.append("%s witness: no hand-over line" % label)
     else:
         h, st_, ev, c = (int(x) for x in hl[-1])
-        print("  %s witness: handed over %d (stages %d, events %d, sweeps %d), segments S = %d" % (label, h, st_, ev,
-                                                                                                c, S))
-        if h != c or st_ or ev or c < S:
+        want = witness_count(hv, case.sweeps) if hv is not None else None
+        print("  %s witness: handed over %d (stages %d, events %d, sweeps %d), segments S = %d, the paths give %s" %
+              (label, h, st_, ev, c, S, want))
+        if h != c or st_ or ev or c < S or (want is not None and c != want):
             fails.append("%s witness: handed over %d (stages %d, events %d, sweeps %d), S = %d" % (label, h, st_, ev,
                                                                                                   c, S))
     if case.need_segments and S <= 0:
@@ -483,7 +509,7 @@ def binary_legs(case, argv, fails):
     mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
     b = copy.copy(case)
     b.name = case.name + "-bin"
-    b.replace = case.replace + (("print-dcell = 1\n", "print-dcell = 1\nparticle-format = binary\n"),)
+    b.replace = case.replace + (("[IGLOO-IO]\n", "[IGLOO-IO]\nparticle-format = binary\n"),)
     root = os.path.join(TESTS, "mpi", case.folder, "OUTPUT", b.name)
     n2 = len(set(case.owner.split(",")))
     for blocks, n, owner, K in ((case.blocks, n2, case.owner, case.K), (4, 4, "0,1,2,3", case.K4)):
@@ -534,3 +560,47 @@ def run_case(case, argv, extra_checks=None):
     if fails:
         sys.exit(1)
     print("[PASS] %s: every sweep from K + 1 on is the 1-rank sweep (2 and 4 ranks)" % case.name)
+
+
+def selftest():
+    """The hand-over rule on hand-made one-rank paths (2 blocks, the rank face at x = 0.075 m): a path along +x counts
+    one hand-over; rows not per cell crossing, a path that crosses the face back and a first row on the face are
+    refused."""
+    import tempfile
+    cases = (("one way", True, [0.01, 0.05, 0.075, 0.1], None),
+             ("rows by distance", False, [0.01, 0.05, 0.075, 0.1], "needs a row per cell crossing"),
+             ("back and forth", True, [0.01, 0.08, 0.07, 0.1], "crosses the rank face"),
+             ("start on the face", True, [0.075, 0.1], "starts on the rank face"))
+    fails = []
+    for name, dcell, xs, want in cases:
+        d = tempfile.mkdtemp(prefix="steady-rank-selftest-")
+        try:
+            os.makedirs(os.path.join(d, "OUTPUT"))
+            open(os.path.join(d, "input.ini"), "w").write("[IGLOO-IO]\n" + ("print-dcell = 1\n" if dcell else
+                                                                            "print-ds = 0.002\n"))
+            rows = "".join("%r 0.025 0.025 1\n" % x for x in xs)
+            open(os.path.join(d, "OUTPUT", "trajectories-A.dat"), "w").write(
+                'variables = "X" "Y" "Z" "ID"\nZONE T="Mat A Group  1 ID 1 parent 0", I=%d\n%s' % (len(xs), rows))
+            c = Case("selftest", "standard/drag-stokes", 2, "0,1", 1, sweeps=1, K=1, K4=1)
+            try:
+                hv = handovers(c, dict(dir=d), 2, "0,1")
+                got = "h = %s" % sorted(v[0] for v in hv.values())
+                ok = want is None and got == "h = [1]"
+            except SystemExit as e:
+                got = str(e)
+                ok = want is not None and want in got
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        print("  %s: %s" % (name, got))
+        if not ok:
+            fails.append("%s: %s, expected %s" % (name, got, want or "h = [1]"))
+    for f in fails:
+        print("[FAIL] " + f)
+    if fails:
+        sys.exit(1)
+    print("[PASS] steady_rank.py: one hand-over on a path along +x; rows by distance, a path back across the face and "
+          "a start on the face refused")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--selftest"]:
+    selftest()
