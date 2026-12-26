@@ -29,6 +29,7 @@ sweep, K the most hand-overs of one trajectory, is the 1-rank sweep. Comparisons
 Every n-rank run asserts the rank witness (`MPI ranks = <n>`) and exits 0."""
 import copy
 import decimal
+import math
 import os
 import re
 import shutil
@@ -205,6 +206,10 @@ def compare_tec(case, a, b, s, label, fails):
         bl, i, j, k, v = key
         c = v if v <= nm else nsm + v - nm
         x, y = float(ta[key]), float(tb[key])
+        if not (math.isfinite(x) and math.isfinite(y)):
+            fails.append("%s conv sweep %d source.tec block %d cell (%d, %d, %d) var %d: %s against %s (not finite)"
+                         % (label, s, bl, i, j, k, v, tb[key], ta[key]))
+            continue
         if case.order == 1:
             n, S, A = cells.get((bl, i, j, k, c), (0, 0.0, 0.0))
             bound = 2 * g(n - 1) * A / (1 - g(n - 1)) if n > 0 else 0.0
