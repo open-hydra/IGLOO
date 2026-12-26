@@ -19,4 +19,6 @@ bound, TAU 7.4631229008817086E-003 on every rank count. X, step 1: all parcels 2
 
 RED (each a build of its own): the cell sums not reduced over the ranks: every step's offer differs by 8.0e-6
 relative; the cell maxima not reduced: every step's offer differs by 1.1e-3 relative (rank 0's binding cell takes
-its own parcel's rate for the joint dual cell, not rank 1's larger one).
+its own parcel's rate for the joint dual cell, not rank 1's larger one); the offer's minimum over the ranks removed:
+at 4 ranks rank 0, which holds no parcel, prints its own offer, and every step's offer differs from the 1-rank one
+(relative difference inf).

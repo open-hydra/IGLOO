@@ -33,9 +33,10 @@ $\dot U = -U/\tau$ one step multiplies $U$ by the Taylor polynomial of $e^{-z}$ 
 The gas receives minus the parcel's rates at the same stage, $-M a$ and $-M(\dot h + v\cdot a)$, deposited into the
 cell (the dual cell at gas order 2, then the volume partition of [Deposits on the Gas Mesh](../fields/index.md)) that
 holds the stage's input state, without mollification. The state is looked up from the step-start cell through the
-faces in order, into the partner block of one connected face: a state beyond a second connected face is rated and
-deposited in the cell before the first, at its crossing. Gas and parcels then conserve momentum and energy stage by
-stage: the drag work is taken at the parcel velocity on both sides.
+faces in order, into the partner block of one connected face: off a wedge, a state beyond a second connected face is
+rated and deposited in the cell before the first, at its crossing; on an axisymmetric wedge, a state past a sector
+plane is followed through up to four connections and periodic transports. Gas and parcels then conserve momentum and
+energy stage by stage: the drag work is taken at the parcel velocity on both sides.
 
 ## The step bound
 

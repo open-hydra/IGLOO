@@ -25,7 +25,7 @@ Crossings, each against one rank by the rules above:
 
 | leg | deck | what it crosses |
 | :--- | :--- | :--- |
-| F | the 4-block twin at 4 ranks, the deck's parcels and one at 1000 m/s from x = 12.3 mm | two rank faces in one step (three ranks): 6 hand-overs, 5 at stages, 1 at a step's end |
+| F | the 4-block twin at 4 ranks, 3 stages a step, the deck's parcels and one at 1000 m/s from x = 12.3 mm | two rank faces in one step: by the stage rule its first step's stages are rated on ranks 0, 1 and 2 (with 2 stages it goes from rank 0 to rank 2 at the step's end); 13 hand-overs, 9 at stages, 4 at step ends |
 | N | the 2-block deck at 3 ranks, map 0,2 | a rank that owns no block |
 | E | the 2-block deck with a symmetry plane at y = 0 (`--sym-face 3`), one parcel 0.5 mm before the rank face and 0.4 mm above the plane at (10, −10, 0) m/s | the reflection at x = 74.9 mm, the rank face's edge, in the step that hands it over at a stage; no exit |
 
