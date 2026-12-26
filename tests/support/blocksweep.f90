@@ -36,6 +36,8 @@
 !                                velocity, temperature, mil, kl, gam, R (that array one cell longer than the face)
 !         --gas-ramp M EPS       with --sweeps and --gas: sweep s <= M hands the gas with U times 1 + EPS (M + 1 - s),
 !                                every later sweep the file's gas
+!         --euler-at S on|off    with --sweeps: the Eulerian moments switched on or off from sweep S on (the
+!                                public eulSwitch, set before that sweep's reset_state); root prints the switch
 !         --births P             with --sweeps: before the first sweep, P passes, each birth_pass then one birth of
 !                                material B in the middle cell of every block this rank owns, ascending (mass
 !                                1e-5 (1 + b/10 + p/100) kg/s in block b of pass p, 5 m/s along x, 600 K, 20 um); a
@@ -75,13 +77,15 @@ program blocksweep
   integer :: ownRank, noOwnRank, rampM, nBirthPass, birthOnly
   real(R8) :: rampEps
   logical :: noRepass, extraPass
-  integer :: segStart
+  integer :: segStart, eulAt
+  logical :: eulOn
   character(len=512) :: ownList, badKind
 
   call mpi_init_env()
   gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8; probe = .false.
   ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.; ringAll = .false.
   rampM = 0; rampEps = 0._R8; nBirthPass = 0; birthOnly = 0; noRepass = .false.; extraPass = .false.; segStart = -1
+  eulAt = 0; eulOn = .false.
   na = command_argument_count()
   k = 1
   do while (k <= na)
@@ -110,6 +114,11 @@ program blocksweep
       k = k + 1; call get_command_argument(k, arg); read(arg, *) birthOnly
     case ('--seg-start')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) segStart
+    case ('--euler-at')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) eulAt
+      k = k + 1; call get_command_argument(k, arg)
+      if (trim(arg) /= 'on' .and. trim(arg) /= 'off') call mpi_abort_all('blocksweep: --euler-at S on|off')
+      eulOn = trim(arg) == 'on'
     case ('--births-no-repass')
       noRepass = .true.
     case ('--births-extra-pass')
@@ -200,6 +209,10 @@ program blocksweep
     if (nBirthPass > 0) call addBirths()
     do s = 1, nsw
       if (rampM > 0) call rampGas(s)
+      if (eulAt > 0 .and. s == eulAt) then
+        igloo%eulSwitch = eulOn
+        if (mpi_rank_ == 0) write(*,'(A,I0,A,L1)') ' [blocksweep] sweep ', s, ': Eulerian moments ', eulOn
+      endif
       if (haveGas) then
         call igloo%reset_state(gas)
       else
