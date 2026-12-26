@@ -563,7 +563,8 @@ contains
 
 
   !> Close stream k's file and its spill file (a scratch file, deleted). Decomposed: the index must tile the file, and it
-  !  is gathered on the root rank into idx (collective: every rank closes the same streams in the same order).
+  !  is gathered on the root rank into idx after the close, so the root opens no shard before its rank closed it
+  !  (collective: every rank closes the same streams in the same order).
   subroutine ps_close(k, idx)
     integer, intent(in) :: k
     type(partIndex), intent(inout) :: idx
@@ -572,12 +573,12 @@ contains
     if (indexOn) then
       inquire(unit=ps(k)%unit, pos=p)
       if (p /= ps(k)%pos) call mpi_abort_all('IGLOO: a particle file holds bytes its block index does not')
-      call mpi_gather_i8(ps(k)%ix, 4*ps(k)%nix, idx%rows, idx%cnt)
     endif
     if (ps(k)%spillOpen) close(ps(k)%spill)
     ps(k)%spillOpen = .false.
     close(ps(k)%unit)
     ps(k)%on = .false.
+    if (indexOn) call mpi_gather_i8(ps(k)%ix, 4*ps(k)%nix, idx%rows, idx%cnt)
   end subroutine ps_close
 
 
