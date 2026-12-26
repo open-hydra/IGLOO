@@ -66,7 +66,7 @@ green, nothing decomposed. Without the witness this whole directory would be a v
 | `mpi-ta-rank-inj`, `-restart`, `-stop`, `-face` | 1, 2, 4 | time-accurate injection in block mode: the release train, a restart from 2 ranks onto 4, the refusals, the ID limit, releases that cross a rank face in their first step, the exit file's order |
 | `mpi-ta-rank-wedge` | 2 vs 1 | time-accurate block mode on an axisymmetric wedge: the walk across blocks and planes, a release in rank 1's block |
 | `mpi-ta-refuse-inside` | 2 | time-accurate block mode refuses `next_step` and `relaxation_time` inside a step and a gas-order-2 step without partner layers |
-| `mpi-steady-rank-101`, `-ord2` | 2 and 4 vs 1 | steady block mode: a channel of 2 blocks (4 on the twin), every parcel across each rank face; from sweep K + 1 on every particle file and the source field the 1-rank sweep's; at gas order 2 the solve without partner layers refused (`mpi/steady-rank-101/INFO.md`) |
+| `mpi-steady-rank-101`, `-ord2` | 2 and 4 vs 1 | steady block mode: a channel of 2 blocks (4 on the twin), every parcel across each rank face; from sweep K + 1 on every particle file and the source field the 1-rank sweep's; a changing gas, rows by distance, the Eulerian moments switched on and off between sweeps; at gas order 2 the solve without partner layers refused (`mpi/steady-rank-101/INFO.md`) |
 | `mpi-steady-rank-injmove` | 2 and 4 vs 1 | steady block mode: a pinned parcel whose injection point lies in another rank's block, handed at time 0 |
 
 Each variant directory **symlinks** its parent case's `INPUT/`, `input.ini` and `check.py` (`consistency-residue`

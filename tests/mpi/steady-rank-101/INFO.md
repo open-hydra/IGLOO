@@ -32,15 +32,18 @@ the twin.
 | witness | the last hand-over line: `h = c`, no stage or event count, `c ≥ S`, `S > 0`; c the paths' count: over the sweeps s and the parcels p, max(0, min(h_p, s) − j_p) (h_p the parcel's hand-overs, j_p its parent's before its birth: each sweep moves every unfinished path one face) | the segments of the trajectory zones; the 1-rank paths | exact |
 | shared | every n-rank leg: root's line `[IGLOO] block mode: particle-file items sharing a parcel key: n`, one per sweep | — | n = 0 from sweep K + 1 |
 | D | (gas order 1) rows by distance (`print-ds = 0.002` in place of `print-dcell`; the cadence the continuation's last-row position, time and state carry): the 2-block legs in text and with `particle-format = binary`, sweeps 2-5; the hand-over rule not applied (it needs a row per cell crossing) | the 1-rank sweep | as conv; binary byte for byte |
+| E | (gas order 1) the Eulerian moments switched between sweeps (`blocksweep --euler-at 3 on|off`: a parcel's state grows or shrinks by the moments): `out-file = S` switched on from sweep 3, `out-file = E+S` switched off, the 2-block legs with binary particle files against the 1-rank legs with the same switches; at `relative-tol = absolute-tol = 1e3` (every step the largest, which the moments cannot move) from sweep 3 on, at the deck's 1e-11 (the moments in the error norm move the steps: the arrivals of sweep 3 lag one sweep, as after a change of the gas) from sweep 3 + K on and sweep 3's source values finite; the hand-over line, root's switch line, the euler fields of each sweep | the 1-rank sweep; 25 parcels x 5 sweeps = 125 hand-overs | particle files byte for byte, the source field as conv; counts exact |
 | P (`-ord2`) | 2 ranks without the partner layers (`--no-partner`) | — | the solve stops: `was never handed (set_partner_face)` |
 
 The continuation also carries the reflection counters (nRefl, nReflTot, nReflW and their checkpoint) and the stall
 counter (nStall and the last position): no deck makes them non-zero across a rank face, they are not gated.
 
-Measured: every leg's six particle files from sweep K + 1 on equal the 1-rank sweep's, every source cell printed
-alike; sweep K differs in 5 of the 6 files (the 4-rank leg: sweeps 1-3); the 2-rank witness hands 125 parcels over the
-5 sweeps (S = 100), the 4-rank 300 (S = 225), the paths' counts; 0 shared keys in every sweep; D: 6 binary particle
-files per sweep, 0 differ (sweeps 2-5).
+Measured: every leg's six particle files from sweep K + 1 on equal the 1-rank sweep's, every source cell printed alike;
+sweep K differs in 5 of the 6 files (the 4-rank leg: sweeps 1-3); the 2-rank witness hands 125 parcels over the 5 sweeps
+(S = 100), the 4-rank 300 (S = 225), the paths' counts; 0 shared keys in every sweep; D: 6 binary particle files per
+sweep, 0 differ (sweeps 2-5); E: 125 hand-overs on each of its four legs; at the loose tolerance sweeps 3-5 0 of 6
+binary files differ and 0 source cells printed differently, both directions; at the deck's sweep 3 5 of 6 files differ,
+its 7500 source values finite, sweeps 4-5 equal.
 
 RED (each a build of its own): the scatter phase not restored on the receiver: the scatter file differs; the receiver
 starting a new iteration instead of the rest of the stopped one, or the stop placed after the iteration's tail (the tail
@@ -48,4 +51,7 @@ run on the stopping rank): the trajectories differ; the segment not advanced: th
 items share a key in each of sweeps 2-5, S = 0; rows by distance with the last-row position not restored: D, the
 trajectories differ in text and binary in sweeps 2-5. The gas sample of the last right-hand side not restored passes
 here: no row of this deck reads it (`steady-rank-db-ord2`'s binary leg sees it). On the library before the steady sweep
-in block mode: every multi-rank leg stops (`solve is not available yet`).
+in block mode: every multi-rank leg stops (`solve is not available yet`). The state resized without its contents (the
+library before the change): E red on every leg, 146 to 148 hand-overs, sweep 3's binary files and 1100 source cells at
+1e3, 10 and 4 source values not finite in sweep 3 at 1e-11, sweep 4 too; the physical slots not kept: 150 hand-overs,
+sweeps 3 and 4. The new slots 1e30 in place of zero pass: the next cell entry zeroes them before any read.
