@@ -9,7 +9,9 @@ and 112.5 mm); 5 sweeps, K = 1, K = 3 on the twin.
 
 The residue's model reads its diameter, mass and heat capacity from the auxiliary array integrate packs at the
 parcel's first entry; the parcel's own diameter is recomputed after every segment and can differ from that value in
-the last bit. The rank that continues a residue takes the stopping rank's array.
+the last bit. The rank that continues a residue takes the stopping rank's array. Of the models that hold a frozen
+diameter (constant mass and one density), only the solidifying one reads it while its own diameter is recomputed:
+the residue's; a breakup parcel's is read by none, and a drag-and-heat parcel's diameter is not recomputed.
 
 | id | gate | oracle | tolerance |
 | :--- | :--- | :--- | :--- |
