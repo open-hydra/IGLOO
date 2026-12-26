@@ -708,7 +708,7 @@ contains
   !  along each direction it lies beyond).
   subroutine buildRankFaces(self)
     use IGLOO_variables,  only: mesh2D
-    use IGLOO_Mod_MPI,    only: owns_block, mpi_abort_all
+    use IGLOO_Mod_MPI,    only: owns_block, mpi_abort_all, mpi_allreduce_sum_i4_array, mpi_rank_
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     type :: cellMask
@@ -719,6 +719,7 @@ contains
     integer :: b, f, m, n, g, l, k, nn, idx(3,8), lo(3), hi(3), i, j, kk, np(3), c(3), nf
     character(len=240) :: msg
     logical :: any101
+    integer :: nbad(1)
     nf = merge(4, 6, mesh2D)
     allocate(cov(size(self%gasblock)), tmp(2, 6*size(self%geoblock)))
     nn = 0
@@ -754,6 +755,7 @@ contains
     allocate(self%partnerSet(2, 6, size(self%geoblock)))
     self%partnerSet = .false.
     !> every weighted node of every link into another rank's block: the cells it reads must be covered
+    nbad = 0
     do b = 1, size(self%gasblock)
       if (.not. owns_block(b)) cycle
       do l = 1, size(self%gasblock(b)%glink)
@@ -773,15 +775,20 @@ contains
             if (allocated(cov(gl%sb)%c)) then
               if (cov(gl%sb)%c(i, j, kk)) cycle
             endif
-            write(msg, '(A,I0,A,3(1X,I0),A,I0,A)') 'IGLOO: block mode, gas order 2: a ghost node of block ', b, &
-              ' at', gl%gi, gl%gj, gl%gk, ' reads a cell of block ', gl%sb, &
-              ' (another rank''s) beyond the two layers at the shared face: not supported across ranks'
-            call mpi_abort_all(trim(msg))
+            if (nbad(1) == 0) write(msg, '(A,I0,A,3(1X,I0),A,I0,A)') 'IGLOO: block mode, gas order 2: a ghost node '// &
+              'of block ', b, ' at', gl%gi, gl%gj, gl%gk, ' reads a cell of block ', gl%sb, &
+              ' (another rank''s) beyond the two layers at the shared face'
+            nbad(1) = nbad(1) + 1
           enddo; enddo; enddo
         enddo
         end associate
       enddo
     enddo
+    !> one verdict on every rank: a rank that found such a node names the first, then every rank stops
+    if (nbad(1) > 0) write(*,'(A,I0,A)') ' [IGLOO rank ', mpi_rank_, '] '//trim(msg)
+    call mpi_allreduce_sum_i4_array(nbad, 1)
+    if (nbad(1) > 0) call mpi_abort_all('IGLOO: block mode, gas order 2: a ghost node reads a cell of another '// &
+      'rank''s block beyond the two layers at the shared face: not supported across ranks')
   end subroutine buildRankFaces
 
 

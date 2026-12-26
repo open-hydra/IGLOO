@@ -13,15 +13,17 @@ rank face with one argument out of range and the others valid:
   P-species      density of one species more           'density does not hold the gas's species count'
   P-vcomp        velocity of 4 components              'velocity does not hold 3 components'
   P-density, P-velocity, P-temperature, P-mil, P-kl, P-gam, P-R
-                 that array one cell longer than the face  '<array> is not the face's cell range'
+                 that array one cell longer than the face along m  '<array> is not the face's cell range'
+  P-density-n ... P-R-n  the same, one cell longer along n
 each run: the rank witness, every rank's set-up done, a non-zero exit, the message, and no rank returning from the
 call. The partner check (`blocksweep --gas INPUT/solfile.tec --partner-check`):
   C-none         no layer handed (--no-partner): '... was never handed (set_partner_face)'
   C-reset        the layers handed and checked, then reset_state(gas) again and the check with none handed
                  (--reset-again): the first check passes on both ranks, the second stops with the same message
 The coverage at set-up (`--setup-only`), on block_run.split_face_deck (block 1's face 2 split between blocks 2 and 3):
-  S-split        map 0,1,2 at 3 ranks: 'beyond the two layers at the shared face', from a rank whose block reads
-                 the cell, before that rank ends its set-up (a rank without such a node may print its own)
+  S-split        map 0,1,2 at 3 ranks: one verdict on every rank: the rank whose block reads the cell names it,
+                 every rank stops inside set-up ('ABORT: ... beyond the two layers at the shared face' at least
+                 once, no rank's set-up done)
   S-one          map 0,1,1 at 2 ranks (both blocks behind the face on one rank): set up, exit 0
 Every run within 120 s."""
 import os
@@ -38,9 +40,12 @@ LEGS = (("block", "the block is not in the mesh"), ("owner", "a block another ra
         ("species", "density does not hold the gas's species count"),
         ("vcomp", "velocity does not hold 3 components"),
         ("density", "density " + EXT), ("velocity", "velocity " + EXT), ("temperature", "temperature " + EXT),
-        ("mil", "mil " + EXT), ("kl", "kl " + EXT), ("gam", "gam " + EXT), ("R", "R " + EXT))
+        ("mil", "mil " + EXT), ("kl", "kl " + EXT), ("gam", "gam " + EXT), ("R", "R " + EXT),
+        ("density-n", "density " + EXT), ("velocity-n", "velocity " + EXT), ("temperature-n", "temperature " + EXT),
+        ("mil-n", "mil " + EXT), ("kl-n", "kl " + EXT), ("gam-n", "gam " + EXT), ("R-n", "R " + EXT))
 NEVER = "was never handed (set_partner_face)"
 BEYOND = "beyond the two layers at the shared face"
+ABORT = "ABORT: IGLOO: block mode, gas order 2: a ghost node reads a cell of another rank's block " + BEYOND
 
 
 def found(msg, text):
@@ -88,15 +93,16 @@ def main():
         block_run.split_face_deck(dd, ini)
         rc, text = run(mpiexec, flag, n, [exe, "--owner", owner, "--setup-only"], dd)
         ndone = text.count(": set-up done")
+        nab = text.count(ABORT)
         if tag == "split":
-            ok = isinstance(rc, int) and rc != 0 and BEYOND in text and ndone < n
+            ok = isinstance(rc, int) and rc != 0 and nab >= 1 and ndone == 0
         else:
             ok = rc == 0 and BEYOND not in text and ndone == n
-        print("  S-%s: map %s at %d ranks: exit %s, witness %s, %d ranks set up, %r %s" %
-              (tag, owner, n, rc, block_run.witness(text, n), ndone, BEYOND, found(BEYOND, text)))
+        print("  S-%s: map %s at %d ranks: exit %s, witness %s, %d ranks set up, the stop on %d of %d ranks, %r %s" %
+              (tag, owner, n, rc, block_run.witness(text, n), ndone, nab, n, BEYOND, found(BEYOND, text)))
         if not ok or not block_run.witness(text, n):
-            fails.append("S-%s: map %s: exit %s, %d ranks set up, %r %s" % (tag, owner, rc, ndone, BEYOND,
-                                                                          found(BEYOND, text)))
+            fails.append("S-%s: map %s: exit %s, %d ranks set up, the stop on %d ranks, %r %s" %
+                         (tag, owner, rc, ndone, nab, BEYOND, found(BEYOND, text)))
     for f in fails:
         print("[FAIL] " + f)
     if fails:

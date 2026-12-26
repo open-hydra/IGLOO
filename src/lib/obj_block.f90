@@ -1427,12 +1427,12 @@ contains
       endif
     endif
 
-    !> edge ghosts: cascade from the face ghosts
+    !> edge ghosts: cascade from the face ghosts (one cell along y: the face ghost beside it, 2 c - c = c)
     do k = 1, Nz
-      call extrapEdge(self, 0,    0,    k, 0,    1,    k, 0,    2,    k)
-      call extrapEdge(self, Nx+1, 0,    k, Nx+1, 1,    k, Nx+1, 2,    k)
-      call extrapEdge(self, 0,    Ny+1, k, 0,    Ny,   k, 0,    Ny-1, k)
-      call extrapEdge(self, Nx+1, Ny+1, k, Nx+1, Ny,   k, Nx+1, Ny-1, k)
+      call extrapEdge(self, 0,    0,    k, 0,    1,    k, 0,    j2,   k)
+      call extrapEdge(self, Nx+1, 0,    k, Nx+1, 1,    k, Nx+1, j2,   k)
+      call extrapEdge(self, 0,    Ny+1, k, 0,    Ny,   k, 0,    jm,   k)
+      call extrapEdge(self, Nx+1, Ny+1, k, Nx+1, Ny,   k, Nx+1, jm,   k)
     enddo
     !> (a1) mirrors on the i/j-edge ghosts; partners are face ghosts. In 2D these ARE the corners.
     do k = 1, Nz

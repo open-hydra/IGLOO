@@ -396,12 +396,20 @@ contains
         sol%node(:, ghostIdx(1,l), ghostIdx(2,l), ghostIdx(3,l)) = ghostPos(:, l)
       enddo
     endif
-    !> i/j corner ghosts by constant-gradient extrapolation: both modes (mesh2D has Nz = 1)
+    !> i/j corner ghosts by constant-gradient extrapolation: both modes (mesh2D has Nz = 1); one cell along y: the
+    !  parallelogram of the two face ghosts beside the corner and the cell
     do k = 1, sol%Nz
-      sol%node(:,0,       0,       k) = 2.0_R8*sol%node(:,0,       1,     k) - sol%node(:,0,       2,       k)
-      sol%node(:,sol%Nx+1,0,       k) = 2.0_R8*sol%node(:,sol%Nx+1,1,     k) - sol%node(:,sol%Nx+1,2,       k)
-      sol%node(:,0,       sol%Ny+1,k) = 2.0_R8*sol%node(:,0,       sol%Ny,k) - sol%node(:,0,       sol%Ny-1,k)
-      sol%node(:,sol%Nx+1,sol%Ny+1,k) = 2.0_R8*sol%node(:,sol%Nx+1,sol%Ny,k) - sol%node(:,sol%Nx+1,sol%Ny-1,k)
+      if (sol%Ny >= 2) then
+        sol%node(:,0,       0,       k) = 2.0_R8*sol%node(:,0,       1,     k) - sol%node(:,0,       2,       k)
+        sol%node(:,sol%Nx+1,0,       k) = 2.0_R8*sol%node(:,sol%Nx+1,1,     k) - sol%node(:,sol%Nx+1,2,       k)
+        sol%node(:,0,       sol%Ny+1,k) = 2.0_R8*sol%node(:,0,       sol%Ny,k) - sol%node(:,0,       sol%Ny-1,k)
+        sol%node(:,sol%Nx+1,sol%Ny+1,k) = 2.0_R8*sol%node(:,sol%Nx+1,sol%Ny,k) - sol%node(:,sol%Nx+1,sol%Ny-1,k)
+      else
+        sol%node(:,0,       0, k) = sol%node(:,0,       1,k) + sol%node(:,1,     0,k) - sol%node(:,1,     1,k)
+        sol%node(:,sol%Nx+1,0, k) = sol%node(:,sol%Nx+1,1,k) + sol%node(:,sol%Nx,0,k) - sol%node(:,sol%Nx,1,k)
+        sol%node(:,0,       2, k) = sol%node(:,0,       1,k) + sol%node(:,1,     2,k) - sol%node(:,1,     1,k)
+        sol%node(:,sol%Nx+1,2, k) = sol%node(:,sol%Nx+1,1,k) + sol%node(:,sol%Nx,2,k) - sol%node(:,sol%Nx,1,k)
+      endif
     enddo
     !> k edges and the eight true corners: 3D only
     if (.not.is2D) then

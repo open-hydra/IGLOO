@@ -571,11 +571,14 @@ about half of it geometry.
 - **Block mode refuses some partitions** (an owner map, `set_block_owner`), at set-up, on every rank:
   - a chimera (102) overlap between blocks of two ranks: the blocks of an overlap must have one owner;
   - at gas order 2, a partition in which a ghost node of a block reads a cell of another rank's block outside the
-    two cell layers next to the face the two blocks share. Each rank is handed only those two layers. This happens
-    where a face meets more than one block. Example: one block's face split between two blocks that meet each
-    other along the face. The two blocks must be on one rank; on two different ranks, the ghost nodes where they
-    meet read the first block's cells behind the other one's part of the face. The message names the block, the
-    ghost node and the block it reads.
+    two cell layers next to the face the two blocks share. Each rank is handed only those two layers. The ghost
+    nodes along the edge of a face read past that edge, so this happens in two cases: the block behind the face is
+    longer along it than the face (it reaches past the face's edge), and a face meets more than one block.
+    Example of both: one block's face split between two blocks that meet each other along the face. Each of the two
+    sees a neighbour longer than its own face, and the first block sees two neighbours. The two blocks must be on
+    one rank; on two different ranks, the ghost nodes where they meet read the first block's cells behind the other
+    one's part of the face. The rank that finds such a node names the block, the ghost node and the block it reads,
+    and every rank stops.
 
   The same mesh is accepted under a map that puts those blocks on one rank. A run without a map, or on one rank,
   refuses neither.

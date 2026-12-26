@@ -6,8 +6,8 @@
 !                                parcel's ID, iInj, and pInj, vInj, dInj, tpInj, mdotInj, rngState as hex words
 !         --partner-check        the unowned blocks' gas poisoned with 1e30, the partner layers handed from the gas
 !                                file and checked (checkPartnerSet), the ghost rings filled; each rank writes
-!                                OUTPUT/ring.rank<r>.txt: every owned
-!                                block's ring entries (index outside 1..N) as hex words
+!                                OUTPUT/ring.rank<r>.txt: every owned block's ring entries (index outside 1..N) as hex
+!                                words; --ring-all: its interior too, and each entry's node position ('node' x y z)
 !         --handover-selftest    rank r sends rank mod(r+k, P) a FULL packet of parcel 100 r + k, k = 0..P-1, and rank
 !                                mod(r+1, P) three packets of parcels with the IDs 1, 0x7FF0000000000001 and
 !                                0x7FF8000000000001; every packet must arrive bit for bit, in source-rank order; rank 0
@@ -51,13 +51,13 @@ program blocksweep
   integer :: na, k, nsw, s
   integer(I8) :: shiftID
   real(R8) :: shiftX
-  logical :: haveGas, noPartner, poisonL2, resetAgain
+  logical :: haveGas, noPartner, poisonL2, resetAgain, ringAll
   integer :: ownRank, noOwnRank
   character(len=512) :: ownList, badKind
 
   call mpi_init_env()
   gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8
-  ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.
+  ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.; ringAll = .false.
   na = command_argument_count()
   k = 1
   do while (k <= na)
@@ -75,6 +75,8 @@ program blocksweep
       poisonL2 = .true.
     case ('--reset-again')
       resetAgain = .true.
+    case ('--ring-all')
+      ringAll = .true.
     case ('--no-owner-rank')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) noOwnRank
     case ('--shift-inj')
@@ -216,7 +218,7 @@ contains
     character(len=*), intent(in) :: kind
     integer, allocatable :: rf(:,:)
     real(R8), allocatable :: den(:,:,:), vel(:,:,:), tt(:,:), ml(:,:), kk(:,:), gm(:,:), rr(:,:)
-    integer :: b, f, layer, nm, nn, j, ns, vc, e(7)
+    integer :: b, f, layer, nm, nn, j, ns, vc, e(7), en(7)
     rf = igloo%rank_faces()
     if (size(rf, 2) == 0) call mpi_abort_all('blocksweep: --bad-partner needs a rank face (gas order 2, a map)')
     b = rf(1, 1); f = rf(2, 1); layer = 1
@@ -231,12 +233,14 @@ contains
     case ('face');   f = 7
     case ('layer');  layer = 3
     case ('species', 'vcomp', 'density', 'velocity', 'temperature', 'mil', 'kl', 'gam', 'R')
+    case ('density-n', 'velocity-n', 'temperature-n', 'mil-n', 'kl-n', 'gam-n', 'R-n')
     case default
       call mpi_abort_all('blocksweep: --bad-partner block|owner|face|layer|species|vcomp|density|velocity|'// &
-                         'temperature|mil|kl|gam|R')
+                         'temperature|mil|kl|gam|R, or an array name with -n')
     end select
-    !> the extent along m of density, velocity, temperature, mil, kl, gam, R: one cell more for the array named
-    e = nm
+    !> the extents along m (e) and n (en) of density, velocity, temperature, mil, kl, gam, R: one cell more for the
+    !  array named (along n for a name ending in -n)
+    e = nm; en = nn
     ns = size(igloo%gasblock(1)%density, 1); vc = 3
     select case (kind)
     case ('species');     ns = ns + 1
@@ -248,9 +252,16 @@ contains
     case ('kl');          e(5) = nm + 1
     case ('gam');         e(6) = nm + 1
     case ('R');           e(7) = nm + 1
+    case ('density-n');     en(1) = nn + 1
+    case ('velocity-n');    en(2) = nn + 1
+    case ('temperature-n'); en(3) = nn + 1
+    case ('mil-n');         en(4) = nn + 1
+    case ('kl-n');          en(5) = nn + 1
+    case ('gam-n');         en(6) = nn + 1
+    case ('R-n');           en(7) = nn + 1
     end select
-    allocate(den(ns, e(1), nn), vel(vc, e(2), nn), tt(e(3), nn), ml(e(4), nn), kk(e(5), nn), gm(e(6), nn), &
-             rr(e(7), nn))
+    allocate(den(ns, e(1), en(1)), vel(vc, e(2), en(2)), tt(e(3), en(3)), ml(e(4), en(4)), kk(e(5), en(5)), &
+             gm(e(6), en(6)), rr(e(7), en(7)))
     den = 1._R8; vel = 0._R8; tt = 1._R8; ml = 1._R8; kk = 1._R8; gm = 1._R8; rr = 1._R8
     call igloo%set_partner_face(b, f, layer, den, vel, tt, ml, kk, gm, rr)
     write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': set_partner_face '//kind//' returned'
@@ -380,11 +391,18 @@ contains
       do k = lbound(gb%temperature, 3), ubound(gb%temperature, 3)
         do j = lbound(gb%temperature, 2), ubound(gb%temperature, 2)
           do i = lbound(gb%temperature, 1), ubound(gb%temperature, 1)
-            if (i >= 1 .and. i <= gb%Nx .and. j >= 1 .and. j <= gb%Ny .and. k >= 1 .and. k <= gb%Nz) cycle
-            write(u, '(4(I0,1X),*(A,1X))') b, i, j, k, (hx(gb%density(sp, i, j, k)), sp = 1, size(gb%density, 1)), &
+            if (i >= 1 .and. i <= gb%Nx .and. j >= 1 .and. j <= gb%Ny .and. k >= 1 .and. k <= gb%Nz .and. &
+                .not. ringAll) cycle
+            write(u, '(4(I0,1X),*(A,1X))', advance='no') b, i, j, k, &
+              (hx(gb%density(sp, i, j, k)), sp = 1, size(gb%density, 1)), &
               hx(gb%velocity(1, i, j, k)), hx(gb%velocity(2, i, j, k)), hx(gb%velocity(3, i, j, k)), &
               hx(gb%temperature(i, j, k)), hx(gb%mil(i, j, k)), hx(gb%kl(i, j, k)), hx(gb%gam(i, j, k)), &
               hx(gb%R(i, j, k))
+            !> --ring-all: the node position too, where the block has a node
+            if (ringAll .and. k >= lbound(gb%node, 4) .and. k <= ubound(gb%node, 4)) &
+              write(u, '(A,3(1X,A))', advance='no') 'node', hx(gb%node(1, i, j, k)), hx(gb%node(2, i, j, k)), &
+                                                    hx(gb%node(3, i, j, k))
+            write(u, '(A)') ''
           enddo
         enddo
       enddo
