@@ -296,6 +296,8 @@ contains
         write(msg, '(A,I0,A,I0,A,I0,A)') 'IGLOO: time-accurate injection: material '//trim(mat%matName)//' group ', &
           gr%gID, ', injection site ', s, ' has released ', huge(gr%site(s)%nReleased), &
           ' parcels, the most its release count holds'
+        !> block mode: the site's rank alone gets here, inside next_step: it ends every rank
+        if (block_mode()) call mpi_abort_all(trim(msg))
         call stop_text(trim(msg))
       endif
       if (gr%idBase > huge(1_I8) - s8 .or. int(gr%site(s)%nReleased, I8) > (huge(1_I8) - gr%idBase - s8)/nS) then

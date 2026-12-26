@@ -606,6 +606,7 @@ contains
           part%parentID = 0; part%newborn = .false.; part%shedChild = .false.; part%iold = part%i; part%igas = 0
           part%iInj = int(inj(1:4)); part%fInj = int(inj(5))
           part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
+          part%angle = 0._R8; part%Af = 0._R8
           part%gone = part%time < 0._R8; part%wasin = .not. part%gone
           if (.not. part%gone) then
             call primFromCons(part, material(m)%hTab, material(m)%rhoTab)

@@ -364,10 +364,11 @@ contains
   !> Start the step give_step accepted: its index, stages, the offer's releases, each parcel's U_0 and step-start state.
   subroutine Shared_Step_Begin(igloo, nStages)
     use IGLOO_variables, only: timeAccurate, absColumns, sourceSwitch, eulerSwitch
-    use IGLOO_Mod_MPI,   only: stop_text
+    use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_allreduce_max_r8_array, mpi_abort_all
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     integer :: m, g, ip
+    real(R8) :: w(2)
     character(len=120) :: msg
 
     if (.not. timeAccurate) error stop 'IGLOO: Shared_Step_Begin: [IGLOO-Numerics] time-accurate is false'
@@ -381,6 +382,16 @@ contains
     endif
     if (igloo%taStage /= 0) error stop 'IGLOO: Shared_Step_Begin: the previous step has not ended (Shared_Step_End)'
     if (absColumns) error stop 'IGLOO: a time-accurate run takes no absorption or removal'
+    !> block mode: one step on every rank (a handed parcel takes the receiver's)
+    if (block_mode()) then
+      w = [igloo%givenDt, -igloo%givenDt]
+      call mpi_allreduce_max_r8_array(w, 2)
+      if (.not. (w(1) == -w(2))) then
+        write(msg, '(A,ES24.16E3,A,ES24.16E3)') 'IGLOO: Shared_Step_Begin: the ranks gave different steps, from ', &
+          -w(2), ' to ', w(1)
+        call mpi_abort_all(trim(msg))
+      endif
+    endif
     igloo%taStep   = igloo%taStep + 1
     igloo%taDt     = igloo%givenDt
     igloo%taStages = nStages
@@ -586,7 +597,7 @@ contains
   !> Opens stream's file of material m for a step's rows: a new run or no file replaces, else appends after its checks.
   subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay, fname, newFile)
     use IGLOO_variables, only: IGLOO_phase_prefix, partBin
-    use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_
+    use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_, mpi_bcast_i4
     use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text
     use IGLOO_IO,        only: shard_name
     type(obj_IGLOO),  intent(in) :: igloo
@@ -597,38 +608,48 @@ contains
     logical,                       intent(out) :: newFile
     character(len=:), allocatable :: twin, zone, binHead, txtHead
     character, parameter :: LF = achar(10)
-    integer :: u
-    logical :: fresh, there, twinThere, fits
+    integer :: u, fl(3)
+    logical :: fresh, there
 
     fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
     fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.bin', '.dat', partBin)
     twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.dat', '.bin', partBin)
     zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
-    inquire(file=fname, exist=there)
+    !> the files' state: fl = (fname exists, its header is this run's, the twin holds this run's records); in block
+    !  mode the root's answers, broadcast (another node's file-system cache may lag)
+    fl = 0
+    if (.not. block_mode() .or. mpi_rank_ == 0) then
+      inquire(file=fname, exist=there)
+      if (there) fl(1) = 1
+      if (igloo%taStep == 1 .and. igloo%taContinued) then
+        binHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
+        txtHead = vars//zone//LF
+        if (there) then
+          if (partBin) then
+            if (ps_head_fits(fname, binHead)) fl(2) = 1
+          else
+            if (ps_head_fits(fname, txtHead)) fl(2) = 1
+          endif
+        endif
+        inquire(file=twin, exist=there)
+        if (there) then
+          if (partBin) then
+            if (ps_head_fits(twin, txtHead)) fl(3) = 1
+          else
+            if (ps_head_fits(twin, binHead)) fl(3) = 1
+          endif
+        endif
+      endif
+    endif
+    if (block_mode()) call mpi_bcast_i4(fl, 3)
+    there = fl(1) == 1
     newFile = fresh .or. .not. there
     if (igloo%taStep == 1 .and. igloo%taContinued) then
-      binHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
-      txtHead = vars//zone//LF
-      if (there) then
-        if (partBin) then
-          fits = ps_head_fits(fname, binHead)
-        else
-          fits = ps_head_fits(fname, txtHead)
-        endif
-        if (.not. fits) call stop_text('IGLOO: '//fname//' holds no '//recWord//' records of this run''s columns: '// &
-                                       'a continued run appends to it')
-      endif
-      inquire(file=twin, exist=twinThere)
-      if (twinThere) then
-        if (partBin) then
-          fits = ps_head_fits(twin, txtHead)
-        else
-          fits = ps_head_fits(twin, binHead)
-        endif
-        if (fits) call stop_text('IGLOO: '//twin//' holds '//recWord//' records of this run in the other '// &
-                                 'particle-format: a continued run appends to '//fname//' (continue in that format, '// &
-                                 'or move '//twin//' aside)')
-      endif
+      if (there .and. fl(2) == 0) call stop_text('IGLOO: '//fname//' holds no '//recWord//' records of this run''s '// &
+                                                 'columns: a continued run appends to it')
+      if (fl(3) == 1) call stop_text('IGLOO: '//twin//' holds '//recWord//' records of this run in the other '// &
+                                     'particle-format: a continued run appends to '//fname//' (continue in that format, '// &
+                                     'or move '//twin//' aside)')
     endif
     if (block_mode()) then
       !> block mode: this rank's shard, a new one each step (the root merges the shards into fname, mergeStepShards)
@@ -702,7 +723,7 @@ contains
         end associate
       enddo
     enddo
-    !> block mode: the stage's deposits of every rank, summed in rank order (decision 9) before the cross-block classes
+    !> block mode: the stage's deposits of every rank, summed in rank order before the cross-block classes
     if (block_mode()) call reduce_accumulators(igloo%source, igloo%euler, .true., .false.)
     !> the steady path's reduction to geometry cells, without the mollifier
     if (allocated(igloo%classes)) call combineInterfaceDual(igloo%source, igloo%euler, igloo%classes, igloo%gasblock)
@@ -1050,7 +1071,7 @@ contains
     use IGLOO_VectorModule,   only: rotateVector
     use Lib_Equations,        only: toMeridian
     use IGLOO_Mod_Population, only: primFromCons
-    use IGLOO_Mod_MPI,        only: region_fail
+    use IGLOO_Mod_MPI,        only: region_fail, owns_block
     use Lib_RHS,              only: rhsStandard, packAuxVars, nauxvar, nauxstate, ind_sxi
     type(obj_particle),    intent(inout) :: part
     real(R8),              intent(in)    :: c, dt
@@ -1079,6 +1100,13 @@ contains
       call locateStage(geoblock, part%i, part%taU0(1:3), x, v, cell, xl, vl, nMir, nrm, rot)
     endif
     b = cell(1)
+    !> block mode: another rank's block holds no gas here (zero viscosity: no drag, no heat)
+    if (.not. owns_block(b)) then
+      write(msg, '(A,I0,A,I0,A,I0)') 'IGLOO: Shared_Step_Stage: parcel ', part%ID, ' rated in block ', b, &
+        ' of another rank at stage ', k
+      call region_fail(trim(msg))
+      return
+    endif
     nNodes = 1
     if (ord2) nNodes = merge(4, 8, mesh2D)
     allocate(gas(NG, nNodes), gasVert(3, nNodes))
@@ -1539,7 +1567,7 @@ contains
     use IGLOO_Lib_Drag,        only: drag
     use IGLOO_Lib_Heat,        only: heat, sigmaSB
     use IGLOO_Lib_Properties,  only: tableValue, Tmin, Tmax
-    use IGLOO_Mod_MPI,         only: region_fail
+    use IGLOO_Mod_MPI,         only: region_fail, owns_block, block_owner_of, mpi_rank_
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     type(obj_particle),  intent(in) :: part
     type(obj_block),     intent(in) :: geoblock(:)
@@ -1561,6 +1589,14 @@ contains
     xp = part%stateVar(1:3)
     if (present(pos)) xp = pos
     b = c(1); i = c(2); j = c(3); k = c(4)
+    rt = 0._R8
+    !> block mode: a parcel rated on a rank that does not own its block (its gas is not there)
+    if (.not. owns_block(b)) then
+      write(msg, '(A,I0,A,I0,A,I0,A,I0)') 'IGLOO: time-accurate offer: parcel ', part%ID, ' rated on rank ', mpi_rank_, &
+        ' in block ', b, ' of rank ', block_owner_of(b)
+      call region_fail(trim(msg))
+      return
+    endif
     associate(gb => gasblock(b))
     rhog = sum(gb%density(:, i, j, k)); ug = gb%velocity(:, i, j, k); Tg = gb%temperature(i, j, k)
     mug = gb%mil(i, j, k); gam = gb%gam(i, j, k); Rg = gb%R(i, j, k); kg = gb%kl(i, j, k)
@@ -1950,6 +1986,7 @@ contains
       associate(part => gr%particle(ip))
       part%parentID = 0; part%newborn = .false.
       part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
+      part%angle = 0._R8; part%Af = 0._R8
       part%gone = .false.; part%wasin = .true.
       call primFromCons(part, igloo%material(mm)%hTab, igloo%material(mm)%rhoTab)
       end associate

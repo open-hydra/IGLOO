@@ -61,6 +61,13 @@ module IGLOO_Lib_Statistics
 
 contains
 
+    !> A stream draw's failure: statAbort first when set (block mode: every rank), then the stop.
+    subroutine statFail(abortText, stopText)
+        character(len=*), intent(in) :: abortText, stopText
+        if (associated(statAbort)) call statAbort(abortText)
+        error stop stopText
+    end subroutine statFail
+
     !> Per-particle deterministic RNG stream (splitmix64, Steele-Lea-Flood 2014): seeded from
     !  (rng_seed, famID, ID) and advanced only by that particle's own draws.
 
@@ -427,12 +434,11 @@ contains
                 d = NormalS(p1, p2, state)
                 if (d > 0._R8) exit
             enddo
-            if (d <= 0._R8) then
-                if (associated(statAbort)) call statAbort('sampleDiameter: Normal truncation failed (mean << sigma?)')
-                error stop ( ' [ERROR] sampleDiameter: Normal truncation failed (mean << sigma?).' )
-            endif
+            if (d <= 0._R8) call statFail('sampleDiameter: Normal truncation failed (mean << sigma?)', &
+                                          ' [ERROR] sampleDiameter: Normal truncation failed (mean << sigma?).')
         case (LogNorDistr)
-            if (p1 <= 0._R8) error stop ( ' [ERROR] sampleDiameter: LogNormal mean must be positive.' )
+            if (p1 <= 0._R8) call statFail('sampleDiameter: LogNormal mean must be positive', &
+                                           ' [ERROR] sampleDiameter: LogNormal mean must be positive.')
             sig2 = log(1._R8 + (p2/p1)**2)
             d = LogNormalS(log(p1) - 0.5_R8*sig2, sqrt(sig2), state)
         case (RosRamDistr)

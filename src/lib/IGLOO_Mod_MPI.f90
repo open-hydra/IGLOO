@@ -22,7 +22,7 @@ module IGLOO_Mod_MPI
     module procedure owns_particle4, owns_particle8
   end interface owns_particle
   public :: rank_suffix
-  public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion
+  public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion, mpi_bcast_i4
   public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8, mpi_allgatherv_r8
   public :: reduce_accumulators
   public :: mpi_compare_root_r8_array

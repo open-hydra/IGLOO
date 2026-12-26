@@ -71,7 +71,7 @@ module IGLOO_module
     integer, allocatable :: rankFace(:,:)
     logical, allocatable :: partnerSet(:,:,:)
     !> Block mode: the parcels this rank handed over since setup_static, at the stages of a time-accurate step, at its
-    !  events, at the ends of steady sweeps (I3)
+    !  events, at the ends of steady sweeps
     integer(I8) :: nHanded(3) = 0_I8
     !> the total of the last witness line (reportHandover)
     integer(I8) :: nHandShown = 0_I8
@@ -1749,7 +1749,7 @@ contains
   end subroutine writeout
 
 
-  !> A time-accurate run's outputs (one rank), never inside a step: after set_output(.false., ...) none; else the
+  !> A time-accurate run's outputs, never inside a step: after set_output(.false., ...) none; else the
   !  last stage's source, the wall window's rates ([IGLOO-Erosion]) and the parcels in flight, under the tag of the
   !  last set_output ('' before any call).
   subroutine writeTimeAccurate(self)
