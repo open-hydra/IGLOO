@@ -17,6 +17,7 @@ Comparisons (each a FAIL line naming the rule):
           has another owner than their start block), N_x > 0 asserted on the 101 and 201 decks (two-faces' map 0,1,0
           returns its two-face crossings to the sender); the 1-rank run prints no such line
   srcrank (on request) every SRCRANK line: n > 0 values, d = 0 differ (every rank's sources are rank 0's)
+  order   the n-rank run's exit records step by step (time non-decreasing), each step's by parcel ID (one group)
 Non-vacuity, printed and asserted on each n-rank run: on each side of every rank face, at least one cell received a
 deposit (the dump), and at least one parcel in flight crossed the face while its temperature differs from its cell's
 gas (it exchanges heat with the gas)."""
@@ -106,6 +107,24 @@ def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root):
                 owner=[int(x) for x in owner.split(",")] if owner else [0] * blocks, blocks=blocks)
 
 
+def exit_rows(path):
+    """[(time, ID)] of an exit file's records in file order (text or binary)."""
+    if path.endswith(".bin"):
+        sys.path.insert(0, os.path.join(TESTS, "..", "scripts"))
+        import igloo_particles as ipf
+        return [(float(r["time"]), int(r["ID"])) for r in ipf.read(path)[1]]
+    cols, out = None, []
+    for line in open(path):
+        w = line.split()
+        if not w:
+            continue
+        if w[0].lower().startswith("variables"):
+            cols = re.findall(r'"([^"]*)"', line)
+        elif cols and len(w) == len(cols) and w[0][0] in "-0123456789.":
+            out.append((float(w[cols.index("time")]), int(float(w[cols.index("ID")]))))
+    return out
+
+
 def read(path):
     return open(path).read().splitlines() if os.path.isfile(path) else []
 
@@ -141,6 +160,18 @@ def compare(case, a, b, fails):
     if p.returncode != 0 or "[PASS] popout-end.bin" not in rcmp:
         fails.append("%s: %s: rank_compare --pop: %s" % (case.name, tagb, [l for l in rcmp.splitlines()
                                                                            if "FAIL" in l][:3]))
+    # order: block mode writes each step's exit records by group, then ID (one group per material in these decks)
+    for f in sorted(os.listdir(os.path.join(b["dir"], "OUTPUT"))):
+        if not (f.startswith("outloc-") and f.endswith((".dat", ".bin"))):
+            continue
+        rows = exit_rows(os.path.join(b["dir"], "OUTPUT", f))
+        bad = [(r0, r1) for r0, r1 in zip(rows, rows[1:]) if r1[0] < r0[0] or (r1[0] == r0[0] and r1[1] <= r0[1])]
+        multi = len([t for t in set(r[0] for r in rows) if sum(1 for r in rows if r[0] == t) > 1])
+        print("  %s %s order %s: %d exit records, %d steps with more than one, %d out of (step, ID) order" %
+              (case.name, tagb, f, len(rows), multi, len(bad)))
+        if bad:
+            fails.append("%s: %s: %s not in (step, ID) order: (time, ID) %r then %r" % (case.name, tagb, f, bad[0][0],
+                                                                                       bad[0][1]))
     # books and offers
     sa, sb = lines(a["root"], "STEP"), lines(b["root"], "STEP")
     ka = lines(a["root"], "BOOKABS")
