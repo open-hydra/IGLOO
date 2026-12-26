@@ -20,4 +20,8 @@ at 4 (map 0,1,2,3).
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED: `hand_over(HO_EVENTS)` skipped: a parcel ended in the other rank's block is rated there on zero gas (the run stops on a non-finite rate, or the population differs); `keepOwned` removed from set-up: every rank integrates every parcel (the population and the books differ); the hand-over count dropped: no witness line, or one below the crossings.
+RED (each a build of its own): `keepOwned` removed from set-up: every rank integrates every parcel, and the runs stop
+on another block's zero gas; the hand-over at a stage skipped: the population and the books differ (step 7 by
+2.8e-10 against a bound of 1.0e-22); the hand-over count dropped: no witness line. This deck hands every crossing at a
+stage: skipping the end-of-step hand-over changes nothing here; `ta-rank-two-faces` (4 ranks) and `ta-rank-wall`
+(leg E3) fail on it.

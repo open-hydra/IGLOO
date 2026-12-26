@@ -20,4 +20,5 @@ at 4 (map 0,1,2,3).
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED: as `ta-rank-101`: the events hand-over skipped, `keepOwned` removed, the count dropped.
+RED: the hand-over count dropped: no witness line. This deck hands every crossing, the 201 wrap's too, at a stage:
+skipping the end-of-step hand-over changes nothing here.

@@ -21,4 +21,6 @@ At gas order 2 the multi-rank runs read the gas from `INPUT/solfile.tec` and han
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED: as `ta-rank-101` for the population and the books; the witness compares no crossing count here (the map returns every two-face crossing to its sender).
+RED: the end-of-step hand-over skipped: the 4-rank run stops (a parcel that ended in another rank's block is rated
+on that block's zero gas). The witness compares no crossing count here (the map returns every two-face crossing to
+its sender).

@@ -61,7 +61,7 @@ green, nothing decomposed. Without the witness this whole directory would be a v
 | `mpi-block-pin` | 2 vs 1 | block mode: every rank pins every block as one rank does, the inflow cells' flow from each block's owner (three decks, the one with `mdot-max` and a gas that differs cell by cell under both maps, one where rank 0 owns no block) |
 | `mpi-partner-gas` | 2 vs 1 | block mode, gas order 2: each owned block's ghost ring from the handed partner layers, bit for bit the one-rank ring (three decks, one with curved faces whose ring reads layer 2) |
 | `mpi-ta-rank-<deck>` (6) | 2 and 4 vs 1 | time-accurate block mode: decks `101`, `201`, `two-faces`, each also at gas order 2 (`coupling/ta-rank-*/INFO.md`) |
-| `mpi-ta-rank-wall` | 2 and 4 vs 1 | time-accurate block mode: the wall file and window, the merged snapshot of an empty shard and of no parcel |
+| `mpi-ta-rank-wall` | 2 and 4 vs 1 | time-accurate block mode: the wall file and window, a run continued from inside a window, the merged snapshot of an empty shard, of no parcel and right after a hand-over |
 | `mpi-ta-rank-inj`, `-restart`, `-stop` | 1, 2, 4 | time-accurate injection in block mode: the release train, a restart from 2 ranks onto 4, the refusals, the ID limit |
 | `mpi-ta-rank-wedge` | 2 vs 1 | time-accurate block mode on an axisymmetric wedge: the walk across blocks and planes, a release in rank 1's block |
 | `mpi-ta-refuse-inside` | 2 | time-accurate block mode refuses `next_step` and `relaxation_time` inside a step and a gas-order-2 step without partner layers |

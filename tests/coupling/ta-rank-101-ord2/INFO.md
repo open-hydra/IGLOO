@@ -21,4 +21,5 @@ At gas order 2 the multi-rank runs read the gas from `INPUT/solfile.tec` and han
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED: `hand_over(HO_EVENTS)` skipped: a parcel ended in the other rank's block is rated there on zero gas (the run stops on a non-finite rate, or the population differs); `keepOwned` removed from set-up: every rank integrates every parcel (the population and the books differ); the hand-over count dropped: no witness line, or one below the crossings; the source finalized on rank 0 only: `d > 0` on the `SRCRANK` lines.
+RED: the source finalized on rank 0 only: `d > 0` on every `SRCRANK` line (40 of 40). The other plants of
+`ta-rank-101` were run on the gas-order-1 deck.

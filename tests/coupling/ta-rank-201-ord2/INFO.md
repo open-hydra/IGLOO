@@ -21,4 +21,4 @@ At gas order 2 the multi-rank runs read the gas from `INPUT/solfile.tec` and han
 Non-vacuity, on every multi-rank run: on each side of every rank face a cell received a deposit, and a parcel that
 crossed the face still exchanges heat with the gas (its temperature differs from its cell's by more than 1e-3 K).
 
-RED: as `ta-rank-101`: the events hand-over skipped, `keepOwned` removed, the count dropped.
+RED: the plants of `ta-rank-201` were run on the gas-order-1 deck.

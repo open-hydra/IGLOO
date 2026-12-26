@@ -28,5 +28,6 @@ order, so the merged file is the 1-rank file byte for byte.
 RED: the wall sums not reduced across ranks (`mpi_sum_wall` emptied): W1 and W2 fail in the wall's cells; the
 continued run without the non-root zeroing of the read window: the window doubles at 2 ranks (W2); the snapshot
 shards not merged: W3 and E1-E3 fail on the shard lines and the missing snapshot; the merge one item short: E1 and E3
-lose a parcel; a hand-over that leaves the parcel on the sender: E3's merge stops on one parcel in two shards (with
-that refusal removed too, E3's comparison finds the parcel held twice).
+lose a parcel, E2's binary file its header; a hand-over that leaves the parcel on the sender: E3's merge stops on one
+parcel in two shards (with that refusal removed too, E3's comparison finds the parcel held twice); the end-of-step
+hand-over skipped: legs a and b stop, E3 hands no parcel at the step's end.
