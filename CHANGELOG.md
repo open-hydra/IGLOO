@@ -71,6 +71,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   inside a plane that the walk meets again at once (a chord aimed at the line where the plane meets an exit face). On
   cells with plane faces the chord now goes on from that point when it lies past the plane by at most the larger of the
   cell's containment band and that 1e-12 m.
+- A time-accurate run that reads a population file after a step in which a parcel left (a host that continues the run
+  in the same process) put a read parcel into that parcel's slot without clearing its exit angle and face area: when
+  the read parcel was later lost (bc 0), its exit record carried them. A read parcel now starts without them.
 
 ## [2.3.0] - 2026-12-24
 
