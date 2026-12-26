@@ -21,12 +21,16 @@ D  (gas order 1) rows by distance (`print-ds = 0.002` in place of `print-dcell`:
    on the 1-rank sweep's byte for byte (the hand-over rule needs a row per cell crossing: not applied).
 E  (gas order 1) the Eulerian moments switched between sweeps (`blocksweep --euler-at 3 on|off`; a parcel's state
    grows or shrinks by the moments): `out-file = S` switched on from sweep 3, and `out-file = E+S` switched off from
-   sweep 3, the 2-block legs with binary particle files: from sweep 3 on every particle file and the source field the
-   1-rank sweep's with the same switches; non-vacuity: root's switch line, hand-overs at 2 ranks, an euler field from
-   sweep 3 on (on) and up to sweep 2 only (off).
+   sweep 3, the 2-block legs with binary particle files, against the 1-rank legs with the same switches. With
+   `relative-tol = absolute-tol = 1e3` (every step the largest: the moments move no step) from sweep 3 on every
+   particle file and the source field the 1-rank sweep's; with the deck's 1e-11 (the moments in the error norm move
+   the steps: the arrivals of sweep 3 lag, as after a change of the gas) from sweep 3 + K on, sweep 3's source values
+   finite. Every leg: the hand-over line 25 x 5 = 125, root's switch line, an euler field from sweep 3 on (on) and up
+   to sweep 2 only (off).
 --ord2 adds P (the partner check in solve): the 2-block deck at 2 ranks with --no-partner stops on every rank with
 'was never handed (set_partner_face)', no rank past the first solve."""
 import copy
+import math
 import os
 import re
 import sys
@@ -71,44 +75,58 @@ def by_distance(fails, argv):
 
 def euler_switch(fails, argv, at=3):
     mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
-    for name, outf, onoff in (("on", "S", "on"), ("off", "E+S", "off")):
-        c = copy.copy(case(1))
-        c.name = "steady-rank-101-euler-" + name
-        c.k_rule = False
-        rep = (("[IGLOO-IO]\n", "[IGLOO-IO]\nparticle-format = binary\n"),)
-        if outf != "S":
-            rep += (("out-file    = S\n", "out-file    = %s\n" % outf),)
-        c.replace = c.replace + rep
-        root = os.path.join(sr.TESTS, "mpi", "steady-rank-101", "OUTPUT", c.name)
-        ext = ("--euler-at", str(at), onoff)
-        a = sr.leg(c, mpiexec, flag, drv, "b2-n1", 2, 1, None, root, extra=ext)
-        b = sr.leg(c, mpiexec, flag, drv, "b2-n2", 2, 2, "0,1", root, extra=ext)
-        lab = "E %s" % name
-        if a["rc"] != 0 or b["rc"] != 0:
-            fails.append("%s: exit %s / %s: %s" % (lab, a["rc"], b["rc"], block_run.stop_line(b["text"])))
-            continue
-        line = " [blocksweep] sweep %d: Eulerian moments %s" % (at, "T" if onoff == "on" else "F")
-        hv = sr.WITNESS.findall(b["text"])
-        print("  %s: switch line %s / %s, hand-over lines at 2 ranks %d, last %s" %
-              (lab, line in a["text"], line in b["text"], len(hv), hv[-1:]))
-        if line not in a["text"] or line not in b["text"] or not hv:
-            fails.append("%s: switch line %s / %s, %d hand-over lines (non-vacuity)" %
-                         (lab, line in a["text"], line in b["text"], len(hv)))
-        for s_ in range(1, c.sweeps + 1):
-            eul = sorted(f for f in os.listdir(os.path.join(a["dir"], "OUTPUT"))
-                         if re.match(r"euler\d+%s\.tec$" % re.escape(sr.sweep_tag(s_)), f))
-            bad, _, sa = sr.differing(a, b, s_)
-            nbin = sum(1 for f in sa if f.endswith(".bin"))
-            print("  %s sweep %d: %d binary particle files, %d differ %s; euler fields %s" %
-                  (lab, s_, nbin, len(bad), bad[:4], eul))
-            want = (s_ >= at) == (onoff == "on")
-            if bool(eul) != want:
-                fails.append("%s sweep %d: euler fields %r, %s expected" % (lab, s_, eul, "some" if want else "none"))
-            if s_ >= at:
-                if bad or not nbin:
-                    fails.append("%s sweep %d: %d binary files, %r differ from the 1-rank sweep" %
-                                 (lab, s_, nbin, bad[:4]))
-                sr.compare_tec(c, a, b, s_, lab, fails)
+    for tol in ("loose", "deck"):
+        for name, outf, onoff in (("on", "S", "on"), ("off", "E+S", "off")):
+            c = copy.copy(case(1))
+            c.name = "steady-rank-101-euler-%s-%s" % (name, tol)
+            c.k_rule = False
+            rep = (("[IGLOO-IO]\n", "[IGLOO-IO]\nparticle-format = binary\n"),)
+            if outf != "S":
+                rep += (("out-file    = S\n", "out-file    = %s\n" % outf),)
+            if tol == "loose":
+                rep += (("relative-tol = 1e-11\n", "relative-tol = 1e3\n"),
+                        ("absolute-tol = 1e-11\n", "absolute-tol = 1e3\n"))
+            c.replace = c.replace + rep
+            root = os.path.join(sr.TESTS, "mpi", "steady-rank-101", "OUTPUT", c.name)
+            ext = ("--euler-at", str(at), onoff)
+            a = sr.leg(c, mpiexec, flag, drv, "b2-n1", 2, 1, None, root, extra=ext)
+            b = sr.leg(c, mpiexec, flag, drv, "b2-n2", 2, 2, "0,1", root, extra=ext)
+            lab = "E %s %s" % (name, tol)
+            if a["rc"] != 0 or b["rc"] != 0:
+                fails.append("%s: exit %s / %s: %s" % (lab, a["rc"], b["rc"], block_run.stop_line(b["text"])))
+                continue
+            line = " [blocksweep] sweep %d: Eulerian moments %s" % (at, "T" if onoff == "on" else "F")
+            hv = sr.WITNESS.findall(b["text"])
+            h = int(hv[-1][0]) if hv else -1
+            print("  %s: switch line %s / %s, handed over %d (25 parcels x %d sweeps: %d)" %
+                  (lab, line in a["text"], line in b["text"], h, c.sweeps, 25 * c.sweeps))
+            if line not in a["text"] or line not in b["text"] or h != 25 * c.sweeps:
+                fails.append("%s: switch line %s / %s, handed over %d, %d expected" %
+                             (lab, line in a["text"], line in b["text"], h, 25 * c.sweeps))
+            first = at if tol == "loose" else at + c.K
+            for s_ in range(1, c.sweeps + 1):
+                eul = sorted(f for f in os.listdir(os.path.join(a["dir"], "OUTPUT"))
+                             if re.match(r"euler\d+%s\.tec$" % re.escape(sr.sweep_tag(s_)), f))
+                bad, _, sa = sr.differing(a, b, s_)
+                nbin = sum(1 for f in sa if f.endswith(".bin"))
+                print("  %s sweep %d: %d binary particle files, %d differ %s; euler fields %s" %
+                      (lab, s_, nbin, len(bad), bad[:4], eul))
+                want = (s_ >= at) == (onoff == "on")
+                if bool(eul) != want:
+                    fails.append("%s sweep %d: euler fields %r, %s expected" %
+                                 (lab, s_, eul, "some" if want else "none"))
+                if s_ >= first:
+                    if bad or not nbin:
+                        fails.append("%s sweep %d: %d binary files, %r differ from the 1-rank sweep" %
+                                     (lab, s_, nbin, bad[:4]))
+                    sr.compare_tec(c, a, b, s_, lab, fails)
+                elif s_ >= at:
+                    tb, _ = sr.tec_cells(os.path.join(b["dir"], "OUTPUT", "source%s.tec" % sr.sweep_tag(s_)))
+                    nf = sum(1 for v in tb.values() if not math.isfinite(float(v)))
+                    print("  %s sweep %d (the switch's lag): source.tec %d values, %d not finite" %
+                          (lab, s_, len(tb), nf))
+                    if nf or not tb:
+                        fails.append("%s sweep %d: %d source values not finite of %d" % (lab, s_, nf, len(tb)))
 
 
 def ramp(legs, fails, argv):
