@@ -49,7 +49,7 @@ these gates see it.
 
 ## Source conservation {#source-conservation}
 
-`tests/evaporation/tc-box-ord2-row`, `tc-box-euler` · audit
+`tests/evaporation/tc-box-ord2-row`, `tc-box-euler`, `euler-at-rest` · audit
 
 - **Gas order 2** (`tc-box-ord2-row`, unit `test_source_reduction`) — the source deposited on the
   dual mesh is redistributed to the cells without loss, also for parcels that travel along a boundary
@@ -57,6 +57,12 @@ these gates see it.
 - **Eulerian field of an evaporating material** (`tc-box-euler`) — the density carries the parcel's
   number rate, so the per-cell $\rho_p/n_p$ equals the droplet mass read off the two rows that bound
   the cell, over 1500 cells.
+- **A drop at rest** (`euler-at-rest`) — a drop with no path deposits its residence: the field holds
+  $\dot n_p t_\mathrm{life}$ and $\dot n_p\,\tfrac25 m_0 t_\mathrm{life}$ of a d² drop kept at its temperature by
+  Stefan blowing, and that temperature, at both gas orders; given a speed, the count and the mass do not move and the
+  energy follows the path means (the present definition of a moving segment's deposit), stepping across the path
+  threshold by the first segment's path mean less its time mean. A drop that nucleates at rest is weighed at its
+  state before the jump to the melting point, and a burning drop that carries its oxide by its whole mass.
 - **Related** — the Eulerian twins of models 5 and 6 (`burn-box-euler`, `solid-box-euler`).
 
 ---
@@ -117,7 +123,7 @@ The scatter cloud places markers at a parcel's rate $\dot n_p/\mathrm{d}N_\mathr
 ## Exchange channels {#exchange-channels}
 
 `tests/coupling/test_exchange.f90`, cases `exchange-track`, `exchange-absorb`, `exchange-remove`, `exchange-births`,
-`exchange-absorb-ord2`, `exchange-absorb-ord2-off`, `exchange-remove-ord2` · feature (audit)
+`exchange-nan-offer`, `exchange-absorb-ord2`, `exchange-absorb-ord2-off`, `exchange-remove-ord2` · feature (audit)
 
 The driver calls IGLOO as a coupler does: `setup_static` once, then `reset_state` and `solve` per sweep, the
 exchange calls in between ([Coupling with other solvers](../development/coupling.md)).
@@ -131,4 +137,5 @@ exchange calls in between ([Coupling with other solvers](../development/coupling
 | `exchange-absorb-ord2-off` | `drag-stokes` | the same, the drops starting 0.3 of a cell off those faces | as `exchange-absorb` |
 | `exchange-remove-ord2` | `drag-stokes` | `exchange-remove` at gas-order 2: 3.1 % under in sweep 2, 0.07 % in sweep 3, in all and in each row | as `exchange-remove` |
 | `exchange-births` | `zero-group-line` | births refused for an injected line and without a diameter; two births of a 0-group line integrated as two parcels, IDs 1 and 2, each reaching the outlet with its mass flow; again in sweep 2; none after the clear | exact |
+| `exchange-nan-offer` | `euler-at-rest` | a drop at rest absorbs an offer whose velocity is not a number at its first segment's end; the segment after it starts from a state that is not finite and is reverted with no residence: the Eulerian field stays finite, holding the first segment alone with no velocity | exact |
 

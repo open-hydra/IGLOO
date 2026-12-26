@@ -21,6 +21,12 @@ $$
 This matters beyond the density: the velocity and temperature are their numerators **divided by** the density, so a
 density missing $\dot n_p$ would scale them by it too.
 
+A segment with no path ($\delta L$ below $10^{-20}$ m: a parcel at rest) contributes by its residence time all the
+same: its density and number density as above, and as velocity and temperature numerators its density times the mean
+of its start and end states, each weighted by the parcel's weight in the moments (1, the drop's mass, or the stream's).
+The end state is the one before the jumps applied at the segment's end (a phase change, a breakup event, a coupler's
+exchange), as for the moments; a segment that holds no mass adds no numerator.
+
 The integrals come from moments integrated with the parcel's state: the arc length, the velocity and temperature
 along it, and the mass or number moment. At the second gas order $V$ is the dual cell's. On a wedge the momentum moment
 is in the meridian frame, as for the source. A step that ends on a numerical failure is taken back to its last accepted

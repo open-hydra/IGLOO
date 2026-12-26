@@ -41,6 +41,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The Eulerian field of a parcel at rest: a segment whose path was below 10⁻²⁰ m deposited nothing, so a drop that
+  rests while it evaporates was missing from the field's count and mass for the time it rested. Such a segment now
+  deposits its count and mass by its residence time, and its velocity and temperature at the weighted mean of its
+  start state and its end state before the jumps at the segment's end (a phase change, a breakup event, a coupler's
+  exchange); a segment that holds no mass adds no velocity or temperature. A segment with a path deposits as before.
 - At gas order 2 a block one cell thick along x or y read, in the fill of its ghost ring, ghost values the fill had
   not written (the second cell from a face lay across the block, and the edge ghosts of a block one cell thick along
   y read the ghost across it): its results depended on what that memory held. The ring now takes the block's one
