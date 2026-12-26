@@ -65,7 +65,7 @@ class Case:
 
     def __init__(self, name, template, blocks, owner, order, sweeps, K, K4, gen=(), replace=(), add="",
                  copy=("phase.txt", "properties.dat"), drv_args=(), mollify=False, need_segments=True, folder=None,
-                 k_rule=True, pin_block=1, lx=0.15, bounds=None, born=(), make=None, parents=None):
+                 k_rule=True, pin_block=1, lx=0.15, bounds=None, born=(), make=None, parents=None, handed=None):
         self.name, self.template, self.blocks, self.owner, self.order = name, template, blocks, owner, order
         self.folder = folder or name
         self.k_rule, self.pin_block, self.lx = k_rule, pin_block, lx
@@ -74,6 +74,8 @@ class Case:
         self.bounds, self.born, self.make = bounds, tuple(born), make
         # parents: {material: its parents' material} (a burnout residue's), default each material its own
         self.parents = dict(parents or {})
+        # handed: the hand-over count the deck states for its own mesh where the rule is not applied
+        self.handed = handed
         # gen: the generator's arguments, or {blocks: arguments}
         self.sweeps, self.K, self.K4, self.replace, self.add = sweeps, K, K4, replace, add
         self.gen = {b: list(v) for b, v in gen.items()} if isinstance(gen, dict) else list(gen)
@@ -503,8 +505,11 @@ def compare(case, a, b, K, fails):
     else:
         h, st_, ev, c = (int(x) for x in hl[-1])
         want = witness_count(hv, case.sweeps) if hv is not None else None
-        print("  %s witness: handed over %d (stages %d, events %d, sweeps %d), segments S = %d, the paths give %s" %
-              (label, h, st_, ev, c, S, want))
+        how = "the paths give"
+        if want is None and case.handed is not None and b["blocks"] == case.blocks:
+            want, how = case.handed, "stated"
+        print("  %s witness: handed over %d (stages %d, events %d, sweeps %d), segments S = %d, %s %s" %
+              (label, h, st_, ev, c, S, how, want))
         if h != c or st_ or ev or c < S or (want is not None and c != want):
             fails.append("%s witness: handed over %d (stages %d, events %d, sweeps %d), S = %d" % (label, h, st_, ev,
                                                                                                   c, S))

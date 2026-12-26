@@ -20,7 +20,7 @@ N  the face inside the parent's last solver step before burnout, R = 1.076228019
    face burns the parent out, which ends on the face, and its residue is born in the cell past it, rank 1's block:
    rank 0 hands it over before its first step (no residue in rank 0's sweep 1); the same legs without the hand-over
    rule (the parent's last row lies on the face) and with no segment zone (a newborn handed before its first row
-   starts its zone on the receiver)."""
+   starts its zone on the receiver); the hand-over line 25 x 5 = 125 (each residue handed once per sweep)."""
 import os
 import sys
 
@@ -46,6 +46,8 @@ def two_block(R, argv, fails):
     c, xf = case(R)
     c.k_rule = R not in BEFORE + INSIDE
     c.need_segments = R not in INSIDE
+    if R in INSIDE:
+        c.handed = 25 * c.sweeps
     print("  R = %s, the rank face at x = %.6f m:" % (R, xf))
     sr.pair_legs(c, argv, fails, "R = %s" % R)
 
