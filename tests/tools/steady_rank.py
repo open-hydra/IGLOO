@@ -135,7 +135,8 @@ def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root, extra=(), th
 def ref_extend(dd, text, ref, sweeps):
     """A 1-rank leg run for ref sweeps stands for sweeps: a 1-rank steady sweep on a fixed gas repeats the one before
     it, so its files of sweep ref must be those of sweep ref - 1 byte for byte (the deposits dump but its SWEEP line;
-    root's scatter quantum lines as text); then they are copied to the names of sweeps ref + 1 to sweeps.
+    root's scatter quantum lines as text), and sweep ref writes every file sweep ref - 1 wrote; then they are copied to
+    the names of sweeps ref + 1 to sweeps.
     (files compared, those that differ): the caller fails on any."""
     out = os.path.join(dd, "OUTPUT")
     pre, cur = sweep_tag(ref - 1), sweep_tag(ref)
@@ -152,6 +153,16 @@ def ref_extend(dd, text, ref, sweeps):
             continue
         for s in range(ref + 1, sweeps + 1):
             shutil.copyfile(os.path.join(out, f), os.path.join(out, m.group("stem") + sweep_tag(s) + m.group("ext")))
+    # a file sweep ref - 1 wrote and sweep ref did not
+    rp = re.compile(r"^(?P<stem>.+?)%s(?P<ext>\.[A-Za-z0-9]+)$" % re.escape(pre))
+    for f in sorted(os.listdir(out)):
+        m = rp.match(f)
+        if not m or re.search(r"\.rank\d+\.", f) or f.startswith("deposits-") or \
+                (not pre and re.search(r"-sweep\d+\.[A-Za-z0-9]+$", f)):
+            continue
+        if not os.path.isfile(os.path.join(out, m.group("stem") + cur + m.group("ext"))):
+            n += 1
+            bad.append("%s (sweep %d wrote none)" % (f, ref))
 
     def dump(s):
         p = os.path.join(out, "deposits-%d.txt" % s)
@@ -944,14 +955,16 @@ def selftest():
 
 def selftest_ref():
     """ref_extend on hand-made 2-sweep outputs: equal sweeps copied to sweeps 3 and 4 (files, the deposits dump with
-    its SWEEP line, the quantum lines); a particle file, the deposits dump or a quantum line that differs listed."""
+    its SWEEP line, the quantum lines); a particle file, the deposits dump or a quantum line that differs listed, and a
+    file sweep 1 wrote and sweep 2 did not."""
     import tempfile
     fails = []
     q = " >> scatter cloud [A] q\n"
     tr = "trajectories-A-sweep1.dat"
     dp = "deposits-2.txt"
     for name, alter, want in (("equal", None, []), ("a file", tr, [tr]), ("the dump", dp, [dp]),
-                              ("a quantum", "text", ["the scatter quantum lines"])):
+                              ("a quantum", "text", ["the scatter quantum lines"]),
+                              ("a missing file", "gone", ["exits-A.dat (sweep 2 wrote none)"])):
         d = tempfile.mkdtemp(prefix="steady-rank-selftest-")
         try:
             out = os.path.join(d, "OUTPUT")
@@ -961,11 +974,13 @@ def selftest_ref():
                     open(os.path.join(out, f), "w").write("rows\n" + ("x\n" if f == alter else ""))
                 open(os.path.join(out, "deposits-%d.txt" % s), "w").write(
                     "SWEEP %d\ncells\n" % s + ("x\n" if "deposits-%d.txt" % s == alter else ""))
+            if alter == "gone":
+                open(os.path.join(out, "exits-A.dat"), "w").write("rows\n")
             text = q + (q.replace(" q", " r") if alter == "text" else q)
             n, bad = ref_extend(d, text, 2, 4)
             got = sorted(os.listdir(out))
             print("  ref_extend, %s: %d compared, %s differ" % (name, n, bad))
-            if bad != want or n != 4:
+            if bad != want or n != 4 + len(want) * (alter == "gone"):
                 fails.append("ref_extend, %s: %d compared, %r differ, %r expected" % (name, n, bad, want))
             if not want:
                 for f in ("trajectories-A-sweep3.dat", "source-sweep2.tec", "deposits-4.txt"):

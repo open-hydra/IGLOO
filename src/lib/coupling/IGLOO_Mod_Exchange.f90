@@ -237,9 +237,6 @@ contains
   end subroutine add_removal_rate
 
 
-  !> New parcels of born-only material m (a line with no injection groups): `mass` [kg/s] born at the centre of
-  !  geometry cell (i, j, k) of block b, with velocity u [m/s], temperature T [K] and diameter d [m], one stream.
-  !  Births add up until clear_import_rates. A time-accurate run stops: its births would never be drained.
   !> Open the next birth pass: the births added after this call, up to the next, form one pass, their blocks
   !  ascending; in block mode the births' IDs follow (pass, block). Rank-local; the same calls, in the same order, on
   !  every rank.
@@ -250,6 +247,9 @@ contains
   end subroutine birth_pass
 
 
+  !> New parcels of born-only material m (a line with no injection groups): `mass` [kg/s] born at the centre of
+  !  geometry cell (i, j, k) of block b, with velocity u [m/s], temperature T [K] and diameter d [m], one stream.
+  !  Births add up until clear_import_rates. A time-accurate run stops: its births would never be drained.
   subroutine add_birth_rate(igloo, m, b, i, j, k, mass, u, T, d, why)
     use IGLOO_data_phases, only: obj_shed
     use IGLOO_Mod_MPI,     only: block_mode, owns_block, block_owner_of

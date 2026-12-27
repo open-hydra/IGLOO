@@ -942,9 +942,6 @@ contains
   end subroutine birthIDs
 
 
-  !> The scatter pre-pass: this rank computes parcel p's terms (block mode: it owns the block whose gas they read, the
-  !  injection cell's, or for a database stream the cell holding its injection point, rank 0's if none; always without
-  !  block mode).
   !> A group's number in a zone title: three columns right-justified (I3), whole past 999.
   function groupWord(g) result(w)
     integer, intent(in) :: g
@@ -960,6 +957,9 @@ contains
   end function groupWord
 
 
+  !> The scatter pre-pass: this rank computes parcel p's terms (block mode: it owns the block whose gas they read, the
+  !  injection cell's, or for a database stream the cell holding its injection point, rank 0's if none; always without
+  !  block mode).
   logical function termHere(p, geoblock)
     use IGLOO_Mod_MPI,   only: block_mode, owns_block
     use IGLOO_variables, only: nb
