@@ -70,7 +70,8 @@ class Case:
 
     def __init__(self, name, template, blocks, owner, order, sweeps, K, K4, gen=(), replace=(), add="",
                  copy=("phase.txt", "properties.dat"), drv_args=(), mollify=False, need_segments=True, folder=None,
-                 k_rule=True, pin_block=1, lx=0.15, bounds=None, born=(), make=None, parents=None, handed=None):
+                 k_rule=True, pin_block=1, lx=0.15, bounds=None, born=(), make=None, parents=None, handed=None,
+                 ref_sweeps=None):
         self.name, self.template, self.blocks, self.owner, self.order = name, template, blocks, owner, order
         self.folder = folder or name
         self.k_rule, self.pin_block, self.lx = k_rule, pin_block, lx
@@ -81,6 +82,11 @@ class Case:
         self.parents = dict(parents or {})
         # handed: the hand-over count the deck states for its own mesh where the rule is not applied
         self.handed = handed
+        # ref_sweeps: a 1-rank leg runs this many sweeps (at least 2) and its last one stands for the later ones
+        # (ref_extend); None: every sweep
+        if ref_sweeps is not None and ref_sweeps < 2:
+            raise SystemExit("[FAIL] %s: ref_sweeps %r: a 1-rank leg needs 2 sweeps at least" % (name, ref_sweeps))
+        self.ref_sweeps = ref_sweeps
         # gen: the generator's arguments, or {blocks: arguments}
         self.sweeps, self.K, self.K4, self.replace, self.add = sweeps, K, K4, replace, add
         self.gen = {b: list(v) for b, v in gen.items()} if isinstance(gen, dict) else list(gen)
@@ -114,11 +120,70 @@ def make_deck(dd, case, blocks):
 def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root, extra=(), threads=1, timeout=TIMEOUT):
     dd = os.path.join(root, tag)
     make_deck(dd, case, blocks)
+    ref = case.ref_sweeps if (owner is None and case.ref_sweeps and case.ref_sweeps < case.sweeps and
+                              "--gas-ramp" not in extra) else None
     args = [drv] + (["--owner", owner] if owner else []) + ["--gas", "INPUT/solfile.tec", "--deposits"] + \
-        case.drv_args + list(extra) + ["--sweeps", str(case.sweeps)]
+        case.drv_args + list(extra) + ["--sweeps", str(ref or case.sweeps)]
     rc, text = block_run.launch(mpiexec, flag, nranks if owner else 0, args, dd, "run", timeout=timeout,
                                 threads=threads)
-    return dict(dir=dd, rc=rc, text=text, nranks=nranks if owner else 1, blocks=blocks, tag=tag, owner=owner)
+    lg = dict(dir=dd, rc=rc, text=text, nranks=nranks if owner else 1, blocks=blocks, tag=tag, owner=owner)
+    if ref and rc == 0:
+        lg["ref"] = (ref,) + ref_extend(dd, text, ref, case.sweeps)
+    return lg
+
+
+def ref_extend(dd, text, ref, sweeps):
+    """A 1-rank leg run for ref sweeps stands for sweeps: a 1-rank steady sweep on a fixed gas repeats the one before
+    it, so its files of sweep ref must be those of sweep ref - 1 byte for byte (the deposits dump but its SWEEP line;
+    root's scatter quantum lines as text); then they are copied to the names of sweeps ref + 1 to sweeps.
+    (files compared, those that differ): the caller fails on any."""
+    out = os.path.join(dd, "OUTPUT")
+    pre, cur = sweep_tag(ref - 1), sweep_tag(ref)
+    rx = re.compile(r"^(?P<stem>.+?)%s(?P<ext>\.[A-Za-z0-9]+)$" % re.escape(cur))
+    bad, n = [], 0
+    for f in sorted(os.listdir(out)):
+        m = rx.match(f)
+        if not m or re.search(r"\.rank\d+\.", f):
+            continue
+        n += 1
+        prev = os.path.join(out, m.group("stem") + pre + m.group("ext"))
+        if not (os.path.isfile(prev) and same_bytes(prev, os.path.join(out, f))):
+            bad.append(f)
+            continue
+        for s in range(ref + 1, sweeps + 1):
+            shutil.copyfile(os.path.join(out, f), os.path.join(out, m.group("stem") + sweep_tag(s) + m.group("ext")))
+
+    def dump(s):
+        p = os.path.join(out, "deposits-%d.txt" % s)
+        return open(p).read().split("\n", 1) if os.path.isfile(p) else None
+    da, db = dump(ref - 1), dump(ref)
+    if da is not None or db is not None:
+        n += 1
+        if da is None or db is None or da[0] != "SWEEP %d" % (ref - 1) or db[0] != "SWEEP %d" % ref or da[1] != db[1]:
+            bad.append("deposits-%d.txt" % ref)
+        else:
+            for s in range(ref + 1, sweeps + 1):
+                open(os.path.join(out, "deposits-%d.txt" % s), "w").write("SWEEP %d\n" % s + db[1])
+    q = quanta(text)
+    if q:
+        n += 1
+        k = len(q) // ref
+        if k * ref != len(q) or q[(ref - 2) * k:(ref - 1) * k] != q[(ref - 1) * k:]:
+            bad.append("the scatter quantum lines")
+    return n, bad
+
+
+def ref_check(a, fails, label=""):
+    """A 1-rank leg that ran fewer sweeps than it stands for: its last sweep the one before it (ref_extend); once per
+    leg, called as soon as the leg has run (before any other leg's exit is judged)."""
+    if "ref" not in a or a.get("ref_done"):
+        return
+    a["ref_done"] = True
+    ref, n, bad = a["ref"]
+    print("  %s1-rank leg %s: %d sweeps run, sweep %d = sweep %d in %d of %d files" % (label, a["tag"], ref, ref,
+                                                                                  ref - 1, n - len(bad), n))
+    if bad or not n:
+        fails.append("%s1-rank leg %s: sweep %d differs from sweep %d: %s" % (label, a["tag"], ref, ref - 1, bad[:4]))
 
 
 def sweep_tag(s):
@@ -608,8 +673,12 @@ def quanta(text):
 def compare(case, a, b, K, fails):
     """Leg b (n ranks) against leg a (1 rank, the same mesh)."""
     label = "%d ranks (%d blocks)" % (b["nranks"], b["blocks"])
+    ref_check(a, fails, label + " ")
     hv = check_k(case, a, b, K, fails) if case.k_rule else None
     qa, qb = quanta(a["text"]), quanta(b["text"])
+    if "ref" in a and qa:
+        k = len(qa) // a["ref"][0]
+        qa = qa + qa[-k:] * (case.sweeps - a["ref"][0])
     print("  %s scatter quantum: %d lines, %s (first: %s)" % (label, len(qb), "every one the 1-rank line" if qa == qb
                                                               else "DIFFER", (qb or [""])[0][:60]))
     if qa != qb:
@@ -684,6 +753,7 @@ def binary_legs(case, argv, fails):
     n2 = len(set(case.owner.split(",")))
     for blocks, n, owner, K in ((case.blocks, n2, case.owner, case.K), (4, 4, "0,1,2,3", case.K4)):
         a1 = leg(b, mpiexec, flag, drv, "b%d-n1" % blocks, blocks, 1, None, root)
+        ref_check(a1, fails, "B ")
         an = leg(b, mpiexec, flag, drv, "b%d-n%d" % (blocks, n), blocks, n, owner, root)
         if a1["rc"] != 0 or an["rc"] != 0:
             fails.append("B %d ranks: exit %s / %s" % (n, a1["rc"], an["rc"]))
@@ -755,19 +825,20 @@ def scatter_ramp(case, argv, fails, xf, eps, M=2):
                          (s, bad[:6]))
 
 
-def pair_legs(case, argv, fails, label):
+def pair_legs(case, argv, fails, label, formats=("text", "binary")):
     """The deck's 2-block legs (1 rank, its owner map), in text by compare and with binary particle files byte for
-    byte, from sweep K + 1 on the 1-rank sweep's; the failures prefixed with label."""
+    byte, from sweep K + 1 on the 1-rank sweep's (formats: either or both); the failures prefixed with label."""
     mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
     own = []
     n2 = len(set(case.owner.split(",")))
-    for fmt in ("text", "binary"):
+    for fmt in formats:
         cc = copy.copy(case)
         if fmt == "binary":
             cc.name = case.name + "-bin"
             cc.replace = case.replace + (("[IGLOO-IO]\n", "[IGLOO-IO]\nparticle-format = binary\n"),)
         root = os.path.join(TESTS, "mpi", case.folder, "OUTPUT", cc.name)
         a = leg(cc, mpiexec, flag, drv, "b%d-n1" % case.blocks, case.blocks, 1, None, root)
+        ref_check(a, own, "B " if fmt == "binary" else "")
         b = leg(cc, mpiexec, flag, drv, "b%d-n%d" % (case.blocks, n2), case.blocks, n2, case.owner, root)
         if a["rc"] != 0 or b["rc"] != 0:
             own.append("%s exit %s / %s: %s" % (fmt, a["rc"], b["rc"], block_run.stop_line(b["text"])))
@@ -784,8 +855,9 @@ def pair_legs(case, argv, fails, label):
     fails.extend("%s: %s" % (label, f) for f in own)
 
 
-def run_case(case, argv, extra_checks=None):
-    """argv: <mpiexec> <numproc-flag> <blocksweep>. The four legs, the comparisons, extra_checks(legs, fails)."""
+def run_case(case, argv, extra_checks=None, pairs=("own", "twin")):
+    """argv: <mpiexec> <numproc-flag> <blocksweep>. The legs of pairs (own: the deck's mesh at 1 rank and its owner
+    map; twin: the 4-block twin at 1 and 4 ranks), the comparisons, extra_checks(legs, fails)."""
     mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
     root = os.path.join(TESTS, "mpi", case.folder, "OUTPUT", case.name)
     os.makedirs(root, exist_ok=True)
@@ -795,12 +867,14 @@ def run_case(case, argv, extra_checks=None):
     if p.returncode != 0:
         fails.append("deposit_check.py --selftest: %s" % p.stdout.decode().strip().splitlines()[-1:])
     legs = {}
-    for tag, blocks, n, owner in (("b%d-n1" % case.blocks, case.blocks, 1, None),
-                                  ("b%d-n%d" % (case.blocks, len(set(case.owner.split(",")))), case.blocks,
-                                   len(set(case.owner.split(","))), case.owner),
-                                  ("b4-n1", 4, 1, None), ("b4-n4", 4, 4, "0,1,2,3")):
+    sel = ((("b%d-n1" % case.blocks, case.blocks, 1, None),
+            ("b%d-n%d" % (case.blocks, len(set(case.owner.split(",")))), case.blocks, len(set(case.owner.split(","))),
+             case.owner)) if "own" in pairs else ()) + \
+        ((("b4-n1", 4, 1, None), ("b4-n4", 4, 4, "0,1,2,3")) if "twin" in pairs else ())
+    for tag, blocks, n, owner in sel:
         legs[tag] = leg(case, mpiexec, flag, drv, tag, blocks, n, owner, root)
         lg = legs[tag]
+        ref_check(lg, fails)
         print("  leg %s: exit %s, witness %s" % (tag, lg["rc"], block_run.witness(lg["text"], n)))
         if lg["rc"] != 0 or not block_run.witness(lg["text"], n):
             fails.append("leg %s: exit %s, witness %s: %s" % (tag, lg["rc"], block_run.witness(lg["text"], n),
@@ -809,15 +883,18 @@ def run_case(case, argv, extra_checks=None):
             fails.append("leg %s: a 1-rank run printed a hand-over line" % tag)
     if not any(f.startswith("leg ") for f in fails):
         nb = "b%d-n%d" % (case.blocks, len(set(case.owner.split(","))))
-        compare(case, legs["b%d-n1" % case.blocks], legs[nb], case.K, fails)
-        compare(case, legs["b4-n1"], legs["b4-n4"], case.K4, fails)
+        if "own" in pairs:
+            compare(case, legs["b%d-n1" % case.blocks], legs[nb], case.K, fails)
+        if "twin" in pairs:
+            compare(case, legs["b4-n1"], legs["b4-n4"], case.K4, fails)
     if extra_checks:
         extra_checks(legs, fails)
     for f in fails:
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] %s: every sweep from K + 1 on is the 1-rank sweep (2 and 4 ranks)" % case.name)
+    print("[PASS] %s: every sweep from K + 1 on is the 1-rank sweep (%s)" %
+          (case.name, "2 and 4 ranks" if tuple(pairs) == ("own", "twin") else " and ".join(pairs)))
 
 
 def selftest():
@@ -855,12 +932,51 @@ def selftest():
         print("  %s: %s" % (name, got))
         if not ok:
             fails.append("%s: %s, expected %s" % (name, got, want))
+    fails.extend(selftest_ref())
     for f in fails:
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
     print("[PASS] steady_rank.py: one hand-over on a path along +x, three across a wrap; rows by distance, a path "
-          "back across the face, a start and an end on the face refused")
+          "back across the face, a start and an end on the face refused; a 1-rank leg's repeat copied, a sweep that "
+          "differs refused")
+
+
+def selftest_ref():
+    """ref_extend on hand-made 2-sweep outputs: equal sweeps copied to sweeps 3 and 4 (files, the deposits dump with
+    its SWEEP line, the quantum lines); a particle file, the deposits dump or a quantum line that differs listed."""
+    import tempfile
+    fails = []
+    q = " >> scatter cloud [A] q\n"
+    tr = "trajectories-A-sweep1.dat"
+    dp = "deposits-2.txt"
+    for name, alter, want in (("equal", None, []), ("a file", tr, [tr]), ("the dump", dp, [dp]),
+                              ("a quantum", "text", ["the scatter quantum lines"])):
+        d = tempfile.mkdtemp(prefix="steady-rank-selftest-")
+        try:
+            out = os.path.join(d, "OUTPUT")
+            os.makedirs(out)
+            for s in (1, 2):
+                for f in ("trajectories-A%s.dat" % sweep_tag(s), "source%s.tec" % sweep_tag(s)):
+                    open(os.path.join(out, f), "w").write("rows\n" + ("x\n" if f == alter else ""))
+                open(os.path.join(out, "deposits-%d.txt" % s), "w").write(
+                    "SWEEP %d\ncells\n" % s + ("x\n" if "deposits-%d.txt" % s == alter else ""))
+            text = q + (q.replace(" q", " r") if alter == "text" else q)
+            n, bad = ref_extend(d, text, 2, 4)
+            got = sorted(os.listdir(out))
+            print("  ref_extend, %s: %d compared, %s differ" % (name, n, bad))
+            if bad != want or n != 4:
+                fails.append("ref_extend, %s: %d compared, %r differ, %r expected" % (name, n, bad, want))
+            if not want:
+                for f in ("trajectories-A-sweep3.dat", "source-sweep2.tec", "deposits-4.txt"):
+                    if f not in got:
+                        fails.append("ref_extend, equal: %s not written (%s)" % (f, got))
+                d4 = open(os.path.join(out, "deposits-4.txt")).read()
+                if d4 != "SWEEP 4\ncells\n":
+                    fails.append("ref_extend, equal: deposits-4.txt %r" % d4)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    return fails
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--selftest"]:
