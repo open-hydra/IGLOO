@@ -17,7 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   rank of the block it enters: once the gas, the births, the offers, the removals and the switch of the Eulerian
   moments hold, the sources and particle files are the one-rank ones from sweep K + 1 on, K the most rank faces one
   trajectory crosses; a material that absorbs from an offer or loses mass to a removal meets them at its converged
-  state only. Each rank's piece of a trajectory is a zone of its own (`segment
+  state only. With steady sweeps root's hand-over line, `[IGLOO] block mode: parcels handed over <h> (stages <a>,
+  events <b>, sweeps <c>), the most of one parcel <m>`, gives K as m: the largest hand-over count of any parcel a
+  steady sweep handed since set-up (the time-0 hand-over counted, a child or a residue starting from its parent's);
+  with m as the line stands after the sweep judged (0 before any hand-over), at least m + 1 sweeps since the last
+  change of what a sweep integrates is a safe test of the one-rank result (late at times, never early; a material
+  that absorbs from an offer or loses mass to a removal meets it at its converged state only). A time-accurate run's
+  line has no such count. Each rank's piece of a trajectory is a zone of its own (`segment
   <s>` in its title). Block mode stops every rank on a material with more than 1023 groups and on a parcel that
   crosses more than 1023 rank faces.
 - Injection in a time-accurate run under block mode: a site is evaluated and releases on the rank of its face cell's

@@ -11,7 +11,7 @@ threads and MPI ranks.
 | [Solver failures](#solver-failures) | a parcel the ODE solver gives up on | 6 cases |
 | [Input and files](#input-and-files) | the input reader, the property table, the gas and grid files | unit tests + e2e |
 | [Repeatability](#repeatability) | two sweeps, thread counts | 16 two-sweep + 5 thread gates |
-| [MPI](#mpi) | rank-count invariance, block mode | 73 entries, MPI build only |
+| [MPI](#mpi) | rank-count invariance, block mode | 74 entries, MPI build only |
 
 ---
 
@@ -122,5 +122,7 @@ Block mode (a parent's owner map, `mpi-block-*`, `mpi-handover`, `mpi-partner-*`
 snapshots are the one-rank rows in block-mode order; a steady sweep is the one-rank sweep from sweep K + 1 after the
 last change of what it integrates (the gas, the births, the offers, the removals, the switch of the Eulerian moments)
 on, K the most rank faces one trajectory crosses; a material that absorbs from an offer or loses mass to a removal
-meets the one-rank sweeps at its converged state only ([Block mode](../development/parallelization.md#block-mode)). The block-mode
+meets the one-rank sweeps at its converged state only ([Block mode](../development/parallelization.md#block-mode)). From
+sweep K + 1 on the Eulerian field is compared cell by cell within the rounding bound of its deposits (a test-only tally
+of every deposit's magnitude), and the hand-over line's most of one parcel is K. The block-mode
 cases ran with GNU Fortran 12.2.1 and Open MPI 4.1.4, TecIO off; not with the Intel compilers or Intel MPI.

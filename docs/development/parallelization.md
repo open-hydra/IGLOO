@@ -155,10 +155,18 @@ they differ from one rank's by the order of a sum.
 A steady sweep in block mode integrates a parcel's path one rank-to-rank piece per sweep: the parcel stops at the
 rank face it reaches, and the next sweep continues it on the rank of the block it enters, from the state it
 stopped in. K is the most rank faces one trajectory crosses; a parcel released in another rank's block counts one
-more, and a breakup child or a burnout residue counts its parent's crossings before its birth. K comes before the
-run from the trajectories of a one-rank run and the owner map: along each trajectory, count the changes of the rank
-that owns the block the path runs through (`tests/tools/steady_rank.py`, `handovers`, does it for the test boxes, rows
-written per cell crossing).
+more, and a breakup child or a burnout residue counts its parent's crossings before its birth. A steady block-mode
+run prints it: root's hand-over line ends with `the most of one parcel <m>`, the largest hand-over count of any
+parcel a steady sweep handed on any rank since set-up, over the whole run and not the last sweep (each parcel's count
+travels with it, the time-0 hand-over included, and a child or a residue starts from its parent's at its birth); a
+time-accurate run's line carries no such count. With m read from the line as it stands after the sweep being judged
+(m = 0 while no parcel has been handed over: there is no line), "the sweeps since the last change of what a sweep
+integrates are at least m + 1" is a safe test that that sweep equals the one-rank sweep: it can come late, never
+early, except for a material that absorbs from an offer or loses mass to a removal, which meets the one-rank sweeps
+at its converged state only. K also comes before the run from the
+trajectories of a one-rank run and the owner map: along each trajectory, count the changes of the rank that owns the
+block the path runs through (`tests/tools/steady_rank.py`, `handovers`, does it for the test boxes, rows written per
+cell crossing).
 
 Once what a sweep integrates holds (the gas, the births, the coupler's offers and removals, the switch of the
 Eulerian moments), the particle files and the sources are the one-rank run's from the (K + 1)-th sweep after the last
