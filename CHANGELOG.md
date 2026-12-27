@@ -23,12 +23,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   flight holds an ID above it. IGLOO 2.3.0 refuses a version-4 file (by its version).
 
 - A breakup child's ID is computed from its parent's ID and its position on the parent's shed list, the same at
-  every rank count, so the children's IDs differ from 2.3.0's; the parcel IDs are 64-bit. The ID columns of the text
-  particle files of a material that sheds children are 20 characters wide (2 × 20 for the plane file's ID and
-  parent); a material that sheds none keeps 8 characters (10 for the plane file's), where an ID above 99 999 999
-  prints as asterisks (above 9 999 999 999 in the plane file), as before. The binary particle files hold every ID exactly. A family that sheds breakup
-  children takes at most 9 214 148 pinned parcels (its fourth generation's IDs stay within 64 bits); more are refused
-  at set-up.
+  every rank count, so the children's IDs differ from 2.3.0's; the parcel IDs are 64-bit. The binary particle files
+  hold every ID exactly. A family that sheds breakup children takes at most 9 214 148 pinned parcels (its fourth
+  generation's IDs stay within 64 bits); more are refused at set-up.
+- The ID columns of the text particle files are 20 characters wide (2 × 20 for the plane file's ID and parent), which
+  hold every ID, in a time-accurate run and, in a steady sweep, for a material that sheds breakup children or whose
+  largest possible ID (its pinned parcels, residues and births) is above 9 999 999; every other material keeps 8
+  characters (10 for the plane file's), as in 2.3.0. A time-accurate run's exit, release and snapshot files therefore
+  differ from 2.3.0's in that column. A run continued from 2.3.0's files appends to them: a text file goes on at 20
+  characters after its rows at 8, a binary file keeps its rows and its header takes the ID width `I20`.
 - A breakup child's scatter markers take their phase from a 64-bit hash of its ID (every other parcel keeps the
   golden-ratio phase of its ID), so the children's markers differ from 2.3.0's.
 - `[IGLOO-Parameters] probe-ids` takes 64-bit IDs, in tokens of up to 40 characters (a range of two 19-digit IDs); a
@@ -41,6 +44,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- In the text particle files of a time-accurate run, and of a steady sweep whose material sheds no breakup children
+  but can write an ID above 9 999 999, an ID of 8 digits filled its 8-character column and was printed against the
+  field before it (`0.113000E-1010000000`), so a reader that splits a row on blanks got one field too few, and an
+  ID above 99 999 999 printed as asterisks (in the plane file's 10-character columns: against the field before it
+  from 1 000 000 000, as asterisks from 10 000 000 000). Those ID columns are now 20 characters wide.
 - The Eulerian field of a parcel at rest: a segment whose path was below 10⁻²⁰ m deposited nothing, so a drop that
   rests while it evaporates was missing from the field's count and mass for the time it rested. Such a segment now
   deposits its count and mass by its residence time, and its velocity and temperature at the weighted mean of its
