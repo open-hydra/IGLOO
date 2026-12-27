@@ -2408,18 +2408,31 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     # steady block mode (tools/steady_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, blocksweep
     # --sweeps with a frozen gas; from sweep K + 1 on every particle file and source field the 1-rank sweep's
     foreach(c steady-rank-101 steady-rank-101-ord2 steady-rank-injmove steady-rank-zigzag steady-rank-zigzag-ord2
-              steady-rank-khrt steady-rank-khrt-ord2 steady-rank-db steady-rank-db-ord2 steady-rank-wrap
+              steady-rank-db steady-rank-db-ord2 steady-rank-wrap
               steady-rank-evap steady-rank-evap-ord2 steady-rank-births steady-rank-wedge steady-rank-wrapx
-              steady-rank-wrapx-ord2 steady-rank-residue steady-rank-rest)
+              steady-rank-wrapx-ord2 steady-rank-rest
+              steady-rank-khrt:b2 steady-rank-khrt:b4 steady-rank-khrt:cap steady-rank-khrt:ramp
+              steady-rank-khrt:euler steady-rank-khrt:cut steady-rank-khrt-ord2:b2 steady-rank-khrt-ord2:b4
+              steady-rank-khrt-ord2:bin steady-rank-residue:r1 steady-rank-residue:after
+              steady-rank-residue:before steady-rank-residue:inside)
+        # <case>:<part> runs one part of the case's check (its own ctest entry, mpi-<case>-<part>)
+        set(n ${c})
+        set(p "")
+        if(c MATCHES ":")
+            string(REGEX REPLACE "^(.*):(.*)$" "\\1" c ${n})
+            string(REGEX REPLACE "^(.*):(.*)$" "\\2" p ${n})
+            set(n ${c}-${p})
+            set(p "--part ${p}")
+        endif()
         string(REGEX REPLACE "-ord2$" "" d ${c})
         set(o "")
         if(c MATCHES "-ord2$")
             set(o "--ord2")
         endif()
-        add_test(NAME mpi-${c}
-            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} $<TARGET_FILE:blocksweep> ${o}"
+        add_test(NAME mpi-${n}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} $<TARGET_FILE:blocksweep> ${o} ${p}"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/${d}")
-        set_tests_properties(mpi-${c} PROPERTIES
+        set_tests_properties(mpi-${n} PROPERTIES
             LABELS "e2e;mpi;infrastructure;block"
             ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
             TIMEOUT 1800)

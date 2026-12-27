@@ -7,6 +7,11 @@ leaves a residue of its alumina cap, born undercooled: it freezes, then relaxes)
 --kv 1.0 --kt 1.0 --rp 15e-6`, the rank face placed by `--stretch R` (the 4-block twin unstretched: faces at 37.5, 75
 and 112.5 mm); 5 sweeps, K = 1, K = 3 on the twin.
 
+The check runs in parts, each its own ctest entry with its own 1-rank legs (`check.py ... --part <part>`):
+`mpi-steady-rank-residue-r1` (R = 1.0: conv, K, witness and B), `-after` (F), `-before` (P), `-inside` (N). A 1-rank
+leg runs 2 sweeps on its fixed gas: its sweep 2 must be its sweep 1 byte for byte (every particle and field file, the
+deposits dump but its SWEEP line, root's scatter quantum lines), and stands for the later sweeps.
+
 The residue's model reads its diameter, mass and heat capacity from the auxiliary array integrate packs at the
 parcel's first entry; the parcel's own diameter is recomputed after every segment and can differ from that value in
 the last bit. The rank that continues a residue takes the stopping rank's array. Of the models that hold a frozen
@@ -25,12 +30,16 @@ Measured: K = 1 at 2 ranks (50 paths, hand-overs 0 and 1 per parcel), K = 3 at 4
 the newborns', asserted); every binary leg 8 binary particle files per sweep, 0 differ (sweeps 2-5, the 4-rank twin
 4-5); N: 0 residue zones in rank 0's sweep 1, 25 at 1 rank. The hand-over line's most of one parcel: 1 at 2 ranks
 (every leg), 3 at 4 ranks: on the twin a parent is handed once (x = 37.5 mm) before its burnout at 72.247 mm, its
-residue starts from that count and crosses the faces at 75 and 112.5 mm (hand-overs per path 1 and 3).
+residue starts from that count and crosses the faces at 75 and 112.5 mm (hand-overs per path 1 and 3). Each of the
+18 1-rank legs: sweep 2 equals sweep 1 in 11 of 11 files.
 
-RED: the auxiliary array not carried (the receiver packs it again): R = 1.0, outloc, scatter and trajectories-OX.bin
-differ in sweeps 2-5, the text files and block 2's source cells too; on the library before the carry the same at R =
-1.0, 1.04, 1.06 (2, 2 and 6 of 25 residues differ in text). The newborn's hand-over removed: N stops on every leg at 2
-ranks, `IGLOO: block mode: a parcel would start in a block of another rank`; with that stop removed too (the library
-before both): N's residues are integrated by rank 0 in rank 1's block, the OX files and block 2's source differ (cell
-(1, 1, 1), variable 6: 4.5E-13 against 4.82). The stop removed alone: N passes (the hand-over covers the newborn).
-A residue's count started from zero instead of its parent's: the twin's most of one parcel 2 against K = 3.
+RED: the auxiliary array not carried (the receiver packs it again): `-r1` (R = 1.0) and `-after` (R = 1.04, 1.06; 1.02
+and `-before` pass), the OX outloc, scatter and trajectory files differ in sweeps 2-5, text and binary, and block 2's
+source cells; on the library before the carry the same at R = 1.0, 1.04, 1.06 (2, 2 and 6 of 25 residues differ in
+text). The newborn's hand-over removed: `-inside`, N stops on every leg at 2 ranks, `IGLOO: block mode: a parcel would
+start in a block of another rank`; with that stop removed too (the library before both): N's residues are integrated
+by rank 0 in rank 1's block, the OX files and block 2's source differ (cell (1, 1, 1), variable 6: 4.5E-13 against
+4.82). The stop removed alone: N passes (the hand-over covers the newborn). A residue's count started from zero
+instead of its parent's: `-r1`, the twin's most of one parcel 2 against K = 3. The residues left in their group by
+`reset_state` (the next sweep integrates them again): `-r1` and `-after`, every 1-rank leg's sweep 2 differs from its
+sweep 1 (6 of 11 files, the OX injection, exit and scatter files and the source field among them), text and binary.

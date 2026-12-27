@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mpi-steady-rank-residue: steady block mode with burnout residues continued across a rank face.
 
-    check.py <mpiexec> <numproc-flag> <blocksweep>
+    check.py <mpiexec> <numproc-flag> <blocksweep> --part <part>
 
 Deck: combustion/burn-box-residue (25 aluminium parcels in a uniform 10 m/s box; at burnout, x = 72.247 mm, each
 leaves a residue of its alumina cap, born undercooled: it freezes, then relaxes) on tools/make_box_case.py --blocks 2
@@ -20,7 +20,9 @@ N  the face inside the parent's last solver step before burnout, R = 1.076228019
    face burns the parent out, which ends on the face, and its residue is born in the cell past it, rank 1's block:
    rank 0 hands it over before its first step (no residue in rank 0's sweep 1); the same legs without the hand-over
    rule (the parent's last row lies on the face) and with no segment zone (a newborn handed before its first row
-   starts its zone on the receiver); the hand-over line 25 x 5 = 125 (each residue handed once per sweep)."""
+   starts its zone on the receiver); the hand-over line 25 x 5 = 125 (each residue handed once per sweep).
+Parts, one ctest entry each: r1 (R = 1.0: the standard and the binary legs), after (F's other faces), before (P),
+inside (N). A 1-rank leg runs 2 sweeps (sweep 2 the bytes of sweep 1, asserted) and stands for the later ones."""
 import os
 import sys
 
@@ -39,7 +41,7 @@ def case(R):
     name = "steady-rank-residue" + ("" if R == 1.0 else "-R%s" % R)
     return sr.Case(name, "combustion/burn-box-residue", 2, "0,1", 1, sweeps=5, K=1, K4=3,
                    gen={2: GEN + (["--stretch", repr(R)] if R != 1.0 else []), 4: GEN}, bounds={2: [xf]},
-                   folder="steady-rank-residue", parents={"OX": "A"}), xf
+                   folder="steady-rank-residue", parents={"OX": "A"}, ref_sweeps=2), xf
 
 
 def two_block(R, argv, fails):
@@ -64,14 +66,27 @@ def newborn(R, argv, fails):
             fails.append("N R = %s %s: %d residue zones in sweep 1, expected %d" % (R, tag, n, want))
 
 
-if __name__ == "__main__":
-    argv = sys.argv[1:]
-    c0 = case(1.0)[0]
+PARTS = ("r1", "after", "before", "inside")
 
-    def extra(legs, fails):
-        sr.binary_legs(c0, argv, fails)
-        for R in AFTER[1:] + BEFORE + INSIDE:
-            two_block(R, argv, fails)
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    i = args.index("--part") if "--part" in args else -1
+    part = args[i + 1] if 0 <= i < len(args) - 1 else None
+    if part not in PARTS:
+        raise SystemExit("[FAIL] check.py: --part %s: one of %s" % (part, PARTS))
+    argv = args[:i] + args[i + 2:]
+    if part == "r1":
+        c0 = case(1.0)[0]
+        sr.run_case(c0, argv, lambda legs, fails: sr.binary_legs(c0, argv, fails))
+        sys.exit(0)
+    fails = []
+    for R in {"after": AFTER[1:], "before": BEFORE, "inside": INSIDE}[part]:
+        two_block(R, argv, fails)
+    if part == "inside":
         for R in INSIDE:
             newborn(R, argv, fails)
-    sr.run_case(c0, argv, extra)
+    for f in fails:
+        print("[FAIL] " + f)
+    if fails:
+        sys.exit(1)
+    print("[PASS] steady-rank-residue %s: every sweep from K + 1 on is the 1-rank sweep" % part)

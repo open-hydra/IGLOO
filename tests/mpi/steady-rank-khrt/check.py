@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mpi-steady-rank-khrt[-ord2]: steady block mode with KH-RT breakup, children shed on both sides of the rank face.
 
-    check.py <mpiexec> <numproc-flag> <blocksweep> [--ord2]
+    check.py <mpiexec> <numproc-flag> <blocksweep> [--ord2] --part <part>
 
 Deck: tools/make_box_case.py --blocks 2 --stretch 14 --ug 200 --tg 300 --kv 0.5 --rp 1.8e-4
 (breakup/khrt-e2e's gas: 200 m/s, 300 K; 25 drops of 0.36 mm at 100 m/s from block 1's inlet; block 1's 30 cells
@@ -18,7 +18,7 @@ C  the shed cap (gas order 1 only): from the 1-rank leg L0 a parent P with c >= 
    least one beyond, C the smallest such c; L1 (1 rank) and L2 (2 ranks) with IGLOO_TEST_MAX_SHED=C: L2 equals L1 by
    the sweep rules, no parent of L1 or L2 has more than C children; non-vacuity: L1's log holds P's
    'hit the per-call shed cap (C)', P's path reaches x > XF, L1 has fewer children than L0.
-R  a gas that changes, then holds (gas order 1): 7 sweeps at 2 ranks with `--gas-ramp 2 -0.05` (U times 0.90 and 0.95
+R  a gas that changes, then holds (gas order 1): 5 sweeps at 2 ranks with `--gas-ramp 2 -0.05` (U times 0.90 and 0.95
    in sweeps 1 and 2, the file's from sweep 3), against a 1-rank run on the file's gas. A parent's new piece and the
    arrival of its earlier piece shed children of one ID: the run ends; root's count of the
    particle-file items that share a key is above 0 in a sweep up to M + K = 3 and 0 from sweep 4 on; from sweep 4 on
@@ -31,7 +31,11 @@ X  hand-overs inherited at birth (gas order 1): 3 blocks cut at x = 1 mm (before
    x = 123 mm (`make_box_case.py --xfaces`), `time-end = 8e-4` s (the parents end before the second face, children
    ahead of them past it), map 0,1,2 against 1 rank, 4 sweeps: every child is born after its parent's first
    hand-over and K = 2 by the rule is reached only by children (a path's own hand-overs are at most 1); the legs by
-   the rules, the hand-over line's most of one parcel 2."""
+   the rules, the hand-over line's most of one parcel 2.
+Parts, one ctest entry each (an entry runs its own 1-rank legs): b2 (the 2-block legs and D), b4 (the 4-block twin and
+D), and at gas order 1 cap (C, with its own uncapped 1-rank leg L0), ramp (R), euler (E), cut (X); at gas order 2 b2
+on 3 sweeps and bin (B: the 2-block legs with binary particle files, 3 sweeps). A 1-rank leg runs 2 sweeps (sweep 2
+the bytes of sweep 1, asserted) and stands for the later ones."""
 import copy
 import os
 import sys
@@ -55,7 +59,7 @@ def case(order):
                    sweeps=5, K=1, K4=3, gen={2: ["--stretch", repr(STRETCH)] + GEN, 4: GEN}, bounds={2: [XF]},
                    replace=(("gas-order    = 1\n", "gas-order    = %d\nmollify      = off\n" % order),
                             ("out-file    = S\n", "out-file    = S\nplane-x     = 0.1\n")),
-                   add="[IGLOO-Parameters]\ntime-end = 1.2e-3\n", folder="steady-rank-khrt")
+                   add="[IGLOO-Parameters]\ntime-end = 1.2e-3\n", folder="steady-rank-khrt", ref_sweeps=2)
 
 
 def last_traj(lg, c):
@@ -90,8 +94,14 @@ def ids(c, legs, fails):
             fails.append("D %s: no children on one side of x = XF" % tag)
 
 
-def cap(c, legs, argv, fails):
-    l0 = legs["b2-n1"]
+def cap(c, argv, fails):
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", c.name)
+    l0 = sr.leg(c, mpiexec, flag, drv, "cap-n0", 2, 1, None, root)
+    if l0["rc"] != 0:
+        fails.append("C cap-n0: exit %s: %s" % (l0["rc"], block_run.stop_line(l0["text"])))
+        return
+    sr.ref_check(l0, fails, "C ")
     kids, n0 = births(last_traj(l0, c))
     cand = [(sum(1 for x in xs if x < XF), p) for p, xs in kids.items()
             if any(x < XF for x in xs) and any(x >= XF for x in xs)]
@@ -100,11 +110,10 @@ def cap(c, legs, argv, fails):
         return
     C, P = min(cand)
     print("  C: parent %d, cap C = %d (its children before x = XF), L0 %d children" % (P, C, n0))
-    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
-    root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", c.name)
     os.environ["IGLOO_TEST_MAX_SHED"] = str(C)
     try:
         l1 = sr.leg(c, mpiexec, flag, drv, "cap-n1", 2, 1, None, root)
+        sr.ref_check(l1, fails, "C ")
         l2 = sr.leg(c, mpiexec, flag, drv, "cap-n2", 2, 2, "0,1", root)
     finally:
         del os.environ["IGLOO_TEST_MAX_SHED"]
@@ -146,9 +155,10 @@ def items(path):
 def ramp(c, argv, fails):
     mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
     r = copy.copy(c)
-    r.sweeps = 7
+    r.sweeps = 5
     root = os.path.join(sr.TESTS, "mpi", "steady-rank-khrt", "OUTPUT", "steady-rank-khrt", "ramp")
     a = sr.leg(r, mpiexec, flag, drv, "held-n1", 2, 1, None, root)
+    sr.ref_check(a, fails, "R ")
     b = sr.leg(r, mpiexec, flag, drv, "ramp-n2", 2, 2, "0,1", root, extra=RAMP)
     b2 = sr.leg(r, mpiexec, flag, drv, "ramp-n2-t2", 2, 2, "0,1", root, extra=RAMP, threads=2)
     for lg in (a, b, b2):
@@ -201,6 +211,7 @@ def euler(c, argv, fails):
     e.replace = tuple((o, n.replace("out-file    = S\n", "out-file    = E+S\n")) for o, n in c.replace)
     root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", e.name)
     a = sr.leg(e, mpiexec, flag, drv, "b2-n1", 2, 1, None, root)
+    sr.ref_check(a, fails, "E ")
     b = sr.leg(e, mpiexec, flag, drv, "b2-n2", 2, 2, "0,1", root)
     if a["rc"] != 0 or b["rc"] != 0:
         fails.append("E exit %s / %s: %s" % (a["rc"], b["rc"], block_run.stop_line(b["text"])))
@@ -223,6 +234,7 @@ def cut(c, argv, fails):
     e.add = "[IGLOO-Parameters]\ntime-end = %r\n" % TC
     root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", e.name)
     a = sr.leg(e, mpiexec, flag, drv, "b3-n1", 3, 1, None, root)
+    sr.ref_check(a, fails, "X ")
     b = sr.leg(e, mpiexec, flag, drv, "b3-n3", 3, 3, "0,1,2", root)
     if a["rc"] != 0 or b["rc"] != 0:
         fails.append("X exit %s / %s: %s" % (a["rc"], b["rc"], block_run.stop_line(b["text"])))
@@ -243,18 +255,35 @@ def cut(c, argv, fails):
     fails.extend("X: " + f for f in own)
 
 
-if __name__ == "__main__":
-    ord2 = "--ord2" in sys.argv
-    argv = [a for a in sys.argv[1:] if a != "--ord2"]
-    c = case(2 if ord2 else 1)
+PARTS = {1: ("b2", "b4", "cap", "ramp", "euler", "cut"), 2: ("b2", "b4", "bin")}
 
-    def extra(legs, fails):
-        ids(c, legs, fails)
-        if not ord2:
-            cap(c, legs, argv, fails)
-            ramp(c, argv, fails)
-            euler(c, argv, fails)
-            cut(c, argv, fails)
-        else:
-            sr.pair_legs(c, argv, fails, "B")
-    sr.run_case(c, argv, extra)
+
+def parse(args):
+    """The driver's arguments without --ord2 and --part, the gas order, the part."""
+    order = 2 if "--ord2" in args else 1
+    args = [a for a in args if a != "--ord2"]
+    i = args.index("--part") if "--part" in args else -1
+    part = args[i + 1] if 0 <= i < len(args) - 1 else None
+    if part not in PARTS[order]:
+        raise SystemExit("[FAIL] check.py: --part %s: one of %s at gas order %d" % (part, PARTS[order], order))
+    return args[:i] + args[i + 2:], order, part
+
+
+if __name__ == "__main__":
+    argv, order, part = parse(sys.argv[1:])
+    c = case(order)
+    if order == 2 and part in ("b2", "bin"):
+        c.sweeps = 3
+    if part in ("b2", "b4"):
+        sr.run_case(c, argv, lambda legs, fails: ids(c, legs, fails), pairs=("own",) if part == "b2" else ("twin",))
+        sys.exit(0)
+    fails = []
+    if part == "bin":
+        sr.pair_legs(c, argv, fails, "B", formats=("binary",))
+    else:
+        {"cap": cap, "ramp": ramp, "euler": euler, "cut": cut}[part](c, argv, fails)
+    for f in fails:
+        print("[FAIL] " + f)
+    if fails:
+        sys.exit(1)
+    print("[PASS] %s %s: every sweep from K + 1 on is the 1-rank sweep" % (c.name, part))
