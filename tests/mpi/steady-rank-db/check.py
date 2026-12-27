@@ -22,11 +22,16 @@ S  (gas order 1) the scatter accumulator across a changing quantum: the 2-block 
    parcel's scatter rows before x = 0.075 m are the 1-rank run's (tools/steady_rank.py, scatter_ramp).
 B  --ord2: the legs again with binary particle files, from sweep K + 1 on each the 1-rank file byte for byte (the text
    files print the dimensionless columns to 7 digits; the receiver's own sample at the crossing, which the hand-over
-   replaces by the sender's, differs from it by about one unit in the last place)."""
+   replaces by the sender's, differs from it by about one unit in the last place).
+T0 (gas order 1) the twin with the block-3 points only (x = 0.0863 and 0.1037 m), at 1 and 4 ranks: each is handed
+   at time 0, then at the face x = 0.1125 m, K = 2 by the rule; the legs by the rules, the hand-over line's most of
+   one parcel 2 (the time-0 hand-over counted)."""
+import copy
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+import block_run  # noqa: E402
 import steady_rank as sr  # noqa: E402
 
 
@@ -42,6 +47,25 @@ def case(order):
                    sweeps=4, K=1, K4=3, gen=["--no-inlet", "--gradient", "1000"], replace=rep,
                    add="[IGLOO-Parameters]\ntime-end = 0.012\n",
                    folder="steady-rank-db")
+
+
+def time0_only(c, argv, fails):
+    """The twin with the two points of block 3 only, at 1 and 4 ranks: handed at time 0, then at one face."""
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    e = copy.copy(c)
+    e.name = c.name + "-t0"
+    new = {"x     =": "x     = 0.0863 0.1037\n", "y     =": "y     = 0.0337 0.0163\n",
+           "temp0 =": "temp0 = 0.0 0.0\n", "up    =": "up    = 1.0e30 1.0e30\n"}
+    e.replace = tuple((o, new.get(o[:7], n)) for o, n in c.replace)
+    root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", e.name)
+    a = sr.leg(e, mpiexec, flag, drv, "b4-n1", 4, 1, None, root)
+    b = sr.leg(e, mpiexec, flag, drv, "b4-n4", 4, 4, "0,1,2,3", root)
+    if a["rc"] != 0 or b["rc"] != 0:
+        fails.append("T0 exit %s / %s: %s" % (a["rc"], b["rc"], block_run.stop_line(b["text"])))
+        return
+    own = []
+    sr.compare(e, a, b, 2, own)
+    fails.extend("T0: " + f for f in own)
 
 
 def time0(c, legs, fails):
@@ -64,4 +88,5 @@ if __name__ == "__main__":
             sr.binary_legs(c, argv, fails)
         else:
             sr.scatter_ramp(c, argv, fails, 0.075, -0.2)
+            time0_only(c, argv, fails)
     sr.run_case(c, argv, extra)
