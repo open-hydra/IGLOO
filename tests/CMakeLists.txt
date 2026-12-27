@@ -6,13 +6,13 @@
 #
 #   support/            verif_* modules (norms/report/oracle/interp/dump/driver) + test_self + twosweep
 #   standard/           drag/ temperature/ (unit) + drag-stokes/ drag-stokes-dopri5/ drag-morsi/ drag-chang/ temp-relax/ temp-relax-varcp/ temp-relax-varcp-euler/ temp-relax-varrho/ body-force/ body-force-z/ conv-nu/ conv-nu-{jaxa2,jaxa3,jaxa4,kd}/ rad-cool/ rad-cool-epscol/ emissivity-cap/ rad-foreign-key/ vie-plait/ vie-plait-dense/ swirl-wedge/ swirl-wedge-deposit/ swirl-wedge-spin/ swirl-wedge-ord1/ no-exchange/ scatter-weight/ scatter-placement/ out-dcell3/ out-dtime/ out-off/ out-exit-row/ vortex-cloud-st{0p01,0p1,1,10}/ psd-{table,normal,lognormal,rosinrammler}/ (e2e; + vortex-cloud-3way, optional)
-#   evaporation/        unit families (root, interface-neq/, tc-analytic/, evap-breakup/, liquid-p2t/, boiling-zgr/) + d2law/ d2law-line/ burnout-threshold/ burnout-ord2-slab/ d2law-varcp/ lk-neq/ cemb-box/ asm-box/ tc-box/ tc-box-euler/ tc-box-ord2-row/ datum-abs/ boiling-temperature-key/ atlas-line/ scatter-weight-evap/ tc-hexadecane/ mhb98-water/ mhb98-water-psat/ mhb98-water-blowing/ evap-breakup-box/ evap-breakup-box-varcp/ d2law-brk-dormant/ temp-relax-p2t/ temp-relax-p2t-kcol/ temp-relax-p2t-mucol/ boiling-zgr-flash/ boiling-zgr-hot/ boiling-zgr-switch/ (e2e) + mhb98-fig7a/ (the digitized figure test_mhb98_decane reads)
+#   evaporation/        unit families (root, interface-neq/, tc-analytic/, evap-breakup/, liquid-p2t/, boiling-zgr/) + d2law/ d2law-line/ burnout-threshold/ burnout-ord2-slab/ d2law-varcp/ lk-neq/ cemb-box/ asm-box/ tc-box/ tc-box-euler/ euler-at-rest/ tc-box-ord2-row/ datum-abs/ boiling-temperature-key/ atlas-line/ scatter-weight-evap/ tc-hexadecane/ mhb98-water/ mhb98-water-psat/ mhb98-water-blowing/ evap-breakup-box/ evap-breakup-box-varcp/ d2law-brk-dormant/ temp-relax-p2t/ temp-relax-p2t-kcol/ temp-relax-p2t-mucol/ boiling-zgr-flash/ boiling-zgr-hot/ boiling-zgr-switch/ (e2e) + mhb98-fig7a/ (the digitized figure test_mhb98_decane reads)
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ solid-box-dcell/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
 #   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ inlet_census/ mollify_blocks/ host_assoc/ containment/ dual_face_rule/ residence_miss/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-code-404/ db-varrho/ db-varrho-ord2/ db-gas-interp/ dual-face-tie/ ord2-births/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ plane-200-offaxis/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ zero-group-code-404/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ rest-stop/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload,code-404},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases; out-sweep, out-sweep-wall, out-sweep-stop (outsweep driver)
-#   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
+#   coupling/           test_exchange driver: exchange-{track,absorb,remove,births,nan-offer}, exchange-{absorb,remove}-ord2,
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
@@ -946,6 +946,16 @@ igloo_e2e_case(tc-hexadecane evaporation/tc-hexadecane "e2e;evaporation;val;tc")
 # factor: E3 reads 1.0 (ratio is 1/npdot ~ 2e-8 of the truth), u_p = 5.0e8 m/s, T_p = 1.5e10 K.
 # Every oracle quantity is bit-stable at OMP 1/2/5 -- each parcel rides its own (j,k) column.
 igloo_e2e_case(tc-box-euler evaporation/tc-box-euler "e2e;evaporation;euler")
+# euler-at-rest: a drop at rest (no path) in a gas at rest, the d2 law with blowing (T constant): the field holds
+# npdot t_life and npdot (2/5) m0 t_life, T_p = T0 and u_p = 0, at both gas orders; through the speeds 1e-25 ..
+# 1e-6 m/s the count and mass stay, the energy steps across the path threshold by the path mean less the time mean;
+# a heating drop's energy on the time integral within the trapezoid's bound; a drop that heats while it evaporates
+# keeps its start temperature; a drop that nucleates at rest is weighed at its state before the jump (T_p = T-melt by
+# its start temperature); a burning drop that carries its oxide by its whole mass, at its burnout and at a failed
+# step's last accepted state. RED on the deposit that drops a pathless segment: no field at either gas order
+# (sum n_p V 0 against npdot t_life 1.2546e4), no deposit of the heating, nucleating or burning drop; 51 FAIL lines.
+# RED on a deposit that reads the end after the jump: the nucleating drop 11.55 K off T-melt; 2 FAIL lines.
+igloo_e2e_case(euler-at-rest evaporation/euler-at-rest "e2e;evaporation;euler")
 # tc-box-ord2-row: the ord2 source reduction must CONSERVE, end to end. tc-box's case at gas-order = 2 with
 # mollify = off and four DB parcels placed INSIDE the j = 1 boundary dual row -- the row a volume-averaging
 # reduction hands on at 1/2. Telescoping oracle: sum(wdot) over source.tec vs sum npdot*(m_inject - m_exit) from
@@ -1024,7 +1034,9 @@ igloo_e2e_case(burnout-direct combustion/burnout-direct "e2e;combustion;burnout"
 # test_exchange drives obj_IGLOO as a coupler does (setup_static, then reset_state + solve per sweep, the exchange calls
 # in between) in a case dir whose INPUT is a sibling's: track (the state the processed mass leaves at, burn-box's
 # deck), absorb (an offer the parcels absorb, drag-stokes's deck), births (parcels of a 0-group line, zero-group-line's
-# deck). Its gates are in the source; it exits 1 when one fails.
+# deck), nan-offer (an offer with a velocity that is not a number to a drop at rest, euler-at-rest's deck: the Eulerian
+# field stays finite; RED with the end of a pathless segment read after the exchange, or with a segment holding no mass
+# weighed). Its gates are in the source; it exits 1 when one fails.
 add_executable(test_exchange coupling/test_exchange.f90)
 target_link_libraries(test_exchange PRIVATE IGLOOL FiNeR::FiNeR)
 set_target_properties(test_exchange PROPERTIES
@@ -1038,7 +1050,7 @@ if(USE_OPENMP)
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
-foreach(_mode track absorb remove births)
+foreach(_mode track absorb remove births nan-offer)
     igloo_rc_gate(_gate test_exchange)
     add_test(NAME exchange-${_mode}
         COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; ${CMAKE_CURRENT_BINARY_DIR}/test_exchange ${_mode} 1>run_out.txt 2>run_err.txt; ${_gate}; grep -E 'PASS|FAIL' run_out.txt"
