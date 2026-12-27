@@ -13,7 +13,8 @@ sweep, K the most hand-overs of one trajectory, is the 1-rank sweep. Comparisons
            source field `source<tag>.tec` per cell: |v_n - v_1| <= the sum's bound (gas order 1: 2 g(n-1) A / (1 -
            g(n-1)), n and A the one-rank dump's for the cell and component; gas order 2: deposit_check.finalize_bound
            over the 8 octants) + half a unit of the printed digit + 2 u |v| (the print rule), g(k) = k u / (1 - k u),
-           u = 2^-53; a deck that mollifies (Case.mollify) does not compare the field per cell
+           u = 2^-53; the Eulerian fields `euler<f><tag>.tec`, when the deck writes them, per cell and variable by
+           the Eulerian tally's bound (compare_eul); a deck that mollifies (Case.mollify) compares neither per cell
   K        the rule: a parcel is handed over each time its path enters a block of another owner (a first row in
            another owner's block than its pin block's: the time-0 hand-over; a child carries its parent's hand-overs
            before its birth), one hand-over per sweep, so the sweeps from K + 1 on, K the most hand-overs of one
@@ -49,6 +50,7 @@ SHARED = re.compile(r"\[IGLOO\] block mode: particle-file items sharing a parcel
 STREAM = re.compile(r"^(?P<kind>trajectories|outloc|scatter|snapshot|planes|injection)-(?P<mat>[^.]+?)"
                     r"(?P<tag>-sweep\d+)?\.(?P<ext>dat|bin)$")
 TIMEOUT = 600
+TOLL = 9.999999682655225e-21   # variables.f90 toll = 1e-20, a default-real literal: the Eulerian division's branch
 
 
 def g(k):
@@ -224,6 +226,148 @@ def compare_tec(case, a, b, s, label, fails):
             worst = max(worst, abs(x - y) / bound)
     print("  %s sweep %d source.tec: %d cells x vars, %d printed differently, worst difference/bound %.3f" %
           (label, s, len(ta), ndiff, worst))
+
+
+def eunit(tok):
+    """The last printed digit of an Eulerian field token; 0 for a printed zero (the E format writes a nonzero value
+    normalised: a zero token is the value 0)."""
+    return 0.0 if float(tok) == 0.0 else unit(tok)
+
+
+def eul_files(d, s):
+    """The Eulerian field files euler<family><tag>.tec of sweep s in OUTPUT/ of d."""
+    return sorted(f for f in os.listdir(os.path.join(d, "OUTPUT"))
+                  if re.match(r"euler\d+%s\.tec$" % re.escape(sweep_tag(s)), f))
+
+
+def cp_constant(d):
+    """Every Cp of the leg's INPUT/properties.dat alike (the finalize then divides; a varying cp inverts the table)."""
+    cp, col = set(), None
+    for line in open(os.path.join(d, "INPUT", "properties.dat")):
+        st = line.strip()
+        if st.upper().startswith("VARIABLES"):
+            col = [c.strip() for c in re.findall(r'"([^"]*)"', st)].index("Cp")
+        elif col is not None and st and (st[0].isdigit() or st[0] in "-+."):
+            cp.add(st.split()[col])
+    return len(cp) == 1
+
+
+# the Eulerian fields' variables (euler_orion's order) and each one's slot in an EUA line (density, number, momentum
+# 3, energy)
+EUL_VARS = ("rho", "u", "v", "w", "T", "n")
+EUL_SLOT = (0, 2, 3, 4, 5, 1)
+
+
+def compare_eul(case, a, b, s, label, fails):
+    """The Eulerian fields of sweep s of legs a (1 rank) and b, per cell and variable, by the tally of a (blocksweep
+    --deposits: EULN N, the sweep's Eulerian deposits; EUA, per cell the |d| sum A of each numerator as the finalize
+    leaves it before the division). The bound:
+      numerators (density, number, momentum, energy): the same deposits summed in another order, at most N terms;
+        at gas order 2 then merged over a vertex class (non-negative weights, at most N members holding a deposit)
+        and averaged over the 8 octants (non-negative weights), each step rounded: |R_n - R_1| <= d = G A,
+        G = 2 g(k) / (1 - g(k)), k = 2 N + 10 (N - 1 for the sum, N + 1 for the merge, 9 for the average; the tally
+        takes the same steps, so A is the exact chain's within its own rounding)
+      density and number print R: |p_n - p_1| <= d + h_1/2 + h_n/2, h a token's last digit (0 for a printed zero)
+      velocity and temperature = R / rho (a constant cp, refused otherwise) where rho > toll, else 0: with
+        rho_lo = rho_1 - h/2 - d_rho > toll (else rho_1 + h/2 + d_rho <= toll and both are 0, or the branch is
+        undecided: FAIL), r = (|p_1| + h_1/2) / (1 - u), q = (d + r d_rho) / rho_lo:
+        |x_n - x_1| <= q (1 + u) + 2 u r + h_1/2 + h_n/2 (each leg rounds its own division)
+    Printed per family: the cells, those printed differently, the largest |diff|/bound of each variable (over every
+    cell, the failing ones too), the cells with a nonzero density on each rank of b's map and those with none.
+    Non-vacuity: each rank holds a cell with a nonzero density, and a cell holds none unless the deck's parcels fill
+    every cell (case.eul_empty false). Returns the files compared."""
+    fa, fb = eul_files(a["dir"], s), eul_files(b["dir"], s)
+    if fa != fb:
+        fails.append("%s conv sweep %d: Eulerian fields %r at one rank, %r at n ranks" % (label, s, fa, fb))
+        return 0
+    if not fa:
+        return 0
+    if case.mollify:
+        print("  %s sweep %d euler: mollified, not compared per cell" % (label, s))
+        return 0
+    if not cp_constant(a["dir"]):
+        fails.append("%s conv sweep %d euler: a varying cp (the temperature's bound is not derived)" % (label, s))
+        return 0
+    n1, tal = deposit_check.read_eul(os.path.join(a["dir"], "OUTPUT", "deposits-%d.txt" % s))
+    nn, _ = deposit_check.read_eul(os.path.join(b["dir"], "OUTPUT", "deposits-%d.txt" % s))
+    if n1 is None or nn is None or n1 != nn:
+        fails.append("%s conv sweep %d euler: %s Eulerian deposits at one rank, %s at n ranks" % (label, s, n1, nn))
+        if n1 is None:
+            return 0
+    k = 2 * n1 + 10
+    G = 2.0 * g(k) / (1.0 - g(k))
+    own = [int(x) for x in (b["owner"] or "0").split(",")]
+    for f in fa:
+        fam = int(re.match(r"euler(\d+)", f).group(1))
+        ta, _ = tec_cells(os.path.join(a["dir"], "OUTPUT", f))
+        tb, _ = tec_cells(os.path.join(b["dir"], "OUTPUT", f))
+        if sorted(ta) != sorted(tb):
+            fails.append("%s conv sweep %d %s: the cells or variables differ" % (label, s, f))
+            continue
+        cells = sorted(set(key[:4] for key in ta))
+        worst, ndiff, nfail, empty = [0.0] * 6, 0, 0, 0
+        held = {r_: [0, 0] for r_ in sorted(set(own))}
+        for cell in cells:
+            r_ = own[cell[0] - 1]
+            held[r_][1] += 1
+            t1 = ta[cell + (1,)]
+            if float(t1) != 0.0:
+                held[r_][0] += 1
+            else:
+                empty += 1
+            A = tal.get((fam,) + cell)
+            if A is None:
+                nfail += 1
+                fails.append("%s conv sweep %d %s: no tally for block %d cell %r" % (label, s, f, cell[0], cell[1:]))
+                continue
+            p1 = float(t1)
+            drho = G * A[0]
+            lo, hi = p1 - 0.5 * eunit(t1) - drho, p1 + 0.5 * eunit(t1) + drho
+            if not (lo > TOLL or hi <= TOLL):
+                nfail += 1
+                fails.append("%s conv sweep %d %s block %d cell %r: density %s within its bound %.3e of toll" %
+                             (label, s, f, cell[0], cell[1:], t1, drho))
+                continue
+            for v in range(1, 7):
+                x1t, xnt = ta[cell + (v,)], tb[cell + (v,)]
+                if x1t == xnt:
+                    continue
+                ndiff += 1
+                x1, xn = float(x1t), float(xnt)
+                if not (math.isfinite(x1) and math.isfinite(xn)):
+                    nfail += 1
+                    worst[v - 1] = float("inf")
+                    fails.append("%s conv sweep %d %s block %d cell %r %s: %s against %s (not finite)" %
+                                 (label, s, f, cell[0], cell[1:], EUL_VARS[v - 1], xnt, x1t))
+                    continue
+                hh = 0.5 * eunit(x1t) + 0.5 * eunit(xnt)
+                dv = G * A[EUL_SLOT[v - 1]]
+                if v in (1, 6):
+                    bound = dv + hh
+                elif lo > TOLL:
+                    r = (abs(x1) + 0.5 * eunit(x1t)) / (1.0 - U)
+                    q = (dv + r * drho) / lo
+                    bound = q * (1.0 + U) + 2.0 * U * r + hh
+                else:
+                    bound = 0.0
+                d = abs(xn - x1)
+                worst[v - 1] = max(worst[v - 1], d / bound if bound > 0 else float("inf"))
+                if not d <= bound:
+                    nfail += 1
+                    if nfail <= 6:
+                        fails.append("%s conv sweep %d %s block %d cell %r %s: %s against %s, |diff| %.3e, bound "
+                                     "%.3e" % (label, s, f, cell[0], cell[1:], EUL_VARS[v - 1], xnt, x1t, d, bound))
+        if nfail > 6:
+            fails.append("%s conv sweep %d %s: %d cells x variables beyond their bound in all" % (label, s, f, nfail))
+        side = ", ".join("rank %d %d of %d" % (r_, h_[0], h_[1]) for r_, h_ in sorted(held.items()))
+        print("  %s sweep %d %s: %d cells x 6, %d printed differently, %d beyond the bound (N = %d, G = %.3e); "
+              "largest |diff|/bound %s; cells with a nonzero density: %s; with none: %d" %
+              (label, s, f, len(cells), ndiff, nfail, n1, G,
+               " ".join("%s %.3g" % (EUL_VARS[i], worst[i]) for i in range(6)), side, empty))
+        if any(h_[0] == 0 for h_ in held.values()) or (empty == 0 and getattr(case, "eul_empty", True)):
+            fails.append("%s conv sweep %d %s: a rank without a nonzero density or no empty cell (%s; %d empty)" %
+                         (label, s, f, side, empty))
+    return len(fa)
 
 
 def differing(a, b, s):
@@ -494,6 +638,7 @@ def compare(case, a, b, K, fails):
         if p.returncode != 0:
             fails.append("%s conv sweep %d deposit_check: %s" % (label, s, [ln for ln in out if "FAIL" in ln][:3]))
         compare_tec(case, a, b, s, label, fails)
+        compare_eul(case, a, b, s, label, fails)
     shards = [f for f in os.listdir(os.path.join(b["dir"], "OUTPUT")) if re.search(r"\.rank\d+\.", f)
               and not re.match(r"^(step-log|pin-dump|ring)\.rank\d+\.txt$", f)]
     if shards:

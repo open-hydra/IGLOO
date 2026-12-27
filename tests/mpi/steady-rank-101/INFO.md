@@ -32,7 +32,7 @@ the twin.
 | witness | the last hand-over line: `h = c`, no stage or event count, `c ≥ S`, `S > 0`; c the paths' count: over the sweeps s and the parcels p, max(0, min(h_p, s) − j_p) (h_p the parcel's hand-overs, j_p its parent's before its birth: each sweep moves every unfinished path one face) | the segments of the trajectory zones; the 1-rank paths | exact |
 | shared | every n-rank leg: root's line `[IGLOO] block mode: particle-file items sharing a parcel key: n`, one per sweep | — | n = 0 from sweep K + 1 |
 | D | (gas order 1) rows by distance (`print-ds = 0.002` in place of `print-dcell`; the cadence the continuation's last-row position, time and state carry): the 2-block legs in text and with `particle-format = binary`, sweeps 2-5; the hand-over rule not applied (it needs a row per cell crossing) | the 1-rank sweep | as conv; binary byte for byte |
-| E | (gas order 1) the Eulerian moments switched between sweeps (`blocksweep --euler-at 3 on|off`: a parcel's state grows or shrinks by the moments): `out-file = S` switched on from sweep 3, `out-file = E+S` switched off, the 2-block legs with binary particle files against the 1-rank legs with the same switches; at `relative-tol = absolute-tol = 1e3` (every step the largest, which the moments cannot move) from sweep 3 on, at the deck's 1e-11 (the moments in the error norm move the steps: the arrivals of sweep 3 lag one sweep, as after a change of the gas) from sweep 3 + K on and sweep 3's source values finite; the hand-over line, root's switch line, the euler fields of each sweep | the 1-rank sweep; 25 parcels x 5 sweeps = 125 hand-overs | particle files byte for byte, the source field as conv; counts exact |
+| E | (gas order 1) the Eulerian moments switched between sweeps (`blocksweep --euler-at 3 on|off`: a parcel's state grows or shrinks by the moments): `out-file = S` switched on from sweep 3, `out-file = E+S` switched off, the 2-block legs with binary particle files against the 1-rank legs with the same switches; at `relative-tol = absolute-tol = 1e3` (every step the largest, which the moments cannot move) from sweep 3 on, at the deck's 1e-11 (the moments in the error norm move the steps: the arrivals of sweep 3 lag one sweep, as after a change of the gas) from sweep 3 + K on and sweep 3's source values finite; the euler field `euler1<tag>.tec` per cell and every variable where it exists and no lag runs (from the first compared sweep on, on; sweep K + 1 = 2, off); the hand-over line, root's switch line, which sweeps write an euler field | the 1-rank sweep; 25 parcels x 5 sweeps = 125 hand-overs | particle files byte for byte, the source field as conv; the euler field by `steady_rank.compare_eul`: the numerators within 2 γ(2N + 10) A / (1 − γ(2N + 10)) (N the sweep's Eulerian deposits, A the cell's \|d\| sum, both from the 1-rank tally), each leg's division by the density, half a unit of each printed digit; counts exact |
 | P (`-ord2`) | 2 ranks without the partner layers (`--no-partner`) | — | the solve stops: `was never handed (set_partner_face)` |
 
 The continuation also carries the reflection counters (nRefl, nReflTot, nReflW and their checkpoint) and the stall
@@ -43,7 +43,10 @@ sweep K differs in 5 of the 6 files (the 4-rank leg: sweeps 1-3); the 2-rank wit
 (S = 100), the 4-rank 300 (S = 225), the paths' counts; 0 shared keys in every sweep; D: 6 binary particle files per
 sweep, 0 differ (sweeps 2-5); E: 125 hand-overs on each of its four legs; at the loose tolerance sweeps 3-5 0 of 6
 binary files differ and 0 source cells printed differently, both directions; at the deck's sweep 3 5 of 6 files differ,
-its 7500 source values finite, sweeps 4-5 equal.
+its 7500 source values finite, sweeps 4-5 equal; the euler field compared in 3 sweeps (on, loose), 2 (on, deck), 1
+(off, each tolerance): 1500 cells × 6 variables each, 0 printed differently (N = 1300 deposits, 2 γ(2N + 10) / (1 −
+γ(2N + 10)) = 5.795e-13), a nonzero density in 750 of rank 0's 750 cells and 550 of rank 1's, 200 cells without
+one. The transverse velocities v and w are 0 in every cell of this channel on both legs.
 
 RED (each a build of its own): the scatter phase not restored on the receiver: the scatter file differs; the receiver
 starting a new iteration instead of the rest of the stopped one, or the stop placed after the iteration's tail (the tail
@@ -54,4 +57,10 @@ here: no row of this deck reads it (`steady-rank-db-ord2`'s binary leg sees it).
 in block mode: every multi-rank leg stops (`solve is not available yet`). The state resized without its contents (the
 library before the change): E red on every leg, 146 to 148 hand-overs, sweep 3's binary files and 1100 source cells at
 1e3, 10 and 4 source values not finite in sweep 3 at 1e-11, sweep 4 too; the physical slots not kept: 150 hand-overs,
-sweeps 3 and 4. The new slots 1e30 in place of zero pass: the next cell entry zeroes them before any read.
+sweeps 3 and 4. The new slots 1e30 in place of zero pass: the next cell entry zeroes them before any read. E, each
+red on its own lines in every compared sweep of the four legs (the largest |diff|/bound per variable): no Eulerian
+deposit from a continued parcel: 750 deposits against 1300, 2200 cells × variables beyond the bound (ρ 1.73e12, u
+8.63e11, T 8.63e11, n 1.73e12); the deposit of the piece cut at the face made twice: 1325 deposits, 50 beyond, the
+cells before the face (ρ 1.73e12, n 1.73e12; u and T unchanged: both numerators of each cell's only piece double);
+the arrivals' moments not summed over ranks: the counts equal (summed apart), 2200 beyond (ρ 1.73e12, u 8.63e11, T
+8.63e11, n 1.73e12).

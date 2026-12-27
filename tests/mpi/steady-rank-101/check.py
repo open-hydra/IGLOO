@@ -25,8 +25,9 @@ E  (gas order 1) the Eulerian moments switched between sweeps (`blocksweep --eul
    `relative-tol = absolute-tol = 1e3` (every step the largest: the moments move no step) from sweep 3 on every
    particle file and the source field the 1-rank sweep's; with the deck's 1e-11 (the moments in the error norm move
    the steps: the arrivals of sweep 3 lag, as after a change of the gas) from sweep 3 + K on, sweep 3's source values
-   finite. Every leg: the hand-over line 25 x 5 = 125, root's switch line, an euler field from sweep 3 on (on) and up
-   to sweep 2 only (off).
+   finite. The euler fields per cell and variable (steady_rank.compare_eul, the Eulerian tally's bound) where they
+   exist and no lag runs: from the first compared sweep on (on), sweep K + 1 = 2 (off). Every leg: the hand-over line
+   25 x 5 = 125, root's switch line, an euler field from sweep 3 on (on) and up to sweep 2 only (off).
 --ord2 adds P (the partner check in solve): the 2-block deck at 2 ranks with --no-partner stops on every rank with
 'was never handed (set_partner_face)', no rank past the first solve."""
 import copy
@@ -104,6 +105,7 @@ def euler_switch(fails, argv, at=3):
                 fails.append("%s: switch line %s / %s, handed over %d, %d expected" %
                              (lab, line in a["text"], line in b["text"], h, 25 * c.sweeps))
             first = at if tol == "loose" else at + c.K
+            neul = 0
             for s_ in range(1, c.sweeps + 1):
                 eul = sorted(f for f in os.listdir(os.path.join(a["dir"], "OUTPUT"))
                              if re.match(r"euler\d+%s\.tec$" % re.escape(sr.sweep_tag(s_)), f))
@@ -120,6 +122,7 @@ def euler_switch(fails, argv, at=3):
                         fails.append("%s sweep %d: %d binary files, %r differ from the 1-rank sweep" %
                                      (lab, s_, nbin, bad[:4]))
                     sr.compare_tec(c, a, b, s_, lab, fails)
+                    neul += sr.compare_eul(c, a, b, s_, lab, fails)
                 elif s_ >= at:
                     tb, _ = sr.tec_cells(os.path.join(b["dir"], "OUTPUT", "source%s.tec" % sr.sweep_tag(s_)))
                     nf = sum(1 for v in tb.values() if not math.isfinite(float(v)))
@@ -127,6 +130,12 @@ def euler_switch(fails, argv, at=3):
                           (lab, s_, len(tb), nf))
                     if nf or not tb:
                         fails.append("%s sweep %d: %d source values not finite of %d" % (lab, s_, nf, len(tb)))
+                elif s_ > c.K:
+                    neul += sr.compare_eul(c, a, b, s_, lab, fails)
+            want = c.sweeps - first + 1 if onoff == "on" else at - 1 - c.K
+            print("  %s: euler fields compared in %d sweeps (%d expected)" % (lab, neul, want))
+            if neul != want:
+                fails.append("%s: euler fields compared in %d sweeps, %d expected" % (lab, neul, want))
 
 
 def ramp(legs, fails, argv):

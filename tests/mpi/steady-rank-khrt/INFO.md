@@ -16,13 +16,15 @@ A child's hand-overs count from where its parent's path reaches its first row.
 | R | (gas order 1) a gas that changes, then holds: 2 ranks on `--gas-ramp 2 -0.05` (U × 0.90 and × 0.95 in sweeps 1 and 2, the file's after), 7 sweeps, again at 2 threads per rank | the 1-rank sweeps on the file's gas; root's shared-key line | sweeps 4-7 by the conv rules; the count above 0 in a sweep up to M + K = 3, 0 after; items of one key in rank order, by their first row's block; 2 threads: the same bytes and counts |
 | B | `-ord2`: the 2-block legs in text and with `particle-format = binary` | the 1-rank file | byte for byte, sweeps 2-5 |
 | C | (gas order 1) the shed cap set to C (`IGLOO_TEST_MAX_SHED`), C the fewest children a parent has before the face among the parents with children on both sides: 2 ranks against 1 by the sweep rules, no parent above C children; the parent's log line 'hit the per-call shed cap (C)', its path beyond the face | the 1-rank run | as conv |
+| E | (gas order 1) the Eulerian moments: the 2-block legs with `out-file = E+S`, 3 sweeps, by the conv rules; the euler field `euler1<tag>.tec` per cell and every variable from sweep K + 1 on (the drops lose mass and shed children on both sides of the face) | the 1-rank sweep | `steady_rank.compare_eul` (as `steady-rank-101`'s E) |
 
 Measured (gas order 1): 250 children on every leg, 150 born before x = 10 mm and 100 beyond, 0 off the rule; K = 1
 at 2 ranks (275 paths), K = 3 at 4 ranks; 875 and 3300 hand-overs; C: parent 1, C = 6, 150 children with the cap
 (250 without), the cap line present, the parent's path to x = 0.15 m. R: items sharing a key 0, 90, 39, 0, 0, 0, 0
 per sweep, the same at 2 threads; sweeps 4-7 0 of 6 particle files differ, 0 source cells printed differently; 75
 pairs of trajectory items of one key, every one from two ranks and in rank order; 0 files differ between 1 and 2
-threads. B (`-ord2`): 6 binary particle files per sweep, 0 differ.
+threads. B (`-ord2`): 6 binary particle files per sweep, 0 differ. E: sweeps 2 and 3, 1500 cells × 6 variables, 0
+printed differently (N = 13075 Eulerian deposits), a nonzero density in all 750 cells of each rank.
 
 RED: the steady merge without the shared-key count (the time-accurate merge's stop): R stops, `rank-file merge: one
 parcel's block in two shards, OUTPUT/trajectories-A-sweep1`; equal keys in reverse order: R, `parcel (1, 29, 0) of rank

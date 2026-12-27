@@ -8,7 +8,12 @@ Deck: infrastructure/swirl-wedge-2blk-ord2-dual's INPUT/ and input.ini with `out
 from x = 0.105 m, a solid-body swirl); `blocksweep --gas INPUT/solfile.tec --deposits --sweeps 2` at 1 rank and at 2
 ranks (map 0,1). K = 1: sweep 2 by the conv rules (tools/steady_rank.py), sweep 1 by the hand-over rule.
 F  non-vacuity, on every leg's sweep-2 trajectories: a parcel with a row beyond x = 0.8 m and, after it, a row pair
-   whose azimuth atan2(z, y) changes by more than half the wedge's angle (1 degree): a sector fold after the face."""
+   whose azimuth atan2(z, y) changes by more than half the wedge's angle (1 degree): a sector fold after the face.
+B  the legs again in text and with binary particle files (tools/steady_rank.py, pair_legs).
+E  the Eulerian moments on from the first sweep (`out-file = E+S`): the legs by the same rules, the Eulerian field of
+   sweep 2 per cell and variable against the 1-rank one (steady_rank.compare_eul, the Eulerian tally's bound, through
+   the vertex-class merge at the 101 face and the octant average of gas order 2)."""
+import copy
 import math
 import os
 import shutil
@@ -41,6 +46,25 @@ def folds(lg):
     return n, len(rows)
 
 
+def euler_legs(c, mpiexec, flag, drv, fails):
+    e = copy.copy(c)
+    e.name = "steady-rank-wedge-euler"
+    e.replace = (("out-file    = ALL\n", "out-file    = E+S\n"),)
+    root = os.path.join(sr.TESTS, "mpi", "steady-rank-wedge", "OUTPUT", e.name)
+    a = sr.leg(e, mpiexec, flag, drv, "n1", 2, 1, None, root)
+    b = sr.leg(e, mpiexec, flag, drv, "n2", 2, 2, "0,1", root)
+    if a["rc"] != 0 or b["rc"] != 0:
+        fails.append("E exit %s / %s: %s" % (a["rc"], b["rc"], block_run.stop_line(b["text"])))
+        return
+    own = []
+    sr.compare(e, a, b, e.K, own)
+    n = len(sr.eul_files(a["dir"], e.K + 1))
+    print("  E: %d Eulerian field file(s) in sweep %d, compared by the rules" % (n, e.K + 1))
+    if n != 1:
+        own.append("%d Eulerian field files in sweep %d, 1 expected" % (n, e.K + 1))
+    fails.extend("E: " + f for f in own)
+
+
 def main():
     mpiexec, flag, drv = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
     c = sr.Case("steady-rank-wedge", "infrastructure/swirl-wedge-2blk-ord2-dual", 2, "0,1", 2, sweeps=2, K=1, K4=None,
@@ -63,6 +87,7 @@ def main():
             if not n:
                 fails.append("F %s: no parcel folds a sector after the face" % lg["tag"])
         sr.pair_legs(c, [mpiexec, flag, drv], fails, "B")
+        euler_legs(c, mpiexec, flag, drv, fails)
     for f in fails:
         print("[FAIL] " + f)
     if fails:

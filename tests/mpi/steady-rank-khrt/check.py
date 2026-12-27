@@ -23,7 +23,10 @@ R  a gas that changes, then holds (gas order 1): 7 sweeps at 2 ranks with `--gas
    arrival of its earlier piece shed children of one ID: the run ends; root's count of the
    particle-file items that share a key is above 0 in a sweep up to M + K = 3 and 0 from sweep 4 on; from sweep 4 on
    every particle file and the source field are the 1-rank sweep's; items of one key follow by the rank of the block
-   their first row lies in (rank, then slot); the run at 2 threads per rank writes the same bytes and counts."""
+   their first row lies in (rank, then slot); the run at 2 threads per rank writes the same bytes and counts.
+E  the Eulerian moments (gas order 1): the 2-block legs with `out-file = E+S`, 3 sweeps, by the same rules; from sweep
+   K + 1 on the Eulerian field per cell and variable against the 1-rank one (steady_rank.compare_eul): the drops
+   lose mass and shed children on both sides of the rank face."""
 import copy
 import os
 import sys
@@ -183,6 +186,28 @@ def ramp(c, argv, fails):
         fails.append("R: no pair of trajectory items of one key from two ranks (non-vacuity)")
 
 
+def euler(c, argv, fails):
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    e = copy.copy(c)
+    e.name = c.name + "-euler"
+    e.sweeps = 3
+    e.eul_empty = False   # the inlet's 25 streams and their children fill every cell
+    e.replace = tuple((o, n.replace("out-file    = S\n", "out-file    = E+S\n")) for o, n in c.replace)
+    root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", e.name)
+    a = sr.leg(e, mpiexec, flag, drv, "b2-n1", 2, 1, None, root)
+    b = sr.leg(e, mpiexec, flag, drv, "b2-n2", 2, 2, "0,1", root)
+    if a["rc"] != 0 or b["rc"] != 0:
+        fails.append("E exit %s / %s: %s" % (a["rc"], b["rc"], block_run.stop_line(b["text"])))
+        return
+    own = []
+    sr.compare(e, a, b, e.K, own)
+    n = [len(sr.eul_files(a["dir"], s_)) for s_ in range(e.K + 1, e.sweeps + 1)]
+    print("  E: Eulerian field files per compared sweep %s" % n)
+    if n != [1] * (e.sweeps - e.K):
+        own.append("Eulerian field files per compared sweep %r, one each expected" % n)
+    fails.extend("E: " + f for f in own)
+
+
 if __name__ == "__main__":
     ord2 = "--ord2" in sys.argv
     argv = [a for a in sys.argv[1:] if a != "--ord2"]
@@ -193,6 +218,7 @@ if __name__ == "__main__":
         if not ord2:
             cap(c, legs, argv, fails)
             ramp(c, argv, fails)
+            euler(c, argv, fails)
         else:
             sr.pair_legs(c, argv, fails, "B")
     sr.run_case(c, argv, extra)
