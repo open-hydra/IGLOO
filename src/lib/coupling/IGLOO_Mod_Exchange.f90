@@ -240,8 +240,9 @@ contains
   !> New parcels of born-only material m (a line with no injection groups): `mass` [kg/s] born at the centre of
   !  geometry cell (i, j, k) of block b, with velocity u [m/s], temperature T [K] and diameter d [m], one stream.
   !  Births add up until clear_import_rates. A time-accurate run stops: its births would never be drained.
-  !> Open the next birth pass (section 2.7): the births added after this call, up to the next, form one pass, their
-  !  blocks ascending. Rank-local; the same calls, in the same order, on every rank.
+  !> Open the next birth pass: the births added after this call, up to the next, form one pass, their blocks
+  !  ascending; in block mode the births' IDs follow (pass, block). Rank-local; the same calls, in the same order, on
+  !  every rank.
   subroutine birth_pass(igloo)
     type(obj_IGLOO), intent(inout) :: igloo
     igloo%birthPass = igloo%birthPass + 1
@@ -272,7 +273,7 @@ contains
       why = 'a birth needs a positive mass, diameter and temperature'
     endif
     if (len(why) > 0) return
-    !> block mode: a block of this rank's, and ascending blocks within a pass (one rank's order, section 2.7)
+    !> block mode: a block of this rank's, and ascending blocks within a pass (the order the births' IDs follow)
     if (block_mode()) then
       if (.not. owns_block(b)) then
         why = 'block '//i0(b)//' belongs to rank '//i0(block_owner_of(b))

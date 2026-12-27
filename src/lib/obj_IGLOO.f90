@@ -908,7 +908,7 @@ contains
     enddo
     nAll = births%n
     if (.not. block_mode()) return
-    !> the same number of birth passes on every rank (section 2.7 item 5): the most and the fewest, with a rank each
+    !> the same number of birth passes on every rank (the offsets need it): the most and the fewest, with a rank each
     pr = [nPass*mpi_size_ + mpi_rank_, -nPass*mpi_size_ + mpi_rank_]
     call mpi_allreduce_max_i4_array(pr, 2)
     rmx = modulo(pr(1), mpi_size_); rmn = modulo(pr(2), mpi_size_)
@@ -930,7 +930,7 @@ contains
       off(k) = off(k-1) + cnt(k-1)
     enddo
     nAll = sum(cnt)
-    !> the births witness (hydra's gates, I17): per pass, pass 0 first (births before the first birth_pass)
+    !> the births witness, for a host's checks: per pass, pass 0 first (births before the first birth_pass)
     if (mpi_is_root .and. nAll > 0) write(*,'(A,A,A,*(1X,I0))') ' [IGLOO] block mode: births drained per pass (', &
       trim(matName), '):', (sum(cnt(p*nbk+1:p*nbk+nbk)), p = 0, nPass)
     kin = 0
