@@ -266,9 +266,12 @@ For a parent solver driving IGLOO:
 - The hook is `setup_static(external_gas)` **once**, then
   `reset_state(gas)` → `solve` → `writeout` **per sweep**. `solve` hard-errors via
   `stateIsFresh` if `reset_state` did not run.
-- **Block mode at gas order 2:** a `reset_state(gas)` zeroes the gas of the blocks other ranks own, and with it the
-  partner layers. The parent hands both layers of every face in `rank_faces` (`set_partner_face`) after every
-  `reset_state(gas)`. Otherwise the partner check stops the run (`... was never handed (set_partner_face)`).
+- **Block mode at gas order 2:** the parent writes the gas of the blocks its rank owns and nothing else (a
+  `reset_state(gas)` zeroes the others). The ghost ring is IGLOO's: at a face whose connected block another rank owns,
+  the value of each ghost node is computed on the rank that owns that block, from its own ring, and sent to the rank
+  that owns the ring's block, in one exchange at each fill (each steady `solve`, `next_step` at a step's start, each
+  `Shared_Step_Stage`). A parent's own ghost faces (`set_ghost_face`) are given on the rank that owns the block; on
+  another rank the call has no effect.
 - **Block mode, life cycle:** the parent calls `MPI_Init_thread` (`MPI_THREAD_FUNNELED`), then `mpi_init_env()` on
   every rank before `mpi_bcast_orion`, and finalises MPI itself. IGLOO communicates on `MPI_COMM_WORLD` from the
   master thread outside its parallel regions; its only point-to-point messages are the rank-ordered sum's, tag 7101.
@@ -280,9 +283,9 @@ For a parent solver driving IGLOO:
   `writeout`, `next_step`, `Shared_Step_Begin` (every rank must give the same step), `Shared_Step_Stage`,
   `Shared_Step_Events`, `Shared_Step_End`, `relaxation_time`, `parcel_totals`, `write_population`,
   `read_population`. `next_step`, `relaxation_time` and `parcel_totals` return the value over every rank, the same
-  on every rank; `next_step` and `relaxation_time` stop inside a step. Local: `set_partner_face`, `rank_faces`,
-  `exchange_rate`, `gas_rate`, `add_birth_rate`, `birth_pass`, `add_absorption_rate`, `add_removal_rate`,
-  `set_output`, `set_time`, `run_time`, `take_removed`, `injected_totals` (the same on every rank).
+  on every rank; `next_step` and `relaxation_time` stop inside a step. Local: `set_ghost_face`, `exchange_rate`,
+  `gas_rate`, `add_birth_rate`, `birth_pass`, `add_absorption_rate`, `add_removal_rate`, `set_output`, `set_time`,
+  `run_time`, `take_removed`, `injected_totals` (the same on every rank).
   `add_absorption_rate` and `add_removal_rate`, as `add_birth_rate`, refuse a block another rank owns (`block b
   belongs to rank r`): only the owner's parcels read it. `solve` and `Shared_Step_Begin` agree over the ranks that
   some rank posted one, so every rank sums the absorbed, removed and held mass. `clear_import_rates` goes on every
@@ -543,8 +546,8 @@ Each case symlinks its parent case's `INPUT/`, `input.ini` and `check.py`, so th
 the oracle are shared with the serial gate — the MPI case adds only the launch and the
 witness.
 
-Block mode has cases of its own, at 2 to 4 ranks: `mpi-block-*`, `mpi-handover`, `mpi-partner-*` (the owner map and its refusals, the packets, the hand-over, the
-partner layers at gas order 2); `mpi-ta-rank-*` (the time-accurate step: the parcels, the books, the offer, the
+Block mode has cases of its own, at 2 to 5 ranks: `mpi-block-*`, `mpi-handover`, `mpi-ghost-junction`, `mpi-partner-gas` (the owner map and its refusals, the packets, the
+hand-over, the ghost ring at gas order 2 where one face meets the blocks of several ranks); `mpi-ta-rank-*` (the time-accurate step: the parcels, the books, the offer, the
 injection, the exit records and snapshots against the one-rank files); `mpi-steady-rank-*` (steady sweeps: from
 sweep K + 1 on every particle file and the source field the one-rank sweep's, the binary particle files byte for
 byte on seven decks (wrap, database, 101 with rows by distance and with the moments switched, KH-RT, evaporation,
@@ -654,19 +657,13 @@ about half of it geometry.
   (`MPI_Win_allocate_shared`) or genuine domain decomposition — neither is implemented.
 - **Block mode refuses some partitions** (an owner map, `set_block_owner`), at set-up, on every rank:
   - a chimera (102) overlap between blocks of two ranks: the blocks of an overlap must have one owner;
-  - a 103 connection between blocks of two ranks;
-  - at gas order 2, a partition in which a ghost node of a block reads a cell of another rank's block outside the
-    two cell layers next to the face the two blocks share. Each rank is handed only those two layers. The ghost
-    nodes along the edge of a face read past that edge, so this happens in two cases: the block behind the face is
-    longer along it than the face (it reaches past the face's edge), and a face meets more than one block.
-    Example of both: one block's face split between two blocks that meet each other along the face. Each of the two
-    sees a neighbour longer than its own face, and the first block sees two neighbours. The two blocks must be on
-    one rank; on two different ranks, the ghost nodes where they meet read the first block's cells behind the other
-    one's part of the face. The rank that finds such a node names the block, the ghost node and the block it reads,
-    and every rank stops.
+  - a 103 connection between blocks of two ranks.
 
-  The same mesh is accepted under a map that puts those blocks on one rank. A run without a map, or on one rank,
-  refuses neither.
+  A run without a map, or on one rank, refuses neither. Beyond these two, no partition is refused for its ghost
+  nodes at gas order 2: a ghost node whose dual cell lies in another rank's block takes its value from that rank (the face met by several blocks, the
+  corner where three or four blocks meet, an idle rank that owns none). Every rank builds the ghost links from the
+  whole geometry; set-up compares them with rank 0's and stops every rank on a block whose links differ (the meshes
+  given to the ranks differ).
 - **Block mode's record word** holds a parcel's group and the rank faces it has crossed in a steady run: a material
   with more than 1023 groups, and a parcel that crosses more than 1023 rank faces, stop every rank.
 - The parallelization is **one-way**: the gas field is steady and read-only within a sweep.

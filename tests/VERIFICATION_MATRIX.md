@@ -1,8 +1,8 @@
 # Verification matrix
 
 One row per registered CTest entry (539 in a serial build: 434 e2e + 104 unit incl. `self_test`,
-`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 86 `mpi-*`
-rows in their own section, 625), with three exceptions: the 78 time-accurate coupling entries (`step-*`, `ta-refuse-*` and
+`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 88 `mpi-*`
+rows in their own section, 627), with three exceptions: the 78 time-accurate coupling entries (`step-*`, `ta-refuse-*` and
 `test_chord_ahead`) have their rows in [`coupling/README.md`](coupling/README.md), the `ta-refuse-*` in one, and the four
 `vortex-cloud-st*` entries share one row, and the block-mode `mpi-*` entries have one row per family.
 Companion to [`REFERENCES.md`](REFERENCES.md) (bibliography — all `[tags]`
@@ -587,7 +587,7 @@ box/BC. Sub-test IDs in parentheses.
 | **rank-compare** | — (kind 8) | *the comparison tool*: `tools/rank_compare.py` on files written by the test, no solver run: green on a one-rank file set against its block-mode form (trajectory pieces, rows in another order, other slots, a snapshot merged by group and ID), then each planted difference red (`tools/test_rank_compare.py`) | — | — |
 | **steady-rank-tool** | — (kind 8) | *the hand-over rule's tool*: `tools/steady_rank.py --selftest` on one-rank trajectory files written by the test, no solver run: a path along +x one hand-over, a path that crosses the rank face again after a 201 wrap three; refused: rows not per cell crossing, a path that crosses the face back, a first row on the face, a last row 0.4 µm from it | — | — |
 
-## MPI build only (`USE_MPI=ON`, 86 entries)
+## MPI build only (`USE_MPI=ON`, 88 entries)
 
 Each directory symlinks its parent case's `INPUT/`, `input.ini` and `check.py` — the oracle is the
 same inode — and every case first asserts the solver printed `MPI ranks = <n>`: a serial binary
@@ -647,7 +647,7 @@ under `mpiexec` would otherwise pass every oracle while decomposing nothing.
 ## Reconciliation
 
 434 `e2e`-labelled + 104 `unit`-labelled + the optional `vortex-cloud-3way` = **539 CTest entries** in a
-serial build (+86 `mpi-*` under `USE_MPI`, 625), all green (counted from `tests/CMakeLists.txt`). The 434
+serial build (+88 `mpi-*` under `USE_MPI`, 627), all green (counted from `tests/CMakeLists.txt`). The 434
 `e2e` entries are the 206 `igloo_e2e_case` solver cases, `thin-block-ord2` (a one-cell-thick block's ghost ring at
 gas order 2), two further oracles on `khrt-e2e`'s run
 (`khrt-e2e-rt`, the KHRT RT-shatter persistence gate, and `khrt-e2e-threads`, the same case at 1/2/4

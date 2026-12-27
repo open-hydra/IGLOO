@@ -322,8 +322,9 @@ face — the linear extrapolation, a wall's mirror, a symmetry plane's mirror gh
 a node with a non-positive scalar falls back to the interior cell's values. The edge and corner nodes beside the
 face are extrapolated from the provided values as from IGLOO's own, and on a connected face they are still
 interpolated from the connected block unless their other face is provided too. `reset_state` drops every provided
-face, so a parent provides them again for each sweep (under MPI identically on every rank, as the gas); a run
-that provides none is unchanged.
+face, so a parent provides them again for each sweep (under MPI identically on every rank, as the gas; under an
+owner map on the rank that owns the block, the only rank where the call has an effect); a run that provides none is
+unchanged.
 
 ## The step interface
 
@@ -395,7 +396,9 @@ own.
 Under MPI the interface runs with an owner map (`set_block_owner`, [Block
 mode](parallelization.md#block-mode)): every rank calls the routines in the same order; `next_step`,
 `relaxation_time` and `parcel_totals` return the value over every rank, the same on every rank, and `next_step` and
-`relaxation_time` are called between steps only. With injection sites, a site's releases are made by the owner of
+`relaxation_time` are called between steps only. Each rank writes the gas of the blocks it owns, nothing else: at
+`gas-order = 2` a ghost node whose value comes from another rank's block is computed on that rank and exchanged
+inside `next_step` and `Shared_Step_Stage`. With injection sites, a site's releases are made by the owner of
 its face cell's block; `injected_totals` returns the totals over every site, the same on every rank and in the same
 order at every rank count; the release record is one file, the one-rank file byte for byte.
 
