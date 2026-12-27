@@ -20,4 +20,7 @@ particle files, 0 differ. E: 8000 cells × 6 variables, 0 printed differently (N
 
 RED: the receiver not resuming the tail: sweep 2's trajectories differ; the continued parcel's velocity one unit in the
 last place off at the restore: B, 3 of 4 binary particle files differ, the source cells too. The gas sample not
-restored and the scatter accumulator one unit off both pass: nothing on this deck reads either after the face.
+restored and the scatter accumulator one unit off both pass: nothing on this deck reads either after the face. E,
+the largest |diff|/bound per variable: no Eulerian deposit from a continued parcel: 287 deposits against 632, 2576
+cells × variables beyond the bound, ρ 3.53e12, u 1.77e12, v 1.77e12, w 1.77e12, T 1.77e12, n 3.53e12; the arrivals'
+moments not summed over ranks: the counts equal, 2576 beyond, the same six ratios.

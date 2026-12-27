@@ -38,4 +38,9 @@ text file passes. The shed cap not carried across the hand-over: sweep 2's parti
 counted from 1 on each rank: the 2-rank leg's files differ from sweep 2, 200 items share a key in each of sweeps 2-5
 (children of one ID born on both ranks), D finds a zone out of parcel order. A child's hand-over count started from
 zero instead of its parent's: X, the most of one parcel 1 against K = 2 (the 4-block twin passes: its parents cross
-all three faces themselves).
+all three faces themselves). E, the largest |diff|/bound per variable: no Eulerian deposit from a continued parcel:
+7275 deposits against 13075, 2250 cells × variables beyond, ρ 1.65e11, u 1.62e10, n 1.66e11, T 0.018 (within its
+bound: the drops enter at the gas's 300 K, the 401 inlet's temperature factor 1, so a cell's temperature hardly
+moves whichever deposits are lost); the
+arrivals' moments not summed over ranks: 3000 beyond, ρ 1.72e11, u 8.61e10, T 8.61e10, n 1.72e11. v and w are 0 in
+every cell of this channel on both legs; the wedge's E catches them.
