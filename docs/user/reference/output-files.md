@@ -210,8 +210,10 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   continued from a binary population file appends to it (a binary file keeps its one header) and stops on a file of
   other columns, or when the file of the other particle format holds this run's records: a continued run keeps the
   format of the run before it. A file whose ID column is 8 characters wide (IGLOO 2.3) is continued too: a text file
-  keeps its rows at 8 and goes on at 20 (a reader that splits on blanks reads both), a binary file keeps its rows and
-  its header takes the width `I20`, its one difference from this run's columns;
+  keeps its rows at 8 and goes on at 20 (a reader that splits on blanks reads both while the old rows' IDs are at most
+  9 999 999: IGLOO 2.3 printed a larger one against the field before it, and those rows stay as they are), a binary
+  file keeps its rows and its header takes the width `I20`, its one difference from this run's columns (IGLOO 2.3
+  then no longer continues it);
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
   order (block mode: by group, then parcel ID; the same parcels and values as the one-rank file);

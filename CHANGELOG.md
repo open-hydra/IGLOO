@@ -31,7 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   largest possible ID (its pinned parcels, residues and births) is above 9 999 999; every other material keeps 8
   characters (10 for the plane file's), as in 2.3.0. A time-accurate run's exit, release and snapshot files therefore
   differ from 2.3.0's in that column. A run continued from 2.3.0's files appends to them: a text file goes on at 20
-  characters after its rows at 8, a binary file keeps its rows and its header takes the ID width `I20`.
+  characters after its rows at 8, a binary file keeps its rows and its header takes the ID width `I20` (IGLOO 2.3 then
+  no longer continues it).
 - A breakup child's scatter markers take their phase from a 64-bit hash of its ID (every other parcel keeps the
   golden-ratio phase of its ID), so the children's markers differ from 2.3.0's.
 - `[IGLOO-Parameters] probe-ids` takes 64-bit IDs, in tokens of up to 40 characters (a range of two 19-digit IDs); a
