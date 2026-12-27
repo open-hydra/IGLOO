@@ -855,8 +855,8 @@ contains
 
 
   !> Block mode: the parcels handed over since setup_static, summed over the ranks, printed by root when the total
-  !  moved since the last line (a run's last such line is its total; none without a hand-over). Collective; nothing at
-  !  one rank or without a map.
+  !  moved since the last line (a run's last such line is its total; none without a hand-over), with steady sweeps the
+  !  most hand-overs of one parcel. Collective; nothing at one rank or without a map.
   subroutine reportHandover(self)
     use IGLOO_Mod_MPI, only: block_mode, mpi_allreduce_sum_i8_array, mpi_allreduce_max_i4_array, mpi_is_root
     implicit none
@@ -866,12 +866,22 @@ contains
     if (.not. block_mode()) return
     c = self%nHanded
     call mpi_allreduce_sum_i8_array(c, 3)
-    h(1) = self%handMax
-    call mpi_allreduce_max_i4_array(h, 1)
+    !> the steady sweeps' most of one parcel (c(3) is the same on every rank)
+    h(1) = 0
+    if (c(3) > 0) then
+      h(1) = self%handMax
+      call mpi_allreduce_max_i4_array(h, 1)
+    endif
     if (sum(c) == self%nHandShown) return
     self%nHandShown = sum(c)
-    if (mpi_is_root) write(*,'(A,I0,A,I0,A,I0,A,I0,A,I0)') ' [IGLOO] block mode: parcels handed over ', sum(c), &
-      ' (stages ', c(1), ', events ', c(2), ', sweeps ', c(3), '), the most of one parcel ', h(1)
+    if (.not. mpi_is_root) return
+    if (c(3) > 0) then
+      write(*,'(A,I0,A,I0,A,I0,A,I0,A,I0)') ' [IGLOO] block mode: parcels handed over ', sum(c), &
+        ' (stages ', c(1), ', events ', c(2), ', sweeps ', c(3), '), the most of one parcel ', h(1)
+    else
+      write(*,'(A,I0,A,I0,A,I0,A,I0,A)') ' [IGLOO] block mode: parcels handed over ', sum(c), &
+        ' (stages ', c(1), ', events ', c(2), ', sweeps ', c(3), ')'
+    endif
   end subroutine reportHandover
 
 
