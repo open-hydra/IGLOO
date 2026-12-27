@@ -22,7 +22,7 @@ each with a uniform gas and with T linear in x (`--gradient 1000`).
 
 `check.py <IGLOO> <blocksweep>`:
 
-- R: `blocksweep --gas INPUT/solfile.tec --partner-check --ring-all` at 1 rank; every ring entry (in a planar block,
+- R: `blocksweep --gas INPUT/solfile.tec --ring-check --ring-all` at 1 rank; every ring entry (in a planar block,
   those at k = 1, the only layer it has) against its known value: every gas field bit for bit equal to its column's
   value (outside the block: the partner's adjacent cell through the 101 face, else 2 g(1) − g(2), or g(1) for one
   cell), so the uniform gas gives the cell's value everywhere; every node on the lattice of the cell centres within

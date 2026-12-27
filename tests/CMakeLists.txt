@@ -22,7 +22,7 @@
 #                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI (`ctest -N -R '^mpi-'` counts them): rank-count cases, consistency
 #                       and determinism gates, the time-accurate refusal, two-sweep cases, block mode (block-*:
-#                       the hand-over, the owner map, the pinning, the partner layers; steady-rank-*: steady sweeps
+#                       the hand-over, the owner map, the pinning, the ghost ring; steady-rank-*: steady sweeps
 #                       and the record word's limits); with coupling/'s ta-rank-* and ta-refuse-inside (time-accurate
 #                       block mode)
 #
@@ -413,7 +413,7 @@ if(USE_OPENMP)
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
-# blocksweep plays a parent's role in block mode (an owner map, the partner layers, steady sweeps) on a frozen gas;
+# blocksweep plays a parent's role in block mode (an owner map, the ghost ring, steady sweeps) on a frozen gas;
 # its cases are tests/mpi/block-*.
 add_executable(blocksweep support/blocksweep.f90)
 target_link_libraries(blocksweep PRIVATE IGLOOL FiNeR::FiNeR)
@@ -2327,12 +2327,13 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     # block mode (an owner map): the cases run blocksweep under mpiexec themselves, 1 thread per rank
     # mpi-handover: packets of every layout bit for bit in source-rank order (3 and 4 ranks, no deck)
     # mpi-block-refuse-chimera, -map: a chimera face across ranks; a map of the wrong length or rank, differing between
-    # ranks or given after set-up: refused; mpi-partner-refuse: set_partner_face's arguments out of range
-    # mpi-block-pin: the pinning replicated, every rank's pin the 1-rank pin; mpi-partner-gas: the ghost ring at gas
-    # order 2 from the handed partner layers, the 1-rank ring
+    # ranks or given after set-up: refused; mpi-ghost-junction: the ghost ring at gas order 2 where one face meets the
+    # blocks of several ranks, the 1-rank ring; mpi-block-pin: the pinning replicated, every rank's pin the 1-rank pin;
+    # mpi-partner-gas: the ghost ring at gas order 2 across a 101 and a 201 face, the 1-rank ring
     # time-accurate block mode (tools/ta_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, stepdrive
+    # ta-rank-tee-ord2: a face met by two blocks of other ranks, the gas changed at every stage, 1 vs 3 and 2 ranks
     foreach(c ta-rank-101 ta-rank-101-ord2 ta-rank-201 ta-rank-201-ord2 ta-rank-two-faces ta-rank-two-faces-ord2
-              ta-rank-wall ta-rank-wedge ta-refuse-inside ta-rank-offer ta-rank-offer-ord2)
+              ta-rank-wall ta-rank-wedge ta-refuse-inside ta-rank-offer ta-rank-offer-ord2 ta-rank-tee-ord2)
         add_test(NAME mpi-${c}
             COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/coupling/${c}")
@@ -2386,11 +2387,11 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
         LABELS "unit;mpi;refusal;block"
         ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
         TIMEOUT 900)
-    add_test(NAME mpi-partner-refuse
+    add_test(NAME mpi-ghost-junction
         COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-partner-refuse")
-    set_tests_properties(mpi-partner-refuse PROPERTIES
-        LABELS "unit;mpi;refusal;block"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-ghost-junction")
+    set_tests_properties(mpi-ghost-junction PROPERTIES
+        LABELS "e2e;mpi;infrastructure;block"
         ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
         TIMEOUT 900)
     add_test(NAME mpi-block-pin
@@ -2412,7 +2413,7 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     foreach(c steady-rank-101 steady-rank-101-ord2 steady-rank-injmove steady-rank-zigzag steady-rank-zigzag-ord2
               steady-rank-db steady-rank-db-ord2 steady-rank-wrap
               steady-rank-evap steady-rank-evap-ord2 steady-rank-births steady-rank-wedge steady-rank-wrapx
-              steady-rank-wrapx-ord2 steady-rank-rest
+              steady-rank-wrapx-ord2 steady-rank-rest steady-rank-tee
               steady-rank-khrt:b2 steady-rank-khrt:b4 steady-rank-khrt:cap steady-rank-khrt:ramp
               steady-rank-khrt:euler steady-rank-khrt:cut steady-rank-khrt:shed steady-rank-khrt-ord2:b2
               steady-rank-khrt-ord2:b4

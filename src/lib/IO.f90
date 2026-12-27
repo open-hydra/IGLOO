@@ -612,7 +612,7 @@ contains
   !  one copy of every block's table per family in ATLAS order (block, material, population);
   !  pass 1 tags every face cell from copy 1 and seeds the inflow cells (area, mdotGas); pass 2
   !  fills properties/connections, copy c into family c. The ord2 gas ghost ring is IGLOO's,
-  !  filled per sweep by fillGhostGradient/fillGhostPartners -- never here.
+  !  filled per sweep by fillGhostRing -- never here.
   subroutine read_cdp_bc_file(name,material,geoblock,gasblock)
     use, intrinsic :: iso_fortran_env, only : R8 => real64
     use IGLOO_variables,             only: nb, nm, mesh2D, dsSwitch, dragSelect

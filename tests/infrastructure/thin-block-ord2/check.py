@@ -14,7 +14,7 @@ A block one cell thick along z is planar: any block with one cell along k makes 
 The side faces are 400 (linear fill, no mirror). Each deck with a uniform gas and with T linear in x (--gradient
 1000): the gas is a function of x alone.
 
-R  `blocksweep --gas INPUT/solfile.tec --partner-check --ring-all` at 1 rank: every ring entry and its node against
+R  `blocksweep --gas INPUT/solfile.tec --ring-check --ring-all` at 1 rank: every ring entry and its node against
    the known value (2D: the entries at k = 1, the only layer a planar block has and reads):
    - gas, every field, bit for bit: the value g(i) of its column; for a column outside the block, i = 0 or N + 1,
      the partner's adjacent cell through a 101 face, else 2 g(1) - g(2) (N >= 2) or g(1) (N = 1, the zero gradient:
@@ -147,7 +147,7 @@ def main():
             dd = os.path.join(HERE, "OUTPUT", name)
             deck(dd, dargs + gargs)
             with open(os.path.join(dd, "run.out"), "w") as o:
-                rc = subprocess.call([bsw, "--gas", "INPUT/solfile.tec", "--partner-check", "--ring-all"], cwd=dd,
+                rc = subprocess.call([bsw, "--gas", "INPUT/solfile.tec", "--ring-check", "--ring-all"], cwd=dd,
                                      stdout=o, stderr=subprocess.STDOUT, env=env1)
             path = os.path.join(dd, "OUTPUT", "ring.rank0.txt")
             if rc != 0 or not os.path.isfile(path):

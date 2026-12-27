@@ -45,15 +45,18 @@ def g(k):
 
 class Case:
     """A deck: its generator options (beyond --blocks and --no-inlet), its owner map, gas order, population rows
-    (x y z u v w T d N of material A), step dt, steps and stages, the physics ('stokes' or 'ballistic')."""
+    (x y z u v w T d N of material A), step dt, steps and stages, the physics ('stokes' or 'ballistic'). A deck not on
+    the generator's slabs gives make(dd) (the mesh and gas in dd/INPUT), start(row) (a population row's block) and
+    faces (the block pairs that meet); drv_args: the driver's options on every leg."""
 
     def __init__(self, name, blocks, owner, order, pop, dt, steps, stages=2, gen=(), physics="stokes",
-                 srcranks=False):
+                 srcranks=False, make=None, start=None, faces=None, drv_args=()):
         self.name, self.blocks, self.owner, self.order = name, blocks, owner, order
         self.pop, self.dt, self.steps, self.stages, self.gen = pop, dt, steps, stages, list(gen)
         self.physics, self.srcranks = physics, srcranks
         self.periodic = "--periodic-x" in self.gen
         self.witness = True
+        self.make, self.start, self.faces, self.drv_args = make, start, faces, list(drv_args)
 
 
 DRAG = {"stokes": "Stokes", "ballistic": "NoDrag", "henderson": "Henderson"}
@@ -72,9 +75,13 @@ def ini_text(case):
 
 
 def make_deck(dd, case, blocks):
-    gen = ["--blocks", str(blocks), "--no-inlet"] + (["--ug", "0"] if case.physics == "ballistic" else
-                                                     ["--gradient", str(GRAD)]) + case.gen
-    block_run.box_deck(dd, gen, ini_text(case))
+    if case.make:
+        case.make(dd)
+        open(os.path.join(dd, "input.ini"), "w").write(ini_text(case))
+    else:
+        gen = ["--blocks", str(blocks), "--no-inlet"] + (["--ug", "0"] if case.physics == "ballistic" else
+                                                         ["--gradient", str(GRAD)]) + case.gen
+        block_run.box_deck(dd, gen, ini_text(case))
     with open(os.path.join(dd, "pop.txt"), "w") as f:
         f.write("material x y z u v w T d N\n")
         for r in case.pop:
@@ -92,14 +99,19 @@ def start_block(x, blocks):
     return min(int(x / (LX / blocks)) + 1, blocks)
 
 
+def start_of(case, pid, blocks):
+    """The block parcel pid starts in (its population row)."""
+    row = case.pop[pid - 1]
+    return case.start(row) if case.start else start_block(row[0], blocks)
+
+
 def leg(case, mpiexec, flag, drv, tag, blocks, nranks, owner, root):
     dd = os.path.join(root, tag)
     make_deck(dd, case, blocks)
     args = [drv] + (["--owner", owner] if owner else []) + ["--bookabs", "--deposits"]
-    if case.order == 2 and owner:
-        args += ["--gas", "INPUT/solfile.tec"]
     if case.srcranks:
         args += ["--source-ranks"]
+    args += case.drv_args
     args += ["run", str(case.stages), repr(case.dt), str(case.steps), "OUTPUT/popout-end.bin"]
     rc, text = block_run.launch(mpiexec, flag, nranks if owner else 0, args, dd, "run")
     logs = [os.path.join(dd, "OUTPUT", "step-log.txt")]
@@ -229,7 +241,7 @@ def compare(case, a, b, fails):
         fails.append("%s: the 1-rank run printed a hand-over line" % case.name)
     w = WITNESS.findall(b["text"])
     nx = sum(1 for q in b["parcels"] if b["owner"][q["block"] - 1] !=
-             b["owner"][start_block(case.pop[q["ID"] - 1][0], b["blocks"]) - 1])
+             b["owner"][start_of(case, q["ID"], b["blocks"]) - 1])
     if not w:
         print("  %s %s witness: no hand-over line, N_x %d" % (case.name, tagb, nx))
         if case.witness or nx > 0:
@@ -246,16 +258,20 @@ def compare(case, a, b, fails):
         wv = ln.split()
         if wv and wv[0] == "DEP" and int(wv[6]) > 0:
             dep.add(int(wv[1]))
-    for f in range(1, b["blocks"]):
-        if b["owner"][f - 1] == b["owner"][f]:
+    for f, f2 in case.faces or [(f, f + 1) for f in range(1, b["blocks"])]:
+        if b["owner"][f - 1] == b["owner"][f2 - 1]:
             continue
-        cross = [q for q in b["parcels"] if start_block(case.pop[q["ID"] - 1][0], b["blocks"]) <= f < q["block"]
-                 and exchanging(q)]
+        if case.faces:
+            cross = [q for q in b["parcels"] if {start_of(case, q["ID"], b["blocks"]), q["block"]} == {f, f2}
+                     and exchanging(q)]
+        else:
+            cross = [q for q in b["parcels"] if start_of(case, q["ID"], b["blocks"]) <= f < q["block"]
+                     and exchanging(q)]
         print("  %s %s rank face %d|%d: deposits in block %d %s, in block %d %s; %d exchanging parcels across it" %
-              (case.name, tagb, f, f + 1, f, f in dep, f + 1, (f + 1) in dep, len(cross)))
-        if case.physics == "stokes" and (f not in dep or (f + 1) not in dep or not cross):
+              (case.name, tagb, f, f2, f, f in dep, f2, f2 in dep, len(cross)))
+        if case.physics == "stokes" and (f not in dep or f2 not in dep or not cross):
             fails.append("%s: %s: rank face %d|%d: deposits %s/%s, %d exchanging parcels across it" %
-                         (case.name, tagb, f, f + 1, f in dep, (f + 1) in dep, len(cross)))
+                         (case.name, tagb, f, f2, f in dep, f2 in dep, len(cross)))
     if case.periodic and b["owner"][-1] != b["owner"][0]:
         wrap = [q for q in b["parcels"] if start_block(case.pop[q["ID"] - 1][0], b["blocks"]) == b["blocks"]
                 and q["block"] == 1 and exchanging(q)]

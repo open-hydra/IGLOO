@@ -23,7 +23,7 @@ module IGLOO_Mod_MPI
   end interface owns_particle
   public :: rank_suffix
   public :: mpi_ordered_sum_r8_array, mpi_bcast_r8_array, mpi_bcast_orion, mpi_bcast_i4
-  public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8, mpi_allgatherv_r8
+  public :: mpi_allreduce_sum_i4_array, mpi_allreduce_max_i4_array, mpi_gather_i8, mpi_allgatherv_r8, mpi_alltoallv_r8
   public :: reduce_accumulators
   public :: mpi_compare_root_r8_array
   public :: store_block_owner, check_block_owner, block_mode, owns_block, block_owner_of
@@ -522,6 +522,29 @@ contains
     call check_mpi_error(ierr)
 #endif
   end subroutine mpi_allgatherv_r8
+
+
+  !> Collective, every rank (its counts zero or not): scnt(r) words of sbuf, ranks in order, to rank r; rcnt(r) words
+  !  from rank r into rbuf, ranks in order. Both sides know the counts (scnt(0:), rcnt(0:)); no-op at one rank.
+  subroutine mpi_alltoallv_r8(sbuf, scnt, rbuf, rcnt)
+    real(R8), intent(in)    :: sbuf(*)
+    integer,  intent(in)    :: scnt(0:), rcnt(0:)
+    real(R8), intent(inout) :: rbuf(*)
+#ifdef USE_MPI
+    integer, allocatable :: sdsp(:), rdsp(:)
+    integer :: r, ierr
+    if (mpi_size_ <= 1) return
+    allocate(sdsp(0:mpi_size_-1), rdsp(0:mpi_size_-1))
+    sdsp(0) = 0; rdsp(0) = 0
+    do r = 1, mpi_size_-1
+      sdsp(r) = sdsp(r-1) + scnt(r-1)
+      rdsp(r) = rdsp(r-1) + rcnt(r-1)
+    enddo
+    call MPI_ALLTOALLV(sbuf, scnt, sdsp, MPI_DOUBLE_PRECISION, rbuf, rcnt, rdsp, MPI_DOUBLE_PRECISION, &
+                       MPI_COMM_WORLD, ierr)
+    call check_mpi_error(ierr)
+#endif
+  end subroutine mpi_alltoallv_r8
 
 
   !> Sums the per-rank partial source/euler accumulators, and the wall sums when given, in rank order so

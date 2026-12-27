@@ -7,7 +7,7 @@ Deck: tools/make_box_case.py --blocks 2 (the 4-block twin --blocks 4), standard/
 25 parcels from the inlet on block 1's face 1, uniform gas at 10 m/s along x) with every particle stream on: a plane
 at x = 0.1 m, `[IGLOO-Parameters] time-end = 0.014` s (each parcel stops at x = 0.128 m, inside block 2 and inside the
 twin's block 4: a snapshot of every parcel; x(t) = 10 t - 9 tau (1 - exp(-t/tau)), tau = 1.29 ms), `mollify = off`;
-`--ord2`: gas-order = 2 (the partner layers handed from the driver's gas copy).
+`--ord2`: gas-order = 2.
 Legs (tools/steady_rank.py): 1 rank and 2 ranks (map 0,1) on the 2-block deck, 1 rank and 4 ranks (map 0,1,2,3) on
 the twin, `blocksweep --gas INPUT/solfile.tec --deposits --sweeps 5`, 1 thread. Every parcel crosses each rank face
 once: K = 1 on the 2-block deck, K = 3 on the twin; sweeps K + 1 to 5 against the 1-rank sweeps (the rules in
@@ -43,9 +43,7 @@ F  (gas order 1) an offer and a removal in another rank's block refused (`blocks
    rank r' and nothing posted (no offer or removal array, the flag false); the run ends.
 --ord2 adds R and A, O's rules at gas order 2 with one kind posted (`--offer-kind remove`, then `offer`): material A
    only removed from, then only offered to. A rank that posted nothing must track the parcels by geometry cell as
-   the posting rank does (the flag of that kind agreed): its block 1 rows and held mass are the 1-rank ones.
---ord2 adds P (the partner check in solve): the 2-block deck at 2 ranks with --no-partner stops on every rank with
-'was never handed (set_partner_face)', no rank past the first solve."""
+   the posting rank does (the flag of that kind agreed): its block 1 rows and held mass are the 1-rank ones."""
 import copy
 import math
 import os
@@ -57,30 +55,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import block_run  # noqa: E402
 import steady_rank as sr  # noqa: E402
 
-NEVER = "was never handed (set_partner_face)"
-
 
 def case(order):
     return sr.Case("steady-rank-101", "standard/drag-stokes", 2, "0,1", order, sweeps=5, K=1, K4=3,
                    replace=(("gas-order    = 1\n", "gas-order    = %d\nmollify      = off\n" % order),
                             ("out-file    = S\n", "out-file    = S\nplane-x     = 0.1\n")),
                    add="[IGLOO-Parameters]\ntime-end = 0.014\n", folder="steady-rank-101")
-
-
-def partner(legs, fails, argv):
-    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
-    c = case(2)
-    dd = os.path.join(sr.TESTS, "mpi", "steady-rank-101", "OUTPUT", "steady-rank-101-ord2", "no-partner")
-    sr.make_deck(dd, c, 2)
-    rc, text = block_run.launch(mpiexec, flag, 2, [drv, "--owner", "0,1", "--gas", "INPUT/solfile.tec", "--no-partner",
-                                                   "--sweeps", "1"], dd, "run", timeout=sr.TIMEOUT)
-    n = text.count(NEVER)
-    print("  P no-partner at 2 ranks: exit %s, witness %s, %r %d times, source field written %s" %
-          (rc, block_run.witness(text, 2), NEVER, n, os.path.isfile(os.path.join(dd, "OUTPUT", "source.tec"))))
-    if rc == 0 or not isinstance(rc, int) or n < 1 or not block_run.witness(text, 2) or \
-            os.path.isfile(os.path.join(dd, "OUTPUT", "source.tec")):
-        fails.append("P no-partner: exit %s, %r %d times, source field %s" %
-                     (rc, NEVER, n, os.path.isfile(os.path.join(dd, "OUTPUT", "source.tec"))))
 
 
 OFFER = re.compile(r"^ OFFERSUM (\d+) (\d+) (.*)$", re.M)
@@ -290,8 +270,7 @@ if __name__ == "__main__":
     c = case(2 if ord2 else 1)
     if ord2:
         c.name = "steady-rank-101-ord2"
-    sr.run_case(c, argv, (lambda legs, fails: (partner(legs, fails, argv),
-                                               offers(fails, argv, order=2, kind="remove", lab="R"),
+    sr.run_case(c, argv, (lambda legs, fails: (offers(fails, argv, order=2, kind="remove", lab="R"),
                                                offers(fails, argv, order=2, kind="offer", lab="A"))) if ord2 else
                 (lambda legs, fails: (ramp(legs, fails, argv), by_distance(fails, argv),
                                       euler_switch(fails, argv), offers(fails, argv), foreign(fails, argv))))

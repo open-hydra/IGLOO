@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Shared steps of the block-mode gates (tests/mpi/block-*): a deck built at test time from tools/make_box_case.py
 or copied from a stored case, a run under mpiexec at n ranks x 1 thread, the rank witness, and file comparisons."""
+import math
 import os
 import shutil
 import signal
@@ -73,6 +74,102 @@ def split_face_deck(dd, ini):
                         f.write(f"   {b:6d}{face:6d}{m:6d}{n:6d}{1:6d}{101 if c else 400:6d}\n")
                         if c:
                             f.write("".join(f"{x:6d}" for x in c).rjust(33) + f"{1:6d}{0:6d}{0:6d}{1:6d}\n")
+    for fn in ("phase.txt", "properties.dat"):
+        shutil.copy(os.path.join(TESTS, "standard", "drag-stokes", "INPUT", fn), os.path.join(dd, "INPUT"))
+    open(os.path.join(dd, "input.ini"), "w").write(ini)
+
+
+TEE = [((0, 0, 0), (4, 8, 4)), ((4, 0, 0), (8, 3, 4)), ((4, 3, 0), (8, 8, 4))]
+TEE1 = [((0, 0, 0), (4, 8, 1)), ((4, 0, 0), (8, 3, 1)), ((4, 3, 0), (8, 8, 1))]   # one layer: planar
+CORNER = [((0, 0, 0), (4, 4, 3)), ((4, 0, 0), (8, 4, 3)), ((0, 4, 0), (4, 8, 3)), ((4, 4, 0), (8, 8, 3))]
+
+
+def lattice_node(I, J, K, wave, kz=0.4):
+    """The node (I, J, K) of the global lattice of 0.01 m cells; wave: x moved by wave h sin(0.6 J + kz K) and y by
+    wave h sin(0.7 I), so the planes x = const and y = const are curved and blocks on one lattice stay conformal."""
+    h = 0.01
+    return (h * (I + wave * math.sin(0.6 * J + kz * K)), h * (J + wave * math.sin(0.7 * I)), h * K)
+
+
+def lattice_gas(c):
+    """A gas that differs in every cell, every value positive, from the cell centre c (rho, U, V, W, P, T, MIL, KL,
+    GAM, R, MIT and the zero particle variables, in make_box_case's VARIABLES order)."""
+    x, y, z = c
+    s = math.sin(37.0 * x + 23.0 * y + 11.0 * z)
+    t = math.cos(29.0 * x - 31.0 * y + 17.0 * z)
+    return [1.2 * (1 + 0.1 * s), 10.0 + 3.0 * t, 1.5 * s, 0.5 * t, 101325.0, 600.0 + 1000.0 * x + 2000.0 * y * y + 50 * t,
+            1.8e-5 * (1 + 0.1 * t), 0.026 * (1 + 0.1 * s), 1.4 + 0.01 * t, 287.0 + 5.0 * s, 1.8e-5 * (1 + 0.1 * t),
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+
+def lattice_deck(dd, ini, boxes, wave=0.0, inlet=False, codes=None):
+    """Blocks on one lattice of 0.01 m cells, boxes [(lo, hi)] of node indices (lattice_node, curved by wave; one
+    layer of cells: planar, its nodes' x independent of z): every face cell whose neighbour across the face lies in
+    another block's first layer a 101 face cell, face 1 at the lattice's lowest x a 401 inlet (inlet) or 400, codes
+    {(block, face): code} on the other outer faces, else 400; lattice_gas at the cell centres; INPUT/ and OUTPUT/ in
+    dd, input.ini the text ini."""
+    sys.path.insert(0, TOOLS)
+    import make_box_case as mbc
+    import bc401
+    shutil.rmtree(dd, ignore_errors=True)
+    os.makedirs(os.path.join(dd, "OUTPUT"))
+    os.makedirs(os.path.join(dd, "INPUT"))
+    kz = 0.0 if all(hi[2] - lo[2] == 1 for lo, hi in boxes) else 0.4
+    codes = codes or {}
+    with open(os.path.join(dd, "INPUT", "solfile.tec"), "w") as f:
+        f.write(' TITLE="IGLOO verification: blocks on one lattice"\n')
+        f.write(mbc.VARLINE)
+        for b, (lo, hi) in enumerate(boxes):
+            I, J, K = (hi[a] - lo[a] + 1 for a in range(3))
+            f.write(f' Zone T="block: {b + 1}",I={I},J={J},K={K}\n')
+            f.write(f' ,DATAPACKING=BLOCK,  VARLOCATION=([4-{3 + len(mbc.GAS_VARS)}]=CELLCENTERED)\n')
+            for a in range(3):
+                for k in range(K):
+                    for j in range(J):
+                        for i in range(I):
+                            f.write(f"  {lattice_node(i + lo[0], j + lo[1], k + lo[2], wave, kz)[a]:.15E}\n")
+            gas = []
+            for k in range(K - 1):
+                for j in range(J - 1):
+                    for i in range(I - 1):
+                        nodes = [lattice_node(i + lo[0] + di, j + lo[1] + dj, k + lo[2] + dk, wave, kz)
+                                 for di in (0, 1) for dj in (0, 1) for dk in (0, 1)]
+                        gas.append(lattice_gas([sum(p[a] for p in nodes) / 8.0 for a in range(3)]))
+            for v in range(len(mbc.GAS_VARS)):
+                f.writelines([f"  {g[v]:.15E}\n" for g in gas])
+
+    def owner_of(cell):
+        """(block, its local cell) of the global cell, or None."""
+        for c, (lo, hi) in enumerate(boxes, 1):
+            if all(lo[a] <= cell[a] < hi[a] for a in range(3)):
+                return c, tuple(cell[a] - lo[a] + 1 for a in range(3))
+        return None
+    xmin = min(lo[0] for lo, _ in boxes)
+    data = mbc.inlet_data(mbc.KV, mbc.KT, mbc.RP)
+    with open(os.path.join(dd, "INPUT", "bc.txt"), "w") as f:
+        for b, (lo, hi) in enumerate(boxes, 1):
+            nc = [hi[a] - lo[a] for a in range(3)]
+            for face in range(1, 7):
+                ax, side = (face - 1) // 2, (face - 1) % 2
+                tang = [a for a in range(3) if a != ax]
+                for n in range(1, nc[tang[1]] + 1):
+                    for m in range(1, nc[tang[0]] + 1):
+                        loc = [0, 0, 0]
+                        loc[tang[0]], loc[tang[1]] = m, n
+                        loc[ax] = nc[ax] if side else 1
+                        out = [lo[a] + loc[a] - 1 for a in range(3)]
+                        out[ax] += 1 if side else -1
+                        hit = owner_of(out)
+                        code = 101 if hit else (401 if inlet and face == 1 and lo[0] == xmin else
+                                                codes.get((b, face), 400))
+                        f.write(f"   {b:6d}{face:6d}{m:6d}{n:6d}{1:6d}{code:6d}\n")
+                        if hit:
+                            cb, cc = hit
+                            f.write(f"   {cb:6d}{cc[0]:6d}{cc[1]:6d}{cc[2]:6d}{face + 1 if side == 0 else face - 1:6d}"
+                                    f"{1:6d}{0:6d}{0:6d}{1:6d}\n")
+                        elif code == 401:
+                            f.write(data)
+    bc401.convert(os.path.join(dd, "INPUT", "bc.txt"), quiet=True)
     for fn in ("phase.txt", "properties.dat"):
         shutil.copy(os.path.join(TESTS, "standard", "drag-stokes", "INPUT", fn), os.path.join(dd, "INPUT"))
     open(os.path.join(dd, "input.ini"), "w").write(ini)

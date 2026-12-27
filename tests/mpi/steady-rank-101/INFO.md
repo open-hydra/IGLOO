@@ -14,7 +14,8 @@ Deck: `tools/make_box_case.py --blocks 2` (a 0.15 × 0.05 × 0.05 m box, 60 × 5
 +x), two blocks joined by a 101 face at x = 0.075 m, map 0,1; `standard/drag-stokes`'s `input.ini` (Stokes drag, 25
 parcels of 11.89 µm from the inlet on block 1's face 1) with every particle stream on: a plane at x = 0.1 m,
 `[IGLOO-Parameters] time-end = 0.014` s (every parcel stops at x = 0.128 m: a snapshot of every parcel; x(t) =
-10 t − 9 τ (1 − e^(−t/τ)), τ = 1.29 ms), `mollify = off`. `-ord2`: gas order 2, the partner layers handed by the driver.
+10 t − 9 τ (1 − e^(−t/τ)), τ = 1.29 ms), `mollify = off`. `-ord2`: gas order 2 (each rank's ghost ring at the rank face
+from the values the other rank computes).
 The 4-block twin (`--blocks 4`, rank faces at x = 0.0375, 0.075, 0.1125 m) runs at 1 rank and at 4 (map 0,1,2,3).
 `blocksweep --gas INPUT/solfile.tec --deposits --sweeps 5`. Every parcel crosses each rank face once: K = 1, K = 3 on
 the twin.
@@ -36,7 +37,6 @@ the twin.
 | O | (gas order 1) an offer to absorb and a removal posted by one rank only: `blocksweep --offer 2`, block 2's owner offers material A 1e-8 kg/s in its cells with i + j + k even and asks 1e-9 kg/s in the others, the other ranks post nothing; 5 sweeps at 1 rank, at 2 ranks (map 0,1: one block per rank) and at 3 ranks (map 0,1: a rank with no block), time limit 180 s; root's OFFERSUM lines (per sweep and block: absorbed, removed and held mass) | an offer acts through the mass held in the sweep before, which in block 2 lags by the hand-over: from sweep 2 on, block 1's sums the 1-rank sweep s's, block 2's and the particle files the 1-rank sweep s − 1's (block 1 has no offer: its rows repeat); sweep 1 holds nothing in block 2 | every leg ends; sums bit for bit (the same parcel states summed in the same order at one thread), particle files as conv; at 1 rank nothing absorbed or removed in sweep 1, both in sweeps 2 to 5, block 2's sums of sweeps 2 and 3 differ |
 | R, A (`-ord2`) | O's legs at gas order 2 with one kind posted by block 2's owner: removals only (`--offer-kind remove`, R), then offers only (`--offer-kind offer`, A) | as O: the rank that posted nothing tracks the parcels by geometry cell as the posting rank does (the flag of that kind agreed over the ranks), so block 1's rows and held mass are the 1-rank ones | as O; at 1 rank only removed (R) or only absorbed (A) mass from sweep 2 on |
 | F | (gas order 1) an offer and a removal in another rank's block: `blocksweep --foreign-offer`, each rank posts material A in cell (1,1,1) of the first block another rank owns (a valid material, cell and mass: no earlier refusal applies), 1 sweep at 2 ranks (map 0,1) and at 3 ranks (map 0,1: rank 2 owns none) | `add_birth_rate`'s rule | every rank prints both refusals `block b belongs to rank r` and nothing posted (no offer or removal array, the flag false); the run ends |
-| P (`-ord2`) | 2 ranks without the partner layers (`--no-partner`) | — | the solve stops: `was never handed (set_partner_face)` |
 
 The continuation also carries the reflection counters (nRefl, nReflTot, nReflW and their checkpoint) and the stall
 counter (nStall and the last position): no deck makes them non-zero across a rank face, they are not gated.
