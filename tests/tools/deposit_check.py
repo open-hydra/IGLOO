@@ -5,6 +5,8 @@ A dump (stepdrive --deposits: OUTPUT/deposits.txt, blocksweep --deposits: OUTPUT
 (`STAGE <step> <k>` or `SWEEP <s>`), each followed by one `DEP <b> <i> <j> <k> <c> <n> <S> <A>` line per block,
 deposit cell and component: n deposits, S their sum as finalize receives it, A the sum of their magnitudes. The
 components are the mass rows 1..nsm, the momentum nsm+1..nsm+3, the energy nsm+4. g(k) = k u / (1 - k u), u = 2**-53.
+With the Eulerian moments on, blocksweep's dump also holds `EULN <N>`, the sweep's Eulerian deposits, and one
+`EUA <f> <b> <i> <j> <k> <A_1> ... <A_6>` line per family and geometry cell (read_eul; steady_rank.compare_eul).
 
   deposit_check.py A B                     rules 1-3: every leg alone, counts exact across legs, sums by the bound
   deposit_check.py A B --src LA LB --order 1|2
@@ -58,6 +60,28 @@ def read_dump(path):
                     raise ValueError('%s: %s twice under one header' % (path, key))
                 cur[key] = (int(w[6]), float(w[7]), float(w[8]))
     return out
+
+
+def read_eul(path):
+    """The Eulerian tally of a dump's last header: (N, {(f, b, i, j, k): (A_1, ..., A_6)}), N the `EULN` count of the
+    Eulerian deposits and the `EUA` magnitudes of family f in geometry cell (i, j, k) of block b (density, number,
+    momentum 3, energy: the sums of |d| as the finalize leaves them before the division); (None, {}) without an EULN
+    line."""
+    n, cells = None, {}
+    with open(path) as f:
+        for ln in f:
+            w = ln.split()
+            if not w:
+                continue
+            if w[0] in ('STAGE', 'SWEEP'):
+                n, cells = None, {}
+            elif w[0] == 'EULN':
+                n = int(w[1])
+            elif w[0] == 'EUA':
+                if n is None or len(w) != 12:
+                    raise ValueError('%s: an EUA line before EULN or not 12 words: %s' % (path, ln.strip()))
+                cells[tuple(int(x) for x in w[1:6])] = tuple(float(x) for x in w[6:12])
+    return n, cells
 
 
 def ncomp(cells):

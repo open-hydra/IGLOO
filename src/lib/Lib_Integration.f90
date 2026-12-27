@@ -1892,6 +1892,8 @@ contains
     !  it added. A segment with no path: momentum and energy at the weighted mean of its start and end states (the
     !  end before the jumps at it), none without mass.
     subroutine computeEulField(particle,eblock,ii,jj,kk,dOut)
+      use IGLOO_variables,  only: depTally
+      use IGLOO_data_block, only: tallyEul
       implicit none
       class(obj_particle),  intent(in)    :: particle
       type(obj_eulerblock), intent(inout) :: eblock
@@ -1950,6 +1952,7 @@ contains
       !$OMP ATOMIC UPDATE
       eblock%temperature(ii,jj,kk) = eblock%temperature(ii,jj,kk) + energy
       dOut = [rho, np, moment, energy]
+      if (depTally) call tallyEul(particle%famID, b, ii, jj, kk, dOut)
 
     end subroutine computeEulField
 

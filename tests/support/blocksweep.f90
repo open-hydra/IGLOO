@@ -24,7 +24,8 @@
 !         --shift-inj ID X       after setup_static: the pinned parcel ID's injection point moved to x = X (its y, z
 !                                kept), outside its injection cell
 !         --deposits             with --sweeps: depTally on; root writes OUTPUT/deposits-<s>.txt after sweep s
-!                                (SWEEP s, then writeDeposits: every block's DEP lines)
+!                                (SWEEP s, then writeDeposits: every block's DEP lines; with the Eulerian moments on,
+!                                writeEulTally: EULN and every family's and block's EUA lines)
 !         --probe-deposits       with --sweeps: after sweep 1 root prints "deposits allocated: T|F"
 !         --source-ranks         with --sweeps: after each solve every rank's own igloo%source against rank 0's, bit
 !                                for bit; root prints "sweep <s> sources on every rank: <n> values, <d> differ"
@@ -61,7 +62,7 @@ program blocksweep
   use IGLOO_Mod_Handover, only: outbox, outbox_add, exchange_packets
   use IGLOO_Mod_Packet,   only: pack_parcel, unpack_parcel, packet_words, PK_FULL, PK_HEAD
   use IGLOO_particles,    only: obj_particle
-  use IGLOO_data_block,   only: fillGhostPartners, writeDeposits
+  use IGLOO_data_block,   only: fillGhostPartners, writeDeposits, writeEulTally
   use IGLOO_variables,    only: ord2, timeAccurate, depTally
   use IGLOO_Mod_Exchange, only: add_birth_rate, birth_pass, material_id
   use Lib_ORION_data,     only: orion_data
@@ -334,6 +335,7 @@ contains
     open(newunit=lu, file=trim(fn), status='replace', action='write')
     write(lu, '(A,I0)') 'SWEEP ', sw
     call writeDeposits(igloo%source, lu)
+    call writeEulTally(lu)
     close(lu)
   end subroutine dumpDeposits
 

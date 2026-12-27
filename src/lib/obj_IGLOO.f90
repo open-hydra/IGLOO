@@ -1150,7 +1150,7 @@ contains
                                     STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, ps_head, rec_layout, &
                                     rec_wide_ids
     use IGLOO_Lib_Erosion,    only: zeroWall
-    use IGLOO_data_block,     only: keepDeposits
+    use IGLOO_data_block,     only: keepDeposits, startEulTally, eulAbs, eulDepN
     use IGLOO_variables,      only: depTally
     use oslo
     use omp_lib
@@ -1164,7 +1164,8 @@ contains
     !> Per pass of a shedding group: its children and the most one parcel shed (this rank's until the passes end)
     integer :: kidsLoop(maxLoop), shedMaxLoop(maxLoop)
     integer :: childLocal, pidx
-    integer :: foldStat(2), noCell(1), khrtWarn(1)
+    integer :: foldStat(2), noCell(1), khrtWarn(1), nEul(1)
+    type(obj_sourceblock), allocatable :: noSrc(:)   !> depTally: no source, the Eulerian magnitudes alone
     !> Per material: the parcels whose LK fixed point was not bracketed in a right-hand side
     integer, allocatable :: nLKfail(:)
     ! logical, allocatable :: famDone(:)
@@ -1227,6 +1228,7 @@ contains
     call tm_phase(TM_ACCUM)
     call allocateAccumulators(self%source, self%euler, sourceSwitch, eulerSwitch)
     call initialize_fields(self%source,self%euler,sourceSwitch,eulerSwitch)
+    if (depTally) call startEulTally(self%euler, eulerSwitch)
     if (allocated(self%ovl%cuts)) call resetCuts(self%ovl%cuts, nsm(), size(self%euler, 2), sourceSwitch, eulerSwitch)
     call zeroWall(self%wall)
     call record_footprint(self%geoblock, self%gasblock, self%source, self%euler)
@@ -1826,6 +1828,13 @@ contains
     if (block_mode()) call self%handOverSweep()
     call self%reportHandover()
     call reduce_accumulators(self%source, self%euler, sourceSwitch, eulerSwitch, self%wall)
+    if (depTally .and. eulerSwitch) then
+      allocate(noSrc(nb))
+      call reduce_accumulators(noSrc, eulAbs, .false., .true.)
+      nEul(1) = eulDepN
+      call mpi_allreduce_sum_i4_array(nEul, 1)
+      eulDepN = nEul(1)
+    endif
     call tm_phase(TM_FINALIZE)
     !> Chimera: the cut records summed in rank order, then the overlap mirror on the summed deposits (the deposit
     !  cells: geometry cells at gas order 1, dual cells at gas order 2).
@@ -1850,6 +1859,8 @@ contains
     endif
     !> One dual cell per 101 vertex class, before the nonlinear finalize.
     if (allocated(self%classes)) call combineInterfaceDual(self%source, self%euler, self%classes, self%gasblock)
+    if (allocated(self%classes) .and. allocated(noSrc)) call combineInterfaceDual(noSrc, eulAbs, self%classes, &
+                                                                                  self%gasblock)
     !> depTally (test drivers): the sums finalize receives, beside their counts; a chimera mirror adds after them
     if (depTally) then
       if (allocated(self%ovl%blk)) &
@@ -1889,6 +1900,7 @@ contains
           fam = self%material(m)%group(g)%famID
           do b = 1, nb
             call self%euler(b, fam)%reduce(self%geoblock(b))
+            if (allocated(noSrc)) call eulAbs(b, fam)%reduce(self%geoblock(b))
           enddo
           call tm_nest(TM_SMOOTH)
           call mollifyEulerBlocks(self%euler(:, fam), self%geoblock, self%links, self%donors)

@@ -155,7 +155,76 @@ module IGLOO_data_block
     type(obj_wallface) :: face(6)
   end type obj_wallblock
 
+  !> depTally: the Eulerian deposits' magnitudes |d| per (block, family) in the accumulators' slots, carried through
+  !  the same rank sum, vertex-class merge and gas-order-2 reduction; and the count of Eulerian deposits
+  type(obj_eulerblock), allocatable, public :: eulAbs(:,:)
+  integer, public :: eulDepN = 0
+  public :: startEulTally, tallyEul, writeEulTally
+
 contains
+
+  !> depTally: drop last sweep's magnitudes; with the Eulerian moments on, zeroed arrays shaped as the accumulators.
+  subroutine startEulTally(eul, on)
+    type(obj_eulerblock), intent(in) :: eul(:,:)
+    logical,              intent(in) :: on
+    integer :: b, f
+    if (allocated(eulAbs)) deallocate(eulAbs)
+    eulDepN = 0
+    if (.not. on) return
+    allocate(eulAbs(size(eul, 1), size(eul, 2)))
+    do f = 1, size(eul, 2)
+      do b = 1, size(eul, 1)
+        if (.not. allocated(eul(b, f)%density)) cycle
+        allocate(eulAbs(b, f)%density, mold=eul(b, f)%density)
+        allocate(eulAbs(b, f)%np, mold=eul(b, f)%np)
+        allocate(eulAbs(b, f)%velocity, mold=eul(b, f)%velocity)
+        allocate(eulAbs(b, f)%temperature, mold=eul(b, f)%temperature)
+        eulAbs(b, f)%density = 0._R8; eulAbs(b, f)%np = 0._R8
+        eulAbs(b, f)%velocity = 0._R8; eulAbs(b, f)%temperature = 0._R8
+      enddo
+    enddo
+  end subroutine startEulTally
+
+  !> depTally: one Eulerian deposit d = (density, number, momentum 3, energy) of family f into cell (i, j, k) of block b.
+  subroutine tallyEul(f, b, i, j, k, d)
+    integer,  intent(in) :: f, b, i, j, k
+    real(R8), intent(in) :: d(6)
+    if (.not. allocated(eulAbs)) return
+    if (.not. allocated(eulAbs(b, f)%density)) return
+    !$OMP ATOMIC UPDATE
+    eulAbs(b, f)%density(i, j, k) = eulAbs(b, f)%density(i, j, k) + abs(d(1))
+    !$OMP ATOMIC UPDATE
+    eulAbs(b, f)%np(i, j, k) = eulAbs(b, f)%np(i, j, k) + abs(d(2))
+    !$OMP ATOMIC UPDATE
+    eulAbs(b, f)%velocity(1, i, j, k) = eulAbs(b, f)%velocity(1, i, j, k) + abs(d(3))
+    !$OMP ATOMIC UPDATE
+    eulAbs(b, f)%velocity(2, i, j, k) = eulAbs(b, f)%velocity(2, i, j, k) + abs(d(4))
+    !$OMP ATOMIC UPDATE
+    eulAbs(b, f)%velocity(3, i, j, k) = eulAbs(b, f)%velocity(3, i, j, k) + abs(d(5))
+    !$OMP ATOMIC UPDATE
+    eulAbs(b, f)%temperature(i, j, k) = eulAbs(b, f)%temperature(i, j, k) + abs(d(6))
+    !$OMP ATOMIC UPDATE
+    eulDepN = eulDepN + 1
+  end subroutine tallyEul
+
+  !> depTally: EULN n, then EUA f b i j k and the six magnitudes for every family, block and geometry cell, to unit lu.
+  subroutine writeEulTally(lu)
+    integer, intent(in) :: lu
+    integer :: b, f, i, j, k
+    if (.not. allocated(eulAbs)) return
+    write(lu, '(a,1x,i0)') 'EULN', eulDepN
+    do f = 1, size(eulAbs, 2)
+      do b = 1, size(eulAbs, 1)
+        if (.not. allocated(eulAbs(b, f)%density)) cycle
+        do k = 1, size(eulAbs(b, f)%density, 3); do j = 1, size(eulAbs(b, f)%density, 2)
+          do i = 1, size(eulAbs(b, f)%density, 1)
+            write(lu, '(a,5(1x,i0),6(1x,es24.16e3))') 'EUA', f, b, i, j, k, eulAbs(b, f)%density(i, j, k), &
+              eulAbs(b, f)%np(i, j, k), eulAbs(b, f)%velocity(:, i, j, k), eulAbs(b, f)%temperature(i, j, k)
+          enddo
+        enddo; enddo
+      enddo
+    enddo
+  end subroutine writeEulTally
 
   !> Deallocate the block's geometry arrays.
   subroutine freeBlock(self)
