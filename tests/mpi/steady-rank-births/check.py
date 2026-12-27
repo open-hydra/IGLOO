@@ -17,8 +17,18 @@ O  births of block 1 only (`--births-only 1`) at 2 ranks against 1 rank: sweep 2
 Ra the twin at 2 ranks, map 0,1,0,1, without the second birth_pass: rank 0's birth of block 1 in pass 2 refused,
    'births of block 1 after block 3 in one pass'.
 Rb the same at 4 ranks (one block per rank): not refused, and the births' IDs differ from the 1-rank IDs.
-Rc `--births 1 --births-extra-pass` at 2 ranks: the run stops, 'birth_pass was called 2 times on rank 0 and 1 on rank 1'."""
+Rc `--births 1 --births-extra-pass` at 2 ranks: the run stops, 'birth_pass was called 2 times on rank 0 and 1 on rank 1'.
+I  the ID columns' width over the ranks: the twin at 1 rank and at 2 (map 0,1,1,1), `--births 1 --birth-base 9999998`,
+   `plane-x = 0.025 0.1`, `time-end = 2e-3` s (every birth stops in its block, block 1's after x = 0.025 m, block 3's
+   after x = 0.1 m), in text and with `particle-format = binary`, sweeps 1 to 3: rank 0's birth (block 1) has ID
+   9 999 999, rank 1's (blocks 2 to 4) 10 000 000 to 10 000 002, so every file of B is at the wide ID columns (the
+   largest ID over every rank above 9 999 999). B's trajectory, exit and plane files: the 2-rank file the 1-rank file
+   (the text trajectories as rows, the rest byte for byte); in text every row as long as every other and as the
+   1-rank file's, split on blanks into its header's columns, both ranks' IDs present; in binary the ID columns'
+   descriptors I20."""
+import copy
 import os
+import re
 import shutil
 import sys
 
@@ -29,6 +39,8 @@ import steady_rank as sr  # noqa: E402
 ZG = os.path.join(sr.TESTS, "infrastructure", "zero-group-line", "INPUT")
 REFUSE_A = "births of block 1 after block 3 in one pass"
 REFUSE_C = "birth_pass was called 2 times on rank 0 and 1 on rank 1"
+IDB = 9999998                      # leg I: the births' ID base (rank 0's birth 9 999 999, rank 1's above it)
+IDW = ("trajectories", "outloc", "planes")
 
 
 def case():
@@ -112,7 +124,84 @@ def extra(c, legs, fails, argv):
         fails.append("Rc: exit %s, %r %d times" % (rc_["rc"], REFUSE_C, nc))
 
 
+def text_rows(path):
+    """The column names and the data rows (not the title, variables or zone lines) of a text particle file."""
+    cols, rows = [], []
+    for line in open(path):
+        st = line.strip()
+        if not st or st.upper().startswith(("TITLE", "ZONE")):
+            continue
+        if st.lower().startswith("variables"):
+            cols = re.findall(r'"([^"]*)"', st)
+            continue
+        rows.append(line.rstrip("\n"))
+    return cols, rows
+
+
+def bin_id_descriptors(path):
+    """The text descriptors of a binary particle file's ID columns (`ID`, `parent`) from its header's column records;
+    a zone's lead columns (a trajectory's `parent`) carry none (`-`) and are left out."""
+    data = open(path, "rb").read()
+    out = []
+    for name in (b"ID", b"parent"):
+        rec = name.ljust(16) + b"<i8".ljust(8)
+        i = data.find(rec)
+        if i >= 0 and data[i + 24:i + 32].decode().strip() != "-":
+            out.append(data[i + 24:i + 32].decode().strip())
+    return out
+
+
+def id_width(c, argv, fails):
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    root = os.path.join(sr.TESTS, "mpi", "steady-rank-births", "OUTPUT", "idw")
+    for fmt in ("text", "binary"):
+        e = copy.copy(c)
+        e.name, e.drv_args, e.sweeps = c.name + "-idw-" + fmt, ["--births", "1", "--birth-base", str(IDB)], 3
+        e.replace = tuple((o, n.replace("plane-x     = 0.1\n", "plane-x     = 0.025 0.1\n")) for o, n in c.replace)
+        if fmt == "binary":
+            e.replace += (("[IGLOO-IO]\n", "[IGLOO-IO]\nparticle-format = binary\n"),)
+        e.add = "[IGLOO-Parameters]\ntime-end = 2e-3\n"
+        a = sr.leg(e, mpiexec, flag, drv, "%s-n1" % fmt, 4, 1, None, root)
+        b = sr.leg(e, mpiexec, flag, drv, "%s-n2" % fmt, 4, 2, "0,1,1,1", root)
+        if a["rc"] != 0 or b["rc"] != 0 or not block_run.witness(b["text"], 2):
+            fails.append("I %s: exit %s / %s: %s" % (fmt, a["rc"], b["rc"], block_run.stop_line(b["text"])))
+            continue
+        ext = "bin" if fmt == "binary" else "dat"
+        for s in range(1, e.sweeps + 1):
+            tag = sr.sweep_tag(s)
+            bad, _, sa = sr.differing(a, b, s)
+            mine = sorted(f for f in sa if re.match(r"(%s)-B%s\.%s$" % ("|".join(IDW), re.escape(tag), ext), f))
+            print("  I %s sweep %d: B's files %s, %d particle files differ" % (fmt, s, mine, len(bad)))
+            if bad or len(mine) != len(IDW):
+                fails.append("I %s sweep %d: B's files %s, %r differ" % (fmt, s, mine, bad[:4]))
+            for f in mine:
+                pa, pb = (os.path.join(lg["dir"], "OUTPUT", f) for lg in (a, b))
+                if fmt == "binary":
+                    da, db = bin_id_descriptors(pa), bin_id_descriptors(pb)
+                    want = ["I20", "I20"] if f.startswith("planes") else ["I20"]
+                    if s == e.sweeps:
+                        print("    %s: ID descriptors %s (1 rank %s)" % (f, db, da))
+                    if db != want or da != want:
+                        fails.append("I binary %s: the ID columns' descriptors %s (1 rank %s), %s expected" %
+                                     (f, db, da, want))
+                    continue
+                ca, ra = text_rows(pa)
+                cb, rb = text_rows(pb)
+                lens = sorted(set(len(r) for r in rb))
+                ix = cb.index("ID") if "ID" in cb else -1
+                split = all(len(r.split()) == len(cb) for r in rb)
+                ids = sorted(set(int(r.split()[ix]) for r in rb)) if split and ix >= 0 else []
+                if s == e.sweeps:
+                    print("    %s: %d rows, row lengths %s (1 rank %s), split into the %d columns %s, IDs %s" %
+                          (f, len(rb), lens, sorted(set(len(r) for r in ra)), len(cb), split, ids))
+                if len(lens) != 1 or lens != sorted(set(len(r) for r in ra)) or not split:
+                    fails.append("I text %s: row lengths %s (1 rank %s), every row in the header's columns %s" %
+                                 (f, lens, sorted(set(len(r) for r in ra)), split))
+                elif not (IDB + 1 in ids and any(i > IDB + 1 for i in ids)):
+                    fails.append("I text %s: IDs %s: rank 0's %d and an ID of rank 1's expected" % (f, ids, IDB + 1))
+
+
 if __name__ == "__main__":
     argv = sys.argv[1:]
     c = make(case())
-    sr.run_case(c, argv, lambda legs, fails: extra(c, legs, fails, argv))
+    sr.run_case(c, argv, lambda legs, fails: (extra(c, legs, fails, argv), id_width(c, argv, fails)))

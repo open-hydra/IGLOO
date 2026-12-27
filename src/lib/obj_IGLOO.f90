@@ -1299,8 +1299,12 @@ contains
       adimBrk = mat%brkupSelect > 0
       nAdim = 0
       if (rowAdim) nAdim = 3 + merge(1, 0, rowThermo) + merge(2, 0, adimBrk)
+      !> the births' IDs and their count over the ranks, before the layout and the scatter pre-pass read them (block
+      !  mode: collective, every rank, births or none)
+      nBirthAll = 0
+      if (mat%bornOnly) call birthIDs(mat%births, self%birthPass, nb, mat%matName, bgid, nBirthAll)
       !> the ID columns wide when the material sheds children or its sweep can write an ID above 9 999 999
-      call rec_row_layout(rowMech, rowThermo, nAdim, rec_wide_ids(mat%brkupHasChild, sweepIdTop(mat)))
+      call rec_row_layout(rowMech, rowThermo, nAdim, rec_wide_ids(mat%brkupHasChild, sweepIdTop(mat, nBirthAll)))
       rowHead = ' variables="X","Y","Z"'
       if (rowMech) rowHead = rowHead//',"U","V","W"'
       if (rowThermo) rowHead = rowHead//',"T"'
@@ -1365,10 +1369,6 @@ contains
       endif
 
       !> Scatter cloud: one zone per material; auto-size the weight quantum dNscat to ~trajSample points per stream.
-      !> the births' IDs and their count over the ranks, before the scatter pre-pass reads them (block mode: collective,
-      !  every rank, births or none)
-      nBirthAll = 0
-      if (mat%bornOnly) call birthIDs(mat%births, self%birthPass, nb, mat%matName, bgid, nBirthAll)
       dNscat = 0._R8; npFloor = 0._R8
       if (scatOn) then
         !> A sweep that writes no file sizes the scatter quantum all the same (npRef, the pass's counts)
@@ -2297,12 +2297,13 @@ contains
 
 
   !> The largest ID a steady sweep of material mat can write: its groups' pinned parcels (IDs 1 to nInjected), its
-  !  residues (at most birthBase) and its births (birthBase + e); set-up counts and the births' list, the same on
-  !  every rank.
-  pure integer(I8) function sweepIdTop(mat) result(top)
+  !  residues (at most birthBase) and its nBirth births over every rank (birthBase + 1 to birthBase + nBirth, birthIDs);
+  !  the same on every rank.
+  pure integer(I8) function sweepIdTop(mat, nBirth) result(top)
     type(obj_material), intent(in) :: mat
+    integer,            intent(in) :: nBirth
     integer :: g
-    top = int(mat%birthBase, I8) + int(mat%births%n, I8)
+    top = int(mat%birthBase, I8) + int(nBirth, I8)
     do g = 1, mat%ngroups
       top = max(top, int(mat%group(g)%nInjected, I8))
     enddo

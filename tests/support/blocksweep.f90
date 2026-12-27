@@ -46,6 +46,7 @@
 !         --births-only B        with --births: block B's births only
 !         --births-no-repass     with --births: birth_pass before the first pass only
 !         --births-extra-pass    with --births: rank 0 calls birth_pass once more before the first pass
+!         --birth-base N         with --births: material B's births' IDs from N + 1 (its birthBase set to N)
 !         --seg-start P          with --sweeps: after sweep 1 every arrival's hand-over count set to P (its
 !                                continuation's segment to P - 1: the next sweep resumes it as its P-th piece), each
 !                                rank printing how many it set; the count exists only in an arrival's continuation
@@ -75,7 +76,7 @@ program blocksweep
   integer(I8) :: shiftID
   real(R8) :: shiftX
   logical :: haveGas, noPartner, poisonL2, resetAgain, ringAll, probe, ranksrc = .false.
-  integer :: ownRank, noOwnRank, rampM, nBirthPass, birthOnly
+  integer :: ownRank, noOwnRank, rampM, nBirthPass, birthOnly, birthBase0
   real(R8) :: rampEps
   logical :: noRepass, extraPass
   integer :: segStart, eulAt
@@ -86,6 +87,7 @@ program blocksweep
   gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8; probe = .false.
   ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.; ringAll = .false.
   rampM = 0; rampEps = 0._R8; nBirthPass = 0; birthOnly = 0; noRepass = .false.; extraPass = .false.; segStart = -1
+  birthBase0 = -1
   eulAt = 0; eulOn = .false.
   na = command_argument_count()
   k = 1
@@ -113,6 +115,8 @@ program blocksweep
       k = k + 1; call get_command_argument(k, arg); read(arg, *) nBirthPass
     case ('--births-only')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) birthOnly
+    case ('--birth-base')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) birthBase0
     case ('--seg-start')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) segStart
     case ('--euler-at')
@@ -274,6 +278,7 @@ contains
     character(len=:), allocatable :: why
     integer :: p, b, iB
     iB = material_id(igloo, 'B')
+    if (birthBase0 >= 0) igloo%material(iB)%birthBase = birthBase0
     if (extraPass .and. mpi_rank_ == 0) call birth_pass(igloo)
     do p = 1, nBirthPass
       if (p == 1 .or. .not. noRepass) call birth_pass(igloo)
