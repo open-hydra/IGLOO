@@ -47,6 +47,12 @@
 !         --births-no-repass     with --births: birth_pass before the first pass only
 !         --births-extra-pass    with --births: rank 0 calls birth_pass once more before the first pass
 !         --birth-base N         with --births: material B's births' IDs from N + 1 (its birthBase set to N)
+!         --offer B              with --sweeps: before the first sweep, on the rank that owns block B only, material
+!                                A offered 1e-8 kg/s to absorb in every cell of B with i + j + k even (at 10 m/s along
+!                                x, 600 K) and asked 1e-9 kg/s to remove in every other cell of B; after each solve root
+!                                prints per block the sums of the absorbed and removed mass and of the held mass
+!                                (OFFERSUM <s> <b> <absorbed> <removed> <held>, or OFFERSUM <s> <b> none)
+!         --offer-kind K         with --offer: both (default), offer (the offers only) or remove (the removals only)
 !         --seg-start P          with --sweeps: after sweep 1 every arrival's hand-over count set to P (its
 !                                continuation's segment to P - 1: the next sweep resumes it as its P-th piece), each
 !                                rank printing how many it set; the count exists only in an arrival's continuation
@@ -65,7 +71,8 @@ program blocksweep
   use IGLOO_particles,    only: obj_particle
   use IGLOO_data_block,   only: fillGhostPartners, writeDeposits, writeEulTally
   use IGLOO_variables,    only: ord2, timeAccurate, depTally
-  use IGLOO_Mod_Exchange, only: add_birth_rate, birth_pass, material_id
+  use IGLOO_Mod_Exchange, only: add_birth_rate, birth_pass, material_id, add_absorption_rate, add_removal_rate, &
+                                absorption_packet
   use Lib_ORION_data,     only: orion_data
   implicit none
   type(obj_IGLOO)    :: igloo
@@ -79,7 +86,8 @@ program blocksweep
   integer :: ownRank, noOwnRank, rampM, nBirthPass, birthOnly, birthBase0
   real(R8) :: rampEps
   logical :: noRepass, extraPass
-  integer :: segStart, eulAt
+  integer :: segStart, eulAt, offerBlock
+  character(len=8) :: offerKind
   logical :: eulOn
   character(len=512) :: ownList, badKind
 
@@ -88,7 +96,7 @@ program blocksweep
   ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.; ringAll = .false.
   rampM = 0; rampEps = 0._R8; nBirthPass = 0; birthOnly = 0; noRepass = .false.; extraPass = .false.; segStart = -1
   birthBase0 = -1
-  eulAt = 0; eulOn = .false.
+  eulAt = 0; eulOn = .false.; offerBlock = 0; offerKind = 'both'
   na = command_argument_count()
   k = 1
   do while (k <= na)
@@ -113,6 +121,12 @@ program blocksweep
       k = k + 1; call get_command_argument(k, arg); read(arg, *) rampEps
     case ('--births')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) nBirthPass
+    case ('--offer-kind')
+      k = k + 1; call get_command_argument(k, offerKind)
+      if (all(offerKind /= ['both    ', 'offer   ', 'remove  '])) call mpi_abort_all('blocksweep: --offer-kind '// &
+        trim(offerKind)//': both, offer or remove')
+    case ('--offer')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) offerBlock
     case ('--births-only')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) birthOnly
     case ('--birth-base')
@@ -212,6 +226,7 @@ program blocksweep
     if (rampM > 0 .and. .not. haveGas) call mpi_abort_all('blocksweep: --gas-ramp needs --gas')
     if (rampM > 0) gas0 = gas
     if (nBirthPass > 0) call addBirths()
+    if (offerBlock > 0) call addOffers()
     do s = 1, nsw
       if (rampM > 0) call rampGas(s)
       if (eulAt > 0 .and. s == eulAt) then
@@ -225,6 +240,7 @@ program blocksweep
       endif
       if (ord2 .and. .not. noPartner) call handPartners()
       call igloo%solve()
+      if (offerBlock > 0) call offerSums(s)
       if (ranksrc) call sourceRanks(s)
       call igloo%writeout()
       if (depTally) call dumpDeposits(s)
@@ -272,6 +288,47 @@ contains
     enddo
     if (mpi_rank_ == 0 .and. sw <= rampM) write(*,'(A,I0,A,ES12.5)') ' [blocksweep] sweep ', sw, ': gas U times ', f
   end subroutine rampGas
+
+  !> --offer: material A's offers and removals in block offerBlock, on its owner only (see the header).
+  subroutine addOffers()
+    character(len=:), allocatable :: why
+    integer :: i, j, kk, iA, n
+    if (.not. owns_block(offerBlock)) return
+    iA = material_id(igloo, 'A')
+    n = 0
+    associate(g => igloo%geoblock(offerBlock))
+    do kk = 1, g%Nz; do j = 1, g%Ny; do i = 1, g%Nx
+      why = ''
+      if (mod(i + j + kk, 2) == 0) then
+        if (offerKind /= 'remove') call add_absorption_rate(igloo, iA, offerBlock, i, j, kk, &
+                                 absorption_packet(igloo, iA, 1.e-8_R8, [10._R8, 0._R8, 0._R8], 600._R8), why)
+      else
+        if (offerKind /= 'offer') call add_removal_rate(igloo, iA, offerBlock, i, j, kk, 1.e-9_R8, why)
+      endif
+      if (len(why) > 0) call mpi_abort_all('blocksweep: --offer refused: '//why)
+      n = n + 1
+    enddo; enddo; enddo
+    end associate
+    write(*,'(A,I0,A,I0,A,I0)') ' [blocksweep] rank ', mpi_rank_, ': offers and removals in block ', offerBlock, &
+      ': ', n
+  end subroutine addOffers
+
+  !> --offer: root prints per block the sums of the absorbed and removed mass and of the held mass after sweep sw.
+  subroutine offerSums(sw)
+    integer, intent(in) :: sw
+    integer :: b
+    if (mpi_rank_ /= 0) return
+    do b = 1, size(igloo%source)
+      associate(src => igloo%source(b))
+      if (allocated(src%absorbed)) then
+        write(*,'(A,2(1X,I0),3(1X,ES24.16E3))') ' OFFERSUM', sw, b, sum(src%absorbed(1,:,:,:,:)), &
+          sum(src%removed(1,:,:,:,:)), sum(src%held)
+      else
+        write(*,'(A,2(1X,I0),A)') ' OFFERSUM', sw, b, ' none'
+      endif
+      end associate
+    enddo
+  end subroutine offerSums
 
   !> The births of --births (see the header).
   subroutine addBirths()

@@ -1252,6 +1252,8 @@ contains
     eulerSwitch  = self%eulSwitch
     !> Allocate and zero the source/euler accumulators.
     call tm_phase(TM_ACCUM)
+    !> under MPI an offer or a removal is posted on one rank: its flags agreed before the accumulators and the tracking
+    call agreeImportFlags()
     call allocateAccumulators(self%source, self%euler, sourceSwitch, eulerSwitch)
     call initialize_fields(self%source,self%euler,sourceSwitch,eulerSwitch)
     if (depTally) call startEulTally(self%euler, eulerSwitch)
@@ -2374,6 +2376,23 @@ contains
     cont(1:n)%handed = resHand(m)%v(1:n)
     deallocate(resHand(m)%v)
   end subroutine residueCounts
+
+
+  !> Under MPI: an absorption or removal flag (absColumns, absorbs, removes) set on any rank set on every rank. Collective.
+  subroutine agreeImportFlags()
+    use IGLOO_variables, only: absColumns, absorbs, removes
+    use IGLOO_Mod_MPI,   only: mpi_size_, mpi_allreduce_max_i4_array
+    implicit none
+    integer, allocatable :: f(:)
+    integer :: n
+    if (mpi_size_ <= 1) return
+    n = size(absorbs)
+    f = [merge(1, 0, absColumns), merge(1, 0, absorbs), merge(1, 0, removes)]
+    call mpi_allreduce_max_i4_array(f, size(f))
+    absColumns = f(1) > 0
+    absorbs = f(2:n+1) > 0
+    removes = f(n+2:2*n+1) > 0
+  end subroutine agreeImportFlags
 
 
   !> Absorption and removal: last sweep's held mass becomes heldLast, the shares of the next sweep's; last sweep's

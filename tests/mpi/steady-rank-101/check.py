@@ -28,12 +28,25 @@ E  (gas order 1) the Eulerian moments switched between sweeps (`blocksweep --eul
    finite. The euler fields per cell and variable (steady_rank.compare_eul, the Eulerian tally's bound) where they
    exist and no lag runs: from the first compared sweep on (on), sweep K + 1 = 2 (off). Every leg: the hand-over line
    25 x 5 = 125, root's switch line, an euler field from sweep 3 on (on) and up to sweep 2 only (off).
+O  (gas order 1) an offer to absorb and a removal posted by one rank only (`blocksweep --offer 2`: block 2's owner
+   offers material A mass in the cells with i + j + k even and asks mass in the others; the other ranks post nothing),
+   5 sweeps at 1 rank, at 2 ranks (map 0,1: one block per rank) and at 3 ranks (map 0,1: a rank with no block), time
+   limit 180 s. Every leg ends; root prints per sweep and block the absorbed, removed and held mass (OFFERSUM). An
+   offer acts through the held mass of the sweep before, which in block 2 lags by the hand-over: from sweep 2 on,
+   block 1's sums of a multi-rank sweep s are the 1-rank sweep s's, block 2's the 1-rank sweep s - 1's (sweep 1: none
+   held there), and so are the particle files (block 1 has no offer: its rows repeat), bit for bit at one thread (the
+   same parcel states summed in the same order). Non-vacuity: at 1 rank nothing absorbed or removed in sweep 1,
+   both in sweeps 2 to 5, block 2's sums of sweeps 2 and 3 differ.
+--ord2 adds R and A, O's rules at gas order 2 with one kind posted (`--offer-kind remove`, then `offer`): material A
+   only removed from, then only offered to. A rank that posted nothing must track the parcels by geometry cell as
+   the posting rank does (the flag of that kind agreed): its block 1 rows and held mass are the 1-rank ones.
 --ord2 adds P (the partner check in solve): the 2-block deck at 2 ranks with --no-partner stops on every rank with
 'was never handed (set_partner_face)', no rank past the first solve."""
 import copy
 import math
 import os
 import re
+import shutil
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
@@ -64,6 +77,80 @@ def partner(legs, fails, argv):
             os.path.isfile(os.path.join(dd, "OUTPUT", "source.tec")):
         fails.append("P no-partner: exit %s, %r %d times, source field %s" %
                      (rc, NEVER, n, os.path.isfile(os.path.join(dd, "OUTPUT", "source.tec"))))
+
+
+OFFER = re.compile(r"^ OFFERSUM (\d+) (\d+) (.*)$", re.M)
+
+
+def offer_sums(text):
+    """{(sweep, block): [absorbed, removed, held] or None}: root's OFFERSUM lines."""
+    return {(int(s), int(b)): (None if r.strip() == "none" else [float(x) for x in r.split()])
+            for s, b, r in OFFER.findall(text)}
+
+
+def shifted(a, b, s, tmp):
+    """Leg b's particle files of sweep s against leg a's of sweep s - 1 (sr.differing on links named as sweep s)."""
+    for p, lg, sw in ((os.path.join(tmp, "a"), a, s - 1), (os.path.join(tmp, "b"), b, s)):
+        shutil.rmtree(p, ignore_errors=True)
+        os.makedirs(os.path.join(p, "OUTPUT"))
+        for f in sr.streams(lg["dir"], sw):
+            m = sr.STREAM.match(f)
+            name = "%s-%s%s.%s" % (m.group("kind"), m.group("mat"), sr.sweep_tag(s), m.group("ext"))
+            os.symlink(os.path.join(lg["dir"], "OUTPUT", f), os.path.join(p, "OUTPUT", name))
+    return sr.differing(dict(dir=os.path.join(tmp, "a")), dict(dir=os.path.join(tmp, "b")), s)
+
+
+def offers(fails, argv, sweeps=5, order=1, kind="both", lab="O"):
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    c = copy.copy(case(order))
+    c.name, c.k_rule, c.sweeps = "steady-rank-101-%s-%d" % (kind, order), False, sweeps
+    root = os.path.join(sr.TESTS, "mpi", "steady-rank-101", "OUTPUT", c.name)
+    ext = ("--offer", "2", "--offer-kind", kind)
+    one = sr.leg(c, mpiexec, flag, drv, "b2-n1", 2, 1, None, root, extra=ext, timeout=180)
+    legs = [sr.leg(c, mpiexec, flag, drv, "b2-n%d" % n, 2, n, "0,1", root, extra=ext, timeout=180) for n in (2, 3)]
+    blk = [(s, b) for s in range(1, sweeps + 1) for b in (1, 2)]
+    sums, own = {}, []
+    for lg in [one] + legs:
+        sums[lg["tag"]] = offer_sums(lg["text"])
+        npost = lg["text"].count("offers and removals in block 2:")
+        got = sum(1 for k in blk if sums[lg["tag"]].get(k) is not None)
+        print("  %s %s: exit %s, witness %s, posted by %d rank(s), %d of %d OFFERSUM lines with values" %
+              (lab, lg["tag"], lg["rc"], block_run.witness(lg["text"], lg["nranks"]), npost, got, len(blk)))
+        if lg["rc"] != 0 or not block_run.witness(lg["text"], lg["nranks"]) or npost != 1 or got != len(blk):
+            own.append("%s %s: exit %s, posted by %d, %d of %d OFFERSUM lines: %s" %
+                       (lab, lg["tag"], lg["rc"], npost, got, len(blk), block_run.stop_line(lg["text"])))
+    if own:
+        fails.extend(own)
+        return
+    o = sums["b2-n1"]
+    for s_ in range(1, sweeps + 1):
+        a_, r_, h_ = o[(s_, 2)]
+        print("  %s 1 rank sweep %d block 2: absorbed %.6e, removed %.6e, held %.6e; block 1 held %.6e" %
+              (lab, s_, a_, r_, h_, o[(s_, 1)][2]))
+        want = s_ >= 2
+        if (a_ > 0) != (want and kind != "remove") or (r_ > 0) != (want and kind != "offer") or \
+                not (h_ > 0 and o[(s_, 1)][2] > 0):
+            fails.append("%s 1 rank sweep %d: absorbed %r, removed %r, held %r / %r" %
+                         (lab, s_, a_, r_, h_, o[(s_, 1)][2]))
+    if o[(2, 2)] == o[(3, 2)]:
+        fails.append("%s 1 rank: block 2's sums of sweeps 2 and 3 equal (the held mass moves nothing)" % lab)
+    tmp = os.path.join(root, "shifted")
+    for lg in legs:
+        m = sums[lg["tag"]]
+        if m[(1, 2)] != [0.0, 0.0, 0.0]:
+            fails.append("%s %s sweep 1 block 2: %r, nothing held expected" % (lab, lg["tag"], m[(1, 2)]))
+        for s_ in range(2, sweeps + 1):
+            for b_, ref in ((1, o[(s_, 1)]), (2, o[(s_ - 1, 2)])):
+                if m[(s_, b_)] != ref:
+                    fails.append("%s %s sweep %d block %d: %r against 1-rank %r" %
+                                 (lab, lg["tag"], s_, b_, m[(s_, b_)], ref))
+            bad, _, sa = shifted(one, lg, s_, tmp)
+            print("  %s %s sweep %d: %d particle files against the 1-rank sweep %d, %d differ %s" %
+                  (lab, lg["tag"], s_, len(sa), s_ - 1, len(bad), bad[:4]))
+            if bad or not sa:
+                fails.append("%s %s sweep %d: particle files %r differ from the 1-rank sweep %d" %
+                             (lab, lg["tag"], s_, bad[:4], s_ - 1))
+    shutil.rmtree(tmp, ignore_errors=True)
 
 
 def by_distance(fails, argv):
@@ -170,6 +257,8 @@ if __name__ == "__main__":
     c = case(2 if ord2 else 1)
     if ord2:
         c.name = "steady-rank-101-ord2"
-    sr.run_case(c, argv, (lambda legs, fails: partner(legs, fails, argv)) if ord2 else
+    sr.run_case(c, argv, (lambda legs, fails: (partner(legs, fails, argv),
+                                               offers(fails, argv, order=2, kind="remove", lab="R"),
+                                               offers(fails, argv, order=2, kind="offer", lab="A"))) if ord2 else
                 (lambda legs, fails: (ramp(legs, fails, argv), by_distance(fails, argv),
-                                      euler_switch(fails, argv))))
+                                      euler_switch(fails, argv), offers(fails, argv))))
