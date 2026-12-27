@@ -598,7 +598,8 @@ contains
   subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay, fname, newFile)
     use IGLOO_variables, only: IGLOO_phase_prefix, partBin
     use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_, mpi_bcast_i4
-    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text
+    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, rec_id_layout, &
+                               ps_head_put
     use IGLOO_IO,        only: shard_name
     type(obj_IGLOO),  intent(in) :: igloo
     integer,          intent(in) :: m, stream, lay
@@ -606,27 +607,36 @@ contains
     !> the file of the step's rows (block mode: the root's merge target), and whether this step begins it
     character(len=:), allocatable, intent(out) :: fname
     logical,                       intent(out) :: newFile
-    character(len=:), allocatable :: twin, zone, binHead, txtHead
+    character(len=:), allocatable :: twin, zone, binHead, txtHead, oldHead
     character, parameter :: LF = achar(10)
     integer :: u, fl(3)
     logical :: fresh, there
 
+    !> a time-accurate run's IDs grow with every release: its ID columns are 20 characters wide
+    call rec_id_layout(.true.)
     fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
     fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.bin', '.dat', partBin)
     twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.dat', '.bin', partBin)
     zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
-    !> the files' state: fl = (fname exists, its header is this run's, the twin holds this run's records); in block
-    !  mode the root's answers, broadcast (another node's file-system cache may lag)
+    !> the files' state: fl = (fname exists, its header is this run's (2: at the 8-character ID column, its only
+    !  difference), the twin holds this run's records); in block mode the root's answers, broadcast (another node's
+    !  file-system cache may lag)
     fl = 0
     if (.not. block_mode() .or. mpi_rank_ == 0) then
       inquire(file=fname, exist=there)
       if (there) fl(1) = 1
       if (igloo%taStep == 1 .and. igloo%taContinued) then
         binHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
+        oldHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone, &
+                              narrow=.true.)
         txtHead = vars//zone//LF
         if (there) then
           if (partBin) then
-            if (ps_head_fits(fname, binHead)) fl(2) = 1
+            if (ps_head_fits(fname, binHead)) then
+              fl(2) = 1
+            elseif (ps_head_fits(fname, oldHead)) then
+              fl(2) = 2
+            endif
           else
             if (ps_head_fits(fname, txtHead)) fl(2) = 1
           endif
@@ -636,7 +646,7 @@ contains
           if (partBin) then
             if (ps_head_fits(twin, txtHead)) fl(3) = 1
           else
-            if (ps_head_fits(twin, binHead)) fl(3) = 1
+            if (ps_head_fits(twin, binHead) .or. ps_head_fits(twin, oldHead)) fl(3) = 1
           endif
         endif
       endif
@@ -650,6 +660,9 @@ contains
       if (fl(3) == 1) call stop_text('IGLOO: '//twin//' holds '//recWord//' records of this run in the other '// &
                                      'particle-format: a continued run appends to '//fname//' (continue in that format, '// &
                                      'or move '//twin//' aside)')
+      !> a binary file begun at the 8-character ID column takes the wide descriptor once its checks have passed (its
+      !  rows hold every ID exactly), written by the rank that writes the file
+      if (fl(2) == 2 .and. (.not. block_mode() .or. mpi_rank_ == 0)) call ps_head_put(fname, binHead)
     endif
     if (block_mode()) then
       !> block mode: this rank's shard, a new one each step (the root merges the shards into fname, mergeStepShards)

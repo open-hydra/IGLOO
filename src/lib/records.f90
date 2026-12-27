@@ -13,7 +13,10 @@ module IGLOO_records
   private
   public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
             ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
-  public :: rec_id_layout
+  public :: rec_id_layout, rec_wide_ids, ps_head_put
+
+  !> The largest parcel ID the narrow ID columns (J8; the plane file's 2J10) print apart from the field before them
+  integer(I8), parameter, public :: ID_NARROW_MAX = 9999999_I8
 
   !> The streams (one file each per material)
   integer, parameter, public :: STR_TRAJ = 1, STR_EXIT = 2, STR_PLANE = 3, STR_SNAP = 4, STR_SCAT = 5, STR_INJ = 6
@@ -131,7 +134,7 @@ contains
   subroutine rec_row_layout(mech, thermo, nad, wideId)
     logical, intent(in) :: mech, thermo
     integer, intent(in) :: nad
-    !> a material that sheds children: ID columns J20 (an ID passes 8 digits), J8 otherwise
+    !> ID columns J20 (rec_wide_ids), J8 otherwise
     logical, intent(in) :: wideId
     character(len=:), allocatable :: base, ad
     character(len=2) :: c
@@ -167,8 +170,18 @@ contains
   end subroutine rec_row_layout
 
 
+  !> A steady sweep's ID columns are 20 characters wide when the material sheds breakup children or idTop, the largest
+  !  ID the sweep can write, is above ID_NARROW_MAX; else 8 (the plane file's 10). A time-accurate run's are always
+  !  wide: its IDs grow with every release.
+  pure logical function rec_wide_ids(child, idTop) result(wide)
+    logical,     intent(in) :: child
+    integer(I8), intent(in) :: idTop
+    wide = child .or. idTop > ID_NARROW_MAX
+  end function rec_wide_ids
+
+
   !> The layouts with an ID column other than the trajectory rows' (exit, plane, injection, snapshot): ID J20 and the
-  !  plane's ID and parent 2J20 for a material that sheds children (wide), else the defaults J8 and 2J10; compiled.
+  !  plane's ID and parent 2J20 when wide (rec_wide_ids), else the defaults J8 and 2J10; compiled.
   subroutine rec_id_layout(wide)
     logical, intent(in) :: wide
     character(len=:), allocatable :: idf, idp
@@ -684,9 +697,11 @@ contains
 
   !> The header of stream k's binary particle file (ps_head's bytes; after rec_setup): magic, version, stream,
   !  header and row sizes, the columns (name, type, descriptor), the material, the variables text and the zone.
-  function ps_head_bin(k, text, matName, ngroups, lay, zone) result(hb)
+  !  narrow: the ID columns' descriptors at the narrow widths (I8, the plane's I10), the rest as compiled.
+  function ps_head_bin(k, text, matName, ngroups, lay, zone, narrow) result(hb)
     integer, intent(in) :: k, ngroups, lay
     character(len=*), intent(in) :: text, matName, zone
+    logical, intent(in), optional :: narrow
     character(len=:), allocatable :: hb
     character(len=6), parameter :: LEAD(3) = [character(len=6) :: 'group', 'parent', 'image']
     character(len=16), allocatable :: nm(:)
@@ -725,6 +740,9 @@ contains
         name = nm(c - nlead); ty = '<f8'
         if (spec(lay)%kind(c - nlead) == KI .or. spec(lay)%kind(c - nlead) == KJ) ty = '<i8'
         ds = descriptor(spec(lay), c - nlead)
+        if (present(narrow)) then
+          if (narrow .and. spec(lay)%kind(c - nlead) == KJ) write(ds, '(A,I0)') 'I', merge(10, 8, lay == L_PLANE)
+        endif
       endif
       hb(p+1:p+16) = name; hb(p+17:p+24) = ty; hb(p+25:p+32) = ds
       p = p + 32
@@ -762,6 +780,19 @@ contains
     endif
     close(u)
   end function ps_head_fits
+
+
+  !> The first len(head) bytes of the binary particle file at path replaced by head, a header of the same size (a
+  !  continued file begun at the narrow ID columns takes the wide descriptors; its rows are kept).
+  subroutine ps_head_put(path, head)
+    character(len=*), intent(in) :: path, head
+    integer :: u, ios
+    open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='readwrite', iostat=ios)
+    if (ios /= 0) call mpi_abort_all('IGLOO: '//path//': its header cannot be rewritten')
+    write(u, pos=1, iostat=ios) head
+    close(u)
+    if (ios /= 0) call mpi_abort_all('IGLOO: '//path//': its header cannot be rewritten')
+  end subroutine ps_head_put
 
 
   !> The text descriptor of field j of a layout: Fw.d, Ew.dEe, ESw.dEe or Iw.
