@@ -196,8 +196,8 @@ Every setter returns `why`: empty when accepted, otherwise the reason in plain w
 | Call | Refused when |
 | :--- | :--- |
 | `track_processed` | the material neither burns nor evaporates |
-| `add_absorption_rate` | the cell is outside its block, the mass is not positive, or the parcels cannot absorb (above) |
-| `add_removal_rate` | the cell is outside its block, or the mass is not positive |
+| `add_absorption_rate` | the cell is outside its block, the mass is not positive, the parcels cannot absorb (above), or in block mode another rank owns the block |
+| `add_removal_rate` | the cell is outside its block, the mass is not positive, or in block mode another rank owns the block |
 | `add_birth_rate` | the material is injected, breaks up into children, or the mass, diameter or temperature is not positive |
 
 ---

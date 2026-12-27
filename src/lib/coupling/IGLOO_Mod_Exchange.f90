@@ -167,9 +167,11 @@ contains
 
   !> Offer `packet` [mass kg/s, momentum (3) N, energy W] (absorption_packet) to the parcels of material m in
   !  geometry cell (i, j, k) of block b. They absorb it in proportion to the mass they held there in the last sweep:
-  !  the first sweep after an offer absorbs nothing. Offers add up until clear_import_rates.
+  !  the first sweep after an offer absorbs nothing. Offers add up until clear_import_rates. In block mode, on the
+  !  rank that owns block b.
   subroutine add_absorption_rate(igloo, m, b, i, j, k, packet, why)
     use IGLOO_variables, only: nm, absColumns, absorbs
+    use IGLOO_Mod_MPI,   only: block_mode, owns_block, block_owner_of
     type(obj_IGLOO),               intent(inout) :: igloo
     integer,                       intent(in)    :: m, b, i, j, k
     real(R8),                      intent(in)    :: packet(5)
@@ -191,6 +193,13 @@ contains
       why = trim(igloo%material(m)%matName)//' carries a second material: its parcels cannot absorb'
     end select
     if (len(why) > 0) return
+    !> block mode: a block of this rank's, the only rank whose parcels read it
+    if (block_mode()) then
+      if (.not. owns_block(b)) then
+        why = 'block '//i0(b)//' belongs to rank '//i0(block_owner_of(b))
+        return
+      endif
+    endif
     do c = 1, size(igloo%source)
       associate (src => igloo%source(c))
       if (.not. allocated(src%offered)) then
@@ -208,9 +217,11 @@ contains
   !> Take `mass` [kg/s] off the parcels of material m in geometry cell (i, j, k) of block b: whole droplets leave at
   !  their own state, in proportion to the mass the material held there in the last sweep (the first sweep after a
   !  request takes nothing), so the droplets left are unchanged. A parcel whose share is all of it leaves the run.
-  !  exchange_rate's removed is what left. Requests add up until clear_import_rates.
+  !  exchange_rate's removed is what left. Requests add up until clear_import_rates. In block mode, on the rank that
+  !  owns block b.
   subroutine add_removal_rate(igloo, m, b, i, j, k, mass, why)
     use IGLOO_variables, only: nm, absColumns, removes
+    use IGLOO_Mod_MPI,   only: block_mode, owns_block, block_owner_of
     type(obj_IGLOO),               intent(inout) :: igloo
     integer,                       intent(in)    :: m, b, i, j, k
     real(R8),                      intent(in)    :: mass
@@ -222,6 +233,13 @@ contains
     if (.not. mass > 0._R8) then
       why = 'the mass removed must be positive'
       return
+    endif
+    !> block mode: a block of this rank's, the only rank whose parcels read it
+    if (block_mode()) then
+      if (.not. owns_block(b)) then
+        why = 'block '//i0(b)//' belongs to rank '//i0(block_owner_of(b))
+        return
+      endif
     endif
     do c = 1, size(igloo%source)
       associate (src => igloo%source(c))

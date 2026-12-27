@@ -37,6 +37,10 @@ O  (gas order 1) an offer to absorb and a removal posted by one rank only (`bloc
    held there), and so are the particle files (block 1 has no offer: its rows repeat), bit for bit at one thread (the
    same parcel states summed in the same order). Non-vacuity: at 1 rank nothing absorbed or removed in sweep 1,
    both in sweeps 2 to 5, block 2's sums of sweeps 2 and 3 differ.
+F  (gas order 1) an offer and a removal in another rank's block refused (`blocksweep --foreign-offer`: each rank
+   posts material A in cell (1,1,1) of the first block another rank owns, a valid material, cell and mass), 1 sweep at
+   2 ranks (map 0,1) and at 3 ranks (map 0,1: rank 2 owns none): every rank prints both refusals 'block b belongs to
+   rank r' and nothing posted (no offer or removal array, the flag false); the run ends.
 --ord2 adds R and A, O's rules at gas order 2 with one kind posted (`--offer-kind remove`, then `offer`): material A
    only removed from, then only offered to. A rank that posted nothing must track the parcels by geometry cell as
    the posting rank does (the flag of that kind agreed): its block 1 rows and held mass are the 1-rank ones.
@@ -153,6 +157,35 @@ def offers(fails, argv, sweeps=5, order=1, kind="both", lab="O"):
     shutil.rmtree(tmp, ignore_errors=True)
 
 
+FOREIGN = re.compile(r"\[blocksweep\] rank (\d+): (offer|removal) in block (\d+): (.*)$", re.M)
+POSTED = re.compile(r"\[blocksweep\] rank (\d+): posted after the refusals: ([TF]) ([TF]) ([TF])", re.M)
+
+
+def foreign(fails, argv):
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    c = copy.copy(case(1))
+    c.name, c.k_rule, c.sweeps = "steady-rank-101-foreign", False, 1
+    root = os.path.join(sr.TESTS, "mpi", "steady-rank-101", "OUTPUT", c.name)
+    own = [0, 1]
+    for n in (2, 3):
+        lg = sr.leg(c, mpiexec, flag, drv, "b2-n%d" % n, 2, n, "0,1", root, extra=("--foreign-offer",), timeout=180)
+        got = {(int(r), k): (int(b), w.strip()) for r, k, b, w in FOREIGN.findall(lg["text"])}
+        posted = {int(r): (a, q, f) for r, a, q, f in POSTED.findall(lg["text"])}
+        bad = []
+        for r in range(n):
+            b = next(x + 1 for x in range(len(own)) if own[x] != r)
+            want = (b, "block %d belongs to rank %d" % (b, own[b - 1]))
+            for k in ("offer", "removal"):
+                if got.get((r, k)) != want:
+                    bad.append("rank %d %s: %r, %r expected" % (r, k, got.get((r, k)), want))
+            if posted.get(r) != ("F", "F", "F"):
+                bad.append("rank %d posted after the refusals: %r" % (r, posted.get(r)))
+        print("  F %d ranks: exit %s, witness %s, %d refusal lines, %d posted lines, %d off the rule" %
+              (n, lg["rc"], block_run.witness(lg["text"], n), len(got), len(posted), len(bad)))
+        if lg["rc"] != 0 or not block_run.witness(lg["text"], n) or bad:
+            fails.append("F %d ranks: exit %s: %s" % (n, lg["rc"], bad[:3] or block_run.stop_line(lg["text"])))
+
+
 def by_distance(fails, argv):
     c = copy.copy(case(1))
     c.name = "steady-rank-101-ds"
@@ -261,4 +294,4 @@ if __name__ == "__main__":
                                                offers(fails, argv, order=2, kind="remove", lab="R"),
                                                offers(fails, argv, order=2, kind="offer", lab="A"))) if ord2 else
                 (lambda legs, fails: (ramp(legs, fails, argv), by_distance(fails, argv),
-                                      euler_switch(fails, argv), offers(fails, argv))))
+                                      euler_switch(fails, argv), offers(fails, argv), foreign(fails, argv))))

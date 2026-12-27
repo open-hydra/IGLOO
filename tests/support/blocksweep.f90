@@ -53,6 +53,9 @@
 !                                prints per block the sums of the absorbed and removed mass and of the held mass
 !                                (OFFERSUM <s> <b> <absorbed> <removed> <held>, or OFFERSUM <s> <b> none)
 !         --offer-kind K         with --offer: both (default), offer (the offers only) or remove (the removals only)
+!         --foreign-offer        with --sweeps: before the first sweep each rank offers material A mass and asks mass
+!                                in cell (1,1,1) of the first block another rank owns, and prints both refusals and
+!                                whether anything was posted (the offer and removal arrays, the flag)
 !         --seg-start P          with --sweeps: after sweep 1 every arrival's hand-over count set to P (its
 !                                continuation's segment to P - 1: the next sweep resumes it as its P-th piece), each
 !                                rank printing how many it set; the count exists only in an arrival's continuation
@@ -88,6 +91,7 @@ program blocksweep
   logical :: noRepass, extraPass
   integer :: segStart, eulAt, offerBlock
   character(len=8) :: offerKind
+  logical :: foreign
   logical :: eulOn
   character(len=512) :: ownList, badKind
 
@@ -96,7 +100,7 @@ program blocksweep
   ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.; ringAll = .false.
   rampM = 0; rampEps = 0._R8; nBirthPass = 0; birthOnly = 0; noRepass = .false.; extraPass = .false.; segStart = -1
   birthBase0 = -1
-  eulAt = 0; eulOn = .false.; offerBlock = 0; offerKind = 'both'
+  eulAt = 0; eulOn = .false.; offerBlock = 0; offerKind = 'both'; foreign = .false.
   na = command_argument_count()
   k = 1
   do while (k <= na)
@@ -125,6 +129,8 @@ program blocksweep
       k = k + 1; call get_command_argument(k, offerKind)
       if (all(offerKind /= ['both    ', 'offer   ', 'remove  '])) call mpi_abort_all('blocksweep: --offer-kind '// &
         trim(offerKind)//': both, offer or remove')
+    case ('--foreign-offer')
+      foreign = .true.
     case ('--offer')
       k = k + 1; call get_command_argument(k, arg); read(arg, *) offerBlock
     case ('--births-only')
@@ -227,6 +233,7 @@ program blocksweep
     if (rampM > 0) gas0 = gas
     if (nBirthPass > 0) call addBirths()
     if (offerBlock > 0) call addOffers()
+    if (foreign) call foreignOffers()
     do s = 1, nsw
       if (rampM > 0) call rampGas(s)
       if (eulAt > 0 .and. s == eulAt) then
@@ -312,6 +319,30 @@ contains
     write(*,'(A,I0,A,I0,A,I0)') ' [blocksweep] rank ', mpi_rank_, ': offers and removals in block ', offerBlock, &
       ': ', n
   end subroutine addOffers
+
+  !> --foreign-offer: an offer and a removal in another rank's block, the refusals printed (see the header).
+  subroutine foreignOffers()
+    use IGLOO_variables, only: absColumns
+    character(len=:), allocatable :: why
+    integer :: b, c, iA
+    b = 0
+    do c = size(igloo%geoblock), 1, -1
+      if (.not. owns_block(c)) b = c
+    enddo
+    if (b == 0) then
+      write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': no block of another rank'
+      return
+    endif
+    iA = material_id(igloo, 'A')
+    call add_absorption_rate(igloo, iA, b, 1, 1, 1, &
+                             absorption_packet(igloo, iA, 1.e-8_R8, [10._R8, 0._R8, 0._R8], 600._R8), why)
+    write(*,'(A,I0,A,I0,2A)') ' [blocksweep] rank ', mpi_rank_, ': offer in block ', b, ': ', why
+    call add_removal_rate(igloo, iA, b, 1, 1, 1, 1.e-9_R8, why)
+    write(*,'(A,I0,A,I0,2A)') ' [blocksweep] rank ', mpi_rank_, ': removal in block ', b, ': ', why
+    write(*,'(A,I0,A,3(1X,L1))') ' [blocksweep] rank ', mpi_rank_, ': posted after the refusals:', &
+      any([(allocated(igloo%source(c)%offered), c = 1, size(igloo%source))]), &
+      any([(allocated(igloo%source(c)%asked), c = 1, size(igloo%source))]), absColumns
+  end subroutine foreignOffers
 
   !> --offer: root prints per block the sums of the absorbed and removed mass and of the held mass after sweep sw.
   subroutine offerSums(sw)
