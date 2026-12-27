@@ -32,8 +32,16 @@ X  hand-overs inherited at birth (gas order 1): 3 blocks cut at x = 1 mm (before
    ahead of them past it), map 0,1,2 against 1 rank, 4 sweeps: every child is born after its parent's first
    hand-over and K = 2 by the rule is reached only by children (a path's own hand-overs are at most 1); the legs by
    the rules, the hand-over line's most of one parcel 2.
+S  a parent shedding on three pieces, rank 0, rank 1, rank 0 again (gas order 1): a 1-rank probe on 3 blocks cut at
+   x = 1 mm and XS = 10 mm picks the parent P with at least 4 children born before XS and one beyond whose 3rd and 4th
+   births lie farthest apart, XA their mid-point; the deck cut at XA and XS, map 0,1,0, K = 2, 4 sweeps, the 2-rank leg
+   against the 1-rank one by the rules (no particle-file items sharing a key from sweep K + 1 on) and every child's
+   ID by D's rule; non-vacuity on the 1-rank leg: P's children 3 before XA, at least 1 between XA and XS, at least 1
+   beyond XS. The third piece's children take their ordinals after both earlier pieces' sheds (the hand-over adds
+   each piece's to the parcel's count): counting only the last piece's gives two children one ID.
 Parts, one ctest entry each (an entry runs its own 1-rank legs): b2 (the 2-block legs and D), b4 (the 4-block twin and
-D), and at gas order 1 cap (C, with its own uncapped 1-rank leg L0), ramp (R), euler (E), cut (X); at gas order 2 b2
+D), and at gas order 1 cap (C, with its own uncapped 1-rank leg L0), ramp (R), euler (E), cut (X), shed (S); at gas
+order 2 b2
 on 3 sweeps and bin (B: the 2-block legs with binary particle files, 3 sweeps). A 1-rank leg runs 2 sweeps (sweep 2
 the bytes of sweep 1, asserted) and stands for the later ones."""
 import copy
@@ -52,6 +60,7 @@ STRETCH = 14.0
 XF = mbc.node_x(mbc.NX // 2, mbc.NX, STRETCH, mbc.LX / mbc.NX)
 GEN = ["--ug", "200", "--tg", "300", "--kv", "0.5", "--rp", "1.8e-4"]
 XC, TC = (0.001, 0.123), 8e-4   # the cut's rank faces and time-end
+XS = 0.01                       # the shed deck's second face
 
 
 def case(order):
@@ -255,7 +264,61 @@ def cut(c, argv, fails):
     fails.extend("X: " + f for f in own)
 
 
-PARTS = {1: ("b2", "b4", "cap", "ramp", "euler", "cut"), 2: ("b2", "b4", "bin")}
+def shed3(c, argv, fails):
+    """S: a parent shedding on rank 0, rank 1 and rank 0 again (blocks cut at XA and XS, map 0,1,0)."""
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+
+    def deck(name, xa):
+        e = copy.copy(c)
+        e.name, e.blocks, e.owner, e.sweeps, e.K = c.name + "-" + name, 3, "0,1,0", 4, 2
+        e.gen, e.bounds = {3: GEN + ["--xfaces", "%r,%r" % (xa, XS)]}, {3: [xa, XS]}
+        return e
+    p = deck("shed-probe", XC[0])
+    root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", c.name + "-shed")
+    l0 = sr.leg(p, mpiexec, flag, drv, "probe-n1", 3, 1, None, root)
+    sr.ref_check(l0, fails, "S ")
+    if l0["rc"] != 0:
+        fails.append("S probe: exit %s: %s" % (l0["rc"], block_run.stop_line(l0["text"])))
+        return
+    kids, _ = births(last_traj(l0, p))
+    best = None
+    for pid, xs in sorted(kids.items()):
+        xs = sorted(xs)
+        if sum(1 for x in xs if x < XS) >= 4 and xs[-1] > XS and (best is None or xs[3] - xs[2] > best[1]):
+            best = (pid, xs[3] - xs[2], 0.5 * (xs[2] + xs[3]))
+    if best is None:
+        fails.append("S probe: no parent with 4 children before x = %r and one beyond" % XS)
+        return
+    P, gap, xa = best
+    print("  S probe: parent %d, its 3rd and 4th births %.3e m apart, XA = %.6f m" % (P, gap, xa))
+    e = deck("shed", xa)
+    a = sr.leg(e, mpiexec, flag, drv, "b3-n1", 3, 1, None, root)
+    sr.ref_check(a, fails, "S ")
+    b = sr.leg(e, mpiexec, flag, drv, "b3-n2", 3, 2, "0,1,0", root)
+    if a["rc"] != 0 or b["rc"] != 0:
+        fails.append("S exit %s / %s: %s" % (a["rc"], b["rc"], block_run.stop_line(b["text"])))
+        return
+    own = []
+    sr.compare(e, a, b, e.K, own)
+    xs = sorted(births(last_traj(a, e))[0].get(P, []))
+    n1, n2 = sum(1 for x in xs if x < xa), sum(1 for x in xs if xa <= x < XS)
+    n3 = len(xs) - n1 - n2
+    print("  S: parent %d's children %d before XA, %d between XA and XS, %d beyond XS (1 rank)" % (P, n1, n2, n3))
+    if not (n1 == 3 and n2 >= 1 and n3 >= 1):
+        own.append("parent %d's children %d / %d / %d: 3, at least 1, at least 1 expected" % (P, n1, n2, n3))
+    try:
+        bad, _ = child_ids.check_zones(datcols.parcel_zones(last_traj(b, e)), N0)
+    except ValueError as err:
+        own.append("child IDs: %s" % err)
+        bad = None
+    if bad is not None:
+        print("  S: 2-rank last sweep, %d children off the ID rule" % len(bad))
+        if bad:
+            own.append("child IDs off the rule, e.g. ID %d parent %d ordinal %d (rule %d)" % bad[0])
+    fails.extend("S: " + f for f in own)
+
+
+PARTS = {1: ("b2", "b4", "cap", "ramp", "euler", "cut", "shed"), 2: ("b2", "b4", "bin")}
 
 
 def parse(args):
@@ -281,7 +344,7 @@ if __name__ == "__main__":
     if part == "bin":
         sr.pair_legs(c, argv, fails, "B", formats=("binary",))
     else:
-        {"cap": cap, "ramp": ramp, "euler": euler, "cut": cut}[part](c, argv, fails)
+        {"cap": cap, "ramp": ramp, "euler": euler, "cut": cut, "shed": shed3}[part](c, argv, fails)
     for f in fails:
         print("[FAIL] " + f)
     if fails:

@@ -2412,7 +2412,8 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
               steady-rank-evap steady-rank-evap-ord2 steady-rank-births steady-rank-wedge steady-rank-wrapx
               steady-rank-wrapx-ord2 steady-rank-rest
               steady-rank-khrt:b2 steady-rank-khrt:b4 steady-rank-khrt:cap steady-rank-khrt:ramp
-              steady-rank-khrt:euler steady-rank-khrt:cut steady-rank-khrt-ord2:b2 steady-rank-khrt-ord2:b4
+              steady-rank-khrt:euler steady-rank-khrt:cut steady-rank-khrt:shed steady-rank-khrt-ord2:b2
+              steady-rank-khrt-ord2:b4
               steady-rank-khrt-ord2:bin steady-rank-residue:r1 steady-rank-residue:after
               steady-rank-residue:before steady-rank-residue:inside)
         # <case>:<part> runs one part of the case's check (its own ctest entry, mpi-<case>-<part>)

@@ -11,7 +11,7 @@ its 2-block legs on 3 sweeps. A child's hand-overs count from where its parent's
 
 The check runs in parts, each its own ctest entry with its own 1-rank legs (`check.py ... --part <part>`):
 `mpi-steady-rank-khrt-b2` (the 2-block legs and D), `-b4` (the 4-block twin and D), `-cap` (C), `-ramp` (R),
-`-euler` (E), `-cut` (X); `mpi-steady-rank-khrt-ord2-b2`, `-b4`, `-bin` (B). A 1-rank leg runs 2 sweeps on its fixed
+`-euler` (E), `-cut` (X), `-shed` (S); `mpi-steady-rank-khrt-ord2-b2`, `-b4`, `-bin` (B). A 1-rank leg runs 2 sweeps on its fixed
 gas: its sweep 2 must be its sweep 1 byte for byte (every particle and field file, the deposits dump but its SWEEP
 line, root's scatter quantum lines), and stands for the later sweeps.
 
@@ -24,6 +24,7 @@ line, root's scatter quantum lines), and stands for the later sweeps.
 | C | (gas order 1) the shed cap set to C (`IGLOO_TEST_MAX_SHED`), C the fewest children a parent has before the face among the parents with children on both sides: 2 ranks against 1 by the sweep rules, no parent above C children; the parent's log line 'hit the per-call shed cap (C)', its path beyond the face | the 1-rank run | as conv |
 | E | (gas order 1) the Eulerian moments: the 2-block legs with `out-file = E+S`, 3 sweeps, by the conv rules; the euler field `euler1<tag>.tec` per cell and every variable from sweep K + 1 on (the drops lose mass and shed children on both sides of the face) | the 1-rank sweep | `steady_rank.compare_eul` (as `steady-rank-101`'s E) |
 | X | (gas order 1) hand-overs inherited at birth: 3 blocks cut at x = 1 mm (before the reach where the drops shed) and 123 mm (`make_box_case.py --xfaces`), `time-end = 8e-4` s (the parents end before the second face, the children ahead of them past it), map 0,1,2 against 1 rank, 4 sweeps, by the conv rules; K by the rule reached only by children born after their parent's first hand-over (a path's own hand-overs fewer); the hand-over line's most of one parcel | K = 2 | exact |
+| S | (gas order 1) a parent shedding on three pieces, rank 0, rank 1, rank 0 again: a 1-rank probe on 3 blocks cut at x = 1 mm and XS = 10 mm picks the parent P with 4 children or more born before XS and one beyond whose 3rd and 4th births lie farthest apart, XA their mid-point; the deck cut at XA and XS, map 0,1,0, 4 sweeps, 2 ranks against 1 by the conv rules; every child's ID by D's rule | K = 2; the rule | exact; no particle-file items sharing a key from sweep K + 1 on; P's children on the 1-rank leg: 3 before XA, at least 1 between XA and XS, at least 1 beyond XS |
 
 Measured (gas order 1): 250 children on every leg, 150 born before x = 10 mm and 100 beyond, 0 off the rule; K = 1
 at 2 ranks (275 paths), K = 3 at 4 ranks; 875 and 3300 hand-overs; C: parent 1, C = 6, 150 children with the cap
