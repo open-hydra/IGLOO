@@ -23,7 +23,9 @@ the residue's; a breakup parcel's is read by none, and a drag-and-heat parcel's 
 
 Measured: K = 1 at 2 ranks (50 paths, hand-overs 0 and 1 per parcel), K = 3 at 4 ranks; 125 and 300 hand-overs (N: 125,
 the newborns', asserted); every binary leg 8 binary particle files per sweep, 0 differ (sweeps 2-5, the 4-rank twin
-4-5); N: 0 residue zones in rank 0's sweep 1, 25 at 1 rank.
+4-5); N: 0 residue zones in rank 0's sweep 1, 25 at 1 rank. The hand-over line's most of one parcel: 1 at 2 ranks
+(every leg), 3 at 4 ranks: on the twin a parent is handed once (x = 37.5 mm) before its burnout at 72.247 mm, its
+residue starts from that count and crosses the faces at 75 and 112.5 mm (hand-overs per path 1 and 3).
 
 RED: the auxiliary array not carried (the receiver packs it again): R = 1.0, outloc, scatter and trajectories-OX.bin
 differ in sweeps 2-5, the text files and block 2's source cells too; on the library before the carry the same at R =
@@ -31,3 +33,4 @@ differ in sweeps 2-5, the text files and block 2's source cells too; on the libr
 ranks, `IGLOO: block mode: a parcel would start in a block of another rank`; with that stop removed too (the library
 before both): N's residues are integrated by rank 0 in rank 1's block, the OX files and block 2's source differ (cell
 (1, 1, 1), variable 6: 4.5E-13 against 4.82). The stop removed alone: N passes (the hand-over covers the newborn).
+A residue's count started from zero instead of its parent's: the twin's most of one parcel 2 against K = 3.

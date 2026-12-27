@@ -20,8 +20,10 @@ module IGLOO_Mod_Packet
   !> Steady block mode: the loop locals of a parcel integrate stopped at a rank face (Lib_Integration), restored by
   !  the rank that continues it (valid); located: a parcel handed at time 0, its first cell found (its
   !  initialisation goes on from there; initialised: a pinned parcel's injection state set too, on its injection
-  !  cell's rank); neither: a parcel that starts its own integration. aux: the auxiliary array integrate packs at the
-  !  parcel's first entry (every slot of every model fits); dNscat: the scatter quantum wAcc counts in.
+  !  cell's rank); neither: a parcel that starts its own integration. handed: the parcel's hand-overs so far (the
+  !  time-0 one included; a newborn starts from its parent's count at its birth), whatever valid holds. aux: the
+  !  auxiliary array integrate packs at the parcel's first entry (every slot of every model fits); dNscat: the
+  !  scatter quantum wAcc counts in.
   type, public :: integrateCont
     logical  :: valid = .false.
     logical  :: located = .false.
@@ -39,6 +41,7 @@ module IGLOO_Mod_Packet
     integer  :: nReflW = 0
     integer  :: nWrap = 0
     integer  :: segment = 0
+    integer  :: handed = 0
     real(R8) :: tprint = 0._R8
     real(R8) :: wAcc = 0._R8
     real(R8) :: dNscat = 0._R8
@@ -52,7 +55,7 @@ module IGLOO_Mod_Packet
     real(R8) :: gasState(10) = 0._R8
     real(R8) :: aux(35) = 0._R8
   end type integrateCont
-  integer, parameter, public :: PK_CONTWORDS = 82
+  integer, parameter, public :: PK_CONTWORDS = 83
 
 contains
 
@@ -411,6 +414,7 @@ contains
     k = k + 1; w(k) = int(c%nReflW, I8)
     k = k + 1; w(k) = int(c%nWrap, I8)
     k = k + 1; w(k) = int(c%segment, I8)
+    k = k + 1; w(k) = int(c%handed, I8)
     k = k + 1; w(k) = transfer(c%tprint, 0_I8)
     k = k + 1; w(k) = transfer(c%wAcc, 0_I8)
     k = k + 1; w(k) = transfer(c%dNscat, 0_I8)
@@ -447,6 +451,7 @@ contains
     k = k + 1; c%nReflW = int(w(k))
     k = k + 1; c%nWrap = int(w(k))
     k = k + 1; c%segment = int(w(k))
+    k = k + 1; c%handed = int(w(k))
     k = k + 1; c%tprint = transfer(w(k), 0._R8)
     k = k + 1; c%wAcc = transfer(w(k), 0._R8)
     k = k + 1; c%dNscat = transfer(w(k), 0._R8)

@@ -339,6 +339,7 @@ program test_packet
   c1%nReflW = -1014
   c1%nWrap = -1015
   c1%segment = -1016
+  c1%handed = -1017
   c1%tprint = 17.25_R8
   c1%wAcc = 18.25_R8
   c1%dNscat = 28.25_R8
@@ -369,6 +370,7 @@ program test_packet
   if (c1%nReflW /= c2%nReflW) call bad('cont nReflW')
   if (c1%nWrap /= c2%nWrap) call bad('cont nWrap')
   if (c1%segment /= c2%segment) call bad('cont segment')
+  if (c1%handed /= c2%handed) call bad('cont handed')
   if (any(transfer([c1%tprint], 0_I8, 1) /= transfer([c2%tprint], 0_I8, 1))) call bad('cont tprint')
   if (any(transfer([c1%wAcc], 0_I8, 1) /= transfer([c2%wAcc], 0_I8, 1))) call bad('cont wAcc')
   if (any(transfer([c1%dNscat], 0_I8, 1) /= transfer([c2%dNscat], 0_I8, 1))) call bad('cont dNscat')

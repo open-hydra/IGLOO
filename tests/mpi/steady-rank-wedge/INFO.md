@@ -16,7 +16,7 @@ from x = 0.105 m, a solid-body swirl); `blocksweep --gas INPUT/solfile.tec --dep
 
 Measured: K = 1 (3 paths), 6 hand-overs; F: 3 of 3 parcels fold a sector after the face at 1 and 2 ranks; B: 4 binary
 particle files, 0 differ. E: 8000 cells × 6 variables, 0 printed differently (N = 632 deposits); a nonzero density in
-352 of rank 0's 4000 cells and 428 of rank 1's, 7220 cells without one.
+352 of rank 0's 4000 cells and 428 of rank 1's, 7220 cells without one; the most of one parcel 1.
 
 RED: the receiver not resuming the tail: sweep 2's trajectories differ; the continued parcel's velocity one unit in the
 last place off at the restore: B, 3 of 4 binary particle files differ, the source cells too. The gas sample not

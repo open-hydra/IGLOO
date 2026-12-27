@@ -23,10 +23,10 @@ sweep, K the most hand-overs of one trajectory, is the 1-rank sweep. Comparisons
            trajectory (segments joined) is the 1-rank one if h < s, else exactly the 1-rank rows before the row that
            opens its (s + 1)-th segment (the receiver writes that row); its exit and snapshot rows are present
            exactly when the 1-rank file holds them and h < s; sweep K differs
-  witness  the n-rank run's last ` [IGLOO] block mode: parcels handed over <h> (stages 0, events 0, sweeps <c>)`
-           line: h = c and c >= S, S the sum over every trajectory file of the run of each parcel image's largest
-           segment (a lower bound: a segment without rows writes no zone); S > 0 asserted (Case.need_segments); the
-           1-rank runs print no such line
+  witness  the n-rank run's last ` [IGLOO] block mode: parcels handed over <h> (stages 0, events 0, sweeps <c>), the
+           most of one parcel <m>` line: m = K (the rule's K where it runs), h = c and c >= S, S the sum over every
+           trajectory file of the run of each parcel image's largest segment (a lower bound: a segment without rows
+           writes no zone); S > 0 asserted (Case.need_segments); the 1-rank runs print no such line
 Every n-rank run asserts the rank witness (`MPI ranks = <n>`) and exits 0."""
 import copy
 import decimal
@@ -46,6 +46,8 @@ import deposit_check  # noqa: E402
 
 U = 2.0 ** -53
 WITNESS = re.compile(r"\[IGLOO\] block mode: parcels handed over (\d+) \(stages (\d+), events (\d+), sweeps (\d+)\)")
+MOST = re.compile(r"\[IGLOO\] block mode: parcels handed over \d+ \(stages \d+, events \d+, sweeps \d+\), the most of "
+                  r"one parcel (\d+)")
 SHARED = re.compile(r"\[IGLOO\] block mode: particle-file items sharing a parcel key: (\d+)")
 STREAM = re.compile(r"^(?P<kind>trajectories|outloc|scatter|snapshot|planes|injection)-(?P<mat>[^.]+?)"
                     r"(?P<tag>-sweep\d+)?\.(?P<ext>dat|bin)$")
@@ -658,8 +660,12 @@ def compare(case, a, b, K, fails):
         how = "the paths give"
         if want is None and case.handed is not None and b["blocks"] == case.blocks:
             want, how = case.handed, "stated"
-        print("  %s witness: handed over %d (stages %d, events %d, sweeps %d), segments S = %d, %s %s" %
-              (label, h, st_, ev, c, S, how, want))
+        most = MOST.findall(b["text"])
+        mk = int(most[-1]) if most else None
+        print("  %s witness: handed over %d (stages %d, events %d, sweeps %d), segments S = %d, %s %s; the most of one "
+              "parcel %s, K = %d" % (label, h, st_, ev, c, S, how, want, mk, K))
+        if mk != K:
+            fails.append("%s witness: the most hand-overs of one parcel printed %s, K = %d" % (label, mk, K))
         if h != c or st_ or ev or c < S or (want is not None and c != want):
             fails.append("%s witness: handed over %d (stages %d, events %d, sweeps %d), S = %d" % (label, h, st_, ev,
                                                                                                   c, S))

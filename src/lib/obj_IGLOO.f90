@@ -22,6 +22,11 @@ module IGLOO_module
     integer :: n = 0
   end type arrivalSet
 
+  !> Block mode, steady: the hand-over counts the residues drained into a material's group start from, by slot
+  type :: handList
+    integer, allocatable :: v(:)
+  end type handList
+
   type, public :: obj_IGLOO
     type(obj_block),       allocatable :: geoblock(:)
     type(obj_flowblock),   allocatable :: gasblock(:)
@@ -89,6 +94,8 @@ module IGLOO_module
     !> Block mode: the parcels this rank handed over since setup_static, at the stages of a time-accurate step, at its
     !  events, at the ends of steady sweeps
     integer(I8) :: nHanded(3) = 0_I8
+    !> Block mode, steady: the most hand-overs of one parcel this rank packed since setup_static
+    integer :: handMax = 0
     !> the total of the last witness line (reportHandover)
     integer(I8) :: nHandShown = 0_I8
   contains
@@ -851,17 +858,20 @@ contains
   !  moved since the last line (a run's last such line is its total; none without a hand-over). Collective; nothing at
   !  one rank or without a map.
   subroutine reportHandover(self)
-    use IGLOO_Mod_MPI, only: block_mode, mpi_allreduce_sum_i8_array, mpi_is_root
+    use IGLOO_Mod_MPI, only: block_mode, mpi_allreduce_sum_i8_array, mpi_allreduce_max_i4_array, mpi_is_root
     implicit none
     class(obj_IGLOO), intent(inout) :: self
     integer(I8) :: c(3)
+    integer :: h(1)
     if (.not. block_mode()) return
     c = self%nHanded
     call mpi_allreduce_sum_i8_array(c, 3)
+    h(1) = self%handMax
+    call mpi_allreduce_max_i4_array(h, 1)
     if (sum(c) == self%nHandShown) return
     self%nHandShown = sum(c)
-    if (mpi_is_root) write(*,'(A,I0,A,I0,A,I0,A,I0,A)') ' [IGLOO] block mode: parcels handed over ', sum(c), &
-      ' (stages ', c(1), ', events ', c(2), ', sweeps ', c(3), ')'
+    if (mpi_is_root) write(*,'(A,I0,A,I0,A,I0,A,I0,A,I0)') ' [IGLOO] block mode: parcels handed over ', sum(c), &
+      ' (stages ', c(1), ', events ', c(2), ', sweeps ', c(3), '), the most of one parcel ', h(1)
   end subroutine reportHandover
 
 
@@ -1007,6 +1017,7 @@ contains
     integer,             intent(in)    :: m, g, first, last
     type(integrateCont), intent(in)    :: cont(first:)
     type(obj_particle) :: pc
+    type(integrateCont) :: cc
     integer(I8), allocatable :: pk(:)
     integer :: ip, nw
     associate(gr => self%material(m)%group(g))
@@ -1017,7 +1028,10 @@ contains
       nw = packet_words(pc, PK_FULL)
       allocate(pk(nw + PK_CONTWORDS))
       call pack_parcel(pc, m, g, PK_FULL, pk(1:nw))
-      call pack_cont(cont(ip), pk(nw+1:nw+PK_CONTWORDS))
+      !> this hand-over counted in the parcel's own
+      cc = cont(ip); cc%handed = cc%handed + 1
+      self%handMax = max(self%handMax, cc%handed)
+      call pack_cont(cc, pk(nw+1:nw+PK_CONTWORDS))
       call outbox_add(self%sweepBox, pk, block_owner_of(pc%handTo))
       self%nHanded(3) = self%nHanded(3) + 1_I8
       deallocate(pk)
@@ -1168,6 +1182,8 @@ contains
     type(obj_sourceblock), allocatable :: noSrc(:)   !> depTally: no source, the Eulerian magnitudes alone
     !> Per material: the parcels whose LK fixed point was not bracketed in a right-hand side
     integer, allocatable :: nLKfail(:)
+    integer, allocatable :: hKid(:)   !> block mode: each new child's start count, its parent's hand-overs
+    type(handList), allocatable :: resHand(:)   !> block mode: each material's drained residues' start counts
     ! logical, allocatable :: famDone(:)
     real(R8), allocatable :: relTol(:), absTol(:), exch(:,:)
     !> A consuming group's burnout slot: its burnout mass [kg] (mass-tol = burnout), 0 otherwise
@@ -1596,6 +1612,8 @@ contains
             if (allocated(contArr)) deallocate(contArr)
             if (block_mode()) allocate(contArr(start:nEnd))
             if (loopCounter == 1 .and. block_mode()) call self%arrivalConts(m, g, start, arrFirst, contArr)
+            if (loopCounter > 1 .and. allocated(contArr) .and. allocated(hKid)) contArr(start:nEnd)%handed = hKid
+            if (loopCounter == 1 .and. allocated(contArr)) call residueCounts(resHand, m, g, contArr)
             call ps_begin(start, nEnd, skipIp, g)
 
             call tm_phase(TM_LOOP)
@@ -1668,10 +1686,14 @@ contains
               !> Drain the shed lists in ascending parent index and hand each child its full
               !  initial state (integrate skips its injection-init block for time > 0).
               ch = 0
+              if (allocated(hKid)) deallocate(hKid)
+              if (block_mode()) then; allocate(hKid(start:nEnd)); hKid = 0; endif
               do ip = oldStart, oldEnd
               do e  = 1, gr%shed(ip)%n
                 ch   = ch + 1
                 iota = oldEnd + ch
+                !> block mode: the child starts from its parent's hand-over count
+                if (allocated(hKid)) hKid(iota) = contArr(ip)%handed
                 associate(kid => gr%particle(iota), src => gr%shed(ip)%item(e))
                 !> The ID from the parent's ID and the child's ordinal on its list; iota is the local storage slot.
                 kid%ID            = childID(gr%nInjected, gr%particle(ip)%ID, gr%particle(ip)%nShed + e)
@@ -1776,6 +1798,7 @@ contains
           if (allocated(contArr)) deallocate(contArr)
           if (block_mode()) allocate(contArr(1:max(1, gr%nparticles)))
           if (block_mode()) call self%arrivalConts(m, g, 1, arrFirst, contArr)
+          if (allocated(contArr)) call residueCounts(resHand, m, g, contArr)
           call ps_begin(1, gr%nparticles, skipIp, g)
 
           call tm_phase(TM_LOOP)
@@ -1804,9 +1827,15 @@ contains
           !> block mode: the parcels this loop stopped at a rank face, packed for the sweep's hand-over
           if (block_mode()) call self%boxHanded(m, g, 1, gr%nparticles, contArr)
           !> The residues of this group's parcels join its carried material's group, on this rank.
-          if (gr%resOn) call drainResidues(self%material(gr%carriedID)%group(1), gr, &
-                                           self%material(gr%carriedID)%hTab, self%material(gr%carriedID)%rhoTab, &
-                                           self%gasblock)
+          if (gr%resOn .and. allocated(contArr)) then
+            if (.not. allocated(resHand)) allocate(resHand(nm))
+            call drainResidues(self%material(gr%carriedID)%group(1), gr, self%material(gr%carriedID)%hTab, &
+                               self%material(gr%carriedID)%rhoTab, self%gasblock, cont=contArr, &
+                               hand=resHand(gr%carriedID)%v)
+          elseif (gr%resOn) then
+            call drainResidues(self%material(gr%carriedID)%group(1), gr, self%material(gr%carriedID)%hTab, &
+                               self%material(gr%carriedID)%rhoTab, self%gasblock)
+          endif
           call tm_phase(TM_SOLVE)
         endif
         end associate group
@@ -2273,7 +2302,7 @@ contains
   !> The residue records of a burning group's parcels become parcels of its carried material's group pg
   !  (rank-local; hTab, rhoTab the carried material's tables): the particle array grows, the new range is set up and
   !  each takes its birth state; ID = resBase + the parent's ID. At gas order 2 each finds its gas dual cell.
-  subroutine drainResidues(pg, gr, hTab, rhoTab, gasblock)
+  subroutine drainResidues(pg, gr, hTab, rhoTab, gasblock, cont, hand)
     use IGLOO_data_phases, only: obj_group, birthParcel
     use IGLOO_variables,   only: ord2
     implicit none
@@ -2281,6 +2310,10 @@ contains
     type(obj_group),     intent(inout) :: gr
     real(R8),            intent(in)    :: hTab(:), rhoTab(:)
     type(obj_flowblock), intent(in)    :: gasblock(:)
+    !> block mode: gr's continuations; hand, by pg's slot, the residues' start counts (their parents' hand-overs)
+    type(integrateCont), intent(in), optional :: cont(:)
+    integer, allocatable, intent(inout), optional :: hand(:)
+    integer, allocatable :: tmp(:)
     integer :: ip, e, k, nNew, start, nEnd
 
     nNew = 0
@@ -2293,10 +2326,16 @@ contains
     if (nEnd > size(pg%particle)) call resizeParticleArray(pg%particle, max(2*size(pg%particle), nEnd))
     call pg%setup_particleODE(start, nEnd)
     call pg%assign_group2particle(start, nEnd)
+    if (present(hand)) then
+      allocate(tmp(nEnd)); tmp = 0
+      if (allocated(hand)) tmp(1:min(size(hand), nEnd)) = hand(1:min(size(hand), nEnd))
+      call move_alloc(tmp, hand)
+    endif
     k = start - 1
     do ip = 1, gr%nparticles
       do e = 1, gr%resid(ip)%n
         k = k + 1
+        if (present(hand) .and. present(cont)) hand(k) = cont(ip)%handed
         call birthParcel(pg%particle(k), gr%resid(ip)%item(e), gr%resBase + gr%resid(ip)%item(e)%parent, gr%dRes, &
                          hTab, rhoTab)
         if (ord2) then
@@ -2309,6 +2348,21 @@ contains
     pg%nactive    = nEnd
 
   end subroutine drainResidues
+
+
+  !> Block mode, steady: the residues drained into group g of material m start from their parents' hand-over counts
+  !  (slots before the arrivals: drainResidues appends them before the group's own loop).
+  subroutine residueCounts(resHand, m, g, cont)
+    type(handList), allocatable, intent(inout) :: resHand(:)
+    integer,                     intent(in)    :: m, g
+    type(integrateCont),         intent(inout) :: cont(:)
+    integer :: n
+    if (.not. allocated(resHand) .or. g /= 1) return
+    if (.not. allocated(resHand(m)%v)) return
+    n = min(size(resHand(m)%v), size(cont))
+    cont(1:n)%handed = resHand(m)%v(1:n)
+    deallocate(resHand(m)%v)
+  end subroutine residueCounts
 
 
   !> Absorption and removal: last sweep's held mass becomes heldLast, the shares of the next sweep's; last sweep's

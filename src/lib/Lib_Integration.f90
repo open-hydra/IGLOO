@@ -129,6 +129,7 @@ contains
     integer  :: nPre, layPre
     integer  :: nWrap         !> 201 wraps so far: the number of the trajectory image the next one starts
     integer  :: segment       !> block mode: this rank's piece of the trajectory (0 on the first rank, +1 per hand-over)
+    integer  :: hand0         !> block mode: the parcel's hand-over count, kept across a reset of its continuation
     logical  :: contIn        !> block mode: the loop locals of another rank's stop are restored
     logical  :: located       !> block mode: a parcel handed at time 0, its first cell already found
     logical  :: initialised   !> block mode: a pinned parcel handed at time 0, its injection state already set
@@ -261,7 +262,7 @@ contains
       if (all(part%iInj==[0,0,0,0]) .and. .not. owns_block(b)) then
         part%handTo = b
         if (present(cont)) then
-          cont = integrateCont()
+          hand0 = cont%handed; cont = integrateCont(); cont%handed = hand0
           cont%located = .true.
         endif
         call emitParcel()
@@ -283,7 +284,7 @@ contains
       if (.not. owns_block(b)) then
         part%handTo = b
         if (present(cont)) then
-          cont = integrateCont()
+          hand0 = cont%handed; cont = integrateCont(); cont%handed = hand0
           cont%located = .true.; cont%initialised = .true.
         endif
         call emitParcel()
@@ -355,7 +356,9 @@ contains
     !> block mode: a newborn in another rank's block goes there as it is (that rank writes its first row)
     if (part%newborn .and. .not. owns_block(b)) then
       part%handTo = b
-      if (present(cont)) cont = integrateCont()
+      if (present(cont)) then
+        hand0 = cont%handed; cont = integrateCont(); cont%handed = hand0
+      endif
       call emitParcel()
       return
     endif

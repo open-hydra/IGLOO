@@ -29,7 +29,7 @@ the twin.
 | K | each sweep s ≤ K, per parcel of h hand-overs: its trajectory; its exit and snapshot rows | the 1-rank path if h < s, else its rows before the one that opens segment s; the 1-rank rows when h < s, none else | exact |
 | K | sweep K | the 1-rank sweep | at least one file differs |
 | G | the twin at 4 ranks, the gas U × 1.02 and × 1.01 on sweeps 1 and 2 (`--gas-ramp 2 0.01`), the file's gas after, 7 sweeps | the 1-rank sweeps on the file's gas | sweeps 6 = M + K + 1 and 7 by the conv rules; sweep 5 differs |
-| witness | the last hand-over line: `h = c`, no stage or event count, `c ≥ S`, `S > 0`; c the paths' count: over the sweeps s and the parcels p, max(0, min(h_p, s) − j_p) (h_p the parcel's hand-overs, j_p its parent's before its birth: each sweep moves every unfinished path one face) | the segments of the trajectory zones; the 1-rank paths | exact |
+| witness | the last hand-over line: `h = c`, no stage or event count, `c ≥ S`, `S > 0`; c the paths' count: over the sweeps s and the parcels p, max(0, min(h_p, s) − j_p) (h_p the parcel's hand-overs, j_p its parent's before its birth: each sweep moves every unfinished path one face); its most of one parcel (the largest hand-over count any rank packed since set-up) | the segments of the trajectory zones; the 1-rank paths; K | exact |
 | shared | every n-rank leg: root's line `[IGLOO] block mode: particle-file items sharing a parcel key: n`, one per sweep | — | n = 0 from sweep K + 1 |
 | D | (gas order 1) rows by distance (`print-ds = 0.002` in place of `print-dcell`; the cadence the continuation's last-row position, time and state carry): the 2-block legs in text and with `particle-format = binary`, sweeps 2-5; the hand-over rule not applied (it needs a row per cell crossing) | the 1-rank sweep | as conv; binary byte for byte |
 | E | (gas order 1) the Eulerian moments switched between sweeps (`blocksweep --euler-at 3 on|off`: a parcel's state grows or shrinks by the moments): `out-file = S` switched on from sweep 3, `out-file = E+S` switched off, the 2-block legs with binary particle files against the 1-rank legs with the same switches; at `relative-tol = absolute-tol = 1e3` (every step the largest, which the moments cannot move) from sweep 3 on, at the deck's 1e-11 (the moments in the error norm move the steps: the arrivals of sweep 3 lag one sweep, as after a change of the gas) from sweep 3 + K on and sweep 3's source values finite; the euler field `euler1<tag>.tec` per cell and every variable where it exists and no lag runs (from the first compared sweep on, on; sweep K + 1 = 2, off); the hand-over line, root's switch line, which sweeps write an euler field | the 1-rank sweep; 25 parcels x 5 sweeps = 125 hand-overs | particle files byte for byte, the source field as conv; the euler field by `steady_rank.compare_eul`: the numerators within 2 γ(2N + 10) A / (1 − γ(2N + 10)) (N the sweep's Eulerian deposits, A the cell's \|d\| sum, both from the 1-rank tally), each leg's division by the density, half a unit of each printed digit; counts exact |
@@ -46,7 +46,8 @@ binary files differ and 0 source cells printed differently, both directions; at 
 its 7500 source values finite, sweeps 4-5 equal; the euler field compared in 3 sweeps (on, loose), 2 (on, deck), 1
 (off, each tolerance): 1500 cells × 6 variables each, 0 printed differently (N = 1300 deposits, 2 γ(2N + 10) / (1 −
 γ(2N + 10)) = 5.795e-13), a nonzero density in 750 of rank 0's 750 cells and 550 of rank 1's, 200 cells without
-one. The transverse velocities v and w are 0 in every cell of this channel on both legs.
+one. The transverse velocities v and w are 0 in every cell of this channel on both legs. The witness's most of one
+parcel: 1 at 2 ranks, 3 at 4.
 
 RED (each a build of its own): the scatter phase not restored on the receiver: the scatter file differs; the receiver
 starting a new iteration instead of the rest of the stopped one, or the stop placed after the iteration's tail (the tail
@@ -63,4 +64,5 @@ deposit from a continued parcel: 750 deposits against 1300, 2200 cells × variab
 8.63e11, T 8.63e11, n 1.73e12); the deposit of the piece cut at the face made twice: 1325 deposits, 50 beyond, the
 cells before the face (ρ 1.73e12, n 1.73e12; u and T unchanged: both numerators of each cell's only piece double);
 the arrivals' moments not summed over ranks: the counts equal (summed apart), 2200 beyond (ρ 1.73e12, u 8.63e11, T
-8.63e11, n 1.73e12).
+8.63e11, n 1.73e12). The most of one parcel taken on each rank, without the sum over ranks: the twin at 4 ranks
+prints 1 against K = 3 (root hands its parcels at their first face); the 2-block deck, where root's most is K, passes.
