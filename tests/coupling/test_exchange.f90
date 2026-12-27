@@ -50,6 +50,9 @@
 !            B1 an injected material is refused, and a birth without a diameter; B2 the two births are integrated
 !            as two parcels of B, IDs 1 and 2; B3 each reaches the outlet with its mass flow (inert drops); B4 a
 !            second sweep integrates them again; B5 after clear_import_rates B has no parcel.
+!    birth-ids <base>  births' deck (exchange-birth-ids/input.ini): B's birthBase set to base (as many residues of
+!            burning parents before the births), then the two births, IDs base + 1 and base + 2; one sweep and its
+!            files (writeout). I1 both births accepted; the files are the case's check.py's.
 !
 !  Exit 0 when every gate holds, 1 otherwise.
 program test_exchange
@@ -73,8 +76,9 @@ program test_exchange
   case ('remove'); call run_remove()
   case ('births'); call run_births()
   case ('nan-offer'); call run_nan_offer()
+  case ('birth-ids'); call run_birth_ids()
   case default
-    write(*,'(a)') ' usage: test_exchange track|absorb|remove|births|nan-offer'
+    write(*,'(a)') ' usage: test_exchange track|absorb|remove|births|nan-offer|birth-ids <base>'
     nFail = 1
   end select
   call mpi_finalize_env()
@@ -435,6 +439,36 @@ contains
       end associate
     enddo
   end subroutine run_births
+
+
+  subroutine run_birth_ids()
+    real(R8), parameter :: MBIRTH(2) = [1.e-5_R8, 3.e-5_R8], DB = 20.e-6_R8
+    integer,  parameter :: CELL(3,2) = reshape([10, 3, 3, 30, 2, 4], [3, 2])
+    character(len=:), allocatable :: why
+    character(len=32) :: arg
+    integer :: iB, e, base, ios
+    logical :: ok
+
+    call get_command_argument(2, arg)
+    read(arg, *, iostat=ios) base
+    if (ios /= 0) then
+      call gate('I0', .false., 'birth-ids takes the ID base, not "'//trim(arg)//'"')
+      return
+    endif
+    call igloo%setup_static()
+    iB = material_id(igloo, 'B')
+    igloo%material(iB)%birthBase = base
+    ok = .true.
+    do e = 1, 2
+      call add_birth_rate(igloo, iB, 1, CELL(1,e), CELL(2,e), CELL(3,e), MBIRTH(e), [5._R8, 0._R8, 0._R8], 600._R8, DB, why)
+      ok = ok .and. len(why) == 0
+    enddo
+    write(arg, '(i0)') base
+    call gate('I1', ok, 'two births of B above the ID base '//trim(arg))
+    call igloo%reset_state()
+    call igloo%solve()
+    call igloo%writeout()
+  end subroutine run_birth_ids
 
 
   subroutine run_nan_offer()

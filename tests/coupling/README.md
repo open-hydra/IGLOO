@@ -11,6 +11,7 @@ when one fails.
 | `exchange-absorb/` | `standard/drag-stokes` | mass offered to inert drops and absorbed (`add_absorption_rate`) |
 | `exchange-remove/` | `standard/drag-stokes` | mass taken off inert drops (`add_removal_rate`) |
 | `exchange-births/` | `infrastructure/zero-group-line` | new parcels of a 0-group line (`add_birth_rate`) |
+| `exchange-birth-ids/` | `infrastructure/zero-group-line` | births above an ID base: a steady sweep's ID columns at 8 characters up to the largest ID 9 999 999, at 20 above (its `check.py` runs the driver; `mpi/birth-ids` at 2 ranks) |
 | `exchange-nan-offer/` | `evaporation/euler-at-rest` | an offer whose velocity is not a number, absorbed by a drop at rest: the Eulerian field stays finite |
 | `exchange-absorb-ord2/` | `standard/drag-stokes` | `exchange-absorb` at gas-order 2, the parcels on faces of the dual cells |
 | `exchange-absorb-ord2-off/` | `standard/drag-stokes` | the same, the parcels given 0.3 of a cell off those faces |
@@ -55,6 +56,7 @@ cases have their own decks.
 | `step-out-tag/` | the outputs (`writeout`) take `set_output`'s tag and choice: numbered, untagged, none | the names of the files; the bytes of the untagged ones |
 | `step-out-midstep/` | a `writeout` inside a step stops | `tools/check_refusal.py` |
 | `step-exit-binary/` | binary exit records: one header, rows appended on a continuation, a file of other columns refused | `--to-tec` = the text file, bytes |
+| `step-id-width/` | the ID column of the exit, release and snapshot files at 20 characters (IDs 9 999 999 to 100 000 003, text and binary); IGLOO 2.3.0's 8-character files continued (`fixtures/`); the continuations still refused | each row split on blanks into its columns, its length and the ID's place; `--to-tec` = the text file; 2.3.0's bytes kept |
 | `step-snapshot/` | the parcels in flight at each output, text and binary (deck: `erosion/wall-flux`'s box, ballistic parcels of known fates) | the population file of the same output; the straight lines |
 | `step-wall/` | the wall file as window-averaged rates of `[IGLOO-Erosion]`, its conservation, one window against four, a window without a step, threads | the two erosion laws on the straight lines (1e-12); the exit records (1e-13); bytes |
 | `step-wall-restart/` | the wall window through the population file (version 2): a restart inside a window and at its end, a version-1 file | bytes; the window decoded; the laws |
