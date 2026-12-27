@@ -65,7 +65,7 @@ gas vars are set to SI constants, particle vars to 0.
 Usage:
     make_box_case.py <out_dir> [--kv KV] [--kt KT] [--rp RP] [--alpha A [--beta B]] [--blocks 2] [--tg TG]
                      [--nx NX] [--ny NY] [--nz NZ] [--overlap N [--shift S] [--rim]] [--families F]
-                     [--stretch R] [--gradient G] [--zgradient G] [--wave-y A [--wave-phase P]] [--rotate2 y]
+                     [--stretch R] [--xfaces X1,X2,...] [--gradient G] [--zgradient G] [--wave-y A [--wave-phase P]] [--rotate2 y]
                      [--outlet-code C] [--ug U] [--u2 U2] [--ygrade G] [--mesh-only] [--sym-face F]
                      [--no-inlet] [--family-kt KT1,KT2,...] [--family-rp RP1,RP2,...] [--periods P]
                      [--rp-sweep R1,R2,...] [--rho R] [--kl K] [--gam G] [--polar R1,R2,THETA]
@@ -91,6 +91,7 @@ Usage:
         --family-kt, --family-rp : with --families F > 1, F comma-separated kt (rp) values, family c
                   taking the c-th (default kt for every family, c*rp for family c)
         --stretch : the right half's cells R times the left half's along x (default 1)
+        --xfaces : the blocks' x boundaries (blocks - 1 values), each block's cells uniform between its two
         --gradient : gas temperature gradient along x [K/m] (default 0: uniform)
         --zgradient : gas temperature gradient along z [K/m] (default 0)
         --wave-y : amplitude of a cos(2*pi*y/Ly) wave added to the gas temperature [K] (default 0)
@@ -248,14 +249,14 @@ def block_nodes(b, i0, ncx, ncy, sh, nx, ny, nz, stretch, rotated, ygrade, perio
 def write_solfile(path, blocks=1, tg=None, nx=NX, ny=NY, nz=NZ, overlap=0, shift=0.0, rim=False,
                   stretch=1.0, gradient=None, zgradient=0.0, wave_y=0.0, rotate2=None, ug=None, ygrade=1.0, xnodes=None,
                   u2=None, periods=1, rho=None, kl=None, gam=None, polar=None, wave_phase=0.0, wave_x=0.0, shear=0.0):
-    """xnodes: the x of every node along x of a one-block box (nx + 1 values), in place of the uniform ones;
+    """xnodes: the x of every node along x (nx + 1 values, the blocks' cells in turn), in place of the uniform ones;
     wave_x: every node's x moved by wave_x dx sin(0.6 j), j its row along y (every x = const plane curved alike);
     shear: the gas velocity of cell (j, k) U (1 + shear (y_c/Ly + 3.7 z_c/Lz)), shear U z_c/Lz, -0.5 shear U y_c/Ly;
     periods: the ny rows span that many periods of LY; polar: (R1, R2, THETA), the nodes' (y, z) mapped to
     (r cos theta, r sin theta) with r = R1 + (R2 - R1) y/LY, theta = THETA z/LZ."""
     layout = block_layout(blocks, nx, ny, overlap, shift, rim)
-    if xnodes is not None and (blocks != 1 or len(xnodes) != nx + 1 or gradient or stretch != 1.0):
-        raise ValueError("xnodes: one block, nx + 1 values, no gradient or stretch")
+    if xnodes is not None and (overlap or len(xnodes) != nx + 1 or gradient or stretch != 1.0):
+        raise ValueError("xnodes: no overlap, nx + 1 values, no gradient or stretch")
     if periods < 1 or ny % periods:
         raise ValueError("periods: >= 1 and a divisor of ny")
     dx, dy, dz = LX / nx, LY / (ny // periods), LZ / nz
@@ -500,6 +501,9 @@ def main():
     p.add_argument("--families", type=int, default=1, help="one face-table copy per family (default 1)")
     p.add_argument("--stretch", type=float, default=1.0,
                    help="the right half's cells along x this many times the left half's (default 1)")
+    p.add_argument("--xfaces", default=None,
+                   help="the blocks' x boundaries X1,...,X(blocks-1) [m], ascending inside (0, Lx): each block's cells "
+                        "uniform between its two")
     p.add_argument("--gradient", type=float, default=0.0, help="gas temperature gradient along x [K/m]")
     p.add_argument("--zgradient", type=float, default=0.0, help="gas temperature gradient along z [K/m]")
     p.add_argument("--wave-y", type=float, default=0.0,
@@ -590,6 +594,20 @@ def main():
                 "face 1, and with several blocks no --overlap or --rotate2")
     if a.periods < 1:
         p.error("--periods must be >= 1")
+    xnodes = None
+    if a.xfaces is not None:
+        try:
+            xf = [float(v) for v in a.xfaces.split(",")]
+        except ValueError:
+            p.error("--xfaces takes X1,...,X(blocks-1)")
+        if (a.blocks < 2 or len(xf) != a.blocks - 1 or a.nx % a.blocks or a.overlap or a.stretch != 1.0
+                or a.gradient or a.rotate2 or a.wave_x or a.shear or a.polar or a.mesh_only
+                or any(not lo < hi for lo, hi in zip([0.0] + xf, xf + [LX]))):
+            p.error("--xfaces needs --blocks >= 2, blocks - 1 ascending values inside (0, Lx), --nx a multiple of "
+                    "--blocks, and no --overlap, --stretch, --gradient, --rotate2, --wave-x, --shear, --polar or "
+                    "--mesh-only")
+        nb_, bx = a.nx // a.blocks, [0.0] + xf + [LX]
+        xnodes = [bx[b] + (bx[b + 1] - bx[b]) * i / nb_ for b in range(a.blocks) for i in range(nb_)] + [LX]
     if a.periods > 1 and (not a.periodic_y or a.blocks != 1 or a.overlap or a.rotate2 or a.ygrade != 1.0
                           or a.mesh_only):
         p.error("--periods P > 1 needs --periodic-y, and no --blocks 2, --overlap, --rotate2, --ygrade or --mesh-only")
@@ -629,7 +647,7 @@ def main():
                                           zgradient=a.zgradient, wave_y=a.wave_y, rotate2=a.rotate2,
                                           ug=a.ug, ygrade=a.ygrade, u2=a.u2, periods=a.periods,
                                           rho=a.rho, kl=a.kl, gam=a.gam, polar=polar, wave_phase=a.wave_phase,
-                                          wave_x=a.wave_x, shear=a.shear)
+                                          wave_x=a.wave_x, shear=a.shear, xnodes=xnodes)
     n_inlet = write_bc(os.path.join(a.out_dir, "bc.txt"), a.kv, a.kt, a.rp, a.alpha,
                        periodic_y=a.periodic_y, blocks=a.blocks, nx=a.nx, ny=nyt, nz=a.nz,
                        overlap=a.overlap, shift=a.shift, rim=a.rim, families=a.families,

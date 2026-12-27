@@ -26,7 +26,12 @@ R  a gas that changes, then holds (gas order 1): 7 sweeps at 2 ranks with `--gas
    their first row lies in (rank, then slot); the run at 2 threads per rank writes the same bytes and counts.
 E  the Eulerian moments (gas order 1): the 2-block legs with `out-file = E+S`, 3 sweeps, by the same rules; from sweep
    K + 1 on the Eulerian field per cell and variable against the 1-rank one (steady_rank.compare_eul): the drops
-   lose mass and shed children on both sides of the rank face."""
+   lose mass and shed children on both sides of the rank face.
+X  hand-overs inherited at birth (gas order 1): 3 blocks cut at x = 1 mm (before the reach where the drops shed) and
+   x = 123 mm (`make_box_case.py --xfaces`), `time-end = 8e-4` s (the parents end before the second face, children
+   ahead of them past it), map 0,1,2 against 1 rank, 4 sweeps: every child is born after its parent's first
+   hand-over and K = 2 by the rule is reached only by children (a path's own hand-overs are at most 1); the legs by
+   the rules, the hand-over line's most of one parcel 2."""
 import copy
 import os
 import sys
@@ -42,6 +47,7 @@ N0 = 25
 STRETCH = 14.0
 XF = mbc.node_x(mbc.NX // 2, mbc.NX, STRETCH, mbc.LX / mbc.NX)
 GEN = ["--ug", "200", "--tg", "300", "--kv", "0.5", "--rp", "1.8e-4"]
+XC, TC = (0.001, 0.123), 8e-4   # the cut's rank faces and time-end
 
 
 def case(order):
@@ -208,6 +214,35 @@ def euler(c, argv, fails):
     fails.extend("E: " + f for f in own)
 
 
+def cut(c, argv, fails):
+    """X: 3 blocks cut at XC, every child born past the first rank face and the children ahead of their parents."""
+    mpiexec, flag, drv = argv[0], argv[1], os.path.abspath(argv[2])
+    e = copy.copy(c)
+    e.name, e.blocks, e.owner, e.sweeps, e.K = c.name + "-cut", 3, "0,1,2", 4, 2
+    e.gen, e.bounds = {3: GEN + ["--xfaces", "%r,%r" % XC]}, {3: list(XC)}
+    e.add = "[IGLOO-Parameters]\ntime-end = %r\n" % TC
+    root = os.path.join(sr.TESTS, "mpi", c.folder, "OUTPUT", e.name)
+    a = sr.leg(e, mpiexec, flag, drv, "b3-n1", 3, 1, None, root)
+    b = sr.leg(e, mpiexec, flag, drv, "b3-n3", 3, 3, "0,1,2", root)
+    if a["rc"] != 0 or b["rc"] != 0:
+        fails.append("X exit %s / %s: %s" % (a["rc"], b["rc"], block_run.stop_line(b["text"])))
+        return
+    own = []
+    sr.compare(e, a, b, e.K, own)
+    hv = sr.handovers(e, a, 3, "0,1,2")
+    mine = max(h - j for (h, j, _, _) in hv.values())
+    nk = sum(1 for (h, j, _, _) in hv.values() if h == e.K and j >= 1)
+    rows, cols = sr.joined(last_traj(a, e))
+    ends = [(key[3] == 0, float(r[-1].split()[cols.index("X")])) for key, r in rows.items()]
+    print("  X: %d paths, K = %d, at K with a parent's hand-over %d, the most hand-overs of one path's own %d; the "
+          "parents' last x at most %.4f m, the children's at most %.4f m" %
+          (len(hv), e.K, nk, mine, max(x for p_, x in ends if p_), max(x for p_, x in ends if not p_)))
+    if not (nk > 0 and mine < e.K):
+        own.append("K = %d reached by %d paths with a parent's hand-over, a path's own most %d: the leg tells a "
+                   "child's inherited count from nothing" % (e.K, nk, mine))
+    fails.extend("X: " + f for f in own)
+
+
 if __name__ == "__main__":
     ord2 = "--ord2" in sys.argv
     argv = [a for a in sys.argv[1:] if a != "--ord2"]
@@ -219,6 +254,7 @@ if __name__ == "__main__":
             cap(c, legs, argv, fails)
             ramp(c, argv, fails)
             euler(c, argv, fails)
+            cut(c, argv, fails)
         else:
             sr.pair_legs(c, argv, fails, "B")
     sr.run_case(c, argv, extra)
