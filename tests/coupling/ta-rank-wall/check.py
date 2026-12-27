@@ -45,8 +45,7 @@ A lost parcel in a reused slot, the 2-block deck with symmetry planes at y = 0 a
       in step 1, the rank face crossed: handed into the freed slot at the step's end; 4 mirrors in step 2: lost, bc 0):
       the exit file byte for byte the 1-rank file (parcel 2's exit angle and face area 0, not parcel 1's);
       non-vacuity: parcel 1's record bc 301, parcel 2's bc 0, a hand-over at the end of a step. The rows are read by
-      the layout's widths (6F12.6, 2E13.6, I(w), ES16.8, I5, E13.6; w 20, or 8 in a file begun by IGLOO 2.3, from the
-      row's length): parcel 2's speed fills its column
+      the layout's widths (6F12.6, 2E13.6, I20, ES16.8, I5, E13.6): parcel 2's speed fills its column
   R   a parcel read into a used slot: `run 1 1e-5 1` of parcel 2 alone at 1 rank writes p2.bin at 1e-5 s; the oracle
       continues it alone (`run 1 1e-5 1 ... p2.bin`: one record, bc 0); `run 1 1e-5 2 ... --reread 1 p2.bin` of
       parcel 1 alone, at 1 rank and at 2: parcel 1 leaves through the wall in step 1, p2.bin is read into its slot
@@ -92,14 +91,7 @@ POP_E1 = [("A", 1, 0.0104, 0.013, 0.024, 10.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
 POP_E2 = [(m, gr, LX - 5e-4, y, z, 100.0, 0.0, 0.0, T, d, N) for (m, gr, _, y, z, _, _, _, T, d, N) in POP_E1]
 POP_L = [("A", 1, LX - 5e-4, 0.025, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
          ("A", 1, 0.5 * LX - 5e-4, 0.001, 0.024, 100.0, 19000.0, 0.0, 600.0, 3e-5, 1e5)]
-EXIT_W = [12] * 6 + [13, 13, None, 16, 5, 13]  # the time-accurate exit row: 6F12.6, 2E13.6E2, J(w), ES16.8E2, I5, E13.6E2
-ID_W = (8, 20)                                  # the ID column's widths IGLOO writes (8: a file begun by IGLOO 2.3)
-
-
-def exit_widths(body):
-    """The columns' widths of an exit row, the ID column's from the row's length; None for any other length."""
-    w = len(body) - sum(x for x in EXIT_W if x)
-    return [x or w for x in EXIT_W] if w in ID_W else None
+EXIT_W = [12] * 6 + [13, 13, 20, 16, 5, 13]  # the time-accurate exit row: 6F12.6, 2E13.6E2, J20, ES16.8E2, I5, E13.6E2
 POP_E3 = [("A", 1, 0.5 * LX - 5e-4, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
           ("B", 1, 0.5 * LX - 2e-4, 0.043, 0.016, 100.0, 0.0, 0.0, 600.0, 3e-5, 5e4)]
 
@@ -413,13 +405,12 @@ def lost_leg(mpiexec, flag, drv, root, fails):
             cols = [c.strip('"') for c in line.split("=", 1)[1].strip().split(",")]
         elif cols and w and w[0][0] in "-0123456789.":
             body = line.rstrip("\n")
-            ws = exit_widths(body)
-            if len(cols) != len(EXIT_W) or ws is None:
-                fails.append("L: an exit row of %d characters for the layout's (%d columns, %d named): %s" %
-                             (len(body), len(EXIT_W), len(cols), body))
+            if len(cols) != len(EXIT_W) or len(body) != sum(EXIT_W):
+                fails.append("L: an exit row of %d characters for the layout's %d (%d columns, %d named): %s" %
+                             (len(body), sum(EXIT_W), len(EXIT_W), len(cols), body))
                 return
-            ends = [sum(ws[:i + 1]) for i in range(len(ws))]
-            w = [body[e - n:e].strip() for e, n in zip(ends, ws)]
+            ends = [sum(EXIT_W[:i + 1]) for i in range(len(EXIT_W))]
+            w = [body[e - n:e].strip() for e, n in zip(ends, EXIT_W)]
             rows[int(w[cols.index("ID")])] = w
     hl = [l for l in texts[1].splitlines() if "parcels handed over" in l]
     ev = int(hl[-1].split("events ")[1].split(",")[0]) if hl else 0
@@ -441,13 +432,12 @@ def exit_lines(path, fails, label):
             cols = [c.strip('"') for c in line.split("=", 1)[1].strip().split(",")]
         elif cols and w and w[0][0] in "-0123456789.":
             body = line.rstrip("\n")
-            ws = exit_widths(body)
-            if len(cols) != len(EXIT_W) or ws is None:
-                fails.append("%s: an exit row of %d characters for the layout's (%d columns, %d named): %s" %
-                             (label, len(body), len(EXIT_W), len(cols), body))
+            if len(cols) != len(EXIT_W) or len(body) != sum(EXIT_W):
+                fails.append("%s: an exit row of %d characters for the layout's %d (%d columns, %d named): %s" %
+                             (label, len(body), sum(EXIT_W), len(EXIT_W), len(cols), body))
                 return None, cols
-            ends = [sum(ws[:i + 1]) for i in range(len(ws))]
-            out.append((body, [body[e - n:e].strip() for e, n in zip(ends, ws)]))
+            ends = [sum(EXIT_W[:i + 1]) for i in range(len(EXIT_W))]
+            out.append((body, [body[e - n:e].strip() for e, n in zip(ends, EXIT_W)]))
     return out, cols
 
 

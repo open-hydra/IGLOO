@@ -97,8 +97,9 @@ def half_unit(tok):
 
 
 def read_snapshot_text(path):
-    """A text snapshot file: (names, {group: [row tokens, ...]}), rows split by the layout's widths (the ID column 20
-    characters, or 8 in a file of IGLOO 2.3, from the row's length)."""
+    """A text snapshot file: (names, {group: [row tokens, ...]}), rows split by the layout's fixed widths (the ID
+    column 20 characters)."""
+    widths = [12] * 7 + [13, 13, 20, 16]
     lines = open(path).read().split("\n")
     names = re.findall(r'"([^"]*)"', lines[0])
     groups, g = {}, None
@@ -110,10 +111,6 @@ def read_snapshot_text(path):
             g = int(m.group(2))
             groups[g] = []
             continue
-        idw = len(ln) - (12 * 7 + 13 + 13 + 16)
-        if idw not in (8, 20):
-            raise ValueError("%s: a row of %d characters, no layout of the file has it" % (path, len(ln)))
-        widths = [12] * 7 + [13, 13, idw, 16]
         toks, pos = [], 0
         for w in widths:
             toks.append(ln[pos:pos + w])

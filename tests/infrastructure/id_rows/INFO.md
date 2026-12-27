@@ -20,9 +20,14 @@ The oracle is the compiler runtime's `Iw` of the same integer:
   100 100 100 101 and its parent 100 100 101 in full, no asterisk;
 - the width rule: `ID_NARROW_MAX` = 9 999 999, `rec_wide_ids` narrow at that largest ID, wide at 10 000 000 and for a
   material that sheds children; the narrow exit row (`6F12.6,2E13.6E2,J8,I5,E13.6E2`) of ID 9 999 999 splits on
-  blanks into its 11 fields, of ID 10 000 000 into 10: the ID is printed against the field before it.
+  blanks into its 11 fields, of ID 10 000 000 into 10: the ID is printed against the field before it;
+- a steady sweep's largest ID (`sweepIdTop`) on a material of two groups: 10 000 000 pinned in the second, no births:
+  10 000 000, wide; 9 999 999 pinned in the first: narrow; 9 and 10 births above a birthBase of 9 999 990:
+  9 999 999 narrow, 10 000 000 wide.
 
 ## Falsification
 
 The wide layouts at `J8` and `2J10`: both rows fail, the ID in asterisks. The limit one higher (`idTop >
-ID_NARROW_MAX + 1`): the rule at 10 000 000 fails.
+ID_NARROW_MAX + 1`): the rule at 10 000 000 fails. The loop over the groups dropped from `sweepIdTop`: both pinned
+cases fail (0); the first group alone: the second group's 10 000 000 fails (3); the births left out: both birth cases
+fail (9 999 990).
