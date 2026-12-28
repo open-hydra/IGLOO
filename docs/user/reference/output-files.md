@@ -206,15 +206,17 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   (a released parcel takes a freed slot, so a later ID can come first), in block mode by group, then parcel ID; a run
   continued from a binary population file appends to it (a binary file keeps its one header) and stops on a file of
   other columns, or when the file of the other particle format holds this run's records: a continued run keeps the
-  format of the run before it;
+  format of the run before it; a new run whose first step could not write it begins it at the next step that does,
+  never appending to the previous run's file;
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
   order (block mode: by group, then parcel ID; the same parcels and values as the one-rank file);
 - `injection-<mat>.dat` (`.bin`), with `[IGLOO-BC] parcels-per-cell` > 0 and `out-injection` on: one row per
   release, `X Y Z U V W T d_p m_p M N ID time` (`M` the parcel's mass, `N` its number of particles, `time` the
   simulation time of the step it is released at), under one zone `Zone T="Mat <mat> releases"`, written at each
-  step's start in site order; created with its header at a run's first step, replaced by a new run and appended to
-  by a continued one, with the exit records' checks.
+  step's start in site order; created with its header at a run's first step (or at the next step that writes it,
+  when the first could not), replaced by a new run and appended to by a continued one, with the exit records'
+  checks.
 
 `igloo_particles.py --to-tec` of a binary exit file writes its one zone and its rows in file order.
 

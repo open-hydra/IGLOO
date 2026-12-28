@@ -1170,7 +1170,8 @@ igloo_step_case(step-exit-binary coupling/step-exit-binary "e2e;coupling;time-ac
 igloo_step_case(step-snapshot    coupling/step-snapshot    "e2e;coupling;time-accurate")
 # A time-accurate run's snapshots, grid files and population when a file cannot be opened or the disk is full: a
 # warning, the previous file, exit 0; false in place; write_population's status for a coupler, also of a version-4
-# population file (a deck with injection sites that check.py builds)
+# population file (a deck with injection sites that check.py builds); an exit or release record whose first step
+# could not open it begun again at the next step
 igloo_step_case(step-atomic      coupling/step-atomic      "e2e;coupling;time-accurate;io")
 # The wall file of a time-accurate run: window-averaged rates of [IGLOO-Erosion], conserved, thread-independent, over
 # windows of unequal steps
