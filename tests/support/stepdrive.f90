@@ -61,9 +61,10 @@
 !    refuse-inside <what>                      under a map: a 2-stage step begun and its first stage taken, then
 !                                              next_step (next) or relaxation_time (tau) inside it (stops)
 !
-!  Options, anywhere after the mode: --owner r1,r2,... (set_block_owner before setup_static); --gas <file> (the
-!  driver's copy of the gas, from which, at gas order 2 under a map, it hands the partner layers after set-up);
-!  --no-partner (no partner layers); --bookabs (BOOKABS after START and each STEP: the live parcels, sum M, sum |Mv|
+!  Options, anywhere after the mode: --owner r1,r2,... (set_block_owner before setup_static); --poison (after set-up
+!  the gas of every block another rank owns, interior and ring, set to 1e30); --gas-stage <eps> (run: before stage k of
+!  step s, n stages a step, the x-velocity of every cell of this rank's blocks set to its set-up value times
+!  1 + eps ((s - 1) n + k - 1)); --bookabs (BOOKABS after START and each STEP: the live parcels, sum M, sum |Mv|
 !  per component, sum |Me|, sum |y Mv_z| + |z Mv_y|, over every rank); --deposits (the deposits' tally, STAGE <s> <k>
 !  and DEP lines into OUTPUT/deposits.txt after each stage); --probe-deposits (after the first stage: deposits
 !  allocated T|F); --source-ranks (after each stage SRCRANK <s> <k> <n> <d>: every rank's sources against rank 0's,
@@ -82,11 +83,9 @@ program stepdrive
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use IGLOO_module,       only: obj_IGLOO
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env, mpi_rank_, mpi_size_, mpi_abort_all, block_mode, &
-                                mpi_ordered_sum_r8_array, mpi_compare_root_r8_array
-  use IGLOO_module,       only: rankFaceCell, partnerCell
-  use IGLOO_IO,           only: read_TECsolfile
+                                mpi_ordered_sum_r8_array, mpi_compare_root_r8_array, owns_block
   use IGLOO_data_block,   only: writeDeposits
-  use Lib_ORION_data,     only: orion_data
+  use IGLOO_Lib_Mollify,  only: blockField
   use Lib_Equations,      only: toMeridian
   use IGLOO_Mod_Step,     only: time_accurate, next_step, give_step, Shared_Step_Begin, Shared_Step_Stage, &
                                 Shared_Step_Events, Shared_Step_End, write_population, read_population, &
@@ -100,9 +99,10 @@ program stepdrive
   character(len=256), allocatable :: av(:)
   integer :: nav, popRank, rereadStep
   integer, allocatable :: owner(:)
-  logical :: noPartner, bookAbs, deposits, probeDep, srcRanks, blockRun
-  character(len=256) :: gasPath, popRankPath, rereadPath
-  type(orion_data) :: gasCopy
+  logical :: poisonOn, bookAbs, deposits, probeDep, srcRanks, blockRun
+  character(len=256) :: popRankPath, rereadPath
+  real(R8) :: gasStage
+  type(blockField), allocatable :: uStage(:)
 
   call mpi_init_env()
   call parseArgs()
@@ -176,8 +176,8 @@ contains
   subroutine parseArgs()
     character(len=256) :: a
     integer :: k, na, i, n, p0
-    noPartner = .false.; bookAbs = .false.; deposits = .false.; probeDep = .false.; srcRanks = .false.
-    popRank = -1; gasPath = ''; popRankPath = ''; rereadStep = -1; rereadPath = ''
+    poisonOn = .false.; bookAbs = .false.; deposits = .false.; probeDep = .false.; srcRanks = .false.
+    popRank = -1; popRankPath = ''; rereadStep = -1; rereadPath = ''; gasStage = 0._R8
     na = command_argument_count()
     allocate(av(max(na, 1))); av = ''
     nav = 0; k = 1
@@ -198,8 +198,9 @@ contains
             n = n + 1; read(a(p0:i-1), *) owner(n); p0 = i + 1
           endif
         enddo
-      case ('--gas');            k = k + 1; call get_command_argument(k, gasPath)
-      case ('--no-partner');     noPartner = .true.
+      case ('--poison');         poisonOn = .true.
+      case ('--gas-stage')
+        k = k + 1; call get_command_argument(k, a); read(a, *) gasStage
       case ('--bookabs');        bookAbs = .true.
       case ('--deposits');       deposits = .true.
       case ('--probe-deposits'); probeDep = .true.
@@ -218,71 +219,46 @@ contains
   end subroutine parseArgs
 
 
-  !> set_block_owner (a map given), the deposits' tally, setup; at gas order 2 under a map the partner layers.
+  !> set_block_owner (a map given), the deposits' tally, setup; --poison: the unowned blocks' gas; --gas-stage: the
+  !  owned blocks' set-up x-velocity kept.
   subroutine doSetup()
+    integer :: b
     if (allocated(owner)) call igloo%set_block_owner(owner)
     if (deposits) depTally = .true.
     call igloo%setup()
-    if (ord2 .and. blockRun .and. .not. noPartner) call handPartners()
+    if (poisonOn) then
+      do b = 1, size(igloo%gasblock)
+        if (owns_block(b)) cycle
+        associate(gb => igloo%gasblock(b))
+        gb%density = 1.e30_R8; gb%velocity = 1.e30_R8; gb%temperature = 1.e30_R8
+        gb%mil = 1.e30_R8; gb%kl = 1.e30_R8; gb%gam = 1.e30_R8; gb%R = 1.e30_R8
+        end associate
+      enddo
+    endif
+    if (gasStage /= 0._R8) then
+      allocate(uStage(size(igloo%gasblock)))
+      do b = 1, size(igloo%gasblock)
+        if (.not. owns_block(b)) cycle
+        associate(gb => igloo%gasblock(b))
+        allocate(uStage(b)%q(gb%Nx, gb%Ny, gb%Nz))
+        uStage(b)%q = gb%velocity(1, 1:gb%Nx, 1:gb%Ny, 1:gb%Nz)
+        end associate
+      enddo
+    endif
   end subroutine doSetup
 
 
-  !> Every rank face's two partner layers from the driver's copy of the gas file (import_gas's name binding).
-  subroutine handPartners()
-    integer, allocatable :: rf(:,:)
-    real(R8), allocatable :: den(:,:,:), vel(:,:,:), tt(:,:), ml(:,:), kk(:,:), gm(:,:), rr(:,:)
-    integer :: j, b, f, layer, m, n, c(3), pb, v, sp, ns
-    character(len=64) :: vn
-    logical :: rDone
-    if (len_trim(gasPath) == 0) call mpi_abort_all('stepdrive: the partner layers need --gas <file>')
-    if (.not. allocated(gasCopy%varnames)) call read_TECsolfile(trim(gasPath), gasCopy)
-    rf = igloo%rank_faces()
-    ns = 0
-    do v = 1, size(gasCopy%varnames)
-      vn = adjustl(gasCopy%varnames(v))
-      if (index(vn, 'Roi(') > 0 .or. index(vn, 'rho(') > 0) ns = ns + 1
-    enddo
-    do j = 1, size(rf, 2)
-      b = rf(1, j); f = rf(2, j)
-      associate(face => igloo%geoblock(b)%face(f))
-      do layer = 1, 2
-        allocate(den(ns, face%Nm, face%Nn), vel(3, face%Nm, face%Nn), tt(face%Nm, face%Nn), ml(face%Nm, face%Nn), &
-                 kk(face%Nm, face%Nn), gm(face%Nm, face%Nn), rr(face%Nm, face%Nn))
-        den = 0._R8; vel = 0._R8; tt = 0._R8; ml = 0._R8; kk = 0._R8; gm = 0._R8; rr = 0._R8
-        do n = 1, face%Nn
-          do m = 1, face%Nm
-            if (.not. rankFaceCell(face%cell(m, n))) cycle
-            pb = face%cell(m, n)%connection(1)
-            c = partnerCell(igloo%geoblock(pb), face%cell(m, n), layer)
-            sp = 0; rDone = .false.
-            do v = 4, size(gasCopy%varnames)
-              vn = adjustl(gasCopy%varnames(v))
-              associate(x => gasCopy%block(pb)%vars(v-3, c(1), c(2), c(3)))
-              if (index(vn, 'Roi(') > 0 .or. index(vn, 'rho(') > 0) then
-                sp = sp + 1; den(sp, m, n) = x
-              endif
-              select case (trim(vn))
-              case ('U', 'u'); vel(1, m, n) = x
-              case ('V', 'v'); vel(2, m, n) = x
-              case ('W', 'w'); vel(3, m, n) = x
-              case ('T'); tt(m, n) = x
-              case ('MIL', 'mil'); ml(m, n) = x
-              case ('KL', 'kl'); kk(m, n) = x
-              case ('GAM', 'gam'); gm(m, n) = x
-              case ('R', 'r')
-                if (.not. rDone) rr(m, n) = x
-                rDone = .true.
-              end select
-              end associate
-            enddo
-          enddo
-        enddo
-        call igloo%set_partner_face(b, f, layer, den, vel, tt, ml, kk, gm, rr)
-        deallocate(den, vel, tt, ml, kk, gm, rr)
-      enddo
+  !> --gas-stage: the x-velocity of every cell of this rank's blocks, its set-up value times f.
+  subroutine stageGas(f)
+    real(R8), intent(in) :: f
+    integer :: b
+    do b = 1, size(igloo%gasblock)
+      if (.not. owns_block(b)) cycle
+      associate(gb => igloo%gasblock(b))
+      gb%velocity(1, 1:gb%Nx, 1:gb%Ny, 1:gb%Nz) = uStage(b)%q*f
       end associate
     enddo
-  end subroutine handPartners
+  end subroutine stageGas
 
 
   !> After stage k of step s: the deposits' dump (--deposits), whether they are allocated (--probe-deposits, after
@@ -638,6 +614,7 @@ contains
       Gb0 = Gb
       GL0 = GL
       do k = 1, n
+        if (gasStage /= 0._R8) call stageGas(1._R8 + gasStage*real((s - 1)*n + k - 1, R8))
         call Shared_Step_Stage(igloo, k)
         if (reoffer .and. s == 1 .and. k == 1) then
           off2 = next_step(igloo, n)

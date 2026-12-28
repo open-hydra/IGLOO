@@ -11,10 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Block mode under MPI: a parent that partitions the mesh by blocks passes its map (`set_block_owner`); each rank
   integrates the parcels of its blocks and hands a parcel to the rank of the block it enters (`IGLOO_Mod_Packet`,
   `IGLOO_Mod_Handover`). The time-accurate step interface runs under ranks with a map; `next_step`,
-  `relaxation_time` and `parcel_totals` return the value over every rank. At gas order 2 the parent hands the gas
-  of the two partner layers behind each shared face (`set_partner_face`, `rank_faces`). An offer or a removal is
-  posted on the rank that owns its block: `add_absorption_rate` and `add_removal_rate`, as `add_birth_rate`, refuse a
-  block another rank owns.
+  `relaxation_time` and `parcel_totals` return the value over every rank. The parent writes the gas of its own
+  blocks only: at gas order 2 the value of a ghost node read from another rank's block is computed on that rank and
+  exchanged at each fill: no partition is refused for its ghost nodes (a face met by blocks of several ranks, a
+  corner of three or four blocks); chimera (102) and 103 connections between ranks stay refused. An offer or a
+  removal is posted on the rank that owns its block: `add_absorption_rate` and `add_removal_rate`, as
+  `add_birth_rate`, refuse a block another rank owns.
 - A steady sweep under block mode stops a parcel at the rank face it reaches and the next sweep continues it on the
   rank of the block it enters: once the gas, the births, the offers, the removals and the switch of the Eulerian
   moments hold, the sources and particle files are the one-rank ones from sweep K + 1 on, K the most rank faces one

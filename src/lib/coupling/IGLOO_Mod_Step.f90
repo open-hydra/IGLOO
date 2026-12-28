@@ -140,7 +140,6 @@ contains
     use IGLOO_variables,  only: timeAccurate, stepTol, nb, ord2, mesh2D
     use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root, block_mode, owns_block, mpi_ordered_sum_r8_array, &
                                 mpi_allreduce_max_r8_array, mpi_allreduce_min_r8_array
-    use IGLOO_data_block, only: fillGhostPartners
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     real(R8), allocatable :: rt(:,:)
@@ -175,13 +174,7 @@ contains
     !> no step in progress: the parcels are at the start of the step this offer is for
     fresh = igloo%taStage == 0
     !> the ghost ring from the interior, as each stage takes it: the face rule's gas velocity reads it
-    if (ord2 .and. fresh) then
-      call igloo%checkPartnerSet()
-      do b = 1, nb
-        call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
-      enddo
-      call fillGhostPartners(igloo%gasblock, igloo%geoblock)
-    endif
+    if (ord2 .and. fresh) call igloo%fillGhostRing()
     reMax = -1._R8; maMax = 0._R8; trMax = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
@@ -688,7 +681,7 @@ contains
   !  first, geometry cells on return), and U_k.
   subroutine Shared_Step_Stage(igloo, k)
     use IGLOO_variables,  only: ord2, nb, depTally
-    use IGLOO_data_block, only: fillGhostPartners, combineInterfaceDual, keepDeposits
+    use IGLOO_data_block, only: combineInterfaceDual, keepDeposits
     use IGLOO_allocation, only: allocateAccumulators
     use IGLOO_Mod_MPI,    only: block_mode, reduce_accumulators
     use IGLOO_Mod_Handover, only: HO_STAGE
@@ -705,13 +698,7 @@ contains
     !> block mode: every parcel to the rank of the block its stage state lies in (stage 1: its own cell's)
     if (block_mode() .and. k > 1) call hand_over(igloo, HO_STAGE)
     !> the gas of this stage: the ghost ring from the interior the coupler wrote
-    if (ord2) then
-      call igloo%checkPartnerSet()
-      do b = 1, nb
-        call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
-      enddo
-      call fillGhostPartners(igloo%gasblock, igloo%geoblock)
-    endif
+    if (ord2) call igloo%fillGhostRing()
     !> stage k's deposit from zero, at the deposit shape (dual cells at gas order 2)
     do b = 1, nb
       if (allocated(igloo%source(b)%sourceMass)) deallocate(igloo%source(b)%sourceMass)

@@ -1,7 +1,7 @@
 # periodic-2d-ord2 — translational periodic faces (201) at gas-order 2
 
 **Purpose.** At gas-order 2 the gas is sampled on the dual mesh, whose nodes are the cell centres plus a ghost
-ring. The ring is first filled by linear extrapolation; at a 201 face `fillGhostPartners` then overwrites each
+ring. The ring is first filled by linear extrapolation; at a 201 face the connected faces' fill then overwrites each
 ghost with the gas of the partner side, at the ghost's position translated by the periodic offset (partner face
 centre − own face centre). The sampled field is then the periodic extension of the cell-centre field, and a
 parcel crossing the periodic pair sees a continuous gas. `periodic-y` and `periodic-2d` run gas-order 1 in a

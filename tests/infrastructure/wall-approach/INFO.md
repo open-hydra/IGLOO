@@ -10,7 +10,7 @@ domain face: half of the first dual cell lies outside, on a ring of ghost nodes.
 [fillGhostGradient](../../../src/lib/obj_block.f90) refills that ring at the start of every
 `solve`, before any parcel reads it (`import_gas` rewrites only the interior): a linear
 extrapolation, `2q1 − q2`, on every face, then a bc-aware pass on the gas-solid planes
-(300/301); `fillGhostPartners` then fills the ghosts of connected faces.
+(300/301); the connected faces' fill (`evalGhostLinks`, `storeGhostLinks`) then fills the ghosts of connected faces.
 
 The linear fill alone is wrong at a gas-solid plane in the one way a parcel can feel: the
 sampled normal velocity in the boundary row becomes
