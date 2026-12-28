@@ -135,7 +135,7 @@ specific correlations at fixed inputs (including deliberately source-faithful
 transcriptions with documented limitations) so that a change to any of them turns red.
 
 Current gate: **539 tests** in a serial build (434 e2e + 104 unit, `self_test`,
-`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` among the latter, plus the optional `vortex-cloud-3way`); `USE_MPI=ON` registers 85 more
+`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` among the latter, plus the optional `vortex-cloud-3way`); `USE_MPI=ON` registers 86 more
 `mpi-*` cases.
 One row per entry in `tests/VERIFICATION_MATRIX.md`.
 

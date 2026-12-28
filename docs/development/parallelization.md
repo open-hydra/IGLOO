@@ -283,6 +283,11 @@ For a parent solver driving IGLOO:
   on every rank; `next_step` and `relaxation_time` stop inside a step. Local: `set_partner_face`, `rank_faces`,
   `exchange_rate`, `gas_rate`, `add_birth_rate`, `birth_pass`, `add_absorption_rate`, `add_removal_rate`,
   `set_output`, `set_time`, `run_time`, `take_removed`, `injected_totals` (the same on every rank).
+  `add_absorption_rate` and `add_removal_rate`, as `add_birth_rate`, refuse a block another rank owns (`block b
+  belongs to rank r`): only the owner's parcels read it. `solve` and `Shared_Step_Begin` agree over the ranks that
+  some rank posted one, so every rank sums the absorbed, removed and held mass. `clear_import_rates` goes on every
+  rank: that agreement would raise again a flag cleared on one rank alone. `track_processed` goes on every rank: it
+  adds rows to the source arrays, which the ranks sum together.
 
 Recommended placement: one rank per NUMA domain, its threads on that domain's cores with
 `OMP_PLACES=cores` and `OMP_PROC_BIND=close` ([Measured performance](#measured-performance)). With Intel

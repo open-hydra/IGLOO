@@ -220,4 +220,4 @@ and 104 `unit`-labelled entries (`test_packet` and its two refusal modes, `packe
 interface's driver: seven refusals and `step-drag-mach`, the drag factor's table), plus the
 optional
 `vortex-cloud-3way`, which runs hydra's three-way comparison and is skipped where hydra or an ICE
-binary is absent. An MPI build registers 85 more `mpi-*` cases, 624 in all.
+binary is absent. An MPI build registers 86 more `mpi-*` cases, 625 in all.
