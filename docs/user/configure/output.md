@@ -18,10 +18,49 @@ in [Output Files](../reference/output-files.md).
 | `timers` | `off` | `on` prints the wall time of each phase, the parcel counts and the load balance after each write ([Parallelization](../../development/parallelization.md#per-phase-timers)) |
 | `particle-format` | `ascii` | `ascii`: the particle files are Tecplot text, `<kind>-<mat>.dat`; `binary`: `<kind>-<mat>.bin`, a header and rows of one fixed size ([Binary particle files](../reference/output-files.md#binary-particle-files)). Another word stops the run |
 | `field-format` | `ascii` | `ascii`: the grid files are `.tec`; `szplt`: `.szplt`, Tecplot's binary format, through ORION's TecIO writer. A build without TecIO stops the run on `szplt`, as on another word; inside hydra, TecIO comes with `figaro build ... --use-tecio` |
+| `atomic-output` | `true` | how each file takes the place of the previous one ([How the files are written](#how-the-files-are-written)): `true`, `nosync` or `false`. Another word stops the run |
 
 The exit records (`outloc-<mat>.dat`, `.bin`) are written by every sweep that writes its files.
 
 Inside hydra-MI2 hydra's `[HYDRA-IO]` keys decide which sweeps write; IGLOO has no key for it ([Coupling with other solvers](../../development/coupling.md#which-sweeps-write)).
+
+## How the files are written
+
+A grid file, a particle file of a sweep and a snapshot are each written under a temporary name, `<name>.part.<ext>`
+(`source.part.tec`, `trajectories-A.part.dat`), and renamed over `<name>.<ext>` once whole: a copy or a reader taken
+during the write, a run killed during it or a full disk meet the previous complete file, never one in part.
+`atomic-output` chooses how:
+
+| Value | The file | Room on the disk |
+| :--- | :--- | :--- |
+| `true` | written under the temporary name, forced to the disk, renamed: after a crash of the machine too the file is the previous or the new one | the previous file and the new one, for the time of the write |
+| `nosync` | the same without forcing the file to the disk: as safe against a killed run, while a crash of the machine before the system has written the data to the disk may leave a short file | as `true` |
+| `false` | written in place, as by IGLOO before this key: a write that stops leaves the file cut | one copy |
+
+Inside a coupler the default is the coupler's (hydra's `[HYDRA-IO] atomic-output`); the key in `[IGLOO-IO]` takes
+precedence. The run's log says which value is in force (`>> Output files: atomic-output = ...`).
+
+A file that cannot be written (a full disk, a quota, a permission) is a warning, `[WARNING] <file> was not written
+(status N)`, and the run goes on; the previous file stays as it was (with `false` the file is cut). A run-time
+library may lose the failure of the last write of its buffer (gfortran's, at a full disk or a file-size limit,
+returns no error on the write, the flush or the close): IGLOO compares the size of each file on the disk after its
+close with the size written, and a file shorter than that is such a failure (status 9001; 2 for a grid file). A file
+written by ORION's writer (the wall file, the `szplt` files, the grid files under `IGLOO_TEC_FAST=0` or that the
+stream writer declines) has the check from the first ORION release after 2.3.0. Under MPI each rank writes its own
+part of a particle file before the merge: when one rank's part fails, no rank's part stays and the merged file keeps
+the previous sweep's; when the merged file fails, the ranks' parts stay beside it. A time-accurate run under an owner
+map (block mode) merges its snapshots the same way, and the records of a step (`outloc-<mat>`, `injection-<mat>`) at
+the step that begins them; the later steps append to the records in place. When a rank's part of a step fails, the
+step's rows of every rank are dropped with the root's warning. A record a time-accurate run could not begin (its file
+not opened; under an owner map, a part, the merged file or its renaming failed) is begun again at the next step that
+writes it, never appended to the previous run's file; the rows of the failed steps are dropped.
+
+A killed run leaves the temporary file of the write it was doing; the next run removes the temporary files of
+IGLOO's outputs at its start (a line in the log counts them), and a run that ends normally at its end. Under MPI a
+killed run, or a merge that failed, can also leave whole per-rank parts, `<name>.rank<r>.<ext>`: they are not
+removed (they may hold the only copy of their rows); a later run that writes the same names replaces them, and the
+others stay until deleted by hand. The records a time-accurate run appends to at every step (`outloc-<mat>`, `injection-<mat>`) are
+appended in place: a run killed during a step leaves the rows written up to the kill, the last one possibly cut.
 
 ## Row variables
 

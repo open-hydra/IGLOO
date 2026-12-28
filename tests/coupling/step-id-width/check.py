@@ -22,6 +22,8 @@ site with the same release count r); legs W read it patched at tools/step_tools.
       C2 binary: the header 2.3.0's with the ID descriptor I20, no other byte changed; 2.3.0's rows first,
          unchanged, then at least one; read back whole (igloo_particles.read) and converted (--to-tec): every
          converted row as long as the wide layout, split into its columns, its ID the binary row's
+      C3 C2 with 2.3.0's binary exit file read-only, so that its header cannot be rewritten: the run stops at the
+         first step (`its header cannot be rewritten`, a non-zero exit), the file as it was
   R   refusals of a continuation, every file left as it was: R1 2.3.0's binary exit file with the bc descriptor I6
       (a column other than the ID's differs): `holds no exit records of this run's columns`; R2 its ID descriptor
       I9: the same; R3 a text run beside 2.3.0's binary release file: `holds release records of this run in the
@@ -263,6 +265,26 @@ for fmt, ext in FMT.items():
             fails.append("C2 %s: header %s, 2.3.0's rows %s, %d rows in all (2.3.0's %d), converted %s" %
                          (name, new[:H] == want, new[H:len(old)] == old[H:], len(brows), nold,
                           None if trows is None else len(trows)))
+
+# C3: 2.3.0's binary exit file read-only: its header cannot be rewritten, the run stops at the first step
+tag = "c3-readonly"
+dd = cont_dir(tag, "binary", ["outloc-A.bin", "injection-A.bin"])
+q = os.path.join(dd, "OUTPUT", "outloc-A.bin")
+os.chmod(q, 0o444)
+if os.access(q, os.W_OK):
+    fails.append("C3: OUTPUT/outloc-A.bin, made read-only, is writable by this user (root?): the leg cannot plant its "
+                 "obstacle")
+else:
+    before = md5(q)
+    rc, out, err, log = it.leg(drv, dd, ["run", 3, 1e-4, 200, "OUTPUT/cont.bin", "OUTPUT/half.bin"], tag, threads=1,
+                               expect_rc=None)
+    said = "OUTPUT/outloc-A.bin: its header cannot be rewritten" in out + err
+    steps = sum(1 for ln in log if ln.startswith("STEP "))
+    print("  C3: exit %d, the stop's text %s, steps logged %d, outloc-A.bin untouched %s" % (rc, said, steps,
+                                                                                          md5(q) == before))
+    if rc == 0 or not said or steps != 0 or md5(q) != before:
+        fails.append("C3: exit %d, the stop's text %s, steps logged %d, outloc-A.bin untouched %s"
+                     % (rc, said, steps, md5(q) == before))
 
 # R: what a continuation still refuses
 EXITS = "holds no exit records of this run's columns"

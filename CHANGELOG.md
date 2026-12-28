@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `[IGLOO-IO] atomic-output` (`true`, `nosync`, `false`; default `true`): every whole output file, the grid files
+  (`source`, `euler<fam>`, `wall`), the particle files of a sweep and the snapshots of a time-accurate run, is written
+  under a temporary name `<name>.part.<ext>`, forced to the disk and renamed over its name, so that a reader, a copy,
+  a killed run or a full disk meet the previous complete file or the new one, never one in part; `nosync` skips the
+  sync, `false` writes in place as before. Under MPI the ranks' shards are renamed without the sync, the merged file
+  in the key's mode. A coupler sets the default before `setup` (`IGLOO_variables` `IGLOO_atomic_default`); the key
+  takes precedence. The temporary files a killed run left are removed at the start of a run and at its normal end
+  (`clean_outputs`). Needs ORION's `Lib_AtomicFile`. Each file's size on the disk after its close is compared with the
+  size written: a run-time library may lose the failure of the last write of its buffer (gfortran at a full disk or a
+  file-size limit), and a file left shorter is a failure (status 9001; 2 for a grid file), never renamed over the
+  previous one; a grid file the stream writer could not write is not written again by ORION's writer. A file written
+  by ORION's writer (the wall file, `szplt`, the grid files under `IGLOO_TEC_FAST=0` or that the stream writer
+  declines) has the check from the first ORION release after 2.3.0.
+
+### Changed
+
+- A file that cannot be opened, written or closed (a full disk, a quota, a permission) is a warning,
+  `[WARNING] <file> was not written (status N)`, and the run goes on with the previous file left as it was: before,
+  the particle files, the snapshots, the rank merge and the population file stopped the run (or failed it in the
+  run-time library), and the grid files written by ORION's writer went on silently. `write_population` and
+  `writePopulation` take an optional `status` (a failure then leaves no file at the path and no warning: the caller
+  decides). Under MPI, one rank's failed shard leaves no shard and the merged file of the previous sweep; a failed
+  merge leaves the shards. In a time-accurate run under an owner map (block mode) the same holds for the merged
+  snapshots and for the exit and release records at the step that begins them (the later steps append in place); a
+  rank's part of a step that fails drops the step's rows of every rank with the root's warning; `write_population`
+  returns the root's status on every rank. A record a time-accurate run could not begin at its first step (one rank:
+  the open; block mode: a part, the merge or its renaming) is begun again at the next step that writes it, never
+  appended to the previous run's file.
+- IGLOO requires ORION 2.3 (2.3.0 or a later 2.x: `Lib_AtomicFile` and the `mode` argument of its Tecplot
+  writer). A `deps.lock` that holds an ORION 2.2 release no longer satisfies the requirement: the configure selects
+  the newest 2.x release again; a checkout given with `--include-orion` is checked against it.
+
 ## [2.4.0] - 2026-12-28
 
 ### Added

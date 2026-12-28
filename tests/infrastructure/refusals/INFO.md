@@ -143,6 +143,7 @@ output written).
 | `refuse-vapour-cc` | mhb98-water-psat's case (`bc.txt`/`phase.txt`/`solfile.tec` symlinked to mhb98-water's), its ATLAS water table with the `Lv` column divided by 1000 (kJ/kg written as J/kg; every other byte unchanged), no `Lv`/`Mv`/`cpv` keys | `Lv column: not the slope of the Psat column` |
 | `refuse-vapour-ini-both` | `mhb98-water-psat`'s case, its table symlinked: `latent-heat` in `input.ini` beside the `Lv` column, which `Psat` goes with | `IGLOO: latent-heat given both in input.ini and as a properties.dat column` |
 | `refuse-particle-format-token` | `wall-flux`'s case (`INPUT/` symlinked): `[IGLOO-IO] particle-format = text` | `IGLOO: [IGLOO-IO] particle-format must be ascii or binary` |
+| `refuse-atomic-output` | `drag-stokes`'s case (`INPUT/` symlinked): `[IGLOO-IO] atomic-output = sometimes` | `IGLOO: [IGLOO-IO] atomic-output must be true, nosync or false` |
 | `refuse-field-format-token` | `wall-flux`'s case (`INPUT/` symlinked): `[IGLOO-IO] field-format = binary` | `IGLOO: [IGLOO-IO] field-format must be ascii or szplt` |
 | `refuse-field-format-szplt` | `wall-flux`'s case (`INPUT/` symlinked): `field-format = szplt` in a build without TecIO (with TecIO the same deck is the case `field-format-szplt`) | `IGLOO: [IGLOO-IO] field-format = szplt needs a build with TecIO (USE_TECIO=ON)` |
 

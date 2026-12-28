@@ -220,15 +220,17 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   keeps its rows at 8 and goes on at 20 (a reader that splits on blanks reads both while the old rows' IDs are at most
   9 999 999: IGLOO 2.3 printed a larger one against the field before it, and those rows stay as they are), a binary
   file keeps its rows and its header takes the width `I20`, its one difference from this run's columns (IGLOO 2.3
-  then no longer continues it);
+  then no longer continues it); a new run whose first step could not write it begins it at the next step
+  that does, never appending to the previous run's file;
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
   order (block mode: by group, then parcel ID; the same parcels and values as the one-rank file);
 - `injection-<mat>.dat` (`.bin`), with `[IGLOO-BC] parcels-per-cell` > 0 and `out-injection` on: one row per
   release, `X Y Z U V W T d_p m_p M N ID time` (`M` the parcel's mass, `N` its number of particles, `time` the
   simulation time of the step it is released at), under one zone `Zone T="Mat <mat> releases"`, written at each
-  step's start in site order; created with its header at a run's first step, replaced by a new run and appended to
-  by a continued one, with the exit records' checks.
+  step's start in site order; created with its header at a run's first step (or at the next step that writes it,
+  when the first could not), replaced by a new run and appended to by a continued one, with the exit records'
+  checks.
 
 `igloo_particles.py --to-tec` of a binary exit file writes its one zone and its rows in file order.
 
@@ -329,4 +331,4 @@ At the end of a sweep IGLOO writes its fields on the mesh:
 
 `source.tec` and `euler<fam>.tec` are mollified by a local binomial smoother (controlled by `mollify` and `mollify-passes` in `[IGLOO-Numerics]`) to reduce deposition noise.
 
-They are ASCII Tecplot files in BLOCK packing: the coordinates at the nodes, then the variables at the cells, one value per line in `E25.17E3`, the bytes ORION's writer writes. A stream writer formats the values many at a time on every OpenMP thread and writes them in large blocks; `IGLOO_TEC_FAST=0` in the environment writes them with ORION's writer; so does a run whose stream writer fails, which prints `[IGLOO] <file> written by ORION's writer`.
+They are ASCII Tecplot files in BLOCK packing: the coordinates at the nodes, then the variables at the cells, one value per line in `E25.17E3`, the bytes ORION's writer writes. A stream writer formats the values many at a time on every OpenMP thread and writes them in large blocks; `IGLOO_TEC_FAST=0` in the environment writes them with ORION's writer; so does a run whose stream writer declines the blocks, which prints `[IGLOO] <file> written by ORION's writer`. A file the stream writer could not write (a full disk) is a warning and is not written again by ORION's writer.

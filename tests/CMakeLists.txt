@@ -10,18 +10,19 @@
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ solid-box-dcell/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
-#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ inlet_census/ mollify_blocks/ host_assoc/ containment/ dual_face_rule/ residence_miss/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ packet/ (unit) + db-injection/ db-code-404/ db-varrho/ db-varrho-ord2/ db-gas-interp/ dual-face-tie/ ord2-births/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ plane-200-offaxis/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ foreign-keys/ foreign-keys-db/ zero-group-line/ zero-group-code-404/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ rest-stop/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ thin-block-ord2/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload,code-404},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count}}
+#   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ inlet_census/ mollify_blocks/ host_assoc/ containment/ dual_face_rule/ residence_miss/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ packet/ (unit) + db-injection/ db-code-404/ db-varrho/ db-varrho-ord2/ db-gas-interp/ dual-face-tie/ ord2-births/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ plane-200-offaxis/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ atomic-output/ foreign-keys/ foreign-keys-db/ zero-group-line/ zero-group-code-404/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ rest-stop/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ thin-block-ord2/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload,code-404},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count},atomic-output}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases; out-sweep, out-sweep-wall, out-sweep-stop (outsweep driver)
 #   coupling/           test_exchange driver: exchange-{track,absorb,remove,births,nan-offer,birth-ids},
 #                       exchange-{absorb,remove}-ord2, exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
-#                       restart,out-tag,out-midstep,exit-binary,id-width,snapshot,wall,wall-restart}, step-inj-{sites,refuse,
+#                       restart,out-tag,out-midstep,exit-binary,id-width,snapshot,atomic,wall,wall-restart}, step-inj-{sites,refuse,
 #                       train,offer,ownborn,rotation,threads,codes,ids,restart,v3,wedge},
 #                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI (`ctest -N -R '^mpi-'` counts them): rank-count cases, consistency
-#                       and determinism gates, the time-accurate refusal, two-sweep cases, block mode (block-*:
+#                       and determinism gates, the time-accurate refusal, an output that cannot be written
+#                       (atomic-output), two-sweep cases, block mode (block-*:
 #                       the hand-over, the owner map, the pinning, the ghost ring; steady-rank-*: steady sweeps
 #                       and the record word's limits); with coupling/'s ta-rank-* and ta-refuse-inside (time-accurate
 #                       block mode)
@@ -1185,6 +1186,11 @@ igloo_step_case(step-exit-binary coupling/step-exit-binary "e2e;coupling;time-ac
 igloo_step_case(step-id-width    coupling/step-id-width    "e2e;coupling;time-accurate;output")
 # The parcels in flight at every output (snapshot files), text and binary, against the population and a closed form
 igloo_step_case(step-snapshot    coupling/step-snapshot    "e2e;coupling;time-accurate")
+# A time-accurate run's snapshots, grid files and population when a file cannot be opened or the disk is full: a
+# warning, the previous file, exit 0; false in place; write_population's status for a coupler, also of a version-4
+# population file (a deck with injection sites that check.py builds); an exit or release record whose first step
+# could not open it begun again at the next step
+igloo_step_case(step-atomic      coupling/step-atomic      "e2e;coupling;time-accurate;io")
 # The wall file of a time-accurate run: window-averaged rates of [IGLOO-Erosion], conserved, thread-independent, over
 # windows of unequal steps
 igloo_step_case(step-wall        coupling/step-wall        "e2e;coupling;time-accurate")
@@ -2133,6 +2139,21 @@ else()
                        "IGLOO: [IGLOO-IO] field-format = szplt needs a build with TecIO (USE_TECIO=ON)"
                        "e2e;refusal;infrastructure;io")
 endif()
+# An atomic-output value other than true, nosync and false stops the run.
+igloo_refusal_case(refuse-atomic-output infrastructure/refusals/atomic-output
+                   "IGLOO: [IGLOO-IO] atomic-output must be true, nosync or false" "e2e;refusal;infrastructure;io")
+# atomic-output: drag-stokes's sweep (two grid files, four particle files) in nine legs of its own (check.py runs
+# IGLOO): the key absent and nosync byte for byte; a temporary name that cannot be opened, a disk full past 100 KiB and
+# past limits placed in each file (half of it, 600 bytes and one byte before its end): a warning per file, the previous
+# file kept, exit 0; false writes in place (cut past 100 KiB, a warning per file); a killed run's temporary files
+# removed at set-up and at the end.
+add_test(NAME atomic-output
+    COMMAND python3 -B check.py $<TARGET_FILE:IGLOO>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/infrastructure/atomic-output")
+set_tests_properties(atomic-output PROPERTIES
+    LABELS "e2e;infrastructure;io"
+    ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M;IGLOO_EXE=$<TARGET_FILE:IGLOO>"
+    TIMEOUT 300)
 # injection-records: wall-flux's box and streams: injection-<mat>.dat, one zone per group, every record its stream's
 # [IGLOO-BC] state, m_p, npdot and ID; ref-off/ (out-injection = off): no injection file, the same exit records.
 igloo_e2e_case(injection-records infrastructure/injection-records "e2e;infrastructure;io")
@@ -2254,6 +2275,19 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     set_tests_properties(mpi-particle-binary PROPERTIES
         LABELS "e2e;mpi;infrastructure;consistency"
         ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    # a shard or a merged particle file that cannot be written at two ranks (a directory at its name, a full device):
+    # the root warns once and the run goes on; a failed shard keeps the previous file and leaves no shard, a failed merge
+    # keeps both shards; the same for the merged snapshot and the exit record of a time-accurate run in block mode
+    # (stepdrive; the record replaced whole at its first step or begun again at the next, appended to in place after),
+    # and the population file's status on every rank
+    add_test(NAME mpi-atomic-output
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
+                                   "$<TARGET_FILE:IGLOO>" "${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/atomic-output")
+    set_tests_properties(mpi-atomic-output PROPERTIES
+        LABELS "e2e;mpi;infrastructure"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
         TIMEOUT 900)
     # the same gate on the chimera overlap mirror (chimera-2blk-mollify, and its half-shifted sibling): the fields and
     # the mirrored-total lines the root prints must not depend on the decomposition (the mirror acts on rank-summed fields)
