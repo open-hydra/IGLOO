@@ -89,11 +89,11 @@ def case_deck(dd, case, extra=""):
         shutil.copy(os.path.join(src, "pop.txt"), dd)
 
 
-def launch(mpiexec, flag, n, cmd, cwd, log, timeout=None):
-    """cmd at n ranks x 1 thread in cwd (n = 0: no mpiexec); stdout and stderr in cwd/<log>.out, .err; (rc, text).
+def launch(mpiexec, flag, n, cmd, cwd, log, timeout=None, threads=1):
+    """cmd at n ranks x threads in cwd (n = 0: no mpiexec); stdout and stderr in cwd/<log>.out, .err; (rc, text).
     timeout [s]: a run still going then is killed with its process group, rc None."""
     full = list(cmd) if n == 0 else [mpiexec, flag, str(n)] + list(cmd)
-    env = dict(os.environ, OMP_NUM_THREADS="1", KMP_STACKSIZE="100M")
+    env = dict(os.environ, OMP_NUM_THREADS=str(threads), KMP_STACKSIZE="100M")
     with open(os.path.join(cwd, log + ".out"), "w") as o, open(os.path.join(cwd, log + ".err"), "w") as e:
         p = subprocess.Popen(full, cwd=cwd, stdout=o, stderr=e, env=env, start_new_session=True)
         try:

@@ -16,6 +16,7 @@ module IGLOO_data_phases
   !> One shed child parcel (or born parcel: a burnout residue, a coupler's birth), held in a growable list (shedList).
   type, public:: obj_shed
     integer  :: ipos(4) = 0,      igas(3) = 0
+    integer  :: pass = 0          !> a coupler's birth: its birth_pass (0: before the first)
     real(R8) :: pos(3)  = 0._R8,  vel(3)  = 0._R8
     real(R8) :: temp    = 0._R8,  diam    = 0._R8, npdot = 0._R8, time = 0._R8
     integer  :: phase   = 0       !> the parent's solidification phase at the shed
@@ -434,7 +435,7 @@ contains
     implicit none
     class(obj_group),  intent(inout) :: self
     integer, optional, intent(in)    :: rangeStart, rangeEnd
-    integer :: i, start, end, mdl, nBase, nBrk, nEvap, nAux, nAuxSt, nEvV
+    integer :: i, start, end, mdl, nBase, nBrk, nEvap, nAux, nAuxSt, nEvV, nOde
     logical :: propFlags(7), mdotSwitch
     real(R8) :: bp_empty(0)
 
@@ -472,11 +473,13 @@ contains
                     radiation=self%emissivity > 0._R8 .or. self%epsVariable, solidDensity=self%rhoSol > 0._R8)
     endif
 
+    nOde = computeNode(mdl)
     do i = start, end
       associate(part => self%particle(i))
-      !> State arrays are re-sized whenever neq changes between calls.
-      call sizeTo(part%stateVar, self%neq)
-      call sizeTo(part%oldState, self%neq)
+      !> State arrays are re-sized whenever neq changes between calls: the physical slots kept, the slots after them
+      !  (moments and accumulators, zeroed at every cell entry) zeroed
+      call resizeKeep(part%stateVar, self%neq, nOde)
+      call resizeKeep(part%oldState, self%neq, nOde)
       if (eulerSwitch) then
         select case(mdl)
         case(2,5,8);  call sizeTo(part%intE, 5)
@@ -486,7 +489,7 @@ contains
       endif
       part%model = mdl
       part%neq   = self%neq
-      part%nOde  = computeNode(mdl)
+      part%nOde  = nOde
       part%bodyAccum   = srcBodyForce .and. (mdl==2 .or. mdl==4 .or. mdl==5 .or. mdl==8)
       part%evapSelect  = self%evapSelect
       part%brkupSelect = self%brkupSelect
@@ -495,7 +498,7 @@ contains
 
   contains
 
-    !> Allocates `arr` with exactly `n` elements, reallocating on a size change (contents not kept).
+    !> Allocates `arr` with exactly `n` elements, reallocating on a size change (contents not kept, a new array zero).
     pure subroutine sizeTo(arr, n)
       implicit none
       real(R8), allocatable, intent(inout) :: arr(:)
@@ -505,9 +508,30 @@ contains
         if (size(arr) == n) return
         deallocate(arr)
       endif
-      allocate(arr(n))
+      allocate(arr(n), source=0._R8)
 
     end subroutine sizeTo
+
+    !> Allocates `arr` with exactly `n` elements; on a size change its first min(size, nKeep, n) values kept, the rest
+    !  zero.
+    pure subroutine resizeKeep(arr, n, nKeep)
+      implicit none
+      real(R8), allocatable, intent(inout) :: arr(:)
+      integer,               intent(in)    :: n, nKeep
+      real(R8), allocatable :: tmp(:)
+      integer :: k
+
+      if (allocated(arr)) then
+        if (size(arr) == n) return
+        k = min(size(arr), nKeep, n)
+        allocate(tmp(n), source=0._R8)
+        tmp(1:k) = arr(1:k)
+        call move_alloc(tmp, arr)
+      else
+        allocate(arr(n), source=0._R8)
+      endif
+
+    end subroutine resizeKeep
 
   end subroutine setup_particleODE
 

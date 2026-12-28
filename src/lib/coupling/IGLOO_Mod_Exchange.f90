@@ -34,6 +34,7 @@ module IGLOO_Mod_Exchange
   public :: exchange_t
   public :: material_id, gen_diameter, exchange_rate, gas_rate, track_processed
   public :: absorption_packet, add_absorption_rate, add_removal_rate, add_birth_rate, clear_import_rates
+  public :: birth_pass
   public :: set_gas_fraction
 
   !> One material's exchange in one cell [per second].
@@ -166,9 +167,11 @@ contains
 
   !> Offer `packet` [mass kg/s, momentum (3) N, energy W] (absorption_packet) to the parcels of material m in
   !  geometry cell (i, j, k) of block b. They absorb it in proportion to the mass they held there in the last sweep:
-  !  the first sweep after an offer absorbs nothing. Offers add up until clear_import_rates.
+  !  the first sweep after an offer absorbs nothing. Offers add up until clear_import_rates. In block mode, on the
+  !  rank that owns block b.
   subroutine add_absorption_rate(igloo, m, b, i, j, k, packet, why)
     use IGLOO_variables, only: nm, absColumns, absorbs
+    use IGLOO_Mod_MPI,   only: block_mode, owns_block, block_owner_of
     type(obj_IGLOO),               intent(inout) :: igloo
     integer,                       intent(in)    :: m, b, i, j, k
     real(R8),                      intent(in)    :: packet(5)
@@ -190,6 +193,13 @@ contains
       why = trim(igloo%material(m)%matName)//' carries a second material: its parcels cannot absorb'
     end select
     if (len(why) > 0) return
+    !> block mode: a block of this rank's, the only rank whose parcels read it
+    if (block_mode()) then
+      if (.not. owns_block(b)) then
+        why = 'block '//i0(b)//' belongs to rank '//i0(block_owner_of(b))
+        return
+      endif
+    endif
     do c = 1, size(igloo%source)
       associate (src => igloo%source(c))
       if (.not. allocated(src%offered)) then
@@ -207,9 +217,11 @@ contains
   !> Take `mass` [kg/s] off the parcels of material m in geometry cell (i, j, k) of block b: whole droplets leave at
   !  their own state, in proportion to the mass the material held there in the last sweep (the first sweep after a
   !  request takes nothing), so the droplets left are unchanged. A parcel whose share is all of it leaves the run.
-  !  exchange_rate's removed is what left. Requests add up until clear_import_rates.
+  !  exchange_rate's removed is what left. Requests add up until clear_import_rates. In block mode, on the rank that
+  !  owns block b.
   subroutine add_removal_rate(igloo, m, b, i, j, k, mass, why)
     use IGLOO_variables, only: nm, absColumns, removes
+    use IGLOO_Mod_MPI,   only: block_mode, owns_block, block_owner_of
     type(obj_IGLOO),               intent(inout) :: igloo
     integer,                       intent(in)    :: m, b, i, j, k
     real(R8),                      intent(in)    :: mass
@@ -221,6 +233,13 @@ contains
     if (.not. mass > 0._R8) then
       why = 'the mass removed must be positive'
       return
+    endif
+    !> block mode: a block of this rank's, the only rank whose parcels read it
+    if (block_mode()) then
+      if (.not. owns_block(b)) then
+        why = 'block '//i0(b)//' belongs to rank '//i0(block_owner_of(b))
+        return
+      endif
     endif
     do c = 1, size(igloo%source)
       associate (src => igloo%source(c))
@@ -236,11 +255,22 @@ contains
   end subroutine add_removal_rate
 
 
+  !> Open the next birth pass: the births added after this call, up to the next, form one pass, their blocks
+  !  ascending; in block mode the births' IDs follow (pass, block). Rank-local; the same calls, in the same order, on
+  !  every rank.
+  subroutine birth_pass(igloo)
+    type(obj_IGLOO), intent(inout) :: igloo
+    igloo%birthPass = igloo%birthPass + 1
+    igloo%birthLast = 0
+  end subroutine birth_pass
+
+
   !> New parcels of born-only material m (a line with no injection groups): `mass` [kg/s] born at the centre of
   !  geometry cell (i, j, k) of block b, with velocity u [m/s], temperature T [K] and diameter d [m], one stream.
   !  Births add up until clear_import_rates. A time-accurate run stops: its births would never be drained.
   subroutine add_birth_rate(igloo, m, b, i, j, k, mass, u, T, d, why)
     use IGLOO_data_phases, only: obj_shed
+    use IGLOO_Mod_MPI,     only: block_mode, owns_block, block_owner_of
     use IGLOO_variables,   only: timeAccurate
     type(obj_IGLOO),               intent(inout) :: igloo
     integer,                       intent(in)    :: m, b, i, j, k
@@ -261,6 +291,17 @@ contains
       why = 'a birth needs a positive mass, diameter and temperature'
     endif
     if (len(why) > 0) return
+    !> block mode: a block of this rank's, and ascending blocks within a pass (the order the births' IDs follow)
+    if (block_mode()) then
+      if (.not. owns_block(b)) then
+        why = 'block '//i0(b)//' belongs to rank '//i0(block_owner_of(b))
+      elseif (b < igloo%birthLast) then
+        why = 'births of block '//i0(b)//' after block '//i0(igloo%birthLast)//' in one pass (call birth_pass first)'
+      endif
+      if (len(why) > 0) return
+    endif
+    igloo%birthLast = b
+    rec%pass  = igloo%birthPass
     rec%ipos  = [b, i, j, k]
     rec%igas  = [i, j, k]          !> its gas cell at gas order 1; at order 2 drainBirths finds the dual cell
     rec%pos   = igloo%geoblock(b)%center(:, i, j, k)
@@ -340,6 +381,8 @@ contains
     do c = 1, size(igloo%material)
       igloo%material(c)%births%n = 0
     enddo
+    igloo%birthPass = 0
+    igloo%birthLast = 0
   end subroutine clear_import_rates
 
 
@@ -382,5 +425,15 @@ contains
                            carry=mat%carryShare > 0._R8 .or. mat%carryLaw > 0)
     end associate
   end function parcel_model
+
+
+  !> An integer as text, no padding.
+  function i0(n) result(s)
+    integer, intent(in) :: n
+    character(len=:), allocatable :: s
+    character(len=12) :: b
+    write(b, '(I0)') n
+    s = trim(b)
+  end function i0
 
 end module IGLOO_Mod_Exchange

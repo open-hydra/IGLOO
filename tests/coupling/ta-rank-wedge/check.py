@@ -7,7 +7,8 @@ x = 1), Stokes drag, gas order 1, the parcels of its legs n1 (one stage) and fn2
 0,1. Their ends, by step-wedge-wall's closed form of those legs (block 2 both): n1 walks past x = 1, 7 sector planes
 and a mirror; fn2's stage-2 lookup lands in block 2 (a stage hand-over) and its walk passes x = 1 and 4 planes.
   W1  each rank count's PARCEL line (the rank logs merged) against those ends: 1e-12 m, 1e-12 m/s, block 2
-  W2  rank_compare.py --pop, 2 ranks against one: exact; W3 the hand-over count: n1 events >= 1, fn2 stages >= 1
+  W2  rank_compare.py --pop, 2 ranks against one: exact; W3 the hand-over count: n1 events >= 1, fn2 stages >= 1,
+      no hand-over line with the steady sweeps' most of one parcel
 Leg B, a release on a wedge inlet in a block rank 0 does not own, swirl on: deck W2 (make_wedge_case.py --nx 4 --nr 8
 --lx 0.04 --omega 5 --blocks 2), block 1's face-1 cells 402 (gp 0.5 kg/s/m^2, |v| 1 m/s along x, radius 5.945e-5 m,
 Dirac), Stokes drag (density 1800, tau 0.0785 s), NoHeat, gas order 1, parcels-per-cell 3, `run 3 1e-4 500`, maps
@@ -78,6 +79,11 @@ def handed(text):
     return int(x[x.index("stages") + 1]), int(x[x.index("events") + 1])
 
 
+def steady_suffix(text):
+    """The hand-over lines that carry the steady sweeps' most of one parcel (none in a time-accurate run)."""
+    return [l.strip() for l in text.splitlines() if "block mode: parcels handed over" in l and "most of one" in l]
+
+
 def rank_compare(a, b, want, label, fails):
     p = subprocess.run([sys.executable, "-B", os.path.join(TOOLS, "rank_compare.py"), a, b, "--pop"],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -124,6 +130,9 @@ def leg_a(mpiexec, flag, drv, root, fails):
                 h = handed(text)
                 if h is None or (h[0] if kind == "stages" else h[1]) < 1:
                     fails.append("W3 %s: hand-overs %s, expected %s >= 1" % (name, h, kind))
+                if steady_suffix(text):
+                    fails.append("W3 %s: a time-accurate hand-over line with the steady count: %s" %
+                                 (name, steady_suffix(text)[-1]))
             dirs[n] = dd
         if len(dirs) == 2:
             rank_compare(os.path.join(dirs[1], "OUTPUT"), os.path.join(dirs[2], "OUTPUT"), "popout-end.bin",
@@ -221,6 +230,8 @@ def leg_b(mpiexec, flag, drv, root, fails):
     h = handed(t2)
     if h is None or h[0] + h[1] < 96:
         fails.append("J4: hand-overs %s, expected stages + events >= 96" % (h,))
+    if steady_suffix(t2):
+        fails.append("J4: a time-accurate hand-over line with the steady count: %s" % steady_suffix(t2)[-1])
 
 
 def main():

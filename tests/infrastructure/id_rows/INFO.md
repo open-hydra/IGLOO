@@ -22,8 +22,8 @@ The oracle is the compiler runtime's `Iw` of the same integer:
   material that sheds children; the narrow exit row (`6F12.6,2E13.6E2,J8,I5,E13.6E2`) of ID 9 999 999 splits on
   blanks into its 11 fields, of ID 10 000 000 into 10: the ID is printed against the field before it;
 - a steady sweep's largest ID (`sweepIdTop`) on a material of two groups: 10 000 000 pinned in the second, no births:
-  10 000 000, wide; 9 999 999 pinned in the first: narrow; 9 and 10 births above a birthBase of 9 999 990:
-  9 999 999 narrow, 10 000 000 wide.
+  10 000 000, wide; 9 999 999 pinned in the first: narrow; 9 and 10 births over every rank (the count passed, none
+  in the rank's own list) above a birthBase of 9 999 990: 9 999 999 narrow, 10 000 000 wide.
 
 ## Falsification
 

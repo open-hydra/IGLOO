@@ -7,13 +7,14 @@ module IGLOO_records
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64, I4 => int32
   use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row, fmt_int, KF, KE, KES, KI, KJ
   use IGLOO_Mod_Timing, only: tm_window
-  use IGLOO_Mod_MPI, only: mpi_size_, mpi_gather_i8, mpi_abort_all, region_fail
+  use IGLOO_Mod_MPI, only: mpi_size_, mpi_gather_i8, mpi_abort_all, region_fail, block_mode
   use IGLOO_variables, only: partBin
   implicit none
   private
   public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_text, ps_zone, ps_close, &
             ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
   public :: rec_id_layout, rec_wide_ids, ps_head_put
+  public :: rec_slot_segment
 
   !> The largest parcel ID the narrow ID columns (J8; the plane file's 2J10) print apart from the field before them
   integer(I8), parameter, public :: ID_NARROW_MAX = 9999999_I8
@@ -102,6 +103,11 @@ module IGLOO_records
   type(partStream) :: ps(6)
   !> The files are indexed (decomposed runs)
   logical :: indexOn = .false.
+  !> Block mode: a parcel item's group word is group + SEG_RADIX*segment (segment 0: the group, as today)
+  integer, parameter, public :: SEG_RADIX = 1024
+  logical :: segOn = .false.
+  integer, allocatable :: segWin(:)
+  logical, allocatable :: segShow(:)
   !> The bytes the windows may hold in memory over every stream (IGLOO_IOBUF_BYTES, a test hook; default 64 MiB)
   integer(I8) :: budget = 67108864_I8
   !> Bytes held now; the current window's high-water of held bytes, spilled bytes and largest block
@@ -307,6 +313,13 @@ contains
         call fmt_int(int(id, I8), 0, buf, n)
         call put(' parent ')
         call fmt_int(int(parent, I8), 0, buf, n)
+        !> block mode: the rank's piece of a trajectory in more than one
+        if (segOn) then
+          if (segShow(slot)) then
+            call put(' segment ')
+            call fmt_int(int(segWin(slot), I8), 0, buf, n)
+          endif
+        endif
         if (img > 0) then
           call put(' image ')
           call fmt_int(int(img, I8), 0, buf, n)
@@ -460,7 +473,7 @@ contains
     largest = max(largest, n)
     s%id(i) = id
     if (slot == s%next) then
-      if (n > 0) call ps_out(s, blk, s%group, id)
+      if (n > 0) call ps_out(s, blk, gword(s%group, slot), id)
       s%st(i) = ST_NONE
       s%next = s%next + 1
       call ps_drain(s)
@@ -508,14 +521,14 @@ contains
         exit
       case (ST_MEM)
         n = len(s%mem(i)%b, kind=I8)
-        call ps_out(s, s%mem(i)%b, s%group, s%id(i))
+        call ps_out(s, s%mem(i)%b, gword(s%group, s%next), s%id(i))
         deallocate(s%mem(i)%b)
         !$OMP ATOMIC UPDATE
         held = held - n
       case (ST_SPILL)
         allocate(character(len=s%nb(i)) :: tmp)
         read(s%spill, pos=s%off(i)) tmp
-        call ps_out(s, tmp, s%group, s%id(i))
+        call ps_out(s, tmp, gword(s%group, s%next), s%id(i))
         deallocate(tmp)
       end select
       s%st(i) = ST_NONE
@@ -602,6 +615,13 @@ contains
     logical, intent(in) :: skip(first:)
     integer :: k, n
     n = max(last - first + 1, 0)
+    segOn = block_mode()
+    if (segOn) then
+      if (group >= SEG_RADIX) call mpi_abort_all('IGLOO: block mode: a material with more than 1023 groups')
+      if (allocated(segWin)) deallocate(segWin, segShow)
+      allocate(segWin(first:max(first, last)), segShow(first:max(first, last)))
+      segWin = 0; segShow = .false.
+    endif
     do k = 1, size(ps)
       if (.not. ps(k)%on) cycle
       call ps_grow(ps(k), n)
@@ -611,6 +631,31 @@ contains
     enddo
     held = 0; heldMax = 0; spilled = 0; largest = 0
   end subroutine ps_begin
+
+
+  !> Block mode: the segment of the parcel in slot (its blocks' index items carry it; show: its trajectory zone is
+  !  titled with it); a no-op otherwise. Distinct slots: race-free inside the parcel loop.
+  subroutine rec_slot_segment(slot, seg, show)
+    integer, intent(in) :: slot, seg
+    logical, intent(in) :: show
+    if (.not. segOn) return
+    if (seg >= SEG_RADIX) then
+      call region_fail('IGLOO: block mode: a parcel crossed more than 1023 rank faces')
+      return
+    endif
+    if (slot < lbound(segWin, 1) .or. slot > ubound(segWin, 1)) return
+    segWin(slot) = seg
+    segShow(slot) = show
+  end subroutine rec_slot_segment
+
+
+  !> An index item's group word: the group; in block mode group + SEG_RADIX*(the slot's segment).
+  integer function gword(group, slot)
+    integer, intent(in) :: group, slot
+    gword = group
+    if (.not. segOn) return
+    if (slot >= lbound(segWin, 1) .and. slot <= ubound(segWin, 1)) gword = group + SEG_RADIX*segWin(slot)
+  end function gword
 
 
   !> Room for n slots.

@@ -7,7 +7,9 @@ code) read as an int, every other as a float. A row whose width
 differs from its header's name count raises ValueError: a checker that reads columns by name sees a layout
 change in its header, never by guessing a width. rows(path) concatenates the rows of every zone.
 group(title) is the group of a zone title. A trajectory file holds one zone per parcel image, titled
-`Mat <mat> Group <g> ID <id> parent <pid>[ image <k>]`: parcel(title) reads those fields, and
+`Mat <mat> Group <g> ID <id> parent <pid>[ segment <s>][ image <k>]` (the segment: a block-mode run's piece of the
+trajectory on one rank, when the parcel has more than one): parcel(title) reads those fields but the segment,
+segment(title) the segment (0 without one), and
 parcel_zones(path) returns a trajectory file's zones with them, after checking the file's form.
 solid_phase(f, T, Tmelt) is the phase of a solidifying material's row: the files carry f, not the phase.
 
@@ -47,6 +49,10 @@ ValueError: outloc-A.dat:6: 3 values for 9 names
 (2, 100)
 >>> parcel("Mat A Group  1 ID 7 parent 2 image 3"), parcel("Mat A Group  1 ID 7 parent 0"), parcel("Mat A Group  1")
 (('A', 1, 7, 2, 3), ('A', 1, 7, 0, 0), None)
+>>> parcel("Mat A Group  1 ID 7 parent 2 segment 1 image 3"), segment("Mat A Group  1 ID 7 parent 2 segment 1 image 3")
+(('A', 1, 7, 2, 3), 1)
+>>> segment("Mat A Group  1 ID 7 parent 2 image 3")
+0
 >>> t = os.path.join(d, "trajectories-A.dat")
 >>> head = ' variables="X","Y","Z","U","V","W","T","d<sub>p","m<sub>p","ID"\\n'
 >>> row = '    0.000000    0.005000    0.005000   10.000000    0.000000    0.000000  600.000000 0.1E-04 0.2E-11 %7d\\n'
@@ -64,13 +70,13 @@ ValueError: trajectories-A.dat: zone 1 (Mat A Group  1 ID 1 parent 0) holds 1 ro
 >>> parcel_zones(t)
 Traceback (most recent call last):
     ...
-ValueError: trajectories-A.dat: zone 2 (Mat A Group  1 ID 1 parent 0) after group 1 ID 2 image 0: not in parcel order
+ValueError: trajectories-A.dat: zone 2 (Mat A Group  1 ID 1 parent 0) after group 1 ID 2 segment 0 image 0: not in parcel order
 """
 import os
 import re
 
 INT = re.compile(r"[+-]?\d+$")
-PARCEL = re.compile(r"Mat (\S+) Group\s*(\d+) ID (\d+) parent (\d+)(?: image (\d+))?$")
+PARCEL = re.compile(r"Mat (\S+) Group\s*(\d+) ID (\d+) parent (\d+)(?: segment (\d+))?(?: image (\d+))?$")
 
 
 def _names(line):
@@ -128,14 +134,22 @@ def parcel(title):
     m = PARCEL.match(title)
     if m is None:
         return None
-    mat, g, i, p, k = m.groups()
+    mat, g, i, p, _, k = m.groups()
     return mat, int(g), int(i), int(p), int(k or 0)
 
 
-def parcel_zones(path):
-    """The zones of a trajectory file, each with its title's fields (mat, group, id, parent, image). ValueError unless
-    every zone is a parcel image's -- its title parses, I= equals its rows, every row carries the title's ID -- and the
-    zones are in parcel order: by group, then parcel ID, a parcel's images together in ascending order."""
+def segment(title):
+    """The rank segment of a trajectory zone's title (block mode), 0 without one; None for another title."""
+    m = PARCEL.match(title)
+    return None if m is None else int(m.group(5) or 0)
+
+
+def parcel_zones(path, shared=False):
+    """The zones of a trajectory file, each with its title's fields (mat, group, id, parent, image, segment).
+    ValueError unless every zone is a parcel image's -- its title parses, I= equals its rows, every row carries the
+    title's ID -- and the zones are in parcel order: by group, then parcel ID, a parcel's segments and their images
+    together in ascending order. shared: two parcels of one key may follow each other (a steady block-mode run while
+    its gas changes), each zone's key not below the one before."""
     out, prev = zones(path), None
     for n, z in enumerate(out, 1):
         where = "%s: zone %d (%s)" % (os.path.basename(path), n, z["title"])
@@ -143,14 +157,16 @@ def parcel_zones(path):
         if f is None:
             raise ValueError("%s: not a parcel image's title" % where)
         z.update(zip(("mat", "group", "id", "parent", "image"), f))
+        z["segment"] = segment(z["title"])
         if z["I"] != len(z["rows"]):
             raise ValueError("%s holds %d rows, its I= says %s" % (where, len(z["rows"]), z["I"]))
         bad = [r.get("ID") for r in z["rows"] if r.get("ID") != z["id"]]
         if bad:
             raise ValueError("%s: %d rows of another ID (%s)" % (where, len(bad), bad[0]))
-        key = (z["group"], z["id"], z["image"])
-        if prev is not None and key <= prev:
-            raise ValueError("%s after group %d ID %d image %d: not in parcel order" % ((where,) + prev))
+        key = (z["group"], z["id"], z["segment"], z["image"])
+        if prev is not None and (key < prev or (key == prev and not shared) or
+                                 (shared and key[:3] < prev[:3])):
+            raise ValueError("%s after group %d ID %d segment %d image %d: not in parcel order" % ((where,) + prev))
         prev = key
     return out
 

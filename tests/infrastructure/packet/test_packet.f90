@@ -339,8 +339,10 @@ program test_packet
   c1%nReflW = -1014
   c1%nWrap = -1015
   c1%segment = -1016
+  c1%handed = -1017
   c1%tprint = 17.25_R8
   c1%wAcc = 18.25_R8
+  c1%dNscat = 28.25_R8
   c1%tL = 19.25_R8
   c1%tRow = 20.25_R8
   c1%taup = 21.25_R8
@@ -350,6 +352,7 @@ program test_packet
   c1%svRow = [(real(25*100 + k, R8) + 0.5_R8, k = 1, 6)]
   c1%gasState = [(real(26*100 + k, R8) + 0.5_R8, k = 1, 10)]
   c1%gasState(10) = transfer(int(z'7FF8000000000123', I8), 0._R8); c1%xL(2) = -0._R8
+  c1%aux = [(real(27*100 + k, R8) + 0.5_R8, k = 1, 35)]; c1%aux(35) = transfer(int(z'7FF8000000000456', I8), 0._R8)
   call pack_cont(c1, wc); call unpack_cont(wc, c2)
   if (c1%valid .neqv. c2%valid) call bad('cont valid')
   if (c1%located .neqv. c2%located) call bad('cont located')
@@ -367,8 +370,10 @@ program test_packet
   if (c1%nReflW /= c2%nReflW) call bad('cont nReflW')
   if (c1%nWrap /= c2%nWrap) call bad('cont nWrap')
   if (c1%segment /= c2%segment) call bad('cont segment')
+  if (c1%handed /= c2%handed) call bad('cont handed')
   if (any(transfer([c1%tprint], 0_I8, 1) /= transfer([c2%tprint], 0_I8, 1))) call bad('cont tprint')
   if (any(transfer([c1%wAcc], 0_I8, 1) /= transfer([c2%wAcc], 0_I8, 1))) call bad('cont wAcc')
+  if (any(transfer([c1%dNscat], 0_I8, 1) /= transfer([c2%dNscat], 0_I8, 1))) call bad('cont dNscat')
   if (any(transfer([c1%tL], 0_I8, 1) /= transfer([c2%tL], 0_I8, 1))) call bad('cont tL')
   if (any(transfer([c1%tRow], 0_I8, 1) /= transfer([c2%tRow], 0_I8, 1))) call bad('cont tRow')
   if (any(transfer([c1%taup], 0_I8, 1) /= transfer([c2%taup], 0_I8, 1))) call bad('cont taup')
@@ -377,6 +382,7 @@ program test_packet
   if (any(transfer([c1%xL], 0_I8, 3) /= transfer([c2%xL], 0_I8, 3))) call bad('cont xL')
   if (any(transfer([c1%svRow], 0_I8, 6) /= transfer([c2%svRow], 0_I8, 6))) call bad('cont svRow')
   if (any(transfer([c1%gasState], 0_I8, 10) /= transfer([c2%gasState], 0_I8, 10))) call bad('cont gasState')
+  if (any(transfer([c1%aux], 0_I8, 35) /= transfer([c2%aux], 0_I8, 35))) call bad('cont aux')
   !> the allocation state: stateVar unallocated, oldstate zero-size, intE of 2, over a target holding the opposite
   allocate(a%oldstate(0), a%intE(2)); a%intE = [0.75_R8, -2.5_R8]
   allocate(b%stateVar(5), b%intE(7)); b%stateVar = 1._R8; b%intE = 1._R8

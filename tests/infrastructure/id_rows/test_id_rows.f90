@@ -132,7 +132,8 @@ contains
   end subroutine width_rule
 
   !> sweepIdTop on a material of two groups: the pinned parcels of the second (10 000 000) and of the first
-  !  (9 999 999) each set it, no births; then births above birthBase, at the limit and one above.
+  !  (9 999 999) each set it, no births; then births over every rank above birthBase, at the limit and one above (the
+  !  count passed, none in the rank's own list).
   subroutine id_top()
     use IGLOO_module,  only: sweepIdTop
     use IGLOO_data_phases, only: obj_material
@@ -143,20 +144,19 @@ contains
     allocate(mat%group(2))
     mat%birthBase = 0; mat%births%n = 0
     mat%group(1)%nInjected = 3; mat%group(2)%nInjected = 10000000
-    top = sweepIdTop(mat)
+    top = sweepIdTop(mat, 0)
     call ck(top == 10000000_I8 .and. rec_wide_ids(.false., top), 'sweepIdTop: 10 000 000 pinned in group 2, no '// &
             'births: '//trim(itoa(top))//', wide')
     mat%group(1)%nInjected = 9999999; mat%group(2)%nInjected = 5
-    top = sweepIdTop(mat)
+    top = sweepIdTop(mat, 0)
     call ck(top == 9999999_I8 .and. .not. rec_wide_ids(.false., top), 'sweepIdTop: 9 999 999 pinned in group 1: '// &
             trim(itoa(top))//', narrow')
     mat%group(1)%nInjected = 3; mat%group(2)%nInjected = 5
-    mat%birthBase = 9999990; mat%births%n = 9
-    top = sweepIdTop(mat)
+    mat%birthBase = 9999990; mat%births%n = 0
+    top = sweepIdTop(mat, 9)
     call ck(top == 9999999_I8 .and. .not. rec_wide_ids(.false., top), 'sweepIdTop: 9 births above 9 999 990: '// &
             trim(itoa(top))//', narrow')
-    mat%births%n = 10
-    top = sweepIdTop(mat)
+    top = sweepIdTop(mat, 10)
     call ck(top == 10000000_I8 .and. rec_wide_ids(.false., top), 'sweepIdTop: 10 births above 9 999 990: '// &
             trim(itoa(top))//', wide')
   end subroutine id_top

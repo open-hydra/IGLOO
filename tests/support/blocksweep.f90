@@ -23,11 +23,42 @@
 !                                layer handed in between (refused)
 !         --shift-inj ID X       after setup_static: the pinned parcel ID's injection point moved to x = X (its y, z
 !                                kept), outside its injection cell
+!         --deposits             with --sweeps: depTally on; root writes OUTPUT/deposits-<s>.txt after sweep s
+!                                (SWEEP s, then writeDeposits: every block's DEP lines; with the Eulerian moments on,
+!                                writeEulTally: EULN and every family's and block's EUA lines)
+!         --probe-deposits       with --sweeps: after sweep 1 root prints "deposits allocated: T|F"
+!         --source-ranks         with --sweeps: after each solve every rank's own igloo%source against rank 0's, bit
+!                                for bit; root prints "sweep <s> sources on every rank: <n> values, <d> differ"
+!                                (d = -1: an array's size differs between the ranks)
 !         --late-owner           setup_static, then set_block_owner (refused)
 !         --bad-partner KIND     setup_static, then one set_partner_face call with one argument out of its range:
 !                                block (beyond the mesh), owner (a block another rank owns), face (7), layer (3),
 !                                species (density one species more), vcomp (velocity of 4 components), or density,
 !                                velocity, temperature, mil, kl, gam, R (that array one cell longer than the face)
+!         --gas-ramp M EPS       with --sweeps and --gas: sweep s <= M hands the gas with U times 1 + EPS (M + 1 - s),
+!                                every later sweep the file's gas
+!         --euler-at S on|off    with --sweeps: the Eulerian moments switched on or off from sweep S on (the
+!                                public eulSwitch, set before that sweep's reset_state); root prints the switch
+!         --births P             with --sweeps: before the first sweep, P passes, each birth_pass then one birth of
+!                                material B in the middle cell of every block this rank owns, ascending (mass
+!                                1e-5 (1 + b/10 + p/100) kg/s in block b of pass p, 5 m/s along x, 600 K, 20 um); a
+!                                refused birth prints its reason
+!         --births-only B        with --births: block B's births only
+!         --births-no-repass     with --births: birth_pass before the first pass only
+!         --births-extra-pass    with --births: rank 0 calls birth_pass once more before the first pass
+!         --birth-base N         with --births: material B's births' IDs from N + 1 (its birthBase set to N)
+!         --offer B              with --sweeps: before the first sweep, on the rank that owns block B only, material
+!                                A offered 1e-8 kg/s to absorb in every cell of B with i + j + k even (at 10 m/s along
+!                                x, 600 K) and asked 1e-9 kg/s to remove in every other cell of B; after each solve root
+!                                prints per block the sums of the absorbed and removed mass and of the held mass
+!                                (OFFERSUM <s> <b> <absorbed> <removed> <held>, or OFFERSUM <s> <b> none)
+!         --offer-kind K         with --offer: both (default), offer (the offers only) or remove (the removals only)
+!         --foreign-offer        with --sweeps: before the first sweep each rank offers material A mass and asks mass
+!                                in cell (1,1,1) of the first block another rank owns, and prints both refusals and
+!                                whether anything was posted (the offer and removal arrays, the flag)
+!         --seg-start P          with --sweeps: after sweep 1 every arrival's hand-over count set to P (its
+!                                continuation's segment to P - 1: the next sweep resumes it as its P-th piece), each
+!                                rank printing how many it set; the count exists only in an arrival's continuation
 !  --owner-rank R LIST: rank R takes the map LIST in place of --owner's (the ranks given different maps).
 !  --no-owner-rank R: rank R calls no set_block_owner (one rank without a map).
 !  --gas: the gas file, read by every rank (external_gas); required for the partner layers.
@@ -37,28 +68,39 @@ program blocksweep
   use IGLOO_IO,           only: read_TECsolfile
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env, mpi_rank_, mpi_size_, mpi_abort_all, owns_block, &
                                 mpi_barrier_env, &
-                                mpi_bcast_r8_array
+                                mpi_bcast_r8_array, mpi_compare_root_r8_array
   use IGLOO_Mod_Handover, only: outbox, outbox_add, exchange_packets
   use IGLOO_Mod_Packet,   only: pack_parcel, unpack_parcel, packet_words, PK_FULL, PK_HEAD
   use IGLOO_particles,    only: obj_particle
-  use IGLOO_data_block,   only: fillGhostPartners
-  use IGLOO_variables,    only: ord2, timeAccurate
+  use IGLOO_data_block,   only: fillGhostPartners, writeDeposits, writeEulTally
+  use IGLOO_variables,    only: ord2, timeAccurate, depTally
+  use IGLOO_Mod_Exchange, only: add_birth_rate, birth_pass, material_id, add_absorption_rate, add_removal_rate, &
+                                absorption_packet
   use Lib_ORION_data,     only: orion_data
   implicit none
   type(obj_IGLOO)    :: igloo
-  type(orion_data)   :: gas
+  type(orion_data)   :: gas, gas0
   character(len=512) :: arg, gasfile, mode
   integer, allocatable :: owner(:)
   integer :: na, k, nsw, s
   integer(I8) :: shiftID
   real(R8) :: shiftX
-  logical :: haveGas, noPartner, poisonL2, resetAgain, ringAll
-  integer :: ownRank, noOwnRank
+  logical :: haveGas, noPartner, poisonL2, resetAgain, ringAll, probe, ranksrc = .false.
+  integer :: ownRank, noOwnRank, rampM, nBirthPass, birthOnly, birthBase0
+  real(R8) :: rampEps
+  logical :: noRepass, extraPass
+  integer :: segStart, eulAt, offerBlock
+  character(len=8) :: offerKind
+  logical :: foreign
+  logical :: eulOn
   character(len=512) :: ownList, badKind
 
   call mpi_init_env()
-  gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8
+  gasfile = ''; mode = ''; nsw = 0; noPartner = .false.; shiftID = 0; shiftX = 0._R8; probe = .false.
   ownRank = -1; ownList = ''; badKind = ''; noOwnRank = -1; poisonL2 = .false.; resetAgain = .false.; ringAll = .false.
+  rampM = 0; rampEps = 0._R8; nBirthPass = 0; birthOnly = 0; noRepass = .false.; extraPass = .false.; segStart = -1
+  birthBase0 = -1
+  eulAt = 0; eulOn = .false.; offerBlock = 0; offerKind = 'both'; foreign = .false.
   na = command_argument_count()
   k = 1
   do while (k <= na)
@@ -72,6 +114,40 @@ program blocksweep
       k = k + 1; call get_command_argument(k, arg); read(arg, *) nsw; mode = '--sweeps'
     case ('--no-partner')
       noPartner = .true.
+    case ('--deposits')
+      depTally = .true.
+    case ('--probe-deposits')
+      probe = .true.
+    case ('--source-ranks')
+      ranksrc = .true.
+    case ('--gas-ramp')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) rampM
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) rampEps
+    case ('--births')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) nBirthPass
+    case ('--offer-kind')
+      k = k + 1; call get_command_argument(k, offerKind)
+      if (all(offerKind /= ['both    ', 'offer   ', 'remove  '])) call mpi_abort_all('blocksweep: --offer-kind '// &
+        trim(offerKind)//': both, offer or remove')
+    case ('--foreign-offer')
+      foreign = .true.
+    case ('--offer')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) offerBlock
+    case ('--births-only')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) birthOnly
+    case ('--birth-base')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) birthBase0
+    case ('--seg-start')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) segStart
+    case ('--euler-at')
+      k = k + 1; call get_command_argument(k, arg); read(arg, *) eulAt
+      k = k + 1; call get_command_argument(k, arg)
+      if (trim(arg) /= 'on' .and. trim(arg) /= 'off') call mpi_abort_all('blocksweep: --euler-at S on|off')
+      eulOn = trim(arg) == 'on'
+    case ('--births-no-repass')
+      noRepass = .true.
+    case ('--births-extra-pass')
+      extraPass = .true.
     case ('--poison-layer2')
       poisonL2 = .true.
     case ('--reset-again')
@@ -153,7 +229,17 @@ program blocksweep
   case ('--sweeps')
     if (ord2 .and. size(igloo%rank_faces(), 2) > 0 .and. .not. haveGas .and. .not. noPartner) &
       call mpi_abort_all('blocksweep: the partner layers need --gas')
+    if (rampM > 0 .and. .not. haveGas) call mpi_abort_all('blocksweep: --gas-ramp needs --gas')
+    if (rampM > 0) gas0 = gas
+    if (nBirthPass > 0) call addBirths()
+    if (offerBlock > 0) call addOffers()
+    if (foreign) call foreignOffers()
     do s = 1, nsw
+      if (rampM > 0) call rampGas(s)
+      if (eulAt > 0 .and. s == eulAt) then
+        igloo%eulSwitch = eulOn
+        if (mpi_rank_ == 0) write(*,'(A,I0,A,L1)') ' [blocksweep] sweep ', s, ': Eulerian moments ', eulOn
+      endif
       if (haveGas) then
         call igloo%reset_state(gas)
       else
@@ -161,12 +247,190 @@ program blocksweep
       endif
       if (ord2 .and. .not. noPartner) call handPartners()
       call igloo%solve()
+      if (offerBlock > 0) call offerSums(s)
+      if (ranksrc) call sourceRanks(s)
       call igloo%writeout()
+      if (depTally) call dumpDeposits(s)
+      if (probe .and. s == 1 .and. mpi_rank_ == 0) write(*,'(A,L1)') ' [blocksweep] deposits allocated: ', &
+        any([(allocated(igloo%source(k)%depN), k = 1, size(igloo%source))])
+      if (segStart >= 1 .and. s == 1) call presetSegments()
     enddo
   end select
   call mpi_finalize_env()
 
 contains
+
+  !> --seg-start: every arrival of this rank resumes in the next sweep as its segStart-th piece.
+  subroutine presetSegments()
+    integer :: m, g, a, n
+    n = 0
+    if (allocated(igloo%arrivals)) then
+      do g = 1, size(igloo%arrivals, 2)
+        do m = 1, size(igloo%arrivals, 1)
+          do a = 1, igloo%arrivals(m, g)%n
+            igloo%arrivals(m, g)%cont(a)%segment = segStart - 1
+            n = n + 1
+          enddo
+        enddo
+      enddo
+    endif
+    write(*,'(A,I0,A,I0,A,I0)') ' [blocksweep] rank ', mpi_rank_, ': hand-over count set to ', segStart, &
+      ' on arrivals: ', n
+  end subroutine presetSegments
+
+  !> The gas of sweep s: the file's, its U times 1 + rampEps (rampM + 1 - s) while s <= rampM.
+  subroutine rampGas(sw)
+    integer, intent(in) :: sw
+    integer :: b, v, iu
+    real(R8) :: f
+    iu = 0
+    do v = 4, size(gas%varnames)
+      if (trim(adjustl(gas%varnames(v))) == 'U') iu = v - 3
+    enddo
+    if (iu == 0) call mpi_abort_all('blocksweep: --gas-ramp: the gas holds no U')
+    f = 1._R8
+    if (sw <= rampM) f = 1._R8 + rampEps*real(rampM + 1 - sw, R8)
+    do b = 1, size(gas%block)
+      gas%block(b)%vars(iu, :, :, :) = gas0%block(b)%vars(iu, :, :, :)*f
+    enddo
+    if (mpi_rank_ == 0 .and. sw <= rampM) write(*,'(A,I0,A,ES12.5)') ' [blocksweep] sweep ', sw, ': gas U times ', f
+  end subroutine rampGas
+
+  !> --offer: material A's offers and removals in block offerBlock, on its owner only (see the header).
+  subroutine addOffers()
+    character(len=:), allocatable :: why
+    integer :: i, j, kk, iA, n
+    if (.not. owns_block(offerBlock)) return
+    iA = material_id(igloo, 'A')
+    n = 0
+    associate(g => igloo%geoblock(offerBlock))
+    do kk = 1, g%Nz; do j = 1, g%Ny; do i = 1, g%Nx
+      why = ''
+      if (mod(i + j + kk, 2) == 0) then
+        if (offerKind /= 'remove') call add_absorption_rate(igloo, iA, offerBlock, i, j, kk, &
+                                 absorption_packet(igloo, iA, 1.e-8_R8, [10._R8, 0._R8, 0._R8], 600._R8), why)
+      else
+        if (offerKind /= 'offer') call add_removal_rate(igloo, iA, offerBlock, i, j, kk, 1.e-9_R8, why)
+      endif
+      if (len(why) > 0) call mpi_abort_all('blocksweep: --offer refused: '//why)
+      n = n + 1
+    enddo; enddo; enddo
+    end associate
+    write(*,'(A,I0,A,I0,A,I0)') ' [blocksweep] rank ', mpi_rank_, ': offers and removals in block ', offerBlock, &
+      ': ', n
+  end subroutine addOffers
+
+  !> --foreign-offer: an offer and a removal in another rank's block, the refusals printed (see the header).
+  subroutine foreignOffers()
+    use IGLOO_variables, only: absColumns
+    character(len=:), allocatable :: why
+    integer :: b, c, iA
+    b = 0
+    do c = size(igloo%geoblock), 1, -1
+      if (.not. owns_block(c)) b = c
+    enddo
+    if (b == 0) then
+      write(*,'(A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': no block of another rank'
+      return
+    endif
+    iA = material_id(igloo, 'A')
+    call add_absorption_rate(igloo, iA, b, 1, 1, 1, &
+                             absorption_packet(igloo, iA, 1.e-8_R8, [10._R8, 0._R8, 0._R8], 600._R8), why)
+    write(*,'(A,I0,A,I0,2A)') ' [blocksweep] rank ', mpi_rank_, ': offer in block ', b, ': ', why
+    call add_removal_rate(igloo, iA, b, 1, 1, 1, 1.e-9_R8, why)
+    write(*,'(A,I0,A,I0,2A)') ' [blocksweep] rank ', mpi_rank_, ': removal in block ', b, ': ', why
+    write(*,'(A,I0,A,3(1X,L1))') ' [blocksweep] rank ', mpi_rank_, ': posted after the refusals:', &
+      any([(allocated(igloo%source(c)%offered), c = 1, size(igloo%source))]), &
+      any([(allocated(igloo%source(c)%asked), c = 1, size(igloo%source))]), absColumns
+  end subroutine foreignOffers
+
+  !> --offer: root prints per block the sums of the absorbed and removed mass and of the held mass after sweep sw.
+  subroutine offerSums(sw)
+    integer, intent(in) :: sw
+    integer :: b
+    if (mpi_rank_ /= 0) return
+    do b = 1, size(igloo%source)
+      associate(src => igloo%source(b))
+      if (allocated(src%absorbed)) then
+        write(*,'(A,2(1X,I0),3(1X,ES24.16E3))') ' OFFERSUM', sw, b, sum(src%absorbed(1,:,:,:,:)), &
+          sum(src%removed(1,:,:,:,:)), sum(src%held)
+      else
+        write(*,'(A,2(1X,I0),A)') ' OFFERSUM', sw, b, ' none'
+      endif
+      end associate
+    enddo
+  end subroutine offerSums
+
+  !> The births of --births (see the header).
+  subroutine addBirths()
+    character(len=:), allocatable :: why
+    integer :: p, b, iB
+    iB = material_id(igloo, 'B')
+    if (birthBase0 >= 0) igloo%material(iB)%birthBase = birthBase0
+    if (extraPass .and. mpi_rank_ == 0) call birth_pass(igloo)
+    do p = 1, nBirthPass
+      if (p == 1 .or. .not. noRepass) call birth_pass(igloo)
+      do b = 1, size(igloo%geoblock)
+        if (.not. owns_block(b) .or. (birthOnly > 0 .and. b /= birthOnly)) cycle
+        associate(g => igloo%geoblock(b))
+        call add_birth_rate(igloo, iB, b, (g%Nx + 1)/2, (g%Ny + 1)/2, (g%Nz + 1)/2, &
+                            1.e-5_R8*(1._R8 + 0.1_R8*b + 0.01_R8*p), [5._R8, 0._R8, 0._R8], 600._R8, 20.e-6_R8, why)
+        end associate
+        if (len(why) > 0) write(*,'(A,I0,A,I0,A,I0,A)') ' [blocksweep] rank ', mpi_rank_, ': birth of block ', b, &
+          ' in pass ', p, ' refused: '//why
+      enddo
+    enddo
+    flush(6)
+  end subroutine addBirths
+
+  !> Every rank's own igloo%source (mass rows, momentum, energy) against rank 0's, bit for bit; root prints the values
+  !  compared and how many differ (-1: an array's size differs between the ranks).
+  subroutine sourceRanks(sw)
+    integer, intent(in) :: sw
+    real(R8) :: none(1)
+    integer :: b, nv, nd, d
+    nv = 0; nd = 0
+    none = 0._R8
+    do b = 1, size(igloo%source)
+      if (allocated(igloo%source(b)%sourceMass)) then
+        call mpi_compare_root_r8_array(igloo%source(b)%sourceMass, size(igloo%source(b)%sourceMass), d)
+        nv = nv + size(igloo%source(b)%sourceMass)
+      else
+        call mpi_compare_root_r8_array(none, 0, d)
+      endif
+      nd = merge(-1, nd + d, nd < 0 .or. d < 0)
+      if (allocated(igloo%source(b)%sourceMom)) then
+        call mpi_compare_root_r8_array(igloo%source(b)%sourceMom, size(igloo%source(b)%sourceMom), d)
+        nv = nv + size(igloo%source(b)%sourceMom)
+      else
+        call mpi_compare_root_r8_array(none, 0, d)
+      endif
+      nd = merge(-1, nd + d, nd < 0 .or. d < 0)
+      if (allocated(igloo%source(b)%sourceEn)) then
+        call mpi_compare_root_r8_array(igloo%source(b)%sourceEn, size(igloo%source(b)%sourceEn), d)
+        nv = nv + size(igloo%source(b)%sourceEn)
+      else
+        call mpi_compare_root_r8_array(none, 0, d)
+      endif
+      nd = merge(-1, nd + d, nd < 0 .or. d < 0)
+    enddo
+    if (mpi_rank_ == 0) write(*,'(A,I0,A,I0,A,I0,A)') ' [blocksweep] sweep ', sw, ' sources on every rank: ', nv, &
+      ' values, ', nd, ' differ'
+  end subroutine sourceRanks
+
+  !> depTally: root writes OUTPUT/deposits-<sw>.txt, SWEEP sw and every block's deposit cells (writeDeposits).
+  subroutine dumpDeposits(sw)
+    integer, intent(in) :: sw
+    character(len=64) :: fn
+    integer :: lu
+    if (mpi_rank_ /= 0) return
+    write(fn, '(A,I0,A)') 'OUTPUT/deposits-', sw, '.txt'
+    open(newunit=lu, file=trim(fn), status='replace', action='write')
+    write(lu, '(A,I0)') 'SWEEP ', sw
+    call writeDeposits(igloo%source, lu)
+    call writeEulTally(lu)
+    close(lu)
+  end subroutine dumpDeposits
 
   !> The pinned parcel shiftID's injection point to x = shiftX (every rank alike; reset_state keeps pInj).
   subroutine shiftInj()

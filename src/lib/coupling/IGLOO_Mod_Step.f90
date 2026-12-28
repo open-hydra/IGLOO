@@ -11,7 +11,7 @@
 !  U_k = U_0 + c_k (U_(k-1) - U_0 + dt R(U_(k-1))), c = (1), (1, 1/2), (1, 1/4, 2/3).
 module IGLOO_Mod_Step
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
-  use IGLOO_module, only: obj_IGLOO
+  use IGLOO_module, only: obj_IGLOO, agreeImportFlags
   implicit none
   private
   public :: time_accurate, set_time, run_time, next_step, give_step
@@ -381,6 +381,7 @@ contains
       call stop_text(trim(msg))
     endif
     if (igloo%taStage /= 0) error stop 'IGLOO: Shared_Step_Begin: the previous step has not ended (Shared_Step_End)'
+    call agreeImportFlags()
     if (absColumns) error stop 'IGLOO: a time-accurate run takes no absorption or removal'
     !> block mode: one step on every rank (a handed parcel takes the receiver's)
     if (block_mode()) then

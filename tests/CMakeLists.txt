@@ -430,6 +430,10 @@ endif()
 # directories: GREEN on a one-rank set against its block-mode form, then each planted RED.
 add_test(NAME rank-compare COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_rank_compare.py)
 set_tests_properties(rank-compare PROPERTIES LABELS "unit;infrastructure")
+# steady_rank.py, the hand-over rule of the steady block-mode gates, on hand-made one-rank paths: one hand-over on a
+# path along +x, rows by distance, a path back across the face and a start on the face refused.
+add_test(NAME steady-rank-tool COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/steady_rank.py --selftest)
+set_tests_properties(steady-rank-tool PROPERTIES LABELS "unit;infrastructure")
 # A stepdrive case: the driver run(s) and the oracle are the case's check.py (it gets the driver's path).
 function(igloo_step_case name casedir labels)
     add_test(NAME ${name}
@@ -2401,6 +2405,50 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
         LABELS "e2e;mpi;infrastructure;block"
         ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
         TIMEOUT 900)
+    # steady block mode (tools/steady_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, blocksweep
+    # --sweeps with a frozen gas; from sweep K + 1 on every particle file and source field the 1-rank sweep's
+    foreach(c steady-rank-101 steady-rank-101-ord2 steady-rank-injmove steady-rank-zigzag steady-rank-zigzag-ord2
+              steady-rank-db steady-rank-db-ord2 steady-rank-wrap
+              steady-rank-evap steady-rank-evap-ord2 steady-rank-births steady-rank-wedge steady-rank-wrapx
+              steady-rank-wrapx-ord2 steady-rank-rest
+              steady-rank-khrt:b2 steady-rank-khrt:b4 steady-rank-khrt:cap steady-rank-khrt:ramp
+              steady-rank-khrt:euler steady-rank-khrt:cut steady-rank-khrt:shed steady-rank-khrt-ord2:b2
+              steady-rank-khrt-ord2:b4
+              steady-rank-khrt-ord2:bin steady-rank-residue:r1 steady-rank-residue:after
+              steady-rank-residue:before steady-rank-residue:inside)
+        # <case>:<part> runs one part of the case's check (its own ctest entry, mpi-<case>-<part>)
+        set(n ${c})
+        set(p "")
+        if(c MATCHES ":")
+            string(REGEX REPLACE "^(.*):(.*)$" "\\1" c ${n})
+            string(REGEX REPLACE "^(.*):(.*)$" "\\2" p ${n})
+            set(n ${c}-${p})
+            set(p "--part ${p}")
+        endif()
+        string(REGEX REPLACE "-ord2$" "" d ${c})
+        set(o "")
+        if(c MATCHES "-ord2$")
+            set(o "--ord2")
+        endif()
+        add_test(NAME mpi-${n}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} $<TARGET_FILE:blocksweep> ${o} ${p}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/${d}")
+        set_tests_properties(mpi-${n} PROPERTIES
+            LABELS "e2e;mpi;infrastructure;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 1800)
+    endforeach()
+    # the record word's two bounds: 1023 groups and 1023 rank faces run, 1024 of either stops (mpi/steady-rank-limits;
+    # the rank faces from a hand-over count the driver presets)
+    foreach(w groups faces)
+        add_test(NAME mpi-steady-rank-limits-${w}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} $<TARGET_FILE:blocksweep> ${w}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/steady-rank-limits")
+        set_tests_properties(mpi-steady-rank-limits-${w} PROPERTIES
+            LABELS "e2e;mpi;infrastructure;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 600)
+    endforeach()
 endif()
 
 # test_heat_probes: XH1, a positive transcription pin: JAXA1 is source-faithful to Shimada2006 eq.45
