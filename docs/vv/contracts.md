@@ -11,7 +11,7 @@ threads and MPI ranks.
 | [Solver failures](#solver-failures) | a parcel the ODE solver gives up on | 6 cases |
 | [Input and files](#input-and-files) | the input reader, the property table, the gas and grid files | unit tests + e2e |
 | [Repeatability](#repeatability) | two sweeps, thread counts | 16 two-sweep + 5 thread gates |
-| [MPI](#mpi) | rank-count invariance, block mode | 85 entries, MPI build only |
+| [MPI](#mpi) | rank-count invariance, block mode | 86 entries, MPI build only |
 
 ---
 
