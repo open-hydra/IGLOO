@@ -33,17 +33,27 @@ merged at the step.
   every other file K1's.
 - K3 `merge`: a directory at the merged snapshot's temporary name `snapshot-A-1.part.bin` and a previous file: the
   warning once, the previous file, both shards kept, each holding a parcel row; the others K1's.
-- K4 `false`: `[IGLOO-IO] atomic-output = false` and K3's directory: no warning, every file K1's (written in place).
+- K4 `false`: `[IGLOO-IO] atomic-output = false`, K3's directory and one at the exit record's temporary name
+  `outloc-A.part.bin`: no warning, every file K1's (written in place).
 - K5 `record`: a directory at rank 1's shard of the exit record `outloc-A.rank1.bin` (a record of the steps, its
   shards opened under their own names): exit 0, the warning once for `outloc-A.bin` (status 30), no `outloc-A.bin`
   and no shard of it; the others K1's.
 - K6 `status`: `stepdrive --owner 0,1 popstat <path>`, the root writing the population, each rank's status in its
   own log (`OUTPUT/step-log.rank<r>.txt`): `OUTPUT/p.bin` gives 0 on both ranks and the file; `OUTPUT/none/p.bin` (no
   such directory) the same status on both (29 with ifx), no warning, no file.
+- K7 `replace`: a directory at the exit record's temporary name `outloc-A.part.bin` and a previous `outloc-A.bin`: the
+  step that begins the record replaces it whole or not at all: the warning once, the previous file, both shards of
+  the step kept; the others K1's.
+- K8 `append`: two parcels of A aimed at the wall, one leaving in the first step, one in the second: the run above
+  (`outloc-A.bin` with one row), then a directory at `outloc-A.part.bin` and a run continued from its population file
+  (`out 1 1e-5 1 1 number 0 1 1 OUTPUT/popout-f.bin OUTPUT/popout-e.bin`): the record is appended to in place, as by
+  design: no warning, the first run's bytes followed by one more row, no shard left.
 
 RED (each on its own build): the merge going on after a rank's shard failed: K2 and K5 stop (`cannot open shard`,
 exit 1); the merged snapshot written in place: K3 no warning, the previous file replaced, no shard; the ranks'
 agreement left to the files of `ps_create` (not the exit record's shards): K5 stops (`cannot open shard
 OUTPUT/outloc-A.rank1.bin`) and rank 0's shard stays; the exit record's shard opened without a status: K5 a run-time
 error on rank 1 (exit 255); `write_population` without the root's status on the other ranks: K6 POPSTAT 0 / -999 and
-29 / -999 (rank 1 keeps the driver's sentinel).
+29 / -999 (rank 1 keeps the driver's sentinel); the exit record replaced in place at its first step: K7 no warning,
+the previous file replaced, no shard; the append made through the temporary name: K8 the warning, the record not
+appended to; the merged files' mode ignored (always a temporary name): K4 two warnings.

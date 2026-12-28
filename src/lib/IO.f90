@@ -1620,11 +1620,12 @@ contains
   !  in (group, key) order, the one-rank file's. A line every shard holds (group 0 or key 0) is written once, from rank
   !  0, in rank 0's order, and must be the same bytes in every shard; a parcel's item comes from one shard. A shard
   !  need not ascend (block mode writes in slot order). append: the parcel items go after an existing `<base><ext>`,
-  !  no header line, in place. Otherwise `<base><ext>` is written under the temporary name of Lib_AtomicFile in mode
-  !  (absent: [IGLOO-IO] atomic-output; 'false': in place) and renamed when whole. Root only; the shards are deleted
-  !  then. A shard that was not written (idx%status, every rank's shard removed at ps_close) or a write that fails is
-  !  a warning: the previous file stays (append: without the shards' rows), and so do the shards of a failed write.
-  subroutine merge_sorted_stream(base, idx, ext, append, mode)
+  !  no header line, in place (a record of the steps, appended to by design). Otherwise `<base><ext>` is written under
+  !  the temporary name of Lib_AtomicFile ([IGLOO-IO] atomic-output; false: in place) and renamed when whole. Root
+  !  only; the shards are deleted then. A shard that was not written (idx%status, every rank's shard removed at
+  !  ps_close) or a write that fails is one warning: the previous file stays (append: without the shards' rows), and
+  !  so do the shards of a failed write.
+  subroutine merge_sorted_stream(base, idx, ext, append)
     use, intrinsic :: iso_fortran_env, only: I8 => int64
     use IGLOO_Mod_MPI, only: mpi_size_, mpi_abort_all
     use IGLOO_records, only: partIndex
@@ -1634,10 +1635,9 @@ contains
     character(len=*), intent(in) :: base, ext
     type(partIndex),  intent(in) :: idx
     logical,          intent(in) :: append
-    character(len=*), intent(in), optional :: mode
     integer, allocatable :: u(:), head(:), last(:), it(:), ord(:), wk(:)
     integer(I8), allocatable :: key(:,:)
-    character(len=:), allocatable :: blk, ref, part, md
+    character(len=:), allocatable :: blk, ref, part
     integer(I8) :: sz, pos, g, k
     integer :: r, j, n, n0, uo, ios, i, j0, wios
 
@@ -1645,8 +1645,6 @@ contains
       call warn_unwritten(base//ext, idx%status)
       return
     endif
-    md = atomic_output
-    if (present(mode)) md = mode
     allocate(u(0:mpi_size_-1), head(0:mpi_size_-1), last(0:mpi_size_-1))
     last(0) = idx%cnt(0)/4
     head(0) = 1
@@ -1716,7 +1714,7 @@ contains
       open(newunit=uo, file=part, access='stream', form='unformatted', status='old', position='append', &
            action='write', iostat=wios)
     else
-      part = atomic_part_name(base//ext, md)
+      part = atomic_part_name(base//ext, atomic_output)
       open(newunit=uo, file=part, access='stream', form='unformatted', status='replace', action='write', &
            iostat=wios)
     endif
@@ -1739,7 +1737,7 @@ contains
     enddo
     close(uo, iostat=ios)
     if (wios == 0) wios = ios
-    if (wios == 0 .and. .not. append) wios = atomic_commit(part, base//ext, md)
+    if (wios == 0 .and. .not. append) wios = atomic_commit(part, base//ext, atomic_output)
     if (wios /= 0) then
       !> a file written in place (append, or mode false) stays as the failure left it
       call atomic_abort(part, base//ext)

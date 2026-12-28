@@ -2068,8 +2068,9 @@ contains
 
   !> Block mode: a step's shards of one record (exit: keyed by ID; release: by site) into fname by the root, by (group,
   !  key) (the header lines once, when newFile; else appended), then every rank waits, so that its next inquire of
-  !  fname sees the file. Collective. A record of the steps, written in place as on one rank: a failure is the root's
-  !  warning, the step's rows dropped.
+  !  fname sees the file. Collective. The step that begins the record replaces it whole, or keeps the previous file
+  !  ([IGLOO-IO] atomic-output); the later steps append in place. A failure is the root's warning, the step's rows
+  !  dropped.
   subroutine mergeStepShards(fname, idx, newFile)
     use IGLOO_IO,      only: merge_sorted_stream
     use IGLOO_records, only: partIndex
@@ -2077,7 +2078,7 @@ contains
     character(len=*), intent(in) :: fname
     type(partIndex),  intent(in) :: idx
     logical,          intent(in) :: newFile
-    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile, 'false')
+    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile)
     call mpi_barrier_env()
   end subroutine mergeStepShards
 

@@ -26,9 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `writePopulation` take an optional `status` (a failure then leaves no file at the path and no warning: the caller
   decides). Under MPI, one rank's failed shard leaves no shard and the merged file of the previous sweep; a failed
   merge leaves the shards. In a time-accurate run under an owner map (block mode) the same holds for the merged
-  snapshots; a step's exit and release records are merged in place, as on one rank, and a rank's part that fails
-  drops the step's rows of every rank with the root's warning; `write_population` returns the root's status on every
-  rank.
+  snapshots and for the exit and release records at the step that begins them (the later steps append in place); a
+  rank's part of a step that fails drops the step's rows of every rank with the root's warning; `write_population`
+  returns the root's status on every rank.
 - A released parcel's ID is its site's: the k-th release (from 0) of site s of a group with S sites takes the ID
   base + s + S k, base the group's largest ID when its sites started (0, or the largest ID of the population file
   read). It no longer depends on what the other sites released in the same step, so a site's IDs, random streams and

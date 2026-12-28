@@ -26,12 +26,20 @@ outloc-<mat>.bin merged at the step:
   K3 merge   a directory at the merged snapshot's temporary name (snapshot-A-1.part.bin) and a previous
              snapshot-A-1.bin: the warning once, the previous file, both shards kept, each with a parcel row; the
              others K1's
-  K4 false   [IGLOO-IO] atomic-output = false and K3's directory: no warning, every file K1's (written in place)
+  K4 false   [IGLOO-IO] atomic-output = false, K3's directory and one at the exit record's temporary name
+             (outloc-A.part.bin): no warning, every file K1's (written in place)
   K5 record  a directory at rank 1's shard of the exit record (outloc-A.rank1.bin, opened under its own name): exit 0,
              the warning for outloc-A.bin once, no outloc-A.bin and no shard of it; the others K1's
   K6 status  `stepdrive --owner 0,1 popstat <path>`: the population file written by the root, each rank's status in
              its own log (OUTPUT/step-log.rank<r>.txt): OUTPUT/p.bin, POPSTAT 0 on both ranks and the file;
              OUTPUT/none/p.bin (no such directory), the same status > 0 on both ranks, no warning, no file
+  K7 replace a directory at the exit record's temporary name (outloc-A.part.bin) and a previous outloc-A.bin: the
+             step that begins the record replaces it whole or not at all: the warning once, the previous file, both
+             shards of the step kept; the others K1's
+  K8 append  two parcels of A aimed at the wall, one leaving in the first step, one in the second: the run above
+             (outloc-A.bin, one row), then a directory at outloc-A.part.bin and a run continued from its population
+             file (`out 1 1e-5 1 1 number 0 1 1 OUTPUT/popout-f.bin OUTPUT/popout-e.bin`): the record is appended to
+             in place: no warning, the first run's bytes then one more row, no shard left
 """
 import os
 import re
@@ -137,7 +145,7 @@ OUT = ["out", "1", "1e-5", "1", "1", "number", "0", "0", "0", "OUTPUT/popout-e.b
 LOG = re.compile(r"^step-log(\.rank\d+)?\.txt$")
 
 
-def bleg(name, args=OUT, plant=None, false=False):
+def bleg(name, args=OUT, plant=None, false=False, pop=None):
     d = os.path.join(HERE, "OUTPUT", name)
     ini = open(os.path.join(TESTS, "coupling", "step-wall", "input.ini")).read()
     if false:
@@ -149,7 +157,7 @@ def bleg(name, args=OUT, plant=None, false=False):
         shutil.copy(os.path.join(TESTS, "erosion", "wall-flux", "INPUT", f), os.path.join(d, "INPUT", f))
     with open(os.path.join(d, "pop.txt"), "w") as f:
         f.write("material group x y z u v w T d N\n")
-        for r in POP:
+        for r in pop or POP:
             f.write("%s %d " % r[:2] + " ".join(repr(v) for v in r[2:]) + "\n")
     o = os.path.join(d, "OUTPUT")
     if plant:
@@ -221,7 +229,12 @@ for f in shards:
     check(n is not None and n >= 1, "K3: %s holds %s parcel rows, expected one at least" % (f, n))
 same_as_ref("K3", files, {"snapshot-A-1.bin"})
 
-o, files, warned = bleg("k4-false", plant=lambda o: os.mkdir(os.path.join(o, "snapshot-A-1.part.bin")), false=True)
+def plant_false(o):
+    os.mkdir(os.path.join(o, "snapshot-A-1.part.bin"))
+    os.mkdir(os.path.join(o, "outloc-A.part.bin"))
+
+
+o, files, warned = bleg("k4-false", plant=plant_false, false=True)
 check(not warned, "K4: warnings %s" % warned)
 check(not [f for f in files if SHARD.search(f) or PART.search(f)], "K4: shards or temporary files: %s" % sorted(files))
 same_as_ref("K4", files, set())
@@ -253,8 +266,46 @@ check(st[0] is not None and st[0] > 0 and st[1] == st[0], "K6: POPSTAT of the tw
       "status > 0" % st)
 check(not warned, "K6: warnings %s (a status is given)" % warned)
 
+previous_rec = b"the previous exit record\n"
+
+
+def plant_rec(o):
+    os.mkdir(os.path.join(o, "outloc-A.part.bin"))
+    open(os.path.join(o, "outloc-A.bin"), "wb").write(previous_rec)
+
+
+o, files, warned = bleg("k7-replace", plant=plant_rec)
+check([w[0] for w in warned] == ["outloc-A.bin"] and all(int(w[1]) > 0 for w in warned),
+      "K7: warnings %s, expected one for outloc-A.bin" % warned)
+check(files.get("outloc-A.bin") == previous_rec, "K7: outloc-A.bin is not the previous file")
+shards = sorted(f for f in files if SHARD.search(f))
+check(shards == ["outloc-A.rank0.bin", "outloc-A.rank1.bin"], "K7: shards %s, expected the two of outloc-A.bin" % shards)
+same_as_ref("K7", files, {"outloc-A.bin"})
+
+POP_X = [("A", 1, 0.15 - 5e-4, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
+         ("A", 1, 0.15 - 1.5e-3, 0.027, 0.035, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
+         ("A", 2, 0.0604, 0.032, 0.007, 100.0, 0.0, 0.0, 600.0, 5e-5, 1e4),
+         ("B", 1, 0.1306, 0.035, 0.045, -20.0, 0.0, 0.0, 600.0, 2e-5, 1e5)]
+o, files, warned = bleg("k8-append", pop=POP_X)
+first = files.get("outloc-A.bin", b"")
+n1 = rows(os.path.join(o, "outloc-A.bin")) if first else None
+check(not warned and n1 == 1, "K8 first run: warnings %s, %s exit rows of A (expected none, 1)" % (warned, n1))
+os.mkdir(os.path.join(o, "outloc-A.part.bin"))
+d = os.path.dirname(o)
+rc, log = block_run.launch(mpiexec, npflag, 2, [drv, "--owner", "0,1", "out", "1", "1e-5", "1", "1", "number", "0", "1",
+                                                "1", "OUTPUT/popout-f.bin", "OUTPUT/popout-e.bin"], d, "run2")
+check(rc == 0 and block_run.witness(log, 2), "K8 continued run: exit %s, witness %s: %s" % (rc, block_run.witness(log, 2),
+      block_run.stop_line(log)))
+check(not WARN.findall(log), "K8 continued run: warnings %s" % WARN.findall(log))
+after = open(os.path.join(o, "outloc-A.bin"), "rb").read() if os.path.isfile(os.path.join(o, "outloc-A.bin")) else b""
+n2 = rows(os.path.join(o, "outloc-A.bin")) if after else None
+check(after.startswith(first) and len(after) > len(first) and n2 == 2, "K8: outloc-A.bin %d bytes after %d, %s rows "
+      "(expected the first run's bytes, then one more row: 2)" % (len(after), len(first), n2))
+left = sorted(f for f in os.listdir(o) if SHARD.search(f) and not LOG.match(f))
+check(not left, "K8: shards left: %s" % left)
+
 for f in fails:
     print("[FAIL] " + f)
 if fails:
     sys.exit(1)
-print("[PASS] mpi-atomic-output: P1-P3 (%s, %s), K1-K6" % (traj, outl))
+print("[PASS] mpi-atomic-output: P1-P3 (%s, %s), K1-K8" % (traj, outl))

@@ -44,14 +44,17 @@ A file that cannot be written (a full disk, a quota, a permission) is a warning,
 `[WARNING] <file> was not written (status N)`, and the run goes on; the previous file stays as it was (with `false`
 the file is cut). Under MPI each rank writes its own part of a particle file before the merge: when one rank's part
 fails, no rank's part stays and the merged file keeps the previous sweep's; when the merged file fails, the ranks'
-parts stay beside it. A time-accurate run under an owner map (block mode) merges its snapshots the same way; the
-records of a step (`outloc-<mat>`, `injection-<mat>`) are merged in place, as on one rank: when a rank's part of a
-step fails, the step's rows of every rank are dropped with the root's warning.
+parts stay beside it. A time-accurate run under an owner map (block mode) merges its snapshots the same way, and the
+records of a step (`outloc-<mat>`, `injection-<mat>`) at the step that begins them; the later steps append to the
+records in place. When a rank's part of a step fails, the step's rows of every rank are dropped with the root's
+warning.
 
 A killed run leaves the temporary file of the write it was doing; the next run removes the temporary files of
-IGLOO's outputs at its start (a line in the log counts them), and a run that ends normally at its end. The records a
-time-accurate run appends to at every step (`outloc-<mat>`, `injection-<mat>`) are written in place: a run killed
-during a step leaves the rows written up to the kill, the last one possibly cut.
+IGLOO's outputs at its start (a line in the log counts them), and a run that ends normally at its end. Under MPI a
+killed run can also leave whole per-rank parts, `<name>.rank<r>.<ext>`, that were not merged yet: they are not
+removed (they may hold the only copy of their rows); a later run that writes the same names replaces them, and the
+others stay. The records a time-accurate run appends to at every step (`outloc-<mat>`, `injection-<mat>`) are
+appended in place: a run killed during a step leaves the rows written up to the kill, the last one possibly cut.
 
 ## Row variables
 
