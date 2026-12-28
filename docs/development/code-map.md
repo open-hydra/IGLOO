@@ -92,8 +92,10 @@ source output; $J$ reuses the mass moment when both are on. `obj_particle` keeps
 - `obj_IGLOO.f90::getSourceTerms`: the drag and heat per unit volume of a cell's particle state, for hydra's Eulerian
   coupling (`IGLOO-iter = 2`).
 - `Lib_Equations.f90::interp2ndOrder` (3D) and `sampleGas2D` (2D, axisymmetric): the second-order gas sample;
-  `toMeridian` rotates the momentum deposit on a wedge. `obj_block.f90::fillGhostGradient` and `fillGhostPartners`
-  fill the ghost ring.
+  `toMeridian` rotates the momentum deposit on a wedge. `obj_block.f90::fillGhostGradient` fills a block's ghost ring
+  by linear extrapolation, `evalGhostLinks` and `storeGhostLinks` evaluate and store the connected faces' ghost
+  nodes (`fillGhostPartners` runs both on every block); `obj_IGLOO.f90::fillGhostRing` runs them on this rank's
+  blocks with the exchange between ranks in block mode.
 
 ### Evaporation
 

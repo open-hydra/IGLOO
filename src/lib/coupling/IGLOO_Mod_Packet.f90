@@ -20,7 +20,10 @@ module IGLOO_Mod_Packet
   !> Steady block mode: the loop locals of a parcel integrate stopped at a rank face (Lib_Integration), restored by
   !  the rank that continues it (valid); located: a parcel handed at time 0, its first cell found (its
   !  initialisation goes on from there; initialised: a pinned parcel's injection state set too, on its injection
-  !  cell's rank); neither: a parcel that starts its own integration.
+  !  cell's rank); neither: a parcel that starts its own integration. handed: the parcel's hand-overs so far (the
+  !  time-0 one included; a newborn starts from its parent's count at its birth), whatever valid holds. aux: the
+  !  auxiliary array integrate packs at the parcel's first entry (every slot of every model fits); dNscat: the
+  !  scatter quantum wAcc counts in.
   type, public :: integrateCont
     logical  :: valid = .false.
     logical  :: located = .false.
@@ -38,8 +41,10 @@ module IGLOO_Mod_Packet
     integer  :: nReflW = 0
     integer  :: nWrap = 0
     integer  :: segment = 0
+    integer  :: handed = 0
     real(R8) :: tprint = 0._R8
     real(R8) :: wAcc = 0._R8
+    real(R8) :: dNscat = 0._R8
     real(R8) :: tL = 0._R8
     real(R8) :: tRow = 0._R8
     real(R8) :: taup = 0._R8
@@ -48,8 +53,9 @@ module IGLOO_Mod_Packet
     real(R8) :: xL(3) = 0._R8
     real(R8) :: svRow(6) = 0._R8
     real(R8) :: gasState(10) = 0._R8
+    real(R8) :: aux(35) = 0._R8
   end type integrateCont
-  integer, parameter, public :: PK_CONTWORDS = 46
+  integer, parameter, public :: PK_CONTWORDS = 83
 
 contains
 
@@ -408,8 +414,10 @@ contains
     k = k + 1; w(k) = int(c%nReflW, I8)
     k = k + 1; w(k) = int(c%nWrap, I8)
     k = k + 1; w(k) = int(c%segment, I8)
+    k = k + 1; w(k) = int(c%handed, I8)
     k = k + 1; w(k) = transfer(c%tprint, 0_I8)
     k = k + 1; w(k) = transfer(c%wAcc, 0_I8)
+    k = k + 1; w(k) = transfer(c%dNscat, 0_I8)
     k = k + 1; w(k) = transfer(c%tL, 0_I8)
     k = k + 1; w(k) = transfer(c%tRow, 0_I8)
     k = k + 1; w(k) = transfer(c%taup, 0_I8)
@@ -418,6 +426,7 @@ contains
     w(k+1:k+3) = transfer(c%xL, 0_I8, 3); k = k + 3
     w(k+1:k+6) = transfer(c%svRow, 0_I8, 6); k = k + 6
     w(k+1:k+10) = transfer(c%gasState, 0_I8, 10); k = k + 10
+    w(k+1:k+35) = transfer(c%aux, 0_I8, 35); k = k + 35
   end subroutine pack_cont
 
   !> The continuation locals from pack_cont's words, bit for bit.
@@ -442,8 +451,10 @@ contains
     k = k + 1; c%nReflW = int(w(k))
     k = k + 1; c%nWrap = int(w(k))
     k = k + 1; c%segment = int(w(k))
+    k = k + 1; c%handed = int(w(k))
     k = k + 1; c%tprint = transfer(w(k), 0._R8)
     k = k + 1; c%wAcc = transfer(w(k), 0._R8)
+    k = k + 1; c%dNscat = transfer(w(k), 0._R8)
     k = k + 1; c%tL = transfer(w(k), 0._R8)
     k = k + 1; c%tRow = transfer(w(k), 0._R8)
     k = k + 1; c%taup = transfer(w(k), 0._R8)
@@ -452,5 +463,6 @@ contains
     c%xL = transfer(w(k+1:k+3), 0._R8, 3); k = k + 3
     c%svRow = transfer(w(k+1:k+6), 0._R8, 6); k = k + 6
     c%gasState = transfer(w(k+1:k+10), 0._R8, 10); k = k + 10
+    c%aux = transfer(w(k+1:k+35), 0._R8, 35); k = k + 35
   end subroutine unpack_cont
 end module IGLOO_Mod_Packet

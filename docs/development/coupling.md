@@ -72,6 +72,17 @@ sequenceDiagram
 
 Offers and births stay until `clear_import_rates`: a parent that sets them again every iteration clears them first.
 
+Under an owner map ([Block mode](parallelization.md#block-mode)) a sweep integrates each parcel's path one
+rank-to-rank piece per sweep: what `exchange_rate` and `gas_rate` return equals the one-rank run's from the
+(K + 1)-th sweep after the gas, the births, the offers, the removals or the switch of the Eulerian moments last
+changed, K the most rank faces one trajectory crosses, which root's hand-over line prints as the most of one parcel
+since set-up: with m that number as the line stands after the sweep judged (0 before any hand-over), at least
+m + 1 sweeps since that last change is a safe test that they are the one-rank run's, late at times, never early
+([how to get K](parallelization.md#rank-invariance-is-the-hard-part)).
+A material that absorbs from an offer or loses mass to a removal is the exception: its sweeps iterate the mass held in
+the sweep before, which block mode runs with that lag, so they meet the one-rank sweeps at the converged state only. A
+parent that tests the coupling for convergence compares sweeps from that one on.
+
 ---
 
 ## What a coupler reads
@@ -196,8 +207,8 @@ Every setter returns `why`: empty when accepted, otherwise the reason in plain w
 | Call | Refused when |
 | :--- | :--- |
 | `track_processed` | the material neither burns nor evaporates |
-| `add_absorption_rate` | the cell is outside its block, the mass is not positive, or the parcels cannot absorb (above) |
-| `add_removal_rate` | the cell is outside its block, or the mass is not positive |
+| `add_absorption_rate` | the cell is outside its block, the mass is not positive, the parcels cannot absorb (above), or in block mode another rank owns the block |
+| `add_removal_rate` | the cell is outside its block, the mass is not positive, or in block mode another rank owns the block |
 | `add_birth_rate` | the material is injected, breaks up into children, or the mass, diameter or temperature is not positive |
 
 ---
@@ -311,8 +322,9 @@ face — the linear extrapolation, a wall's mirror, a symmetry plane's mirror gh
 a node with a non-positive scalar falls back to the interior cell's values. The edge and corner nodes beside the
 face are extrapolated from the provided values as from IGLOO's own, and on a connected face they are still
 interpolated from the connected block unless their other face is provided too. `reset_state` drops every provided
-face, so a parent provides them again for each sweep (under MPI identically on every rank, as the gas); a run
-that provides none is unchanged.
+face, so a parent provides them again for each sweep (under MPI identically on every rank, as the gas; under an
+owner map on the rank that owns the block, the only rank where the call has an effect); a run that provides none is
+unchanged.
 
 ## The step interface
 
@@ -380,6 +392,15 @@ ghost ring from the interior; on
 this route the faces `set_ghost_face` provided stay in force, with the values last given, until the parent gives
 them again, since only `reset_state` drops them. Every routine is called outside a parallel region and opens its
 own.
+
+Under MPI the interface runs with an owner map (`set_block_owner`, [Block
+mode](parallelization.md#block-mode)): every rank calls the routines in the same order; `next_step`,
+`relaxation_time` and `parcel_totals` return the value over every rank, the same on every rank, and `next_step` and
+`relaxation_time` are called between steps only. Each rank writes the gas of the blocks it owns, nothing else: at
+`gas-order = 2` a ghost node whose value comes from another rank's block is computed on that rank and exchanged
+inside `next_step` and `Shared_Step_Stage`. With injection sites, a site's releases are made by the owner of
+its face cell's block; `injected_totals` returns the totals over every site, the same on every rank and in the same
+order at every rank count; the release record is one file, the one-rank file byte for byte.
 
 `give_step` refuses a step that `next_step` has not offered for this step (`next_step has not given the step IGLOO
 can take`), one longer than the offer by more than $10^{-12}$ of it (`the step is longer than IGLOO can take

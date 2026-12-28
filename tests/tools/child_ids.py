@@ -29,7 +29,7 @@ def check_zones(zones, n0):
     the children of parents other than ID 1 (the rule and a dense census agree on parent 1's alone)."""
     seen, bad, n_late = {}, [], 0
     for z in zones:
-        if z["image"] != 0 or z["parent"] == 0:
+        if z["image"] != 0 or z.get("segment", 0) != 0 or z["parent"] == 0:
             continue
         o = seen.get(z["parent"], 0) + 1
         seen[z["parent"]] = o

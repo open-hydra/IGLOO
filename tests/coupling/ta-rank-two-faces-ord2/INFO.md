@@ -8,7 +8,7 @@ Deck: `tools/make_box_case.py` `--blocks 3 --no-inlet --gradient 1000` (a 0.15 Ã
 2; `pop.txt`: four parcels of 200 Âµm at 10 m/s along +x (the gas velocity), from x = 3.1 to 48.8 mm: in a step of 6 ms they move 60 mm, and the two starting at 44.3 and 48.8 mm pass both rank faces and end in block 3, back on their sender. `stepdrive --bookabs --deposits run 2 6e-3 2` (2 stages, 2
 steps of 6e-3 s). The 4-block twin (`--blocks 4`, rank faces at x = 0.0375, 0.075, 0.1125 m) runs at 1 rank and
 at 4 (map 0,1,2,3).
-At gas order 2 the multi-rank runs read the gas from `INPUT/solfile.tec` and hand every rank face's two partner layers (`stepdrive --gas`); the deposits go through the dual cells.
+At gas order 2 each rank fills the ghost ring of its blocks with the values the owner of the block across each rank face computes (the driver writes nothing of another rank's block); the deposits go through the dual cells.
 
 | id | gate | oracle | tolerance |
 | :--- | :--- | :--- | :--- |

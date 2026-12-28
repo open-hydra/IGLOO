@@ -18,12 +18,14 @@ rates gp A_j, A_j = (r_(j+1)² − r_j²) sin(δ/2) cos(δ/2).
 | :--- | :--- | :--- | :--- |
 | W1 | each rank count's end state of n1 and fn2 | `step-wedge-wall`'s closed form | 1e-12 m, 1e-12 m/s, block 2 |
 | W2 | `rank_compare.py --pop`, 2 ranks against one | the 1-rank run | exact |
-| W3 | the hand-over count: n1 events ≥ 1, fn2 stages ≥ 1 | | |
+| W3 | the hand-over count: n1 events ≥ 1, fn2 stages ≥ 1; no hand-over line carries the steady sweeps' most of one parcel | | |
 | J1 | each layout's release record (count, clock, ID, M), exit IDs, `INJ` lines | the train | 1e-12 |
 | J2 | `injection-A.bin`; `outloc-A.bin`, `popout-end.bin`; the `INJ` lines | the 1-rank run | bytes; exact; text |
 | J3 | each step's books; the `ANG` line's parcel column; its gas column (`tools/deposit_check.py --ang`) | the 1-rank run | the summation bounds |
-| J4 | the hand-over count a + b ≥ 96, the train's parcels that pass x = 0.02 m by step 500 | the train | |
+| J4 | the hand-over count a + b ≥ 96, the train's parcels that pass x = 0.02 m by step 500; no line with the steady count | the train | |
 
 RED (each alone): the release evaluated on every rank: leg B's train, or the offer's stop on rank 0's zero gas;
 `keepOwned` removed from set-up: leg A (the text population stays whole on both ranks); the stage hand-over skipped:
-rank 0 rates fn2's stage 2 on block 2's zero gas (leg A's end state, or the non-finite-rate stop).
+rank 0 rates fn2's stage 2 on block 2's zero gas (leg A's end state, or the non-finite-rate stop); the steady sweeps'
+most of one parcel printed on every hand-over line: W3 (n1 `... (stages 0, events 1, sweeps 0), the most of one parcel
+0`, fn2 the same with one stage) and J4 (288 hand-overs, the count 0).

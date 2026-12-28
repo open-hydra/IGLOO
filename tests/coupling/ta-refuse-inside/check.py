@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""ta-refuse-inside: what time-accurate block mode refuses, at 2 ranks x 1 thread under the map 0,1, on
+"""ta-refuse-inside: what time-accurate block mode refuses inside a step, at 2 ranks x 1 thread under the map 0,1, on
 tools/ta_rank.py's 101 deck.
 
     check.py <mpiexec> <numproc-flag> <stepdrive>
 
   R-next  `refuse-inside next`: a 2-stage step begun, its first stage taken, then next_step: 'IGLOO: block mode: next_step inside a step'
   R-tau   `refuse-inside tau`: the same, then relaxation_time: 'IGLOO: block mode: relaxation_time inside a step'
-  R-zero  the gas-order-2 deck without the partner layers (`--no-partner`), one step:
-          'was never handed (set_partner_face)'
-each: the rank witness, a non-zero exit, the message; R-next and R-tau: the step was begun (BEGUN) and the call did
-not return (no RETURNED line)."""
+each: the rank witness, a non-zero exit, the message, the step begun (BEGUN) and the call not returned (no RETURNED
+line)."""
 import os
 import shutil
 import sys
@@ -19,9 +17,7 @@ import block_run  # noqa: E402
 import ta_rank  # noqa: E402
 
 LEGS = (("R-next", 1, ["refuse-inside", "next"], "IGLOO: block mode: next_step inside a step", True),
-        ("R-tau", 1, ["refuse-inside", "tau"], "IGLOO: block mode: relaxation_time inside a step", True),
-        ("R-zero", 2, ["--no-partner", "run", "1", "1e-4", "1", "OUTPUT/z.bin"], "was never handed (set_partner_face)",
-         False))
+        ("R-tau", 1, ["refuse-inside", "tau"], "IGLOO: block mode: relaxation_time inside a step", True))
 
 
 def main():
@@ -48,8 +44,7 @@ def main():
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] ta-refuse-inside: the offer and the drag time inside a step, and a step without the partner layers, "
-          "are refused in block mode")
+    print("[PASS] ta-refuse-inside: the offer and the drag time inside a step are refused in block mode")
 
 
 if __name__ == "__main__":

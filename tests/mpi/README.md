@@ -32,9 +32,10 @@ For an output-heavy run by hand, put `OUTPUT/` on tmpfs: `mkdir -p /dev/shm/$USE
 | `particle-binary` | the same with `particle-format = binary`: every merged `.bin` file byte for byte, no shard left |
 | `atomic-output` | a shard or a merged particle file that cannot be written, at two ranks: one warning from the root, the previous file kept and no shard left, or the shards kept when the merge failed; the same in block mode (a time-accurate run's snapshot and exit record), and the population file's status on both ranks |
 | `two-fam-bc-2blk-ord2-dual-np3` | the gas-order-2 dual across a 101 face, 3 ranks against 1 |
+| `birth-ids` | [`../coupling/exchange-birth-ids/`](../coupling/exchange-birth-ids/INFO.md)'s ID columns above 9 999 999 at 2 ranks against 1 (`test_exchange`) |
 | `repeat-*` | the two-sweep gates of [`../repeatability/`](../repeatability/README.md) at two ranks |
 | `ta-refuse-ranks` | a time-accurate run on two ranks is refused at set-up, after the rank witness |
-| `block-*` | block mode (an owner map): the packet exchange, the refusals of the map and of the partner layers, the pinning and the ghost ring at gas order 2, each against the one-rank run (`blocksweep`) |
+| `block-*` | block mode (an owner map): the packet exchange, the refusals of the map, the pinning and the ghost ring at gas order 2 (also where one face meets the blocks of several ranks), each against the one-rank run (`blocksweep`) |
 | [`../breakup/khrt-deep/`](../breakup/khrt-deep/INFO.md) (`mpi-khrt-deep`) | breakup children to the fourth generation on 4 ranks against 1: the particle files byte for byte, the coupling source within $10^{-12}$ of its scale |
 
 [`INFO.md`](INFO.md) describes every case, the rank witness and why it is load-bearing.

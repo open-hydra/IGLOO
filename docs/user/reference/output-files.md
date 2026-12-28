@@ -21,7 +21,9 @@ with `field-format = szplt` each grid file is `.szplt`.
 
 A parcel's rows reach the particle files (trajectories, scatter cloud, exit locations, injection records, snapshot,
 plane crossings) when
-its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID. For
+its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID (in
+block mode, a parcel's pieces then by segment; two items of one key, which a steady sweep writes while its gas
+changes, by rank, then in the rank's file order). For
 one executable and one input, the files are therefore the same bytes at every thread count and, merged, at every MPI
 rank count. The time-accurate files under an owner map (block mode) are the exception named below: the exit records and
 the snapshots of such a run hold the same rows and values as the one-rank run's, in another order.
@@ -31,10 +33,14 @@ the snapshots of such a run hold the same rows and values as the one-rank run's,
   `IGLOO_IOBUF_BYTES` in the environment sets it (an integer ≥ 0, in bytes).
 - **A crash** leaves no rows for the parcels being integrated, nor for those whose blocks were waiting.
 
-**Parcel IDs** are 64-bit integers. In the text files the ID columns of a material that sheds breakup children are 20
-characters wide (the plane file's ID and parent 2 × 20), so they print every ID; a material that sheds none keeps 8
-characters (the plane file's ID and parent 10 each), where an ID above 99 999 999 prints as asterisks (above
-9 999 999 999 in the plane file). The binary particle files hold every ID exactly.
+**Parcel IDs** are 64-bit integers. In the text files an ID column is 20 characters wide (the plane file's ID and
+parent 2 × 20), which holds every ID, in a time-accurate run (its IDs grow with every release) and, in a steady sweep,
+for a material that sheds breakup children or whose largest possible ID is above 9 999 999 (its pinned parcels, its
+burnout residues and its births: the IDs run from 1 to their count). Every other material keeps 8 characters (the plane
+file's ID and parent 10 each). Either way an ID prints whole and with a blank before it, so a reader that splits a row
+on blanks gets each of its columns. The binary particle files hold every ID exactly; the header names the ID column's
+text width (`I8` or `I20`; the plane file's `I10` or `I20`). A breakup child's ID is computed from its
+parent's ID and its position on the parent's shed list (`childID`), the same at every rank count.
 
 ## Trajectories
 
@@ -88,7 +94,11 @@ ZONE T="Mat <mat> Group <g> ID <id> parent <pid>", I=<rows>, ZONETYPE=ORDERED, D
   one, titled `… parent <pid> image <k>` with k the number of wraps so far. The zone ends on the exit row and the next
   begins with the re-entry row (with `print-dcell`, with the first row written after the wrap). An image without rows
   is left out. A wedge's sector fold does not split the zone.
-- The zones follow by group, then parcel ID, then image, whatever the thread and rank counts.
+- **In block mode** (an owner map, several ranks) a steady sweep stops a parcel at a rank face and the next sweep
+  continues it on the next rank: each rank's piece of its trajectory is a zone of its own, titled `… parent <pid>
+  segment <s>` (before ` image <k>`), s = 0, 1, … the rank faces passed before the piece. `tests/tools/rank_compare.py`
+  joins the pieces.
+- The zones follow by group, then parcel ID, then segment, then image, whatever the thread and rank counts.
 
 ## Scatter cloud
 
@@ -206,8 +216,12 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   (a released parcel takes a freed slot, so a later ID can come first), in block mode by group, then parcel ID; a run
   continued from a binary population file appends to it (a binary file keeps its one header) and stops on a file of
   other columns, or when the file of the other particle format holds this run's records: a continued run keeps the
-  format of the run before it; a new run whose first step could not write it begins it at the next step that does,
-  never appending to the previous run's file;
+  format of the run before it. A file whose ID column is 8 characters wide (IGLOO 2.3) is continued too: a text file
+  keeps its rows at 8 and goes on at 20 (a reader that splits on blanks reads both while the old rows' IDs are at most
+  9 999 999: IGLOO 2.3 printed a larger one against the field before it, and those rows stay as they are), a binary
+  file keeps its rows and its header takes the width `I20`, its one difference from this run's columns (IGLOO 2.3
+  then no longer continues it); a new run whose first step could not write it begins it at the next step
+  that does, never appending to the previous run's file;
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
   order (block mode: by group, then parcel ID; the same parcels and values as the one-rank file);

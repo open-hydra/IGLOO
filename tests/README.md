@@ -45,7 +45,7 @@ No prior build is needed. The script
 A healthy run ends with
 
 ```
-100% tests passed, 0 tests failed out of 539
+100% tests passed, 0 tests failed out of 542
 [report] .../build/verif/tests/verification_report.md: N/N rows PASS, M csv files
 ```
 
@@ -210,13 +210,15 @@ tolerance).
 
 ## Counts
 
-539 tests in a serial build: 454 end-to-end entries (208 solver cases, two more oracles on
-`khrt-e2e`'s run, 157 setup refusals (19 of them a time-accurate run's), one run-time stop, 16 two-sweep gates, two
-three-sweep output gates and the size stop of a sweep without files, 5 thread-count gates, three order gates, eight
-`exchange-*` coupling gates, 50 `step-*` gates of the step interface and `thin-block-ord2`, the ghost ring of a
-block one cell thick at gas order 2; with TecIO one refusal,
-`refuse-field-format-szplt`, is the solver case `field-format-szplt`)
-and 84 unit entries (eight of them `step-*` cases of the step interface's driver: seven refusals and `step-drag-mach`,
-the drag factor's table), plus the optional
+542 tests in a serial build: 437 `e2e`-labelled entries (206 solver cases, `thin-block-ord2`, two more oracles on
+`khrt-e2e`'s run, 138 setup refusals, one run-time stop, 16 two-sweep gates, two three-sweep output gates and the
+size stop of a sweep without files, 5 thread-count gates, three order gates, `khrt-deep`, nine `exchange-*` coupling
+gates, 51 `step-*` gates of the step interface and `atomic-output`, a sweep's files under the three output modes;
+with TecIO one refusal, `refuse-field-format-szplt`, is the solver
+case `field-format-szplt`)
+and 104 `unit`-labelled entries (`test_packet` and its two refusal modes, `packet-fields`, `rank-compare` and
+`steady-rank-tool` among them; the 19 time-accurate set-up refusals `ta-refuse-*`; eight `step-*` cases of the step
+interface's driver: seven refusals and `step-drag-mach`, the drag factor's table), plus the
+optional
 `vortex-cloud-3way`, which runs hydra's three-way comparison and is skipped where hydra or an ICE
-binary is absent. An MPI build registers 55 more `mpi-*` cases (21 of them in block mode), 594 in all.
+binary is absent. An MPI build registers 89 more `mpi-*` cases, 631 in all.

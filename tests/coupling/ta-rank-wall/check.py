@@ -45,7 +45,7 @@ A lost parcel in a reused slot, the 2-block deck with symmetry planes at y = 0 a
       in step 1, the rank face crossed: handed into the freed slot at the step's end; 4 mirrors in step 2: lost, bc 0):
       the exit file byte for byte the 1-rank file (parcel 2's exit angle and face area 0, not parcel 1's);
       non-vacuity: parcel 1's record bc 301, parcel 2's bc 0, a hand-over at the end of a step. The rows are read by
-      the layout's widths (6F12.6, 2E13.6, I8, ES16.8, I5, E13.6): parcel 2's speed fills its column
+      the layout's widths (6F12.6, 2E13.6, I20, ES16.8, I5, E13.6): parcel 2's speed fills its column
   R   a parcel read into a used slot: `run 1 1e-5 1` of parcel 2 alone at 1 rank writes p2.bin at 1e-5 s; the oracle
       continues it alone (`run 1 1e-5 1 ... p2.bin`: one record, bc 0); `run 1 1e-5 2 ... --reread 1 p2.bin` of
       parcel 1 alone, at 1 rank and at 2: parcel 1 leaves through the wall in step 1, p2.bin is read into its slot
@@ -91,7 +91,7 @@ POP_E1 = [("A", 1, 0.0104, 0.013, 0.024, 10.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
 POP_E2 = [(m, gr, LX - 5e-4, y, z, 100.0, 0.0, 0.0, T, d, N) for (m, gr, _, y, z, _, _, _, T, d, N) in POP_E1]
 POP_L = [("A", 1, LX - 5e-4, 0.025, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
          ("A", 1, 0.5 * LX - 5e-4, 0.001, 0.024, 100.0, 19000.0, 0.0, 600.0, 3e-5, 1e5)]
-EXIT_W = [12] * 6 + [13, 13, 8, 16, 5, 13]   # the time-accurate exit row: 6F12.6, 2E13.6E2, J8, ES16.8E2, I5, E13.6E2
+EXIT_W = [12] * 6 + [13, 13, 20, 16, 5, 13]  # the time-accurate exit row: 6F12.6, 2E13.6E2, J20, ES16.8E2, I5, E13.6E2
 POP_E3 = [("A", 1, 0.5 * LX - 5e-4, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
           ("B", 1, 0.5 * LX - 2e-4, 0.043, 0.016, 100.0, 0.0, 0.0, 600.0, 3e-5, 5e4)]
 

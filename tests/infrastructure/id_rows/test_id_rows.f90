@@ -1,7 +1,9 @@
 !> A parcel ID through a particle-file row (IGLOO_fmt J(w), an int64 carried as its bits): exact over the int64 range in
 !  text (subnormal and Inf/NaN bit patterns included), a value wider than its field in asterisks, the bytes of an ID
 !  below 1e8 those of today's I(w) of the same value; the exit and plane rows of a material that sheds children
-!  (rec_id_layout wide) written as text by the writer, IDs above 1e8 in full.
+!  (rec_id_layout wide) written as text by the writer, IDs above 1e8 in full; the width rule (rec_wide_ids) at its
+!  limit, and the narrow exit row on both sides of it (an 8-digit ID joins the field before it); a steady sweep's
+!  largest ID (sweepIdTop) from the pinned parcels of every group and from the births.
 program test_id_rows
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
   use IGLOO_fmt, only: fmtSpec, fmt_compile, fmt_row
@@ -46,6 +48,8 @@ program test_id_rows
     call ck(nj == 20 .and. bj(1:20) == want .and. transfer(w2(1), 0_I8) == ODD(k), 'J20 of '//trim(adjustl(want)))
   enddo
   call wide_rows()
+  call width_rule()
+  call id_top()
   if (nbad > 0) then
     write(*,'(A,I0,A)') '[FAIL] test_id_rows: ', nbad, ' check(s) failed'
     error stop 1
@@ -103,6 +107,77 @@ contains
             repeat(' ', 11)//'100100101') > 0, 'the wide plane row holds ID 100100100101 and parent 100100101 in 20 '// &
             'characters each: '//trim(line(140:)))
   end subroutine wide_rows
+
+  !> rec_wide_ids at ID_NARROW_MAX and one past it, and for a material that sheds children; the narrow exit row
+  !  (L_EXIT at J8) of ID_NARROW_MAX splits on blanks into its 11 fields, of ID_NARROW_MAX + 1 into 10.
+  subroutine width_rule()
+    use IGLOO_records, only: rec_wide_ids, ID_NARROW_MAX
+    type(fmtSpec) :: se
+    character(len=200) :: b
+    integer :: n, k
+    integer(I8) :: id
+    call ck(ID_NARROW_MAX == 9999999_I8, 'the narrow columns'' limit is 9 999 999')
+    call ck(.not. rec_wide_ids(.false., ID_NARROW_MAX), 'rec_wide_ids: narrow at the largest ID 9 999 999')
+    call ck(rec_wide_ids(.false., ID_NARROW_MAX + 1_I8), 'rec_wide_ids: wide at the largest ID 10 000 000')
+    call ck(rec_wide_ids(.true., 1_I8), 'rec_wide_ids: wide for a material that sheds children')
+    call fmt_compile(se, '(6F12.6,2E13.6E2,J8,I5,E13.6E2)')
+    do k = 0, 1
+      id = ID_NARROW_MAX + int(k, I8)
+      b = ' '; n = 0
+      call fmt_row(se, [0.1_R8, 0.2_R8, 0.3_R8, 300._R8, 1._R8, 0._R8, 1.e-6_R8, 1.13e-11_R8, transfer(id, 0._R8), &
+                        400._R8, 1.e-5_R8], b, n)
+      call ck(fields(b(1:n)) == 11 - k, 'the narrow exit row of ID '//trim(itoa(id))//': '//trim(itoa(int(fields(b(1:n)), &
+              I8)))//' fields: '//b(80:n))
+    enddo
+  end subroutine width_rule
+
+  !> sweepIdTop on a material of two groups: the pinned parcels of the second (10 000 000) and of the first
+  !  (9 999 999) each set it, no births; then births over every rank above birthBase, at the limit and one above (the
+  !  count passed, none in the rank's own list).
+  subroutine id_top()
+    use IGLOO_module,  only: sweepIdTop
+    use IGLOO_data_phases, only: obj_material
+    use IGLOO_records, only: rec_wide_ids
+    type(obj_material) :: mat
+    integer(I8) :: top
+    mat%ngroups = 2
+    allocate(mat%group(2))
+    mat%birthBase = 0; mat%births%n = 0
+    mat%group(1)%nInjected = 3; mat%group(2)%nInjected = 10000000
+    top = sweepIdTop(mat, 0)
+    call ck(top == 10000000_I8 .and. rec_wide_ids(.false., top), 'sweepIdTop: 10 000 000 pinned in group 2, no '// &
+            'births: '//trim(itoa(top))//', wide')
+    mat%group(1)%nInjected = 9999999; mat%group(2)%nInjected = 5
+    top = sweepIdTop(mat, 0)
+    call ck(top == 9999999_I8 .and. .not. rec_wide_ids(.false., top), 'sweepIdTop: 9 999 999 pinned in group 1: '// &
+            trim(itoa(top))//', narrow')
+    mat%group(1)%nInjected = 3; mat%group(2)%nInjected = 5
+    mat%birthBase = 9999990; mat%births%n = 0
+    top = sweepIdTop(mat, 9)
+    call ck(top == 9999999_I8 .and. .not. rec_wide_ids(.false., top), 'sweepIdTop: 9 births above 9 999 990: '// &
+            trim(itoa(top))//', narrow')
+    top = sweepIdTop(mat, 10)
+    call ck(top == 10000000_I8 .and. rec_wide_ids(.false., top), 'sweepIdTop: 10 births above 9 999 990: '// &
+            trim(itoa(top))//', wide')
+  end subroutine id_top
+
+  integer function fields(t)
+    character(len=*), intent(in) :: t
+    integer :: i
+    fields = 0
+    do i = 1, len(t)
+      if (t(i:i) /= ' ' .and. (i == 1)) fields = fields + 1
+      if (i > 1) then
+        if (t(i:i) /= ' ' .and. t(i-1:i-1) == ' ') fields = fields + 1
+      endif
+    enddo
+  end function fields
+
+  function itoa(i) result(t)
+    integer(I8), intent(in) :: i
+    character(len=24) :: t
+    write(t, '(I0)') i
+  end function itoa
 
   subroutine ck(ok, what)
     logical, intent(in) :: ok

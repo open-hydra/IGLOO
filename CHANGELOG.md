@@ -31,6 +31,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   returns the root's status on every rank. A record a time-accurate run could not begin at its first step (one rank:
   the open; block mode: a part, the merge or its renaming) is begun again at the next step that writes it, never
   appended to the previous run's file.
+
+## [2.4.0] - 2026-12-28
+
+### Added
+
+- Block mode under MPI: a parent that partitions the mesh by blocks passes its map (`set_block_owner`); each rank
+  integrates the parcels of its blocks and hands a parcel to the rank of the block it enters (`IGLOO_Mod_Packet`,
+  `IGLOO_Mod_Handover`). The time-accurate step interface runs under ranks with a map; `next_step`,
+  `relaxation_time` and `parcel_totals` return the value over every rank. The parent writes the gas of its own
+  blocks only: at gas order 2 the value of a ghost node read from another rank's block is computed on that rank and
+  exchanged at each fill: no partition is refused for its ghost nodes (a face met by blocks of several ranks, a
+  corner of three or four blocks); chimera (102) and 103 connections between ranks stay refused. An offer or a
+  removal is posted on the rank that owns its block: `add_absorption_rate` and `add_removal_rate`, as
+  `add_birth_rate`, refuse a block another rank owns.
+- A steady sweep under block mode stops a parcel at the rank face it reaches and the next sweep continues it on the
+  rank of the block it enters: once the gas, the births, the offers, the removals and the switch of the Eulerian
+  moments hold, the sources and particle files are the one-rank ones from sweep K + 1 on, K the most rank faces one
+  trajectory crosses; a material that absorbs from an offer or loses mass to a removal meets them at its converged
+  state only. With steady sweeps root's hand-over line, `[IGLOO] block mode: parcels handed over <h> (stages <a>,
+  events <b>, sweeps <c>), the most of one parcel <m>`, gives K as m: the largest hand-over count of any parcel a
+  steady sweep handed since set-up (the time-0 hand-over counted, a child or a residue starting from its parent's);
+  with m as the line stands after the sweep judged (0 before any hand-over), at least m + 1 sweeps since the last
+  change of what a sweep integrates is a safe test of the one-rank result (late at times, never early; a material
+  that absorbs from an offer or loses mass to a removal meets it at its converged state only). A time-accurate run's
+  line has no such count. Each rank's piece of a trajectory is a zone of its own (`segment
+  <s>` in its title). Block mode stops every rank on a material with more than 1023 groups and on a parcel that
+  crosses more than 1023 rank faces.
+- Injection in a time-accurate run under block mode: a site is evaluated and releases on the rank of its face cell's
+  block; `injected_totals` returns the totals over every rank, the same on every rank; the release record is written
+  as one file; a population file written on some ranks is read on any number of ranks.
+
+### Changed
+
 - A released parcel's ID is its site's: the k-th release (from 0) of site s of a group with S sites takes the ID
   base + s + S k, base the group's largest ID when its sites started (0, or the largest ID of the population file
   read). It no longer depends on what the other sites released in the same step, so a site's IDs, random streams and
@@ -46,12 +79,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   flight holds an ID above it. IGLOO 2.3.0 refuses a version-4 file (by its version).
 
 - A breakup child's ID is computed from its parent's ID and its position on the parent's shed list, the same at
-  every rank count, so the children's IDs differ from 2.3.0's; the parcel IDs are 64-bit. The ID columns of the text
-  particle files of a material that sheds children are 20 characters wide (2 × 20 for the plane file's ID and
-  parent); a material that sheds none keeps 8 characters (10 for the plane file's), where an ID above 99 999 999
-  prints as asterisks (above 9 999 999 999 in the plane file), as before. The binary particle files hold every ID exactly. A family that sheds breakup
-  children takes at most 9 214 148 pinned parcels (its fourth generation's IDs stay within 64 bits); more are refused
-  at set-up.
+  every rank count, so the children's IDs differ from 2.3.0's; the parcel IDs are 64-bit. The binary particle files
+  hold every ID exactly. A family that sheds breakup children takes at most 9 214 148 pinned parcels (its fourth
+  generation's IDs stay within 64 bits); more are refused at set-up.
+- The ID columns of the text particle files are 20 characters wide (2 × 20 for the plane file's ID and parent), which
+  hold every ID, in a time-accurate run and, in a steady sweep, for a material that sheds breakup children or whose
+  largest possible ID (its pinned parcels, residues and births) is above 9 999 999; every other material keeps 8
+  characters (10 for the plane file's), as in 2.3.0. A time-accurate run's exit, release and snapshot files therefore
+  differ from 2.3.0's in that column. A run continued from 2.3.0's files appends to them: a text file goes on at 20
+  characters after its rows at 8, a binary file keeps its rows and its header takes the ID width `I20` (IGLOO 2.3 then
+  no longer continues it).
 - A breakup child's scatter markers take their phase from a 64-bit hash of its ID (every other parcel keeps the
   golden-ratio phase of its ID), so the children's markers differ from 2.3.0's.
 - `[IGLOO-Parameters] probe-ids` takes 64-bit IDs, in tokens of up to 40 characters (a range of two 19-digit IDs); a
@@ -64,6 +101,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- In the text particle files of a time-accurate run, and of a steady sweep whose material sheds no breakup children
+  but can write an ID above 9 999 999, an ID of 8 digits filled its 8-character column and was printed against the
+  field before it (`0.113000E-1010000000`), so a reader that splits a row on blanks got one field too few, and an
+  ID above 99 999 999 printed as asterisks (in the plane file's 10-character columns: against the field before it
+  from 1 000 000 000, as asterisks from 10 000 000 000). Those ID columns are now 20 characters wide.
 - The Eulerian field of a parcel at rest: a segment whose path was below 10⁻²⁰ m deposited nothing, so a drop that
   rests while it evaporates was missing from the field's count and mass for the time it rested. Such a segment now
   deposits its count and mass by its residence time, and its velocity and temperature at the weighted mean of its
@@ -73,6 +115,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   not written (the second cell from a face lay across the block, and the edge ghosts of a block one cell thick along
   y read the ghost across it): its results depended on what that memory held. The ring now takes the block's one
   cell (2 c - c = c); blocks of two cells or more read what they read before.
+- A group number past 999 is written whole in the zone titles of the particle files; it was written `***`, and the
+  parcels of every such group shared one title. The titles of the groups up to 999 are unchanged.
 - `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so
   no parcel was ever born. The call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no
   birth`).

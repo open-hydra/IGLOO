@@ -11,7 +11,7 @@ threads and MPI ranks.
 | [Solver failures](#solver-failures) | a parcel the ODE solver gives up on | 6 cases |
 | [Input and files](#input-and-files) | the input reader, the property table, the gas and grid files | unit tests + e2e |
 | [Repeatability](#repeatability) | two sweeps, thread counts | 16 two-sweep + 5 thread gates |
-| [MPI](#mpi) | rank-count invariance | 30 cases, MPI build only |
+| [MPI](#mpi) | rank-count invariance, block mode | 89 entries, MPI build only |
 
 ---
 
@@ -84,7 +84,7 @@ injection instead (a run-time stop, the same exit and message rule).
 | `test_material_constants` | where each constant of a material comes from, those its models take, the words of the models |
 | `test_properties_reader` | `properties.dat` on six fixtures: tables from 280 K, any column order, both enthalpy datums, `Psat`, `Sigma`, `Viscosity` and the file ATLAS GPB writes; the enthalpy-to-temperature inversion |
 | `test_tec_read` | the one-pass gas-file reader returns ORION's reader's values bit for bit, on every tracked file and 20 synthetic ones, at 4 buffer sizes and 4 thread counts |
-| `test_tec_write`, `test_fmt`, `test_id_rows` | the grid-file writer writes ORION's bytes; the particle files' edit descriptors written without the runtime, byte for byte; a 64-bit parcel ID through a row, exact |
+| `test_tec_write`, `test_fmt`, `test_id_rows` | the grid-file writer writes ORION's bytes; the particle files' edit descriptors written without the runtime, byte for byte; a 64-bit parcel ID through a row, exact; the ID columns' width rule at its limit (9 999 999) and a steady sweep's largest ID from every group's pinned parcels and the births |
 | `test_slot_order`, `test_host_assoc` | the packed property slots of the right-hand sides; internal procedures address the program's arrays |
 | `ini-comment-eq` | an `=` inside a `;` comment is inert |
 | `atomic-output`, `step-atomic`, `refuse-atomic-output` | a file that cannot be written leaves the previous one and a warning, the run goes on; `atomic-output = false` writes in place; a killed run's temporary files are removed at set-up and at the normal end; `write_population`'s status; a record of the steps not begun at its first step is begun again at the next, never appended to the previous run's file |
@@ -118,3 +118,15 @@ count.
 The serial gates rerun under `mpiexec` with a witness that the run really is parallel, and
 cross-rank comparisons: the merged particle files byte for byte the one-rank run's, the grid fields
 within $10^{-12}$ of their scale, the two-sweep gates at two ranks.
+
+Block mode (a parent's owner map, `mpi-block-*`, `mpi-handover`, `mpi-ghost-junction`, `mpi-partner-gas`, `mpi-ta-rank-*`,
+`mpi-steady-rank-*`): at gas order 2 the ghost ring of every owned block is the one-rank ring word for word under
+every map tried (a face met by two blocks of other ranks, flat, curved and one layer thick, a corner of four blocks,
+a rank that owns none); the time-accurate step at 2 to 4 ranks gives the one-rank parcels, and its exit records and
+snapshots are the one-rank rows in block-mode order; a steady sweep is the one-rank sweep from sweep K + 1 after the
+last change of what it integrates (the gas, the births, the offers, the removals, the switch of the Eulerian moments)
+on, K the most rank faces one trajectory crosses; a material that absorbs from an offer or loses mass to a removal
+meets the one-rank sweeps at its converged state only ([Block mode](../development/parallelization.md#block-mode)). From
+sweep K + 1 on the Eulerian field is compared cell by cell within the rounding bound of its deposits (a test-only tally
+of every deposit's magnitude), and the hand-over line's most of one parcel is K. The block-mode
+cases ran with GNU Fortran 12.2.1 and Open MPI 4.1.4, TecIO off; not with the Intel compilers or Intel MPI.

@@ -11,7 +11,7 @@
 !  U_k = U_0 + c_k (U_(k-1) - U_0 + dt R(U_(k-1))), c = (1), (1, 1/2), (1, 1/4, 2/3).
 module IGLOO_Mod_Step
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I8 => int64
-  use IGLOO_module, only: obj_IGLOO
+  use IGLOO_module, only: obj_IGLOO, agreeImportFlags
   implicit none
   private
   public :: time_accurate, set_time, run_time, next_step, give_step
@@ -140,7 +140,6 @@ contains
     use IGLOO_variables,  only: timeAccurate, stepTol, nb, ord2, mesh2D
     use IGLOO_Mod_MPI,    only: region_fail_check, mpi_is_root, block_mode, owns_block, mpi_ordered_sum_r8_array, &
                                 mpi_allreduce_max_r8_array, mpi_allreduce_min_r8_array
-    use IGLOO_data_block, only: fillGhostPartners
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nStages
     real(R8), allocatable :: rt(:,:)
@@ -175,13 +174,7 @@ contains
     !> no step in progress: the parcels are at the start of the step this offer is for
     fresh = igloo%taStage == 0
     !> the ghost ring from the interior, as each stage takes it: the face rule's gas velocity reads it
-    if (ord2 .and. fresh) then
-      call igloo%checkPartnerSet()
-      do b = 1, nb
-        call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
-      enddo
-      call fillGhostPartners(igloo%gasblock, igloo%geoblock)
-    endif
+    if (ord2 .and. fresh) call igloo%fillGhostRing()
     reMax = -1._R8; maMax = 0._R8; trMax = 0._R8
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
@@ -381,6 +374,7 @@ contains
       call stop_text(trim(msg))
     endif
     if (igloo%taStage /= 0) error stop 'IGLOO: Shared_Step_Begin: the previous step has not ended (Shared_Step_End)'
+    call agreeImportFlags()
     if (absColumns) error stop 'IGLOO: a time-accurate run takes no absorption or removal'
     !> block mode: one step on every rank (a handed parcel takes the receiver's)
     if (block_mode()) then
@@ -601,7 +595,8 @@ contains
   subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay, fname, newFile)
     use IGLOO_variables, only: IGLOO_phase_prefix, partBin
     use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_, mpi_bcast_i4
-    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, STR_EXIT, STR_INJ
+    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, rec_id_layout, &
+                               ps_head_put, STR_EXIT, STR_INJ
     use IGLOO_IO,        only: shard_name
     type(obj_IGLOO),  intent(inout) :: igloo
     integer,          intent(in) :: m, stream, lay
@@ -609,28 +604,37 @@ contains
     !> the file of the step's rows (block mode: the root's merge target), and whether this step begins it
     character(len=:), allocatable, intent(out) :: fname
     logical,                       intent(out) :: newFile
-    character(len=:), allocatable :: twin, zone, binHead, txtHead
+    character(len=:), allocatable :: twin, zone, binHead, txtHead, oldHead
     character, parameter :: LF = achar(10)
     integer :: u, ios, fl(3)
     logical :: fresh, there
     character(len=:), allocatable :: shard
 
+    !> a time-accurate run's IDs grow with every release: its ID columns are 20 characters wide
+    call rec_id_layout(.true.)
     fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
     fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.bin', '.dat', partBin)
     twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.dat', '.bin', partBin)
     zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
-    !> the files' state: fl = (fname exists, its header is this run's, the twin holds this run's records); in block
-    !  mode the root's answers, broadcast (another node's file-system cache may lag)
+    !> the files' state: fl = (fname exists, its header is this run's (2: at the 8-character ID column, its only
+    !  difference), the twin holds this run's records); in block mode the root's answers, broadcast (another node's
+    !  file-system cache may lag)
     fl = 0
     if (.not. block_mode() .or. mpi_rank_ == 0) then
       inquire(file=fname, exist=there)
       if (there) fl(1) = 1
       if (igloo%taStep == 1 .and. igloo%taContinued) then
         binHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
+        oldHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone, &
+                              narrow=.true.)
         txtHead = vars//zone//LF
         if (there) then
           if (partBin) then
-            if (ps_head_fits(fname, binHead)) fl(2) = 1
+            if (ps_head_fits(fname, binHead)) then
+              fl(2) = 1
+            elseif (ps_head_fits(fname, oldHead)) then
+              fl(2) = 2
+            endif
           else
             if (ps_head_fits(fname, txtHead)) fl(2) = 1
           endif
@@ -640,7 +644,7 @@ contains
           if (partBin) then
             if (ps_head_fits(twin, txtHead)) fl(3) = 1
           else
-            if (ps_head_fits(twin, binHead)) fl(3) = 1
+            if (ps_head_fits(twin, binHead) .or. ps_head_fits(twin, oldHead)) fl(3) = 1
           endif
         endif
       endif
@@ -665,6 +669,9 @@ contains
       if (fl(3) == 1) call stop_text('IGLOO: '//twin//' holds '//recWord//' records of this run in the other '// &
                                      'particle-format: a continued run appends to '//fname//' (continue in that format, '// &
                                      'or move '//twin//' aside)')
+      !> a binary file begun at the 8-character ID column takes the wide descriptor once its checks have passed (its
+      !  rows hold every ID exactly), written by the rank that writes the file
+      if (fl(2) == 2 .and. (.not. block_mode() .or. mpi_rank_ == 0)) call ps_head_put(fname, binHead)
     endif
     u = 0
     shard = fname
@@ -693,7 +700,7 @@ contains
   !  first, geometry cells on return), and U_k.
   subroutine Shared_Step_Stage(igloo, k)
     use IGLOO_variables,  only: ord2, nb, depTally
-    use IGLOO_data_block, only: fillGhostPartners, combineInterfaceDual, keepDeposits
+    use IGLOO_data_block, only: combineInterfaceDual, keepDeposits
     use IGLOO_allocation, only: allocateAccumulators
     use IGLOO_Mod_MPI,    only: block_mode, reduce_accumulators
     use IGLOO_Mod_Handover, only: HO_STAGE
@@ -710,13 +717,7 @@ contains
     !> block mode: every parcel to the rank of the block its stage state lies in (stage 1: its own cell's)
     if (block_mode() .and. k > 1) call hand_over(igloo, HO_STAGE)
     !> the gas of this stage: the ghost ring from the interior the coupler wrote
-    if (ord2) then
-      call igloo%checkPartnerSet()
-      do b = 1, nb
-        call igloo%gasblock(b)%fillGhostGradient(igloo%geoblock(b))
-      enddo
-      call fillGhostPartners(igloo%gasblock, igloo%geoblock)
-    endif
+    if (ord2) call igloo%fillGhostRing()
     !> stage k's deposit from zero, at the deposit shape (dual cells at gas order 2)
     do b = 1, nb
       if (allocated(igloo%source(b)%sourceMass)) deallocate(igloo%source(b)%sourceMass)
@@ -2112,7 +2113,7 @@ contains
     integer,          intent(out) :: status
     integer :: st(1)
     st = 0
-    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile, st(1))
+    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile, status=st(1))
     call mpi_bcast_i4(st, 1)
     status = st(1)
     call mpi_barrier_env()

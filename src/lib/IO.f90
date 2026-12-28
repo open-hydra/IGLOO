@@ -612,7 +612,7 @@ contains
   !  one copy of every block's table per family in ATLAS order (block, material, population);
   !  pass 1 tags every face cell from copy 1 and seeds the inflow cells (area, mdotGas); pass 2
   !  fills properties/connections, copy c into family c. The ord2 gas ghost ring is IGLOO's,
-  !  filled per sweep by fillGhostGradient/fillGhostPartners -- never here.
+  !  filled per sweep by fillGhostRing -- never here.
   subroutine read_cdp_bc_file(name,material,geoblock,gasblock)
     use, intrinsic :: iso_fortran_env, only : R8 => real64
     use IGLOO_variables,             only: nb, nm, mesh2D, dsSwitch, dragSelect
@@ -1430,9 +1430,10 @@ contains
   !  (pidx(stream, material), gathered on the root rank), and delete them (root only; no-op at one rank). A file whose
   !  shards were not all written is not merged: a warning, the previous file kept.
   subroutine merge_rank_particle_files(material, pidx, tag)
-    use IGLOO_variables,   only: IGLOO_phase_prefix, trajOn, scatOn, snapOn, planeOn, injOn, partBin
+    use, intrinsic :: iso_fortran_env, only: I8 => int64
+    use IGLOO_variables,   only: IGLOO_phase_prefix, trajOn, scatOn, snapOn, planeOn, injOn, partBin, timeAccurate
     use IGLOO_data_phases, only: obj_material
-    use IGLOO_Mod_MPI,     only: mpi_size_
+    use IGLOO_Mod_MPI,     only: mpi_size_, block_mode
     use IGLOO_records,     only: partIndex, STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ
     implicit none
     type(obj_material), intent(in) :: material(:)
@@ -1441,8 +1442,11 @@ contains
     character(len=:), allocatable :: sfx, stem
     character(len=4) :: ext
     integer :: m
+    integer(I8), allocatable :: nSh
 
     if (mpi_size_ <= 1) return
+    !> a steady block-mode run counts the items that share a parcel key (a changing gas); unallocated: absent, a stop
+    if (block_mode() .and. .not. timeAccurate) allocate(nSh, source=0_I8)
 
     sfx = ''
     if (present(tag)) sfx = trim(tag)
@@ -1450,6 +1454,21 @@ contains
 
     do m = 1, size(material)
       stem = 'OUTPUT/'//trim(IGLOO_phase_prefix)
+      !> block mode: the shards are in slot order (an arrival's rows follow the rank's pinned parcels'): sorted merge
+      if (block_mode()) then
+        if (trajOn) call merge_sorted_stream(stem//'trajectories-'//trim(material(m)%matName)//sfx, pidx(STR_TRAJ, m), &
+                                             ext, .false., nSh)
+        call merge_sorted_stream(stem//'outloc-'//trim(material(m)%matName)//sfx, pidx(STR_EXIT, m), ext, .false., nSh)
+        if (scatOn) call merge_sorted_stream(stem//'scatter-'//trim(material(m)%matName)//sfx, pidx(STR_SCAT, m), &
+                                             ext, .false., nSh)
+        if (snapOn) call merge_sorted_stream(stem//'snapshot-'//trim(material(m)%matName)//sfx, pidx(STR_SNAP, m), &
+                                             ext, .false., nSh)
+        if (planeOn) call merge_sorted_stream(stem//'planes-'//trim(material(m)%matName)//sfx, pidx(STR_PLANE, m), &
+                                              ext, .false., nSh)
+        if (injOn) call merge_sorted_stream(stem//'injection-'//trim(material(m)%matName)//sfx, pidx(STR_INJ, m), &
+                                            ext, .false., nSh)
+        cycle
+      endif
       !> same streams and switches as the opens in solve
       if (trajOn) call merge_or_warn(stem//'trajectories-'//trim(material(m)%matName)//sfx, pidx(STR_TRAJ, m))
       call merge_or_warn(stem//'outloc-'//trim(material(m)%matName)//sfx, pidx(STR_EXIT, m))
@@ -1458,6 +1477,7 @@ contains
       if (planeOn) call merge_or_warn(stem//'planes-'//trim(material(m)%matName)//sfx, pidx(STR_PLANE, m))
       if (injOn) call merge_or_warn(stem//'injection-'//trim(material(m)%matName)//sfx, pidx(STR_INJ, m))
     enddo
+    if (allocated(nSh)) write(*,'(A,I0)') ' [IGLOO] block mode: particle-file items sharing a parcel key: ', nSh
 
   contains
 
@@ -1621,20 +1641,22 @@ contains
   !  0, in rank 0's order, and must be the same bytes in every shard; a parcel's item comes from one shard. A shard
   !  need not ascend (block mode writes in slot order). append: the parcel items go after an existing `<base><ext>`,
   !  no header line, in place (a record of the steps, appended to by design). Otherwise `<base><ext>` is written under
-  !  the temporary name of Lib_AtomicFile ([IGLOO-IO] atomic-output; false: in place) and renamed when whole. Root
-  !  only; the shards are deleted then. A shard that was not written (idx%status, every rank's shard removed at
+  !  the temporary name of Lib_AtomicFile ([IGLOO-IO] atomic-output; false: in place) and renamed when whole. shared:
+  !  two parcel items of one key are both written, by rank then slot, and counted in it; absent, they stop the run.
+  !  Root only; the shards are deleted then. A shard that was not written (idx%status, every rank's shard removed at
   !  ps_close) or a write that fails is one warning: the previous file stays (append: without the shards' rows), and
   !  so do the shards of a failed write. status, when present: 0 written, else that failure's status.
-  subroutine merge_sorted_stream(base, idx, ext, append, status)
+  subroutine merge_sorted_stream(base, idx, ext, append, shared, status)
     use, intrinsic :: iso_fortran_env, only: I8 => int64
     use IGLOO_Mod_MPI, only: mpi_size_, mpi_abort_all
-    use IGLOO_records, only: partIndex
+    use IGLOO_records, only: partIndex, SEG_RADIX
     use IGLOO_variables, only: atomic_output
     use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort
     implicit none
     character(len=*), intent(in) :: base, ext
     type(partIndex),  intent(in) :: idx
     logical,          intent(in) :: append
+    integer(I8),      intent(inout), optional :: shared
     integer, optional, intent(out) :: status
     integer, allocatable :: u(:), head(:), last(:), it(:), ord(:), wk(:)
     integer(I8), allocatable :: key(:,:)
@@ -1700,16 +1722,24 @@ contains
         endif
         n0 = n0 + 1
         it(n0) = j
-        key(:, n0) = [g, k, 0_I8]
+        !> a parcel item's word: group + SEG_RADIX*segment (steady block mode; a header line's is its group)
+        if (g == 0 .or. k == 0) then
+          key(:, n0) = [g, k, 0_I8]
+        else
+          key(:, n0) = [mod(g, int(SEG_RADIX, I8)), k, g/SEG_RADIX]
+        endif
       enddo
     enddo
-    !> stable merge sort of 1..n0 by key; equal keys: a header line keeps rank 0's order, two parcel items abort
+    !> stable merge sort of 1..n0 by key; equal keys: a header line keeps rank 0's order, two parcel items theirs
+    !  (rank, then the shard's slot order), counted in shared, or a stop without it
     allocate(ord(n0), wk(n0))
     ord = [(i, i = 1, n0)]
     call sortItems(1, n0)
     do i = 2, n0
-      if (all(key(:, ord(i)) == key(:, ord(i-1))) .and. key(1, ord(i)) /= 0 .and. key(2, ord(i)) /= 0) &
-        call mpi_abort_all('rank-file merge: one parcel''s block in two shards, '//base)
+      if (all(key(:, ord(i)) == key(:, ord(i-1))) .and. key(1, ord(i)) /= 0 .and. key(2, ord(i)) /= 0) then
+        if (.not. present(shared)) call mpi_abort_all('rank-file merge: one parcel''s block in two shards, '//base)
+        if (present(shared)) shared = shared + 1_I8
+      endif
     enddo
     if (append) then
       part = base//ext
