@@ -40,6 +40,10 @@ outloc-<mat>.bin merged at the step:
              (outloc-A.bin, one row), then a directory at outloc-A.part.bin and a run continued from its population
              file (`out 1 1e-5 1 1 number 0 1 1 OUTPUT/popout-f.bin OUTPUT/popout-e.bin`): the record is appended to
              in place: no warning, the first run's bytes then one more row, no shard left
+  K9 begin   K8's parcels for 2 steps (`out 1 1e-5 2 2 number 0 0 0 OUTPUT/popout-e.bin`), against the same run
+             without an obstacle: K7's directory and previous file, the directory removed after step 1 (stepdrive
+             --after-step): the warning for outloc-A.bin once, the record begun again at step 2 (the clean run's
+             header and its rows after K8's first run, one row), never appended to the previous file; no shard left
 """
 import os
 import re
@@ -304,8 +308,31 @@ check(after.startswith(first) and len(after) > len(first) and n2 == 2, "K8: outl
 left = sorted(f for f in os.listdir(o) if SHARD.search(f) and not LOG.match(f))
 check(not left, "K8: shards left: %s" % left)
 
+OUT2 = ["out", "1", "1e-5", "2", "2", "number", "0", "0", "0", "OUTPUT/popout-e.bin"]
+o9, files9, warned = bleg("k9-ref", args=OUT2, pop=POP_X)
+ref2 = files9.get("outloc-A.bin", b"")
+check(not warned and rows(os.path.join(o9, "outloc-A.bin")) == 2 and ref2.startswith(first[:64]),
+      "K9 ref: warnings %s, %s exit rows of A (expected none, 2)" % (warned, rows(os.path.join(o9, "outloc-A.bin"))))
+o, files, warned = bleg("k9-begin", args=OUT2 + ["--after-step", "1", "rmdir OUTPUT/outloc-A.part.bin"], pop=POP_X,
+                        plant=plant_rec)
+log9 = open(os.path.join(o, "step-log.txt")).read() if os.path.isfile(os.path.join(o, "step-log.txt")) else ""
+check("AFTER 1 rmdir OUTPUT/outloc-A.part.bin" in log9, "K9: no AFTER line in the step log")
+check([w[0] for w in warned] == ["outloc-A.bin"] and all(int(w[1]) > 0 for w in warned),
+      "K9: warnings %s, expected one for outloc-A.bin" % warned)
+got = files.get("outloc-A.bin")
+want = ref2[:ipf.read_header(ref2)["header_size"]] + ref2[len(first):] if ref2 else None
+check(got is not None and got == want, "K9: outloc-A.bin holds %s bytes, %s (expected %s: the clean run's header and "
+      "its step-2 row)" % (None if got is None else len(got), "the previous file first" if got and
+                           got.startswith(previous_rec) else "not the previous file first",
+                           None if want is None else len(want)))
+check(not [f for f in files if SHARD.search(f) or PART.search(f)],
+      "K9: shards or temporary files: %s" % sorted(f for f in files if SHARD.search(f) or PART.search(f)))
+for f in files9:
+    if f != "outloc-A.bin" and not LOG.match(f):
+        check(files.get(f) == files9[f], "K9: %s is not the clean run's" % f)
+
 for f in fails:
     print("[FAIL] " + f)
 if fails:
     sys.exit(1)
-print("[PASS] mpi-atomic-output: P1-P3 (%s, %s), K1-K8" % (traj, outl))
+print("[PASS] mpi-atomic-output: P1-P3 (%s, %s), K1-K9" % (traj, outl))

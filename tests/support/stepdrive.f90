@@ -71,7 +71,8 @@
 !  allocated T|F); --source-ranks (after each stage SRCRANK <s> <k> <n> <d>: every rank's sources against rank 0's,
 !  n values, d differing, -1 when a size differs); --pop-rank <r> <path> (readstate: rank r reads path; every rank
 !  writes its READ and BASE <m> <g> <idBase> <lastID> lines into its rank log); --reread <s> <path> (run: after step s,
-!  read_population(path), then REREAD <s> <t> in the log).
+!  read_population(path), then REREAD <s> <t> in the log); --after-step <s> <command> (out: after the run's step s,
+!  rank 0 runs the shell command, an obstacle of a test removed between steps; every rank waits).
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3), written by rank 0; under a map each rank's PARCEL and FREE lines go
 !  to OUTPUT/step-log.rank<r>.txt. The case's check.py reads them. Exit 1 on a refused step.
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
@@ -84,7 +85,7 @@ program stepdrive
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
   use IGLOO_module,       only: obj_IGLOO
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env, mpi_rank_, mpi_size_, mpi_abort_all, block_mode, &
-                                mpi_ordered_sum_r8_array, mpi_compare_root_r8_array
+                                mpi_ordered_sum_r8_array, mpi_compare_root_r8_array, mpi_barrier_env
   use IGLOO_module,       only: rankFaceCell, partnerCell
   use IGLOO_IO,           only: read_TECsolfile
   use IGLOO_data_block,   only: writeDeposits
@@ -100,10 +101,10 @@ program stepdrive
   character(len=256) :: mode, arg
   integer :: lg, lgp, lgd
   character(len=256), allocatable :: av(:)
-  integer :: nav, popRank, rereadStep
+  integer :: nav, popRank, rereadStep, afterStep
   integer, allocatable :: owner(:)
   logical :: noPartner, bookAbs, deposits, probeDep, srcRanks, blockRun
-  character(len=256) :: gasPath, popRankPath, rereadPath
+  character(len=256) :: gasPath, popRankPath, rereadPath, afterCmd
   type(orion_data) :: gasCopy
 
   call mpi_init_env()
@@ -180,7 +181,7 @@ contains
     character(len=256) :: a
     integer :: k, na, i, n, p0
     noPartner = .false.; bookAbs = .false.; deposits = .false.; probeDep = .false.; srcRanks = .false.
-    popRank = -1; gasPath = ''; popRankPath = ''; rereadStep = -1; rereadPath = ''
+    popRank = -1; gasPath = ''; popRankPath = ''; rereadStep = -1; rereadPath = ''; afterStep = -1; afterCmd = ''
     na = command_argument_count()
     allocate(av(max(na, 1))); av = ''
     nav = 0; k = 1
@@ -213,6 +214,9 @@ contains
       case ('--reread')
         k = k + 1; call get_command_argument(k, a); read(a, *) rereadStep
         k = k + 1; call get_command_argument(k, rereadPath)
+      case ('--after-step')
+        k = k + 1; call get_command_argument(k, a); read(a, *) afterStep
+        k = k + 1; call get_command_argument(k, afterCmd)
       case default
         nav = nav + 1; av(nav) = a
       end select
@@ -1083,6 +1087,7 @@ contains
     do s = 1, nSteps
       if (rule == 'reset') call igloo%reset_state()
       call oneStep(n, dts(2 - mod(s0 + s, 2)))
+      if (s == afterStep) call afterStepCommand()
       t = run_time(igloo)
       if (mod(s0 + s, every) /= 0 .or. (s == nSteps .and. last == 1)) cycle
       k = k + 1
@@ -1092,6 +1097,19 @@ contains
     if (last > 0) call outputAt(ruleAt(rule, .false.), '', s0 + nSteps, t)
     call write_population(igloo, trim(sarg(10)), t)
   end subroutine run_out
+
+
+  !> --after-step: rank 0 runs afterCmd (its failure stops every rank), then every rank waits for it.
+  subroutine afterStepCommand()
+    integer :: es, cs
+    if (mpi_rank_ == 0) then
+      es = -1; cs = -1
+      call execute_command_line(trim(afterCmd), exitstat=es, cmdstat=cs)
+      if (cs /= 0 .or. es /= 0) call mpi_abort_all('stepdrive: --after-step: '//trim(afterCmd)//' failed')
+      write(lg, '(a,i0,a)') 'AFTER ', afterStep, ' '//trim(afterCmd)
+    endif
+    call mpi_barrier_env()
+  end subroutine afterStepCommand
 
 
   subroutine run_midout()

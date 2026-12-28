@@ -540,15 +540,12 @@ contains
   !  nRel(m): material m's releases of the step over every rank (block mode: each rank writes its shard, the root
   !  merges them by (group, site), the one-rank order).
   subroutine writeReleases(igloo, nRel)
-    use IGLOO_records, only: rec_setup, recList, rec_push, rec_emit, ps_begin, ps_end, ps_close, partIndex, &
-                             STR_INJ, L_INJ_T
-    use IGLOO_Mod_MPI, only: block_mode
+    use IGLOO_records, only: rec_setup, recList, rec_push, rec_emit, ps_begin, ps_end, STR_INJ, L_INJ_T
     type(obj_IGLOO), intent(inout) :: igloo
     integer,         intent(in)    :: nRel(:)
     character(len=:), allocatable :: fname
     logical :: newFile
     type(recList)   :: rows
-    type(partIndex) :: idx
     logical, allocatable :: skip(:)
     character(len=:), allocatable :: vars
     character, parameter :: LF = achar(10)
@@ -588,21 +585,25 @@ contains
         call ps_end()
         deallocate(skip)
       enddo
-      call ps_close(STR_INJ, idx)
-      if (block_mode()) call mergeStepShards(fname, idx, newFile)
+      call closeStepRecord(igloo, m, STR_INJ, fname, newFile)
     enddo
   end subroutine writeReleases
 
 
-  !> Opens stream's file of material m for a step's rows: a new run or no file replaces, else appends after its checks.
-  !  A record of the steps, written in place: a file that cannot be opened or written is a warning at ps_close, its rows
-  !  dropped (block mode: a rank's shard, the step's rows of every rank dropped, the root's warning at the merge).
+  !> Opens stream's file of material m for a step's rows: a record this run must begin (a new run's, or one it finds
+  !  no file of) replaces it with the header lines, else the rows are appended after its checks. A record of the steps,
+  !  written in place: a file that cannot be opened or written is a warning at ps_close, its rows dropped (block mode:
+  !  a rank's shard, the step's rows of every rank dropped, the root's warning at the merge). The record stays to
+  !  begin (igloo%recBegin) while the step that was to begin it left the previous file: one rank, the open of the new
+  !  file failed (an open that replaced it begins it, a later write that fails leaves this run's file, appended to
+  !  after); block mode, a shard, the merged file or its commit failed (closeStepRecord). The next step that writes
+  !  the record begins it again, never appending to the previous run's file.
   subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay, fname, newFile)
     use IGLOO_variables, only: IGLOO_phase_prefix, partBin
     use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_, mpi_bcast_i4
-    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text
+    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, STR_EXIT, STR_INJ
     use IGLOO_IO,        only: shard_name
-    type(obj_IGLOO),  intent(in) :: igloo
+    type(obj_IGLOO),  intent(inout) :: igloo
     integer,          intent(in) :: m, stream, lay
     character(len=*), intent(in) :: stem, zoneWord, recWord, vars
     !> the file of the step's rows (block mode: the root's merge target), and whether this step begins it
@@ -646,7 +647,18 @@ contains
     endif
     if (block_mode()) call mpi_bcast_i4(fl, 3)
     there = fl(1) == 1
-    newFile = fresh .or. .not. there
+    !> the record to begin: at the first step a new run's or one without a file, then until a step has begun it
+    if (igloo%taStep == 1) then
+      if (allocated(igloo%recBegin)) then
+        if (size(igloo%recBegin, 2) /= size(igloo%material)) deallocate(igloo%recBegin)
+      endif
+      if (.not. allocated(igloo%recBegin)) then
+        allocate(igloo%recBegin(max(STR_EXIT, STR_INJ), size(igloo%material)))
+        igloo%recBegin = .false.
+      endif
+      igloo%recBegin(stream, m) = fresh .or. .not. there
+    endif
+    newFile = igloo%recBegin(stream, m) .or. .not. there
     if (igloo%taStep == 1 .and. igloo%taContinued) then
       if (there .and. fl(2) == 0) call stop_text('IGLOO: '//fname//' holds no '//recWord//' records of this run''s '// &
                                                  'columns: a continued run appends to it')
@@ -666,6 +678,8 @@ contains
       open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append', iostat=ios)
     endif
     call ps_open(stream, u, shard, ios)
+    !> one rank: begun when the open replaced the file
+    if (newFile .and. .not. block_mode()) igloo%recBegin(stream, m) = ios /= 0
     if (newFile) then
       call ps_head(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
       call ps_text(stream, zone//LF, 0, 0)
@@ -745,12 +759,11 @@ contains
   !  leaves frees its slot and writes its exit record (OUTPUT/<prefix>outloc-<material>.dat, .bin: particle-format).
   subroutine Shared_Step_Events(igloo)
     use IGLOO_Mod_MPI,   only: region_fail_check, mpi_is_root
-    use IGLOO_records,   only: rec_setup, ps_begin, ps_end, ps_close, partIndex, STR_EXIT, L_EXIT_T
+    use IGLOO_records,   only: rec_setup, ps_begin, ps_end, STR_EXIT, L_EXIT_T
     use IGLOO_Lib_Erosion, only: erosionOn
     use IGLOO_Mod_MPI,   only: block_mode, mpi_allreduce_sum_i4_array
     use IGLOO_Mod_Handover, only: HO_EVENTS
     type(obj_IGLOO), intent(inout) :: igloo
-    type(partIndex) :: idx
     integer :: nl(1)
     logical, allocatable :: skip(:)
     !> per slot: the wall cell its parcel left through (block, face, m, n; 0: none), its eroded mass and mass [kg]
@@ -805,9 +818,8 @@ contains
         enddo
         end associate
       enddo
-      call ps_close(STR_EXIT, idx)
       !> block mode: the ranks' exit records of this step into the file, by (group, ID)
-      if (block_mode()) call mergeStepShards(fname, idx, newFile)
+      call closeStepRecord(igloo, m, STR_EXIT, fname, newFile)
     enddo
     !> block mode: every parcel to the rank of its end-of-step cell; the lost parcels of every rank
     if (block_mode()) then
@@ -2066,19 +2078,43 @@ contains
   end subroutine gatherPopulation
 
 
+  !> Closes stream's record of material m after a step's rows (collective); block mode: the ranks' shards merged into
+  !  fname. A step that was to begin the record (newFile) and whose merge failed leaves it to begin (block mode; one
+  !  rank: openStepRecord).
+  subroutine closeStepRecord(igloo, m, stream, fname, newFile)
+    use IGLOO_records, only: ps_close, partIndex
+    use IGLOO_Mod_MPI, only: block_mode
+    type(obj_IGLOO),  intent(inout) :: igloo
+    integer,          intent(in)    :: m, stream
+    character(len=*), intent(in)    :: fname
+    logical,          intent(in)    :: newFile
+    type(partIndex) :: idx
+    integer :: st
+    call ps_close(stream, idx)
+    if (.not. block_mode()) return
+    call mergeStepShards(fname, idx, newFile, st)
+    if (newFile) igloo%recBegin(stream, m) = st /= 0
+  end subroutine closeStepRecord
+
+
   !> Block mode: a step's shards of one record (exit: keyed by ID; release: by site) into fname by the root, by (group,
   !  key) (the header lines once, when newFile; else appended), then every rank waits, so that its next inquire of
-  !  fname sees the file. Collective. The step that begins the record replaces it whole, or keeps the previous file
-  !  ([IGLOO-IO] atomic-output); the later steps append in place. A failure is the root's warning, the step's rows
-  !  dropped.
-  subroutine mergeStepShards(fname, idx, newFile)
+  !  fname sees the file. Collective: every rank receives the root's status (0: written; else the step's rows of every
+  !  rank dropped, the root's warning). The step that begins the record replaces it whole, or keeps the previous file
+  !  ([IGLOO-IO] atomic-output); the later steps append in place.
+  subroutine mergeStepShards(fname, idx, newFile, status)
     use IGLOO_IO,      only: merge_sorted_stream
     use IGLOO_records, only: partIndex
-    use IGLOO_Mod_MPI, only: mpi_is_root, mpi_barrier_env
-    character(len=*), intent(in) :: fname
-    type(partIndex),  intent(in) :: idx
-    logical,          intent(in) :: newFile
-    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile)
+    use IGLOO_Mod_MPI, only: mpi_is_root, mpi_barrier_env, mpi_bcast_i4
+    character(len=*), intent(in)  :: fname
+    type(partIndex),  intent(in)  :: idx
+    logical,          intent(in)  :: newFile
+    integer,          intent(out) :: status
+    integer :: st(1)
+    st = 0
+    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile, st(1))
+    call mpi_bcast_i4(st, 1)
+    status = st(1)
     call mpi_barrier_env()
   end subroutine mergeStepShards
 

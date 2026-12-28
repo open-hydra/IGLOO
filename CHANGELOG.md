@@ -28,7 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   merge leaves the shards. In a time-accurate run under an owner map (block mode) the same holds for the merged
   snapshots and for the exit and release records at the step that begins them (the later steps append in place); a
   rank's part of a step that fails drops the step's rows of every rank with the root's warning; `write_population`
-  returns the root's status on every rank.
+  returns the root's status on every rank. A record a time-accurate run could not begin at its first step (one rank:
+  the open; block mode: a part, the merge or its renaming) is begun again at the next step that writes it, never
+  appended to the previous run's file.
 - A released parcel's ID is its site's: the k-th release (from 0) of site s of a group with S sites takes the ID
   base + s + S k, base the group's largest ID when its sites started (0, or the largest ID of the population file
   read). It no longer depends on what the other sites released in the same step, so a site's IDs, random streams and

@@ -24,6 +24,14 @@ population (popout<tag>.bin, write_population without a status, in place), end.b
               parcels-per-cell = 3, 20 parcels of A in pop4.txt): the population file is version 4 (64-bit IDs, the
               sites); to OUTPUT/p4.part.bin POPSTAT 0, the version word 4, the file larger than 1024 bytes plus a slot;
               to OUTPUT/r4.bin limited to 1024 bytes (the limit inside its slots): POPSTAT > 0, no warning, no file
+  T7 exit     T6's deck, out for 2 steps of 2e-3 s (`out 1 2e-3 2 2 number 0 0 0 OUTPUT/end.bin`; an exit at the
+              first step, exits and releases at the second), against the same run of 1 step and of 2: a previous
+              outloc-A.bin made read-only, its write permission given back after step 1 (stepdrive --after-step):
+              exit 0, the warning for outloc-A.bin once, outloc-A.bin begun again at step 2 (the 2-step run's header
+              and its rows after the 1-step run's), never appended to the previous file; injection-A.bin, on its own
+              state, the 2-step run's byte for byte
+  T8 release  T7 with the previous file at injection-A.bin: injection-A.bin begun again at step 2, outloc-A.bin
+              (begun at step 1) the 2-step run's byte for byte
 
 Usage: check.py <stepdrive>
 """
@@ -39,6 +47,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 import inj_tools as it  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "scripts"))
+import igloo_particles as ipf  # noqa: E402
 OUT = ["out", 1, 1.0e-4, 10, 5, "number", 1, 0, 0, "OUTPUT/end.bin"]
 WARN = re.compile(r"^ \[WARNING\] OUTPUT/(\S+) was not written \(status (-?\d+)\)$", re.M)
 PART = re.compile(r"(\.part\.[^./]+|\.part)$")
@@ -240,6 +250,50 @@ def main():
             check(st is not None and st > 0, "T6 %s: POPSTAT %s, expected > 0" % (path, st))
             check(not os.path.exists(q), "T6: %s written in part" % path)
 
+    # T7, T8: the record this run could not begin at its first step (its previous file read-only) is begun again at the
+    # next step, the other record on its own state
+    def short(n):
+        return ["out", 1, 2.0e-3, n, 2, "number", 0, 0, 0, "OUTPUT/end.bin"]
+    refs = {}
+    for n in (1, 2):
+        dr = it.write_case(os.path.join(v4, "ref%d" % n), deck, "step-atomic T7: %d step(s) on T6's deck" % n,
+                           pop="population = ../leg/pop4.txt")
+        rc, out, _ = run(drv, dr, short(n))
+        check(rc == 0 and not WARN.search(out), "T7 ref%d: exit %d, warnings %s" % (n, rc, WARN.findall(out)))
+        refs[n] = {f: read(dr, f) for f in ("outloc-A.bin", "injection-A.bin")}
+    for f, b in refs[2].items():
+        check(b is not None and refs[1][f] is not None and len(b) > len(refs[1][f]),
+              "T7: %s of 1 step (%s bytes) and 2 steps (%s bytes): no rows after the first step"
+              % (f, None if refs[1][f] is None else len(refs[1][f]), None if b is None else len(b)))
+    e1 = refs[1]["outloc-A.bin"]
+    check(e1 is not None and len(e1) > ipf.read_header(e1)["header_size"], "T7: no exit row at the first step")
+    if fails:
+        report(fails)
+    previous = b"the previous run's record\n"
+    for tag, f, other in (("T7", "outloc-A.bin", "injection-A.bin"), ("T8", "injection-A.bin", "outloc-A.bin")):
+        d = it.write_case(os.path.join(v4, tag.lower()), deck, "step-atomic %s: %s begun at step 2" % (tag, f),
+                          pop="population = ../leg/pop4.txt")
+        q = os.path.join(d, "OUTPUT", f)
+        open(q, "wb").write(previous)
+        os.chmod(q, 0o444)
+        if os.access(q, os.W_OK):
+            report(fails + ["%s: OUTPUT/%s, made read-only, is writable by this user (root?): the leg cannot plant its "
+                            "obstacle" % (tag, f)])
+        rc, out, log = run(drv, d, short(2) + ["--after-step", 1, "chmod 0644 OUTPUT/" + f])
+        check(rc == 0, "%s: exit %d" % (tag, rc))
+        check(("AFTER 1 chmod 0644 OUTPUT/" + f) in log, "%s: no AFTER line in the step log" % tag)
+        warned = WARN.findall(out)
+        check([w[0] for w in warned] == [f] and all(int(w[1]) > 0 for w in warned),
+              "%s: warnings %s, expected one for %s" % (tag, warned, f))
+        got, r2 = read(d, f), refs[2][f]
+        want = r2[:ipf.read_header(r2)["header_size"]] + r2[len(refs[1][f]):]
+        check(got == want, "%s: %s holds %s bytes, %s (expected %d: the 2-step run's header and its step-2 rows)"
+              % (tag, f, None if got is None else len(got),
+                 "the previous file first" if got and got.startswith(previous) else "not the previous file first",
+                 len(want)))
+        check(read(d, other) == refs[2][other], "%s: %s is not the 2-step run's" % (tag, other))
+        check(parts(d) == [], "%s: temporary files left: %s" % (tag, parts(d)))
+
     report(fails)
 
 
@@ -248,7 +302,7 @@ def report(fails):
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] step-atomic: T1-T6")
+    print("[PASS] step-atomic: T1-T8")
     sys.exit(0)
 
 

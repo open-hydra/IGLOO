@@ -47,13 +47,15 @@ fails, no rank's part stays and the merged file keeps the previous sweep's; when
 parts stay beside it. A time-accurate run under an owner map (block mode) merges its snapshots the same way, and the
 records of a step (`outloc-<mat>`, `injection-<mat>`) at the step that begins them; the later steps append to the
 records in place. When a rank's part of a step fails, the step's rows of every rank are dropped with the root's
-warning.
+warning. A record a time-accurate run could not begin (its file not opened; under an owner map, a part, the merged
+file or its renaming failed) is begun again at the next step that writes it, never appended to the previous run's
+file; the rows of the failed steps are dropped.
 
 A killed run leaves the temporary file of the write it was doing; the next run removes the temporary files of
 IGLOO's outputs at its start (a line in the log counts them), and a run that ends normally at its end. Under MPI a
-killed run can also leave whole per-rank parts, `<name>.rank<r>.<ext>`, that were not merged yet: they are not
+killed run, or a merge that failed, can also leave whole per-rank parts, `<name>.rank<r>.<ext>`: they are not
 removed (they may hold the only copy of their rows); a later run that writes the same names replaces them, and the
-others stay. The records a time-accurate run appends to at every step (`outloc-<mat>`, `injection-<mat>`) are
+others stay until deleted by hand. The records a time-accurate run appends to at every step (`outloc-<mat>`, `injection-<mat>`) are
 appended in place: a run killed during a step leaves the rows written up to the kill, the last one possibly cut.
 
 ## Row variables

@@ -49,6 +49,9 @@ module IGLOO_module
     integer  :: taStep = 0, offerStep = -1, offerStages = 0, givenStep = -1, taStages = 0, taStage = 0
     real(R8) :: offerDt = 0._R8, givenDt = 0._R8, taDt = 0._R8
     logical  :: taEvents = .false., taContinued = .false.
+    !> The records of the steps (exit, release; by stream, material) this run must still begin, header lines and
+    !  replace: set at the first step, cleared by the step that begins the record (IGLOO_Mod_Step, openStepRecord)
+    logical, allocatable :: recBegin(:,:)
     !> The offer's releases (next_step between steps): their parcels, (material, group, site), the step they are for
     type(obj_particle), allocatable :: offerCand(:)
     integer,            allocatable :: offerAt(:,:)
