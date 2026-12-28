@@ -11,6 +11,7 @@ module IGLOO_Mod_TecASCII
   use Lib_ORION_data, only: orion_data
   use IR_Precision, only: str, FR_P, DR_P
   use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort
+  use IGLOO_Mod_FileClose, only: close_output
   !$ use omp_lib, only: omp_get_max_threads, omp_get_thread_num
   implicit none
   private
@@ -250,14 +251,15 @@ contains
     call write_field(g%u, f, g%chunk, g%rec, g%ios)
   end subroutine tec_grid_field
 
-  !> Closes the grid file and puts it in the place of its name: 0 written, 2 an I/O error or a file that could not
-  !  take its name (the unit closed either way; the temporary file removed, the previous file kept).
+  !> Closes the grid file and puts it in the place of its name: 0 written, 2 an I/O error, a file the close left cut
+  !  (close_output) or a file that could not take its name (the unit closed either way; the temporary file removed, the
+  !  previous file kept).
   integer function tec_grid_close(g) result(stat)
     type(tec_grid_t), intent(inout) :: g
     integer :: ios
     stat = 2
     if (.not. g%opened) return
-    close(g%u, iostat=ios)
+    ios = close_output(g%u, g%part)
     g%opened = .false.
     if (allocated(g%rec)) deallocate(g%rec)
     if (g%ios == 0 .and. ios == 0) then

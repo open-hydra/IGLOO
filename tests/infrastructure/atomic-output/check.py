@@ -2,15 +2,15 @@
 """atomic-output: how a sweep's files take the place of the previous ones ([IGLOO-IO] atomic-output).
 
 Deck: drag-stokes's (INPUT/ symlinked) with out-file E+S: one sweep writes the grid files source.tec and euler1.tec
-(the stream writer, ORION's writer when it fails) and the particle files trajectories-A, scatter-A, outloc-A and
-injection-A (.dat). Each leg runs input.ini, one key added to [IGLOO-IO], in OUTPUT/<leg>/ at one thread:
+(the stream writer) and the particle files trajectories-A, scatter-A, outloc-A and injection-A (.dat). Each leg runs
+input.ini, one key added to [IGLOO-IO], in OUTPUT/<leg>/ at one thread:
   L1 ref       the key absent: exit 0, the six files, no temporary file (<stem>.part.<ext>, <name>.part) left, the log
                line '>> Output files: atomic-output = true (the default)'
   L2 nosync    atomic-output = nosync: the six files L1's byte for byte, no temporary file, the log line
   L3 open      a directory at the temporary names source.part.tec and trajectories-A.part.dat and a previous
                source.tec and trajectories-A.dat: exit 0, the warning '[WARNING] OUTPUT/<file> was not written (status
                N)', N > 0, once for each of the two, the two previous files as they were, the four others L1's
-  L4 full      the files limited to LIMIT bytes (RLIMIT_FSIZE, SIGXFSZ ignored: the disk full past it for every file)
+  L4 full      the files limited to LIMIT bytes (RLIMIT_FSIZE, SIGXFSZ blocked: the disk full past it for every file)
                and L3's previous files: the warning once for each file of L1 larger than LIMIT, each previous file as
                it was, the others L1's, no temporary file left (a write that fails mid-file removes its own)
   L5 inplace   atomic-output = false with L3's directories: no warning, the six files L1's (written in place: the
@@ -23,6 +23,12 @@ injection-A (.dat). Each leg runs input.ini, one key added to [IGLOO-IO], in OUT
                guards): source-late.part.tec (IGLOO's) and gas-late.part.tec (not IGLOO's): IGLOO's removed at the
                normal end (the log line ' [IGLOO] 1 temporary file(s) ... removed' after the last 'Writing tec-fomat
                file'), the other kept
+  L8 cut       atomic-output = false with L4's limit and L3's previous files: the warning once for each file of L1
+               larger than LIMIT, each of them in place, cut: at most LIMIT bytes, the first bytes of L1's file (the
+               previous file replaced); the others L1's; no temporary file
+  L9 places    L4 at limits placed in each file of L1: at half of it, 600 bytes and one byte before its end (each limit
+               of at least FSIZE_MIN bytes, once): a run-time library's buffer (128 KiB for gfortran's unformatted
+               units) loses a cut late in a file at the close, an early one at a write
 An invalid value is refused by refuse-atomic-output (refusals/atomic-output).
 
 Usage: check.py <IGLOO executable>
@@ -39,6 +45,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FILES = ("source.tec", "euler1.tec", "trajectories-A.dat", "scatter-A.dat", "outloc-A.dat", "injection-A.dat")
 PREVIOUS = {"source.tec": b"the previous source.tec\n", "trajectories-A.dat": b"the previous trajectories-A.dat\n"}
 LIMIT = 100 * 1024
+# The smallest file-size limit a run may be given: under 1024 bytes the Intel OpenMP runtime cannot size its 1024-byte
+# registration file /dev/shm/__KMP_REGISTERED_LIB_<pid>_<uid> and leaves it empty, and a later program of the same
+# user given that PID dies on it (SIGBUS)
+FSIZE_MIN = 1024
 WARN = re.compile(r"^ \[WARNING\] OUTPUT/(\S+) was not written \(status (-?\d+)\)$", re.M)
 PART = re.compile(r"(\.part\.[^./]+|\.part)$")
 
@@ -66,7 +76,9 @@ def run(exe, d, fsize=None):
         except (ValueError, OSError):
             pass
         if fsize is not None:
-            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            # blocked, not ignored: libgfortran installs its own SIGXFSZ handler at start-up, over an ignored signal,
+            # and the program dies of it; a blocked signal stays blocked across exec and the write fails with EFBIG
+            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGXFSZ})
             resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
     env = dict(os.environ, OMP_NUM_THREADS="1", KMP_STACKSIZE="100M")
     # stdout and stderr through pipes: a file limit does not reach them
@@ -182,23 +194,30 @@ def main():
         check(read(d, f) == want, "L3: OUTPUT/%s is not %s" % (f, "the previous file" if f in PREVIOUS else "L1's"))
     check(parts(d) == ["source.part.tec", "trajectories-A.part.dat"], "L3: temporary names %s" % parts(d))
 
-    # L4
-    d = leg_dir("full", None)
-    plant(d, False)
-    rc, out = run(exe, d, fsize=LIMIT)
-    check(rc == 0, "L4: exit %d" % rc)
-    warned = WARN.findall(out)
-    check(sorted(w[0] for w in warned) == big, "L4: warnings %s, expected one for each of %s" % (warned, big))
-    for f in FILES:
-        if f in big:
-            want = PREVIOUS.get(f)
-            if want is None:
-                check(not os.path.exists(os.path.join(d, "OUTPUT", f)), "L4: OUTPUT/%s written in part" % f)
+    def full(tag, name, limit):
+        """The files limited to limit bytes with L3's previous files: a warning for each file of L1 larger than limit,
+        its previous file as it was (none: no file), the others L1's, no temporary file."""
+        over = sorted(f for f in FILES if len(ref[f]) > limit)
+        d = leg_dir(name, None)
+        plant(d, False)
+        rc, out = run(exe, d, fsize=limit)
+        check(rc == 0, "%s: exit %d" % (tag, rc))
+        warned = WARN.findall(out)
+        check(sorted(w[0] for w in warned) == over, "%s: warnings %s, expected one for each of %s"
+              % (tag, warned, over))
+        for f in FILES:
+            if f in over:
+                want = PREVIOUS.get(f)
+                if want is None:
+                    check(not os.path.exists(os.path.join(d, "OUTPUT", f)), "%s: OUTPUT/%s written in part" % (tag, f))
+                else:
+                    check(read(d, f) == want, "%s: OUTPUT/%s is not the previous file" % (tag, f))
             else:
-                check(read(d, f) == want, "L4: OUTPUT/%s is not the previous file" % f)
-        else:
-            check(read(d, f) == ref[f], "L4: OUTPUT/%s differs from L1's" % f)
-    check(parts(d) == [], "L4: temporary files left: %s" % parts(d))
+                check(read(d, f) == ref[f], "%s: OUTPUT/%s differs from L1's" % (tag, f))
+        check(parts(d) == [], "%s: temporary files left: %s" % (tag, parts(d)))
+
+    # L4
+    full("L4", "full", LIMIT)
 
     # L5
     d = leg_dir("inplace", "atomic-output = false")
@@ -243,6 +262,30 @@ def main():
     check(gone and last and gone[0] > last[-1], "L7: the planted file was not removed at the end")
     check(parts(d) == ["gas-late.part.tec"], "L7: temporary names %s, expected gas-late.part.tec" % parts(d))
 
+    # L8
+    d = leg_dir("cut", "atomic-output = false")
+    plant(d, False)
+    rc, out = run(exe, d, fsize=LIMIT)
+    check(rc == 0, "L8: exit %d" % rc)
+    warned = WARN.findall(out)
+    check(sorted(w[0] for w in warned) == big, "L8: warnings %s, expected one for each of %s" % (warned, big))
+    for f in FILES:
+        b = read(d, f)
+        if f in big:
+            check(b is not None and len(b) <= LIMIT and ref[f].startswith(b),
+                  "L8: OUTPUT/%s is not L1's cut at most at %d bytes: %s" % (f, LIMIT, "absent" if b is None else
+                                                                          "%d bytes" % len(b)))
+        else:
+            check(b == ref[f], "L8: OUTPUT/%s differs from L1's" % f)
+    check(parts(d) == [], "L8: temporary files left: %s" % parts(d))
+
+    # L9
+    places = sorted(set(x for f in FILES for x in (len(ref[f]) // 2, len(ref[f]) - 600, len(ref[f]) - 1)
+                        if x >= FSIZE_MIN))
+    check(len(places) >= 6, "L9: %d limits at least %d bytes in the files of L1" % (len(places), FSIZE_MIN))
+    for limit in places:
+        full("L9 at %d bytes" % limit, "place-%d" % limit, limit)
+
     report(fails)
 
 
@@ -251,7 +294,7 @@ def report(fails):
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] atomic-output: L1-L7")
+    print("[PASS] atomic-output: L1-L9")
     sys.exit(0)
 
 

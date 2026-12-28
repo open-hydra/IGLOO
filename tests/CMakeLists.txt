@@ -2142,10 +2142,11 @@ endif()
 # An atomic-output value other than true, nosync and false stops the run.
 igloo_refusal_case(refuse-atomic-output infrastructure/refusals/atomic-output
                    "IGLOO: [IGLOO-IO] atomic-output must be true, nosync or false" "e2e;refusal;infrastructure;io")
-# atomic-output: drag-stokes's sweep (two grid files, four particle files) in six legs of its own (check.py runs IGLOO):
-# the key absent and nosync byte for byte; a temporary name that cannot be opened, a disk full past 100 KiB: a
-# warning per file, the previous file kept, exit 0; false writes in place; a killed run's temporary files removed at
-# set-up.
+# atomic-output: drag-stokes's sweep (two grid files, four particle files) in nine legs of its own (check.py runs
+# IGLOO): the key absent and nosync byte for byte; a temporary name that cannot be opened, a disk full past 100 KiB and
+# past limits placed in each file (half of it, 600 bytes and one byte before its end): a warning per file, the previous
+# file kept, exit 0; false writes in place (cut past 100 KiB, a warning per file); a killed run's temporary files
+# removed at set-up and at the end.
 add_test(NAME atomic-output
     COMMAND python3 -B check.py $<TARGET_FILE:IGLOO>
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/infrastructure/atomic-output")
@@ -2275,11 +2276,11 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
         LABELS "e2e;mpi;infrastructure;consistency"
         ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
         TIMEOUT 900)
-    # a shard or a merged particle file that cannot be written at two ranks: the root warns once and the run goes on;
-    # a failed shard keeps the previous file and leaves no shard, a failed merge keeps both shards; the same for the
-    # merged snapshot and the exit record of a time-accurate run in block mode (stepdrive; the record replaced whole at
-    # its first step or begun again at the next, appended to in place after), and the population file's status on
-    # every rank
+    # a shard or a merged particle file that cannot be written at two ranks (a directory at its name, a full device):
+    # the root warns once and the run goes on; a failed shard keeps the previous file and leaves no shard, a failed merge
+    # keeps both shards; the same for the merged snapshot and the exit record of a time-accurate run in block mode
+    # (stepdrive; the record replaced whole at its first step or begun again at the next, appended to in place after),
+    # and the population file's status on every rank
     add_test(NAME mpi-atomic-output
         COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
                                    "$<TARGET_FILE:IGLOO>" "${CMAKE_CURRENT_BINARY_DIR}/stepdrive"

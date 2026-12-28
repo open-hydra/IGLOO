@@ -15,7 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   sync, `false` writes in place as before. Under MPI the ranks' shards are renamed without the sync, the merged file
   in the key's mode. A coupler sets the default before `setup` (`IGLOO_variables` `IGLOO_atomic_default`); the key
   takes precedence. The temporary files a killed run left are removed at the start of a run and at its normal end
-  (`clean_outputs`). Needs ORION's `Lib_AtomicFile`.
+  (`clean_outputs`). Needs ORION's `Lib_AtomicFile`. Each file's size on the disk after its close is compared with the
+  size written: a run-time library may lose the failure of the last write of its buffer (gfortran at a full disk or a
+  file-size limit), and a file left shorter is a failure (status 9001; 2 for a grid file), never renamed over the
+  previous one; a grid file the stream writer could not write is not written again by ORION's writer. A file written
+  by ORION's writer (the wall file, `szplt`, the grid files under `IGLOO_TEC_FAST=0` or that the stream writer
+  declines) has the check from the first ORION release after 2.3.0.
 
 ### Changed
 

@@ -11,6 +11,7 @@ module IGLOO_records
                            mpi_allreduce_sum_i4_array, block_mode
   use IGLOO_variables, only: partBin
   use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort, atomic_in_place, remove_path
+  use IGLOO_Mod_FileClose, only: close_output
   implicit none
   private
   public :: recList, rec_setup, rec_row_layout, rec_emit, rec_emit_traj, rec_push, rec_break, ps_open, ps_create, ps_text, &
@@ -632,9 +633,9 @@ contains
   !> Close stream k's file and its spill file (a scratch file, deleted). Decomposed: the index must tile the file, and it
   !  is gathered on the root rank into idx after the close, so the root opens no shard before its rank closed it
   !  (collective: every rank closes the same streams in the same order). A file of ps_create takes its name, or is
-  !  removed after a failure. Decomposed, the ranks agree on idx%status, the first failure of any rank's shard: a
-  !  failure removes every rank's shard and the merge warns. A failure of a file that is not merged is a warning of the
-  !  root rank; the run goes on.
+  !  removed after a failure; a file the close left cut (close_output) is a failure. Decomposed, the ranks agree on
+  !  idx%status, the first failure of any rank's shard: a failure removes every rank's shard and the merge warns. A
+  !  failure of a file that is not merged is a warning of the root rank; the run goes on.
   subroutine ps_close(k, idx)
     integer, intent(in) :: k
     type(partIndex), intent(inout) :: idx
@@ -650,9 +651,13 @@ contains
     endif
     if (ps(k)%spillOpen) close(ps(k)%spill)
     ps(k)%spillOpen = .false.
-    !> a unit whose open failed is not open
+    !> a unit whose open failed is not open; the file it is open on: the temporary name of ps_create, else the name
     if (ps(k)%opened) then
-      close(ps(k)%unit, iostat=ios)
+      if (allocated(ps(k)%part)) then
+        ios = close_output(ps(k)%unit, ps(k)%part)
+      else
+        ios = close_output(ps(k)%unit, ps(k)%name)
+      endif
       if (ps(k)%ios == 0) ps(k)%ios = ios
     endif
     ps(k)%on = .false.

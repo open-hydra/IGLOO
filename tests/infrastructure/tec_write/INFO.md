@@ -5,7 +5,7 @@
 (`src/lib/IGLOO_Mod_TecASCII.f90`) writes a grid file in four steps, `tec_grid_open`, `tec_grid_zone`, `tec_grid_field`
 and `tec_grid_close`; `tec_write_ascii_fast` composes them on an `orion_data`, `write_outfield` (`src/lib/IO.f90`)
 drives them from the solver's own arrays and gives ORION's writer a copy of those arrays (`source_orion`,
-`euler_orion`) under `IGLOO_TEC_FAST=0` or when the stream writer fails. Part A pins `tec_write_ascii_fast`, part B
+`euler_orion`) under `IGLOO_TEC_FAST=0` or when the stream writer declines the blocks. Part A pins `tec_write_ascii_fast`, part B
 `write_outfield` and the copies.
 
 ## Part A: `tec_write_ascii_fast`

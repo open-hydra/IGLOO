@@ -2,6 +2,7 @@
 !  (text for an initial condition, binary for a restart; one reader for both).
 module IGLOO_Mod_Population
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I4 => int32, I8 => int64
+  use IGLOO_Mod_FileClose, only: close_output
   implicit none
   private
   public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation, keepOwned
@@ -812,8 +813,8 @@ contains
 
 
   !> Write the population to path (exactly that file; a caller that wants the previous file kept through the write
-  !  gives it a temporary name and renames it, Lib_AtomicFile). A failed write or close leaves no file at path, a failed
-  !  open leaves it as it was: status, when present, is the failure's status (0: written), else the failure is a warning
+  !  gives it a temporary name and renames it, Lib_AtomicFile). A failed write or close, or a file the close left cut
+  !  (close_output), leaves no file at path, a failed open leaves it as it was: status, when present, is the failure's status (0: written), else the failure is a warning
   !  and the run goes on. Layout, stream access, native byte order:
   !    'IGLOOPOP' (8 bytes) | version int32 = 1 (2 with the wall window; 4 with sites or an ID past 32 bits) |
   !      time real64 | nmat int32 | version 4: parts int32 (1: the injection section follows, + 2: the wall window)
@@ -930,7 +931,7 @@ contains
       enddo
     endif
     if (ios == 0) then
-      close(u, iostat=ios)
+      ios = close_output(u, path)
       if (ios == 0) then
         if (present(status)) status = 0
         return

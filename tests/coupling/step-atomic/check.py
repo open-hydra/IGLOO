@@ -12,7 +12,7 @@ population (popout<tag>.bin, write_population without a status, in place), end.b
               the two, snapshot-A-1.dat the previous file, no source-1.tec, the other files T1's byte for byte
   T3 inplace  atomic-output = false with T2's directories: no warning, every file T1's (the directories never
               opened, still empty)
-  T4 full     the files limited to one byte less than T1's outloc-A.dat (RLIMIT_FSIZE, SIGXFSZ ignored: the disk full
+  T4 full     the files limited to one byte less than T1's outloc-A.dat (RLIMIT_FSIZE, SIGXFSZ blocked: the disk full
               past it), refused under 1024 bytes (KMP_MIN): each file of T1 at most that size T1's; a larger snapshot
               (snapshot-A-1), grid or population file absent with one warning; the larger exit record (outloc-A) cut,
               at most the limit, with a warning; no temporary file left
@@ -32,6 +32,10 @@ population (popout<tag>.bin, write_population without a status, in place), end.b
               state, the 2-step run's byte for byte
   T8 release  T7 with the previous file at injection-A.bin: injection-A.bin begun again at step 2, outloc-A.bin
               (begun at step 1) the 2-step run's byte for byte
+  T9 places   T4's rule at limits placed in each file of T1 (at half of it, 600 bytes and one byte before its end; each
+              limit of at least KMP_MIN bytes, once, T4's aside), and T5's and T6's failed popstat at limits placed in
+              p.part.bin and p4.part.bin: a run-time library's buffer (128 KiB for gfortran's unformatted units) loses a
+              cut late in a file at the close, an early one at a write
 
 Usage: check.py <stepdrive>
 """
@@ -83,7 +87,9 @@ def run(drv, d, args, fsize=None):
         except (ValueError, OSError):
             pass
         if fsize is not None:
-            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            # blocked, not ignored: libgfortran installs its own SIGXFSZ handler at start-up, over an ignored signal,
+            # and the program dies of it; a blocked signal stays blocked across exec and the write fails with EFBIG
+            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGXFSZ})
             resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
     if fsize is not None and fsize < KMP_MIN:
         report(["a file-size limit of %d bytes, under %d: the OpenMP runtime would leave an empty registration file "
@@ -250,10 +256,17 @@ def main():
             check(st is not None and st > 0, "T6 %s: POPSTAT %s, expected > 0" % (path, st))
             check(not os.path.exists(q), "T6: %s written in part" % path)
 
+    places_pop = {}
+    for path, q in (("p", os.path.join(HERE, "OUTPUT", "status", "OUTPUT", "p.part.bin")),
+                    ("p4", os.path.join(v4, "leg", "OUTPUT", "p4.part.bin"))):
+        places_pop[path] = os.path.getsize(q) if os.path.isfile(q) else 0
+
     # T7, T8: the record this run could not begin at its first step (its previous file read-only) is begun again at the
     # next step, the other record on its own state
     def short(n):
         return ["out", 1, 2.0e-3, n, 2, "number", 0, 0, 0, "OUTPUT/end.bin"]
+    # T7 and T8 stop when their references fail (a failure of the legs above does not stop them)
+    n7 = len(fails)
     refs = {}
     for n in (1, 2):
         dr = it.write_case(os.path.join(v4, "ref%d" % n), deck, "step-atomic T7: %d step(s) on T6's deck" % n,
@@ -267,7 +280,7 @@ def main():
               % (f, None if refs[1][f] is None else len(refs[1][f]), None if b is None else len(b)))
     e1 = refs[1]["outloc-A.bin"]
     check(e1 is not None and len(e1) > ipf.read_header(e1)["header_size"], "T7: no exit row at the first step")
-    if fails:
+    if len(fails) > n7:
         report(fails)
     previous = b"the previous run's record\n"
     for tag, f, other in (("T7", "outloc-A.bin", "injection-A.bin"), ("T8", "injection-A.bin", "outloc-A.bin")):
@@ -294,6 +307,45 @@ def main():
         check(read(d, other) == refs[2][other], "%s: %s is not the 2-step run's" % (tag, other))
         check(parts(d) == [], "%s: temporary files left: %s" % (tag, parts(d)))
 
+    # T9: T4's rule at limits placed in each file of T1
+    def places(sizes):
+        return sorted(set(x for n in sizes for x in (n // 2, n - 600, n - 1) if x >= KMP_MIN))
+    lims = [x for x in places(len(b) for b in ref.values()) if x != limit]
+    check(len(lims) >= 6, "T9: %d limits at least %d bytes in the files of T1" % (len(lims), KMP_MIN))
+    for lim in lims:
+        tag = "T9 at %d bytes" % lim
+        d = leg_dir("place-%d" % lim, None)
+        rc, out, _ = run(drv, d, OUT, fsize=lim)
+        check(rc == 0, "%s: exit %d" % (tag, rc))
+        warned = [w[0] for w in WARN.findall(out)]
+        for f, b in sorted(ref.items()):
+            n = warned.count(f)
+            there = f in files(d)
+            if len(b) <= lim:
+                check(n == 0 and there and read(d, f) == b, "%s: OUTPUT/%s (%d bytes) is not T1's" % (tag, f, len(b)))
+            elif f.startswith(APPENDED):
+                check(n >= 1 and there and len(read(d, f)) <= lim, "%s: OUTPUT/%s: %d warning(s), %s"
+                      % (tag, f, n, "%d bytes" % len(read(d, f)) if there else "absent"))
+            else:
+                check(n == 1 and not there, "%s: OUTPUT/%s (%d bytes): %d warning(s), %s"
+                      % (tag, f, len(b), n, "there" if there else "absent"))
+        check(all(w in ref for w in warned), "%s: warnings on files T1 did not write: %s" % (tag, warned))
+        check(parts(d) == [], "%s: temporary files left: %s" % (tag, parts(d)))
+    # T5's and T6's failed popstat at limits placed in their population files
+    for key, leg, size in (("p", "status", places_pop["p"]), ("p4", "v4/leg", places_pop["p4"])):
+        lp = places([size])
+        check(len(lp) >= 2, "T9: %d limits at least %d bytes in %s.part.bin (%d bytes)" % (len(lp), KMP_MIN, key, size))
+        d = os.path.join(HERE, "OUTPUT", leg)
+        for lim in lp:
+            path = "OUTPUT/%s-cut-%d.bin" % (key, lim)
+            rc, out, log = run(drv, d, ["popstat", path], fsize=lim)
+            m = re.search(r"^POPSTAT (-?\d+)$", log, re.M)
+            st = int(m.group(1)) if m else None
+            check(rc == 0 and st is not None and st > 0 and not WARN.search(out) and
+                  not os.path.exists(os.path.join(d, path)), "T9 %s at %d bytes: exit %d, POPSTAT %s, %s, %s"
+                  % (path, lim, rc, st, "a warning" if WARN.search(out) else "no warning",
+                     "the file there" if os.path.exists(os.path.join(d, path)) else "no file"))
+
     report(fails)
 
 
@@ -302,7 +354,7 @@ def report(fails):
         print("[FAIL] " + f)
     if fails:
         sys.exit(1)
-    print("[PASS] step-atomic: T1-T8")
+    print("[PASS] step-atomic: T1-T9")
     sys.exit(0)
 
 

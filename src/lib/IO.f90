@@ -1064,8 +1064,10 @@ contains
 
 
   !> Write the source (source.tec) and per-family eulerian (euler<fam>.tec) grid fields: the stream writer from the
-  !  blocks' arrays, ORION's writer from their copies under IGLOO_TEC_FAST=0 or when the stream writer fails; `tag` is
-  !  the sweep suffix appended to the file names.
+  !  blocks' arrays, ORION's writer from their copies under IGLOO_TEC_FAST=0 or when the stream writer declines the
+  !  blocks; `tag` is the sweep suffix appended to the file names. A file the stream writer could not write is a warning
+  !  and is not written again by ORION's writer: a run-time library that loses the failure of the last write of its
+  !  buffer (gfortran) would let ORION's writer put a cut file in its place.
   subroutine write_outfield(material,geoblock,sourceblock,eulerblock,srcSwitch,eulSwitch,tag)
     use IR_Precision
     use Lib_Tecplot
@@ -1106,14 +1108,15 @@ contains
       if (tec_fast_enabled() .and. .not. fieldSzplt) then
         E_IO = source_fast(geoblock, sourceblock, varnames, fname)
         ! "written by ORION's writer" is test_tec_write's FAIL_REGULAR_EXPRESSION: keep the text
-        if (E_IO /= 0) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer failed'
+        if (E_IO == 1) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer declined it'
       endif
-      if (E_IO /= 0) then
+      !> 1: declined (nothing written); 2: an I/O error, not written again
+      if (E_IO == 1) then
         call source_orion(geoblock, sourceblock, orion)
         if (fieldSzplt) orion%tec%format = 'binary'
         E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname,mode=atomic_output)
-        call warn_unwritten(fname, E_IO)
       endif
+      call warn_unwritten(fname, E_IO)
     endif
 
     if (allocated(orion%block)) deallocate(orion%block)
@@ -1130,14 +1133,15 @@ contains
         if (tec_fast_enabled() .and. .not. fieldSzplt) then
           E_IO = euler_fast(geoblock, eulerblock(:,fam), varnames, fname)
           ! "written by ORION's writer" is test_tec_write's FAIL_REGULAR_EXPRESSION: keep the text
-          if (E_IO /= 0) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer failed'
+          if (E_IO == 1) write(*,'(A)') ' [IGLOO] '//fname//' written by ORION''s writer: the stream writer declined it'
         endif
-        if (E_IO /= 0) then
+        !> 1: declined (nothing written); 2: an I/O error, not written again
+        if (E_IO == 1) then
           call euler_orion(geoblock, eulerblock(:,fam), orion)
           if (fieldSzplt) orion%tec%format = 'binary'
           E_IO = tec_write_structured_multiblock(orion=orion,varnames=varnames,filename=fname,mode=atomic_output)
-          call warn_unwritten(fname, E_IO)
         endif
+        call warn_unwritten(fname, E_IO)
       enddo
     endif
 
@@ -1516,6 +1520,7 @@ contains
     use IGLOO_records, only: partIndex
     use IGLOO_variables, only: atomic_output
     use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort
+    use IGLOO_Mod_FileClose, only: close_output
     implicit none
     character(len=*), intent(in) :: base
     character(len=*), intent(in) :: ext
@@ -1595,7 +1600,7 @@ contains
       endif
     enddo
 
-    close(uo, iostat=ios)
+    ios = close_output(uo, part)
     if (wios == 0) wios = ios
     if (wios == 0) wios = atomic_commit(part, base//ext, atomic_output)
     if (wios /= 0) then
@@ -1652,6 +1657,7 @@ contains
     use IGLOO_records, only: partIndex, SEG_RADIX
     use IGLOO_variables, only: atomic_output
     use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort
+    use IGLOO_Mod_FileClose, only: close_output
     implicit none
     character(len=*), intent(in) :: base, ext
     type(partIndex),  intent(in) :: idx
@@ -1768,7 +1774,7 @@ contains
       write(uo, iostat=wios) blk
       if (wios /= 0) exit
     enddo
-    close(uo, iostat=ios)
+    ios = close_output(uo, part)
     if (wios == 0) wios = ios
     if (wios == 0 .and. .not. append) wios = atomic_commit(part, base//ext, atomic_output)
     if (present(status)) status = wios

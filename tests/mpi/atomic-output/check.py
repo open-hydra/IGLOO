@@ -13,6 +13,15 @@ mpi/consistency's deck (its input.ini, INPUT symlinked) on 2 ranks, one thread e
   P3 merge  a directory at the merged file's temporary name (outloc-<mat>.part.dat): exit 0, the warning once for
             outloc-<mat>.dat, no outloc-<mat>.dat, its two shards kept (the sweep's only copy of the records); every
             other file P1's
+A full device: a symbolic link to /dev/full at a name the run writes; each write past the buffer fails with ENOSPC,
+which a gfortran build does not report for the last write of its buffer (the size check at the close does). The
+legs that rename the file run without the sync (atomic-output = nosync): the sync of a device fails on its own.
+  P4 fmerge  atomic-output = nosync, the link at outloc-<mat>.part.dat and a previous outloc-<mat>.dat: exit 0, the
+            warning once for outloc-<mat>.dat, the previous file as it was, its two shards kept, the link removed;
+            every other file P1's
+  P5 fshard  the link at rank 1's temporary shard of the trajectory file (trajectories-<mat>.rank1.part.dat) and a
+            previous trajectories-<mat>.dat: exit 0, the warning once, the previous file as it was, no shard of it and
+            no link left; every other file P1's
 A time-accurate run in block mode (stepdrive under the owner map 0,1, 2 ranks, one thread each), in OUTPUT/<leg>/:
 a 2-block box (tools/make_box_case.py, x = 0.15 a 301 wall), coupling/step-wall's input.ini (binary particle files,
 erosion), its nine parcels in both blocks; `stepdrive --owner 0,1 out 1 1e-5 1 1 number 0 0 0 OUTPUT/popout-e.bin`:
@@ -44,6 +53,12 @@ outloc-<mat>.bin merged at the step:
              without an obstacle: K7's directory and previous file, the directory removed after step 1 (stepdrive
              --after-step): the warning for outloc-A.bin once, the record begun again at step 2 (the clean run's
              header and its rows after K8's first run, one row), never appended to the previous file; no shard left
+  K10 fmerge atomic-output = nosync, the link to /dev/full at the merged snapshot's temporary name
+             (snapshot-A-1.part.bin) and a previous snapshot-A-1.bin: the warning once, the previous file, both shards
+             kept, the link removed; the others K1's
+  K11 fappend K9's clean run with the exit record replaced by the link after step 1 (stepdrive --after-step `ln -sf
+             /dev/full OUTPUT/outloc-A.bin`): the step-2 rows appended in place to a full device: the warning once for
+             outloc-A.bin, the link still there, the two shards of step 2 kept; the others the clean run's
 """
 import os
 import re
@@ -72,12 +87,21 @@ def check(cond, msg):
         fails.append(msg)
 
 
-def leg(name, plant=None):
+def with_mode(ini, mode):
+    """ini with `atomic-output = mode` in its [IGLOO-IO] section (none: as it is)."""
+    if not mode:
+        return ini
+    if ini.count("[IGLOO-IO]\n") != 1:
+        raise SystemExit("[FAIL] an input.ini without exactly one [IGLOO-IO] line")
+    return ini.replace("[IGLOO-IO]\n", "[IGLOO-IO]\natomic-output = %s\n" % mode)
+
+
+def leg(name, plant=None, mode=None):
     d = os.path.join(HERE, "OUTPUT", name)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "OUTPUT"))
     os.symlink(os.path.realpath(os.path.join(src, "INPUT")), os.path.join(d, "INPUT"))
-    shutil.copy(os.path.join(src, "input.ini"), os.path.join(d, "input.ini"))
+    open(os.path.join(d, "input.ini"), "w").write(with_mode(open(os.path.join(src, "input.ini")).read(), mode))
     if plant:
         plant(os.path.join(d, "OUTPUT"))
     env = dict(os.environ, OMP_NUM_THREADS="1", KMP_STACKSIZE="100M")
@@ -135,6 +159,43 @@ for f, b in ref.items():
     if f != outl:
         check(files.get(f) == b, "P3: %s is not P1's" % f)
 
+FULL = "/dev/full"
+previous_exit = b"the previous exit file\n"
+
+
+def plant_fmerge(o):
+    os.symlink(FULL, os.path.join(o, outl[:-4] + ".part.dat"))
+    open(os.path.join(o, outl), "wb").write(previous_exit)
+
+
+o, files, warned = leg("fmerge", plant_fmerge, mode="nosync")
+check([w[0] for w in warned] == [outl] and all(int(w[1]) > 0 for w in warned), "P4: warnings %s, expected one for %s"
+      % (warned, outl))
+check(files.get(outl) == previous_exit, "P4: %s is not the previous file" % outl)
+shards = sorted(f for f in files if SHARD.search(f))
+check(shards == [outl[:-4] + ".rank0.dat", outl[:-4] + ".rank1.dat"], "P4: shards %s, expected the two of %s"
+      % (shards, outl))
+check(not os.path.lexists(os.path.join(o, outl[:-4] + ".part.dat")), "P4: the link at the temporary name left")
+for f, b in ref.items():
+    if f != outl:
+        check(files.get(f) == b, "P4: %s is not P1's" % f)
+
+
+def plant_fshard(o):
+    os.symlink(FULL, os.path.join(o, traj[:-4] + ".rank1.part.dat"))
+    open(os.path.join(o, traj), "wb").write(previous)
+
+
+o, files, warned = leg("fshard", plant_fshard)
+check([w[0] for w in warned] == [traj] and all(int(w[1]) > 0 for w in warned), "P5: warnings %s, expected one for %s"
+      % (warned, traj))
+check(files.get(traj) == previous, "P5: %s is not the previous file" % traj)
+check(not [f for f in os.listdir(o) if SHARD.search(f)], "P5: shards or the link left: %s"
+      % sorted(f for f in os.listdir(o) if SHARD.search(f)))
+for f, b in ref.items():
+    if f != traj:
+        check(files.get(f) == b, "P5: %s is not P1's" % f)
+
 # block mode: the parcels of coupling/ta-rank-wall's first deck (material, group, x y z u v w T d N), both blocks
 POP = [("A", 1, 0.1407, 0.013, 0.024, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5),
        ("A", 2, 0.1203, 0.027, 0.035, 80.0, 20.0, 0.0, 600.0, 4e-5, 2e4),
@@ -149,13 +210,9 @@ OUT = ["out", "1", "1e-5", "1", "1", "number", "0", "0", "0", "OUTPUT/popout-e.b
 LOG = re.compile(r"^step-log(\.rank\d+)?\.txt$")
 
 
-def bleg(name, args=OUT, plant=None, false=False, pop=None):
+def bleg(name, args=OUT, plant=None, mode=None, pop=None):
     d = os.path.join(HERE, "OUTPUT", name)
-    ini = open(os.path.join(TESTS, "coupling", "step-wall", "input.ini")).read()
-    if false:
-        if ini.count("[IGLOO-IO]\n") != 1:
-            raise SystemExit("[FAIL] step-wall's input.ini lacks its [IGLOO-IO] line")
-        ini = ini.replace("[IGLOO-IO]\n", "[IGLOO-IO]\natomic-output = false\n")
+    ini = with_mode(open(os.path.join(TESTS, "coupling", "step-wall", "input.ini")).read(), mode)
     block_run.box_deck(d, ["--blocks", "2", "--no-inlet", "--outlet-code", "301", "--ug", "0"], ini)
     for f in ("phase.txt", "properties.dat"):
         shutil.copy(os.path.join(TESTS, "erosion", "wall-flux", "INPUT", f), os.path.join(d, "INPUT", f))
@@ -182,6 +239,8 @@ def rows(path):
 
 
 previous = b"the previous snapshot\n"
+# the block-mode legs stop when their reference fails (a failure of the steady legs above does not stop them)
+nk = len(fails)
 o1, bref, warned = bleg("k1-ref")
 want = {"snapshot-A-1.bin", "snapshot-B-1.bin", "outloc-A.bin", "outloc-B.bin", "popout-1.bin", "popout-e.bin"}
 check(want <= set(bref), "K1: files %s, expected %s among them" % (sorted(bref), sorted(want)))
@@ -191,7 +250,7 @@ for m in ("A", "B"):
     n = rows(os.path.join(o1, "snapshot-%s-1.bin" % m)) if "snapshot-%s-1.bin" % m in bref else None
     check(n == sum(1 for r in POP if r[0] == m), "K1: snapshot-%s-1.bin holds %s rows, expected %d" %
           (m, n, sum(1 for r in POP if r[0] == m)))
-if fails:
+if len(fails) > nk:
     for f in fails:
         print("[FAIL] " + f)
     sys.exit(1)
@@ -238,7 +297,7 @@ def plant_false(o):
     os.mkdir(os.path.join(o, "outloc-A.part.bin"))
 
 
-o, files, warned = bleg("k4-false", plant=plant_false, false=True)
+o, files, warned = bleg("k4-false", plant=plant_false, mode="false")
 check(not warned, "K4: warnings %s" % warned)
 check(not [f for f in files if SHARD.search(f) or PART.search(f)], "K4: shards or temporary files: %s" % sorted(files))
 same_as_ref("K4", files, set())
@@ -331,8 +390,38 @@ for f in files9:
     if f != "outloc-A.bin" and not LOG.match(f):
         check(files.get(f) == files9[f], "K9: %s is not the clean run's" % f)
 
+
+def plant_bfull(o):
+    os.symlink(FULL, os.path.join(o, "snapshot-A-1.part.bin"))
+    open(os.path.join(o, "snapshot-A-1.bin"), "wb").write(previous)
+
+
+o, files, warned = bleg("k10-fmerge", plant=plant_bfull, mode="nosync")
+check([w[0] for w in warned] == ["snapshot-A-1.bin"] and all(int(w[1]) > 0 for w in warned),
+      "K10: warnings %s, expected one for snapshot-A-1.bin" % warned)
+check(files.get("snapshot-A-1.bin") == previous, "K10: snapshot-A-1.bin is not the previous file")
+shards = sorted(f for f in files if SHARD.search(f))
+check(shards == ["snapshot-A-1.rank0.bin", "snapshot-A-1.rank1.bin"], "K10: shards %s, expected the two of "
+      "snapshot-A-1.bin" % shards)
+check(not os.path.lexists(os.path.join(o, "snapshot-A-1.part.bin")), "K10: the link at the temporary name left")
+same_as_ref("K10", files, {"snapshot-A-1.bin"})
+
+o, files, warned = bleg("k11-fappend", args=OUT2 + ["--after-step", "1", "ln -sf %s OUTPUT/outloc-A.bin" % FULL],
+                        pop=POP_X)
+log11 = open(os.path.join(o, "step-log.txt")).read() if os.path.isfile(os.path.join(o, "step-log.txt")) else ""
+check("AFTER 1 ln -sf %s OUTPUT/outloc-A.bin" % FULL in log11, "K11: no AFTER line in the step log")
+check([w[0] for w in warned] == ["outloc-A.bin"] and all(int(w[1]) > 0 for w in warned),
+      "K11: warnings %s, expected one for outloc-A.bin" % warned)
+check(os.path.islink(os.path.join(o, "outloc-A.bin")), "K11: outloc-A.bin is not the link planted")
+shards = sorted(f for f in files if SHARD.search(f))
+check(shards == ["outloc-A.rank0.bin", "outloc-A.rank1.bin"], "K11: shards %s, expected the two of outloc-A.bin"
+      % shards)
+for f in files9:
+    if f != "outloc-A.bin" and not LOG.match(f):
+        check(files.get(f) == files9[f], "K11: %s is not the clean run's" % f)
+
 for f in fails:
     print("[FAIL] " + f)
 if fails:
     sys.exit(1)
-print("[PASS] mpi-atomic-output: P1-P3 (%s, %s), K1-K9" % (traj, outl))
+print("[PASS] mpi-atomic-output: P1-P5 (%s, %s), K1-K11" % (traj, outl))
