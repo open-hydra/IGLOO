@@ -907,15 +907,19 @@ contains
 
 
   !> The first len(head) bytes of the binary particle file at path replaced by head, a header of the same size (a
-  !  continued file begun at the narrow ID columns takes the wide descriptors; its rows are kept).
+  !  continued file begun at the narrow ID columns takes the wide descriptors; its rows are kept), in place. A file that
+  !  cannot be opened or rewritten is a warning (the file as the failure left it: its header unchanged when the open
+  !  failed) and the run goes on.
   subroutine ps_head_put(path, head)
     character(len=*), intent(in) :: path, head
-    integer :: u, ios
+    integer :: u, ios, cios
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='readwrite', iostat=ios)
-    if (ios /= 0) call mpi_abort_all('IGLOO: '//path//': its header cannot be rewritten')
-    write(u, pos=1, iostat=ios) head
-    close(u)
-    if (ios /= 0) call mpi_abort_all('IGLOO: '//path//': its header cannot be rewritten')
+    if (ios == 0) then
+      write(u, pos=1, iostat=ios) head
+      close(u, iostat=cios)
+      if (ios == 0) ios = cios
+    endif
+    if (ios /= 0) write(*,'(A,I0,A)') ' [WARNING] '//path//' was not written (status ', ios, ')'
   end subroutine ps_head_put
 
 

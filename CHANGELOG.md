@@ -30,7 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   rank's part of a step that fails drops the step's rows of every rank with the root's warning; `write_population`
   returns the root's status on every rank. A record a time-accurate run could not begin at its first step (one rank:
   the open; block mode: a part, the merge or its renaming) is begun again at the next step that writes it, never
-  appended to the previous run's file.
+  appended to the previous run's file. The header of a continued 2.3 binary record that cannot be rewritten to
+  the wide ID column is a warning too (2.4.0 stopped the run).
 - IGLOO requires ORION 2.3 (2.3.0 or a later 2.x: `Lib_AtomicFile` and the `mode` argument of its Tecplot
   writer). A `deps.lock` that holds an ORION 2.2 release no longer satisfies the requirement: the configure selects
   the newest 2.x release again; a checkout given with `--include-orion` is checked against it.
