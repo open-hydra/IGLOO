@@ -123,7 +123,8 @@ The scatter cloud places markers at a parcel's rate $\dot n_p/\mathrm{d}N_\mathr
 ## Exchange channels {#exchange-channels}
 
 `tests/coupling/test_exchange.f90`, cases `exchange-track`, `exchange-absorb`, `exchange-remove`, `exchange-births`,
-`exchange-nan-offer`, `exchange-absorb-ord2`, `exchange-absorb-ord2-off`, `exchange-remove-ord2` · feature (audit)
+`exchange-birth-ids`, `exchange-nan-offer`, `exchange-absorb-ord2`, `exchange-absorb-ord2-off`, `exchange-remove-ord2` ·
+feature (audit)
 
 The driver calls IGLOO as a coupler does: `setup_static` once, then `reset_state` and `solve` per sweep, the
 exchange calls in between ([Coupling with other solvers](../development/coupling.md)).
@@ -137,5 +138,6 @@ exchange calls in between ([Coupling with other solvers](../development/coupling
 | `exchange-absorb-ord2-off` | `drag-stokes` | the same, the drops starting 0.3 of a cell off those faces | as `exchange-absorb` |
 | `exchange-remove-ord2` | `drag-stokes` | `exchange-remove` at gas-order 2: 3.1 % under in sweep 2, 0.07 % in sweep 3, in all and in each row | as `exchange-remove` |
 | `exchange-births` | `zero-group-line` | births refused for an injected line and without a diameter; two births of a 0-group line integrated as two parcels, IDs 1 and 2, each reaching the outlet with its mass flow; again in sweep 2; none after the clear | exact |
+| `exchange-birth-ids` | `zero-group-line` | two births above an ID base, the largest ID 9 999 999, 10 000 000 or 100 000 000: the line's trajectory, scatter, exit, plane and snapshot files at 8 characters for the first, at 20 for the others, every row split on blanks into its columns; at 2 ranks the same files (`mpi-birth-ids`) | exact |
 | `exchange-nan-offer` | `euler-at-rest` | a drop at rest absorbs an offer whose velocity is not a number at its first segment's end; the segment after it starts from a state that is not finite and is reverted with no residence: the Eulerian field stays finite, holding the first segment alone with no velocity | exact |
 

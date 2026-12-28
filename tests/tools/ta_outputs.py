@@ -97,8 +97,9 @@ def half_unit(tok):
 
 
 def read_snapshot_text(path):
-    """A text snapshot file: (names, {group: [row tokens, ...]}), rows split by the layout's fixed widths."""
-    widths = [12] * 7 + [13, 13, 8, 16]
+    """A text snapshot file: (names, {group: [row tokens, ...]}), rows split by the layout's fixed widths (the ID
+    column 20 characters)."""
+    widths = [12] * 7 + [13, 13, 20, 16]
     lines = open(path).read().split("\n")
     names = re.findall(r'"([^"]*)"', lines[0])
     groups, g = {}, None

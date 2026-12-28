@@ -923,7 +923,8 @@ contains
     use IGLOO_overlap,        only: mirrorSource, mirrorEuler, resetCuts
     use IGLOO_Lib_Combustion, only: carryLawPath
     use IGLOO_records,        only: rec_setup, rec_row_layout, ps_open, ps_text, ps_zone, ps_close, ps_begin, ps_end, recOn, &
-                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, ps_head, rec_layout
+                                    STR_TRAJ, STR_EXIT, STR_PLANE, STR_SNAP, STR_SCAT, STR_INJ, ps_head, rec_layout, &
+                                    rec_wide_ids
     use IGLOO_Lib_Erosion,    only: zeroWall
     use oslo
     use omp_lib
@@ -1035,7 +1036,8 @@ contains
       adimBrk = mat%brkupSelect > 0
       nAdim = 0
       if (rowAdim) nAdim = 3 + merge(1, 0, rowThermo) + merge(2, 0, adimBrk)
-      call rec_row_layout(rowMech, rowThermo, nAdim, mat%brkupHasChild)
+      !> the ID columns wide when the material sheds children or its sweep can write an ID above 9 999 999
+      call rec_row_layout(rowMech, rowThermo, nAdim, rec_wide_ids(mat%brkupHasChild, sweepIdTop(mat)))
       rowHead = ' variables="X","Y","Z"'
       if (rowMech) rowHead = rowHead//',"U","V","W"'
       if (rowThermo) rowHead = rowHead//',"T"'
@@ -1800,7 +1802,8 @@ contains
 
     do m = 1, size(self%material)
       associate(mat => self%material(m))
-      call rec_id_layout(mat%brkupHasChild)
+      !> a time-accurate run's IDs grow with every release: its ID columns are 20 characters wide
+      call rec_id_layout(.true.)
       open(newunit=u, file=partFileName('snapshot-', mat%matName, tag, merge('.bin', '.dat', partBin)), &
            access='stream', form='unformatted', status='replace')
       call ps_open(STR_SNAP, u)
@@ -1917,6 +1920,19 @@ contains
     write(*,*) ' ============================================================================= '
     write(*,*)
   end subroutine print_header
+
+
+  !> The largest ID a steady sweep of material mat can write: its groups' pinned parcels (IDs 1 to nInjected), its
+  !  residues (at most birthBase) and its births (birthBase + e); set-up counts and the births' list, the same on
+  !  every rank.
+  pure integer(I8) function sweepIdTop(mat) result(top)
+    type(obj_material), intent(in) :: mat
+    integer :: g
+    top = int(mat%birthBase, I8) + int(mat%births%n, I8)
+    do g = 1, mat%ngroups
+      top = max(top, int(mat%group(g)%nInjected, I8))
+    enddo
+  end function sweepIdTop
 
 
   !> The residue records of a burning group's parcels become parcels of its carried material's group pg
