@@ -2257,10 +2257,12 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
         ENVIRONMENT "OMP_NUM_THREADS=2;KMP_STACKSIZE=100M"
         TIMEOUT 900)
     # a shard or a merged particle file that cannot be written at two ranks: the root warns once and the run goes on;
-    # a failed shard keeps the previous file and leaves no shard, a failed merge keeps both shards
+    # a failed shard keeps the previous file and leaves no shard, a failed merge keeps both shards; the same for the
+    # merged snapshot and the exit record of a time-accurate run in block mode (stepdrive), and the population file's
+    # status on every rank
     add_test(NAME mpi-atomic-output
         COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}"
-                                   "$<TARGET_FILE:IGLOO>"
+                                   "$<TARGET_FILE:IGLOO>" "${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/atomic-output")
     set_tests_properties(mpi-atomic-output PROPERTIES
         LABELS "e2e;mpi;infrastructure"

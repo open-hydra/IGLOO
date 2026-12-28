@@ -2,7 +2,8 @@
 !  the case's gas-file. Run in a case directory; the first argument picks the mode:
 !
 !    pop <a.bin> <b.bin>                       the population of input.ini written to a.bin, read back, written to b.bin
-!    popstat <a.bin>                           the population of input.ini written to a.bin with a status (POPSTAT)
+!    popstat <a.bin>                           the population of input.ini written to a.bin with a status (POPSTAT;
+!                                              under a map, each rank's in its own log)
 !    run <n> <dt> <steps> <out.bin> [<in.bin>|- [<t0>]]
 !                                              steps of dt with n stages (in.bin read first, then set_time(t0)):
 !                                              next_step, give_step, Shared_Step_Begin, Shared_Step_Stage(k)
@@ -397,13 +398,14 @@ contains
   end subroutine run_pop
 
 
-  !> The population to a.bin with write_population's status, logged as POPSTAT <status>: a coupler's call.
+  !> The population to a.bin with write_population's status, logged as POPSTAT <status>: a coupler's call (under a
+  !  map every rank's status, each in its own log).
   subroutine run_popstat()
     integer :: st
-    call igloo%setup()
+    call doSetup()
     st = -999
     call write_population(igloo, trim(sarg(2)), 0._R8, status=st)
-    write(lg, '(a,i0)') 'POPSTAT ', st
+    write(lgp, '(a,i0)') 'POPSTAT ', st
   end subroutine run_popstat
 
 

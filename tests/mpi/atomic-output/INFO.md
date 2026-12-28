@@ -1,7 +1,8 @@
 # INFO — mpi/atomic-output (a particle file that cannot be written on two ranks, **GREEN**)
 
-mpi/consistency's deck (its `input.ini`, `INPUT` symlinked) on two ranks, one thread each; `check.py` launches
-`mpiexec` itself, three times, in `OUTPUT/<leg>/`. Each rank writes its shard `<kind>-<mat>.rank<r>.dat` (rank 1's
+`check.py <mpiexec> <numproc-flag> <IGLOO> <stepdrive>`. A steady sweep: mpi/consistency's deck (its `input.ini`,
+`INPUT` symlinked) on two ranks, one thread each; `check.py` launches `mpiexec` itself, three times, in
+`OUTPUT/<leg>/`. Each rank writes its shard `<kind>-<mat>.rank<r>.dat` (rank 1's
 under the temporary name `<kind>-<mat>.rank1.part.dat`, without a sync), the ranks agree on whether every shard is
 whole, and the root merges them into `<kind>-<mat>.dat` under its own temporary name.
 
@@ -17,3 +18,32 @@ whole, and the root merges them into `<kind>-<mat>.dat` under its own temporary 
 RED: each rank keeping its own status (no collective): rank 0 commits its shard, the root's merge stops on the
 missing one (`rank-file merge: cannot open shard`, exit 1); rank 0's shard not removed when another failed: P2's
 `trajectories-<mat>.rank0.dat` stays; the shards deleted after a failed merge: P3's two shards gone.
+
+A time-accurate run in block mode: `stepdrive --owner 0,1` on two ranks, one thread each, six more times. Deck: a
+two-block box (`tools/make_box_case.py --blocks 2 --no-inlet --outlet-code 301 --ug 0`), `coupling/step-wall`'s
+`input.ini` (binary particle files, erosion), `erosion/wall-flux`'s `phase.txt` and `properties.dat`, the nine parcels
+of `coupling/ta-rank-wall` in both blocks; `out 1 1e-5 1 1 number 0 0 0 OUTPUT/popout-e.bin`: one step, then an
+output (`source-1`, `wall-1`, the merged `snapshot-<mat>-1.bin`, `popout-1.bin`); the exit records `outloc-<mat>.bin`
+merged at the step.
+
+- K1 `ref`: exit 0, the rank witness, those files, no shard and no temporary file, no warning; each snapshot holds
+  every parcel of its material.
+- K2 `shard`: a directory at rank 1's temporary snapshot shard `snapshot-A-1.rank1.part.bin` and a previous
+  `snapshot-A-1.bin`: exit 0, the root's warning once (status 30 with ifx), the previous file, no shard of it left,
+  every other file K1's.
+- K3 `merge`: a directory at the merged snapshot's temporary name `snapshot-A-1.part.bin` and a previous file: the
+  warning once, the previous file, both shards kept, each holding a parcel row; the others K1's.
+- K4 `false`: `[IGLOO-IO] atomic-output = false` and K3's directory: no warning, every file K1's (written in place).
+- K5 `record`: a directory at rank 1's shard of the exit record `outloc-A.rank1.bin` (a record of the steps, its
+  shards opened under their own names): exit 0, the warning once for `outloc-A.bin` (status 30), no `outloc-A.bin`
+  and no shard of it; the others K1's.
+- K6 `status`: `stepdrive --owner 0,1 popstat <path>`, the root writing the population, each rank's status in its
+  own log (`OUTPUT/step-log.rank<r>.txt`): `OUTPUT/p.bin` gives 0 on both ranks and the file; `OUTPUT/none/p.bin` (no
+  such directory) the same status on both (29 with ifx), no warning, no file.
+
+RED (each on its own build): the merge going on after a rank's shard failed: K2 and K5 stop (`cannot open shard`,
+exit 1); the merged snapshot written in place: K3 no warning, the previous file replaced, no shard; the ranks'
+agreement left to the files of `ps_create` (not the exit record's shards): K5 stops (`cannot open shard
+OUTPUT/outloc-A.rank1.bin`) and rank 0's shard stays; the exit record's shard opened without a status: K5 a run-time
+error on rank 1 (exit 255); `write_population` without the root's status on the other ranks: K6 POPSTAT 0 / -999 and
+29 / -999 (rank 1 keeps the driver's sentinel).
