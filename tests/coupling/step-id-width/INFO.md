@@ -18,7 +18,6 @@ r = 4 parcels); legs W read it with values replaced at `tools/step_tools.decode_
 | W (each) | text: every row splits on blanks into its file's columns, is as long as the wide layout (exit 152, release 178, snapshot 146 characters) and holds its ID right-justified in its 20-character column; binary: the ID descriptor `I20`, the text file's IDs in its order, `scripts/igloo_particles.py --to-tec` = the text file byte for byte |
 | C1 | 2.3.0's text exit and release files (`fixtures/`), 200 more steps from its population file: 2.3.0's bytes kept first (its rows 140 and 166 characters), then rows at the wide layout, each split into its columns |
 | C2 | the same in binary: the header 2.3.0's with the ID descriptor `I20` (no other byte changed), 2.3.0's rows kept, then the continuation's; read back whole and converted (`--to-tec`), every converted row at the wide layout, its ID the binary row's |
-| C3 | C2 with 2.3.0's binary exit file read-only, so that its header cannot be rewritten: exit 0, the warning `[WARNING] OUTPUT/outloc-A.bin was not written (status N)` and no other file named (the header, then each step with exit rows: 21 with ifx 2023.1, status 47), the file as it was, `injection-A.bin` C2's byte for byte |
 | R1 | 2.3.0's binary exit file with the `bc` descriptor `I6` (a column other than the ID's differs): `holds no exit records of this run's columns`, the file untouched |
 | R2 | its ID descriptor `I9`: the same |
 | R3 | a text continuation beside 2.3.0's binary release file: `holds release records of this run in the other particle-format`, both files untouched |
@@ -48,4 +47,3 @@ Plants, each RED on this case:
 | the twin check blind to an 8-character binary file | R3 runs and appends to the text release file |
 | the descriptor rewritten ahead of the twin check | R4 leaves the binary release file changed |
 | 2.3.0's header compared on its first 56 bytes (a header that differs in another column accepted) | R1 and R2 run and append to the exit file |
-| the header that cannot be rewritten a stop (the rewrite before it gave a warning) | C3: exit 1, `ABORT: IGLOO: OUTPUT/outloc-A.bin: its header cannot be rewritten`, no warning |

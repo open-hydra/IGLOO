@@ -670,7 +670,7 @@ contains
                                      'particle-format: a continued run appends to '//fname//' (continue in that format, '// &
                                      'or move '//twin//' aside)')
       !> a binary file begun at the 8-character ID column takes the wide descriptor once its checks have passed (its
-      !  rows hold every ID exactly), written by the rank that writes the file (a failure: its warning, no stop)
+      !  rows hold every ID exactly), written by the rank that writes the file
       if (fl(2) == 2 .and. (.not. block_mode() .or. mpi_rank_ == 0)) call ps_head_put(fname, binHead)
     endif
     u = 0

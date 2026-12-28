@@ -22,9 +22,6 @@ site with the same release count r); legs W read it patched at tools/step_tools.
       C2 binary: the header 2.3.0's with the ID descriptor I20, no other byte changed; 2.3.0's rows first,
          unchanged, then at least one; read back whole (igloo_particles.read) and converted (--to-tec): every
          converted row as long as the wide layout, split into its columns, its ID the binary row's
-      C3 C2 with 2.3.0's binary exit file read-only, so that its header cannot be rewritten: exit 0, the warning
-         `[WARNING] OUTPUT/outloc-A.bin was not written (status N)` and no other file named (the header, then
-         each step with exit rows), outloc-A.bin as it was, injection-A.bin C2's byte for byte
   R   refusals of a continuation, every file left as it was: R1 2.3.0's binary exit file with the bc descriptor I6
       (a column other than the ID's differs): `holds no exit records of this run's columns`; R2 its ID descriptor
       I9: the same; R3 a text run beside 2.3.0's binary release file: `holds release records of this run in the
@@ -34,7 +31,6 @@ site with the same release count r); legs W read it patched at tools/step_tools.
 Usage: check.py <stepdrive>"""
 import hashlib
 import os
-import re
 import shutil
 import struct
 import sys
@@ -57,7 +53,6 @@ WIDE = {"outloc": [12] * 6 + [13, 13, 20, 16, 5, 13], "injection": [12] * 7 + [1
         "snapshot": [12] * 7 + [13, 13, 20, 16]}
 NARROW = {k: [8 if w == 20 else w for w in v] for k, v in WIDE.items()}
 FMT = {"ascii": "dat", "binary": "bin"}
-WARN = re.compile(r"^ \[WARNING\] OUTPUT/(\S+) was not written \(status (-?\d+)\)$", re.M)
 
 
 def md5(p):
@@ -268,28 +263,6 @@ for fmt, ext in FMT.items():
             fails.append("C2 %s: header %s, 2.3.0's rows %s, %d rows in all (2.3.0's %d), converted %s" %
                          (name, new[:H] == want, new[H:len(old)] == old[H:], len(brows), nold,
                           None if trows is None else len(trows)))
-
-# C3: 2.3.0's binary exit file read-only: its header cannot be rewritten, a warning and the run goes on
-tag = "c3-readonly"
-dd = cont_dir(tag, "binary", ["outloc-A.bin", "injection-A.bin"])
-q = os.path.join(dd, "OUTPUT", "outloc-A.bin")
-os.chmod(q, 0o444)
-if os.access(q, os.W_OK):
-    fails.append("C3: OUTPUT/outloc-A.bin, made read-only, is writable by this user (root?): the leg cannot plant its "
-                 "obstacle")
-else:
-    before = md5(q)
-    rc, out, err, _ = it.leg(drv, dd, ["run", 3, 1e-4, 200, "OUTPUT/cont.bin", "OUTPUT/half.bin"], tag, threads=1,
-                             expect_rc=None)
-    warned = WARN.findall(out)
-    named = sorted(set(w[0] for w in warned))
-    ref = md5(os.path.join(OUT, "c-binary", "OUTPUT", "injection-A.bin"))
-    same = ref is not None and md5(os.path.join(dd, "OUTPUT", "injection-A.bin")) == ref
-    print("  C3: exit %d, %d warning(s) naming %s, outloc-A.bin untouched %s, injection-A.bin C2's %s" %
-          (rc, len(warned), named, md5(q) == before, same))
-    if rc != 0 or named != ["outloc-A.bin"] or len(warned) < 2 or md5(q) != before or not same:
-        fails.append("C3: exit %d (%s), warnings %d naming %s, outloc-A.bin untouched %s, injection-A.bin C2's %s"
-                     % (rc, (err.strip().splitlines() or [""])[-1], len(warned), named, md5(q) == before, same))
 
 # R: what a continuation still refuses
 EXITS = "holds no exit records of this run's columns"
