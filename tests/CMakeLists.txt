@@ -6,13 +6,13 @@
 #
 #   support/            verif_* modules (norms/report/oracle/interp/dump/driver) + test_self + twosweep
 #   standard/           drag/ temperature/ (unit) + drag-stokes/ drag-stokes-dopri5/ drag-morsi/ drag-chang/ temp-relax/ temp-relax-varcp/ temp-relax-varcp-euler/ temp-relax-varrho/ body-force/ body-force-z/ conv-nu/ conv-nu-{jaxa2,jaxa3,jaxa4,kd}/ rad-cool/ rad-cool-epscol/ emissivity-cap/ rad-foreign-key/ vie-plait/ vie-plait-dense/ swirl-wedge/ swirl-wedge-deposit/ swirl-wedge-spin/ swirl-wedge-ord1/ no-exchange/ scatter-weight/ scatter-placement/ out-dcell3/ out-dtime/ out-off/ out-exit-row/ vortex-cloud-st{0p01,0p1,1,10}/ psd-{table,normal,lognormal,rosinrammler}/ (e2e; + vortex-cloud-3way, optional)
-#   evaporation/        unit families (root, interface-neq/, tc-analytic/, evap-breakup/, liquid-p2t/, boiling-zgr/) + d2law/ d2law-line/ burnout-threshold/ burnout-ord2-slab/ d2law-varcp/ lk-neq/ cemb-box/ asm-box/ tc-box/ tc-box-euler/ tc-box-ord2-row/ datum-abs/ boiling-temperature-key/ atlas-line/ scatter-weight-evap/ tc-hexadecane/ mhb98-water/ mhb98-water-psat/ mhb98-water-blowing/ evap-breakup-box/ evap-breakup-box-varcp/ d2law-brk-dormant/ temp-relax-p2t/ temp-relax-p2t-kcol/ temp-relax-p2t-mucol/ boiling-zgr-flash/ boiling-zgr-hot/ boiling-zgr-switch/ (e2e) + mhb98-fig7a/ (the digitized figure test_mhb98_decane reads)
+#   evaporation/        unit families (root, interface-neq/, tc-analytic/, evap-breakup/, liquid-p2t/, boiling-zgr/) + d2law/ d2law-line/ burnout-threshold/ burnout-ord2-slab/ d2law-varcp/ lk-neq/ cemb-box/ asm-box/ tc-box/ tc-box-euler/ euler-at-rest/ tc-box-ord2-row/ datum-abs/ boiling-temperature-key/ atlas-line/ scatter-weight-evap/ tc-hexadecane/ mhb98-water/ mhb98-water-psat/ mhb98-water-blowing/ evap-breakup-box/ evap-breakup-box-varcp/ d2law-brk-dormant/ temp-relax-p2t/ temp-relax-p2t-kcol/ temp-relax-p2t-mucol/ boiling-zgr-flash/ boiling-zgr-hot/ boiling-zgr-switch/ (e2e) + mhb98-fig7a/ (the digitized figure test_mhb98_decane reads)
 #   combustion/         unit family (root) + burn-box/ burn-box-euler/ burn-box-cap/ burn-box-residue/ burn-box-ox0/ burn-box-cap-gallier/ burn-box-residue-gallier/ beckstead-air/ burnout-direct/ (e2e)
 #   solidification/     unit family (root) + solid-box/ solid-melt/ solid-melt-rhos/ solid-box-euler/ solid-box-2mat/ solid-box-rad/ scatter-weight-solid/ solid-brk-tab/ solid-brk-khrt/ solid-box-rhos/ solid-box-varrho/ solid-box-varcp/ solid-brk-khrt-varcp/ solid-brk-tab-rhos/ solid-remelt-khrt/ solid-box-dcell/ (e2e)
 #   breakup/            tab/ pilch-erdman/ reitz-diwakar/ etab/ reitz-khrt/ (unit) + tab-e2e/ etab-e2e/ etab-e2e-dopri5/ tab-hf92/ etab-hf92/ pilch-erdman-e2e/ reitz-diwakar-e2e/ khrt-e2e/ khrt-e2e-euler/ khrt-stress/ rd-evap-frozen/ tab-evap-frozen/ etab-evap-frozen/ khrt-evap-frozen/ khrt-evap-frozen-euler/ khrt-evap-live/ khrt-shed-noexchange/ tab-varrho/ tab-evap-frozen-varrho/ khrt-varrho/ khrt-varcp/ breakup-per-material/ khrt-plane/ khrt-exit-children/ khrt-hf93/ pe-sigma-table/ tab-wedge-slip/
 #   infrastructure/     gas_reconstruction/ ini_pipeline/ properties_reader/ rng_stream/ psd_table/ slot_order/ material_constants/ axis_dispatch/ graze_standoff/ hop_crossing/ geometry_rules/ cell_volume/ dual_clip/ source_reduction/ ghost_bc/ bc_families/ inlet_census/ mollify_blocks/ host_assoc/ containment/ dual_face_rule/ residence_miss/ pin_grid/ tec_read/ tec_write/ fmt/ rc-gate/ (unit) + db-injection/ db-code-404/ db-varrho/ db-varrho-ord2/ db-gas-interp/ dual-face-tie/ ord2-births/ coupled-body/ body-evap-m2/ body-evap-m4/ body-burn-m5/ db-2daxi/ axis-200/ wedge-fold/ planar-slab/ wedge-axis-row/ wedge-tiny/ plane-200-offaxis/ two-mat/ inlet-402-403/ periodic-y/ bc-center-2grp/ inj-pack/ inj-pack-polar/ inj-mdotmax/ inj-dscell/ inj-dsdegen/ inlet-401-g/ inlet-zero-load/ inlet-delta/ inlet-delta-u0/ inlet-face-velocity/ ini-comment-eq/ atomic-output/ foreign-keys/ foreign-keys-db/ zero-group-line/ zero-group-code-404/ timing-report/ solver-fail-consumed/ solver-fail-consumed-m4/ solver-fail-midway/ solver-fail-refine/ inner-loop-cap/ stuck-cell/ rest-stop/ plane-back/ sym-plane-skate/ sym-plane-skate-ord2/ sym-plane-bounce/ sym-plane-bounce-ord2/ sym-plane-creep/ sym-plane-creep-ord2/ sym-plane-hop/ exit-census/ wall-approach/ wall-kink-ord2/ periodic-2d/ periodic-2d-ord2/ periodic-2d-ord2-dual/ conn-103/ two-fam-bc/ two-fam-bc-2blk/ two-fam-bc-2blk-mollify/ rot-2blk/ chimera-2blk/ chimera-2blk-rim/ two-fam-bc-2blk-stretch-ord2/ two-fam-bc-2blk-ord2-dual/ two-fam-bc-2blk-ord2-dual-1l/ two-fam-bc-2blk-ord2-dual-default/ swirl-wedge-2blk-ord2-dual/ chimera-2blk-shift-ord2/ chimera-2blk-mollify/ chimera-2blk-shift-mollify/ chimera-2blk-shift3/ varcp-tmin/ psd-bare-token/ inj-edge/ inj-edge-payload/ refusals/{p2t,p2t-kliq,p2t-muliq,p2t-mu-two,p2t-mu-zero,kliq-column-both,muliq-column-both,zgr,lk-d2law,properties-{zones,range,two-enthalpy,psat,bad-row},vapour-{cc,ini-both},pure2d-{mesh,bc},bc-copies,bc-copy-order,chimera-{counts,donor-line,donor-cell,weights,copies},periodic-not-mutual,ord2-{orient,slab,periodic-orient,periodic-slab},drag-token,heat-token,breakup-token,breakup-token-material,breakup-section-key,breakup-line-token,evaporation-token,phase-missing,phase-token,phase-token-real,tab-method,gas-order,out-file,ode-solver,max-inner-iter,boiling-temperature-both,boiling-pressure,boiling-pressure-noevap,solid-{hfus,cpsolid,tnuc,evap,comb},rho-solid,wedge-offcentre,psd-{missing,line-long,token-long,law-typo,unsorted,negative,three-col,empty,radius-zero,mass-zero},comb-{brk,kburn,nburn,xeff},yinf-removed,carry-{no-carried,no-yield,varcp,relative,word-no-row},carry-law-{token,share,noburn},carried0-{range,nocarry},brk-{sigma,mu},sigma-{size,nm,both,column},emissivity-column,emissivity-column-both,bc-{legacy,empty-payload,code-404},body-accel,plane-x,plane-x-empty,bc-no-g,krho-negative,bc-delta-{negative,zero,nan,no-g,krho-negative},delta-nodrag,delta-march-nonfinite,gas-no-density,scatter-floor-{sign,count},atomic-output}
 #   repeatability/      two-sweep gates (twosweep driver): 16 cases; out-sweep, out-sweep-wall, out-sweep-stop (outsweep driver)
-#   coupling/           test_exchange driver: exchange-{track,absorb,remove,births}, exchange-{absorb,remove}-ord2,
+#   coupling/           test_exchange driver: exchange-{track,absorb,remove,births,nan-offer}, exchange-{absorb,remove}-ord2,
 #                       exchange-absorb-ord2-off (e2e); stepdrive driver (time-accurate
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
@@ -22,7 +22,8 @@
 #                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI: 9 rank-count cases + 6 consistency + 1 binary particle files
 #                       (particle-binary) + 1 breakup children (khrt-deep) + 1 determinism + 1 time-accurate refusal
-#                       + 1 output that cannot be written (atomic-output) + 14 two-sweep cases
+#                       + 1 output that cannot be written (atomic-output) + 14 two-sweep cases + 6 block-mode cases
+#                       (blocksweep) + 15 time-accurate block-mode cases (stepdrive)
 #
 # Run everything via ../test.sh (it builds this tree's IGLOO, which every e2e case runs, and publishes it to bin/).
 
@@ -177,6 +178,18 @@ endforeach()
 set_tests_properties(test_properties_reader-boiling-pressure PROPERTIES
     FAIL_REGULAR_EXPRESSION "\\[material 2\\] boiling-temperature")
 igloo_unit_test(test_rng_stream         infrastructure/rng_stream         "unit;infrastructure;rng")
+igloo_unit_test(test_packet             infrastructure/packet             "unit;infrastructure;mpi")
+# test_packet's refusal modes: a packet whose magic word, or whose stated length, is off by one stops with its message
+foreach(mode_msg "magic|not a parcel packet (magic)" "length|the packet is not its stated length")
+    string(REPLACE "|" ";" mm "${mode_msg}")
+    list(GET mm 0 mode)
+    list(GET mm 1 msg)
+    add_test(NAME test_packet-${mode}
+        COMMAND bash -c "$<TARGET_FILE:test_packet> ${mode} > out-${mode}.txt 2>&1; rc=$?; cat out-${mode}.txt; test $rc -ne 0 && grep -qF '${msg}' out-${mode}.txt")
+    set_tests_properties(test_packet-${mode} PROPERTIES
+        LABELS "unit;infrastructure;mpi;refusal"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+endforeach()
 # a parcel ID through text and binary rows (J(w): an int64 carried as its bits), 2**60 + 1 exact
 igloo_unit_test(test_id_rows            infrastructure/id_rows            "unit;infrastructure;output")
 igloo_unit_test(test_child_ids          infrastructure/child_ids          "unit;infrastructure;breakup")
@@ -399,6 +412,25 @@ if(USE_OPENMP)
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
+# blocksweep plays a parent's role in block mode (an owner map, the partner layers, steady sweeps) on a frozen gas;
+# its cases are tests/mpi/block-*.
+add_executable(blocksweep support/blocksweep.f90)
+target_link_libraries(blocksweep PRIVATE IGLOOL FiNeR::FiNeR)
+set_target_properties(blocksweep PROPERTIES
+    LINKER_LANGUAGE Fortran
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(USE_TECIO)
+    target_link_libraries(blocksweep PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    set_target_properties(blocksweep PROPERTIES
+        COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
+        LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
+endif()
+# rank_compare.py, the comparison of IGLOO's particle files of the block-mode gates (and of hydra's), on fake OUTPUT
+# directories: GREEN on a one-rank set against its block-mode form, then each planted RED.
+add_test(NAME rank-compare COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_rank_compare.py)
+set_tests_properties(rank-compare PROPERTIES LABELS "unit;infrastructure")
 # A stepdrive case: the driver run(s) and the oracle are the case's check.py (it gets the driver's path).
 function(igloo_step_case name casedir labels)
     add_test(NAME ${name}
@@ -634,6 +666,15 @@ set_tests_properties(lint-test-inputs PROPERTIES
 # known in closed form (forward and net crossings, a disc and an annulus, a second plane it must not read).
 add_test(NAME psd-plane-tool COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_psd_plane.py)
 set_tests_properties(psd-plane-tool PROPERTIES LABELS "unit;infrastructure;output")
+# thin-block-ord2: at gas order 2 a block one cell thick along x or y (3D, 2D) fills its ghost ring, faces, edges and
+# corners, from its own cells: every ring entry and node against its known value; two solves at different heap fills
+add_test(NAME thin-block-ord2 COMMAND python3 -B check.py $<TARGET_FILE:IGLOO> $<TARGET_FILE:blocksweep>
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/infrastructure/thin-block-ord2")
+set_tests_properties(thin-block-ord2 PROPERTIES LABELS "e2e;infrastructure;interp" TIMEOUT 600)
+# every component of obj_particle in pack_parcel, unpack_parcel and test_packet's setter
+add_test(NAME packet-fields COMMAND python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_packet_fields.py
+                                    ${CMAKE_SOURCE_DIR}/src/lib)
+set_tests_properties(packet-fields PROPERTIES LABELS "unit;infrastructure;mpi")
 # history-census: the test pages and sources carry no ledger id, plan tag, date, hash or chronology; the plants
 # refute the census. It lists the files with git and is skipped outside a git checkout.
 add_test(NAME history-census COMMAND bash -c "python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/history_census.py --plants ${CMAKE_CURRENT_SOURCE_DIR}/tools/history_census_plants.txt && python3 -B ${CMAKE_CURRENT_SOURCE_DIR}/tools/history_census.py")
@@ -906,6 +947,16 @@ igloo_e2e_case(tc-hexadecane evaporation/tc-hexadecane "e2e;evaporation;val;tc")
 # factor: E3 reads 1.0 (ratio is 1/npdot ~ 2e-8 of the truth), u_p = 5.0e8 m/s, T_p = 1.5e10 K.
 # Every oracle quantity is bit-stable at OMP 1/2/5 -- each parcel rides its own (j,k) column.
 igloo_e2e_case(tc-box-euler evaporation/tc-box-euler "e2e;evaporation;euler")
+# euler-at-rest: a drop at rest (no path) in a gas at rest, the d2 law with blowing (T constant): the field holds
+# npdot t_life and npdot (2/5) m0 t_life, T_p = T0 and u_p = 0, at both gas orders; through the speeds 1e-25 ..
+# 1e-6 m/s the count and mass stay, the energy steps across the path threshold by the path mean less the time mean;
+# a heating drop's energy on the time integral within the trapezoid's bound; a drop that heats while it evaporates
+# keeps its start temperature; a drop that nucleates at rest is weighed at its state before the jump (T_p = T-melt by
+# its start temperature); a burning drop that carries its oxide by its whole mass, at its burnout and at a failed
+# step's last accepted state. RED on the deposit that drops a pathless segment: no field at either gas order
+# (sum n_p V 0 against npdot t_life 1.2546e4), no deposit of the heating, nucleating or burning drop; 51 FAIL lines.
+# RED on a deposit that reads the end after the jump: the nucleating drop 11.55 K off T-melt; 2 FAIL lines.
+igloo_e2e_case(euler-at-rest evaporation/euler-at-rest "e2e;evaporation;euler")
 # tc-box-ord2-row: the ord2 source reduction must CONSERVE, end to end. tc-box's case at gas-order = 2 with
 # mollify = off and four DB parcels placed INSIDE the j = 1 boundary dual row -- the row a volume-averaging
 # reduction hands on at 1/2. Telescoping oracle: sum(wdot) over source.tec vs sum npdot*(m_inject - m_exit) from
@@ -984,7 +1035,9 @@ igloo_e2e_case(burnout-direct combustion/burnout-direct "e2e;combustion;burnout"
 # test_exchange drives obj_IGLOO as a coupler does (setup_static, then reset_state + solve per sweep, the exchange calls
 # in between) in a case dir whose INPUT is a sibling's: track (the state the processed mass leaves at, burn-box's
 # deck), absorb (an offer the parcels absorb, drag-stokes's deck), births (parcels of a 0-group line, zero-group-line's
-# deck). Its gates are in the source; it exits 1 when one fails.
+# deck), nan-offer (an offer with a velocity that is not a number to a drop at rest, euler-at-rest's deck: the Eulerian
+# field stays finite; RED with the end of a pathless segment read after the exchange, or with a segment holding no mass
+# weighed). Its gates are in the source; it exits 1 when one fails.
 add_executable(test_exchange coupling/test_exchange.f90)
 target_link_libraries(test_exchange PRIVATE IGLOOL FiNeR::FiNeR)
 set_target_properties(test_exchange PROPERTIES
@@ -998,7 +1051,7 @@ if(USE_OPENMP)
         COMPILE_FLAGS "${OpenMP_Fortran_FLAGS}"
         LINK_FLAGS    "${OpenMP_Fortran_FLAGS}")
 endif()
-foreach(_mode track absorb remove births)
+foreach(_mode track absorb remove births nan-offer)
     igloo_rc_gate(_gate test_exchange)
     add_test(NAME exchange-${_mode}
         COMMAND bash -c "ulimit -s unlimited; rm -rf OUTPUT; mkdir -p OUTPUT; ${CMAKE_CURRENT_BINARY_DIR}/test_exchange ${_mode} 1>run_out.txt 2>run_err.txt; ${_gate}; grep -E 'PASS|FAIL' run_out.txt"
@@ -2282,6 +2335,80 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     igloo_twosweep_case_mpi(mpi-repeat-solid-box          mpi/repeat-solid-box          2 2 "e2e;mpi;repeatability" "")
     igloo_twosweep_case_mpi(mpi-repeat-evap-breakup       mpi/repeat-evap-breakup       2 2 "e2e;mpi;repeatability" "")
     igloo_twosweep_case_mpi(mpi-repeat-swirl-wedge        mpi/repeat-swirl-wedge        2 2 "e2e;mpi;repeatability" "INPUT/solfile.tec")
+    # block mode (an owner map): the cases run blocksweep under mpiexec themselves, 1 thread per rank
+    # mpi-handover: packets of every layout bit for bit in source-rank order (3 and 4 ranks, no deck)
+    # mpi-block-refuse-chimera, -map: a chimera face across ranks; a map of the wrong length or rank, differing between
+    # ranks or given after set-up: refused; mpi-partner-refuse: set_partner_face's arguments out of range
+    # mpi-block-pin: the pinning replicated, every rank's pin the 1-rank pin; mpi-partner-gas: the ghost ring at gas
+    # order 2 from the handed partner layers, the 1-rank ring
+    # time-accurate block mode (tools/ta_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, stepdrive
+    foreach(c ta-rank-101 ta-rank-101-ord2 ta-rank-201 ta-rank-201-ord2 ta-rank-two-faces ta-rank-two-faces-ord2
+              ta-rank-wall ta-rank-wedge ta-refuse-inside ta-rank-offer ta-rank-offer-ord2)
+        add_test(NAME mpi-${c}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/coupling/${c}")
+        set_tests_properties(mpi-${c} PROPERTIES
+            LABELS "e2e;mpi;coupling;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 900)
+    endforeach()
+    # time-accurate injection in block mode (coupling/ta-rank-inj): the train, the restart and refusals, the ID limit
+    foreach(leg train restart stop face)
+        if(leg STREQUAL "train")
+            set(t mpi-ta-rank-inj)
+        else()
+            set(t mpi-ta-rank-inj-${leg})
+        endif()
+        add_test(NAME ${t}
+            COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${CMAKE_CURRENT_BINARY_DIR}/stepdrive ${leg}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/coupling/ta-rank-inj")
+        set_tests_properties(${t} PROPERTIES
+            LABELS "e2e;mpi;coupling;block"
+            ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+            TIMEOUT 900)
+    endforeach()
+    add_test(NAME mpi-handover
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-handover")
+    set_tests_properties(mpi-handover PROPERTIES
+        LABELS "unit;mpi;infrastructure;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-block-refuse-chimera
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-refuse-chimera")
+    set_tests_properties(mpi-block-refuse-chimera PROPERTIES
+        LABELS "unit;mpi;refusal;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-block-refuse-map
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-refuse-map")
+    set_tests_properties(mpi-block-refuse-map PROPERTIES
+        LABELS "unit;mpi;refusal;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-partner-refuse
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-partner-refuse")
+    set_tests_properties(mpi-partner-refuse PROPERTIES
+        LABELS "unit;mpi;refusal;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-block-pin
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-pin")
+    set_tests_properties(mpi-block-pin PROPERTIES
+        LABELS "e2e;mpi;injection;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
+    add_test(NAME mpi-partner-gas
+        COMMAND python3 -B check.py "${MPIEXEC_EXECUTABLE}" "${MPIEXEC_NUMPROC_FLAG}" "$<TARGET_FILE:blocksweep>"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/mpi/block-partner-gas")
+    set_tests_properties(mpi-partner-gas PROPERTIES
+        LABELS "e2e;mpi;infrastructure;block"
+        ENVIRONMENT "OMP_NUM_THREADS=1;KMP_STACKSIZE=100M"
+        TIMEOUT 900)
 endif()
 
 # test_heat_probes: XH1, a positive transcription pin: JAXA1 is source-faithful to Shimada2006 eq.45

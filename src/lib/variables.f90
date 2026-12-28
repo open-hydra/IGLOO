@@ -74,6 +74,7 @@ module IGLOO_variables
   !> [IGLOO-Numerics] mollification of the feedback fields: mollify on|off (default on),
   !  mollify-passes (default DEFAULT_MOLLIFY_PASSES; 0 = no-op).
   logical  :: mollifyOn=.true.
+  logical  :: depTally=.false.   !> test drivers only (no INI key): count and |d|-sum the source deposits
   integer  :: mollifyPasses=0
 
   !> [IGLOO-Physics] body-accel = gx gy gz [m/s^2]: optional uniform body acceleration

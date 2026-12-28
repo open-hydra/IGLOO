@@ -44,7 +44,9 @@ A file that cannot be written (a full disk, a quota, a permission) is a warning,
 `[WARNING] <file> was not written (status N)`, and the run goes on; the previous file stays as it was (with `false`
 the file is cut). Under MPI each rank writes its own part of a particle file before the merge: when one rank's part
 fails, no rank's part stays and the merged file keeps the previous sweep's; when the merged file fails, the ranks'
-parts stay beside it.
+parts stay beside it. A time-accurate run under an owner map (block mode) merges its snapshots the same way; the
+records of a step (`outloc-<mat>`, `injection-<mat>`) are merged in place, as on one rank: when a rank's part of a
+step fails, the step's rows of every rank are dropped with the root's warning.
 
 A killed run leaves the temporary file of the write it was doing; the next run removes the temporary files of
 IGLOO's outputs at its start (a line in the log counts them), and a run that ends normally at its end. The records a

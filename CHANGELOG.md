@@ -25,7 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   run-time library), and the grid files written by ORION's writer went on silently. `write_population` and
   `writePopulation` take an optional `status` (a failure then leaves no file at the path and no warning: the caller
   decides). Under MPI, one rank's failed shard leaves no shard and the merged file of the previous sweep; a failed
-  merge leaves the shards.
+  merge leaves the shards. In a time-accurate run under an owner map (block mode) the same holds for the merged
+  snapshots; a step's exit and release records are merged in place, as on one rank, and a rank's part that fails
+  drops the step's rows of every rank with the root's warning; `write_population` returns the root's status on every
+  rank.
 - A released parcel's ID is its site's: the k-th release (from 0) of site s of a group with S sites takes the ID
   base + s + S k, base the group's largest ID when its sites started (0, or the largest ID of the population file
   read). It no longer depends on what the other sites released in the same step, so a site's IDs, random streams and
@@ -59,6 +62,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The Eulerian field of a parcel at rest: a segment whose path was below 10⁻²⁰ m deposited nothing, so a drop that
+  rests while it evaporates was missing from the field's count and mass for the time it rested. Such a segment now
+  deposits its count and mass by its residence time, and its velocity and temperature at the weighted mean of its
+  start state and its end state before the jumps at the segment's end (a phase change, a breakup event, a coupler's
+  exchange); a segment that holds no mass adds no velocity or temperature. A segment with a path deposits as before.
+- At gas order 2 a block one cell thick along x or y read, in the fill of its ghost ring, ghost values the fill had
+  not written (the second cell from a face lay across the block, and the edge ghosts of a block one cell thick along
+  y read the ghost across it): its results depended on what that memory held. The ring now takes the block's one
+  cell (2 c - c = c); blocks of two cells or more read what they read before.
 - `add_birth_rate` in a time-accurate run queued the birth and returned: only the steady sweep takes the births, so
   no parcel was ever born. The call stops (`IGLOO: add_birth_rate: [IGLOO-Numerics] time-accurate = true takes no
   birth`).
@@ -85,6 +97,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   inside a plane that the walk meets again at once (a chord aimed at the line where the plane meets an exit face). On
   cells with plane faces the chord now goes on from that point when it lies past the plane by at most the larger of the
   cell's containment band and that 1e-12 m.
+- A time-accurate run that reads a population file after a step in which a parcel left (a host that continues the run
+  in the same process) put a read parcel into that parcel's slot without clearing its exit angle and face area: when
+  the read parcel was later lost (bc 0), its exit record carried them. A read parcel now starts without them.
 
 ## [2.3.0] - 2026-12-24
 

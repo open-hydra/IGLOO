@@ -39,6 +39,13 @@
 !            geometry faces of a followed parcel wrote rows: 3025 rows with the offer set against 2140 cleared
 !            (absorb-ord2-off: 3025 against 2081); with those stops silent, the same rows, worst position gap 0 at
 !            the printed 1e-6 m.
+!    nan-offer  euler-at-rest's heating deck (one drop at rest, ODE model 1, the Eulerian field on). Sweep 1 finds the
+!            drop's cell; from sweep 2 on, an offer there with a velocity that is not a number:
+!            N1 sweeps 1 and 2 leave a finite field, sweep 2 absorbs nothing; N2 sweep 3 absorbs the offer at the
+!            first segment's end, so the next segment starts from a state that is not finite and is reverted with no
+!            residence: the field stays finite and holds the first segment alone (n_p V = npdot of its 0.02 s, no
+!            velocity, T between the drop's start and the gas's). RED with a deposit that reads the end after the
+!            exchange, or that weighs a segment holding no mass: a field that is not a number.
 !    births  zero-group-line's deck (A injected, B a 0-group line). Two births of B:
 !            B1 an injected material is refused, and a birth without a diameter; B2 the two births are integrated
 !            as two parcels of B, IDs 1 and 2; B3 each reaches the outlet with its mass flow (inert drops); B4 a
@@ -47,6 +54,7 @@
 !  Exit 0 when every gate holds, 1 otherwise.
 program test_exchange
   use, intrinsic :: iso_fortran_env, only: R8 => real64
+  use, intrinsic :: ieee_arithmetic,  only: ieee_value, ieee_quiet_nan, ieee_is_finite
   use IGLOO_module,       only: obj_IGLOO
   use IGLOO_Mod_MPI,      only: mpi_init_env, mpi_finalize_env
   use IGLOO_Mod_Exchange, only: exchange_t, material_id, exchange_rate, gas_rate, track_processed, &
@@ -64,8 +72,9 @@ program test_exchange
   case ('absorb'); call run_absorb()
   case ('remove'); call run_remove()
   case ('births'); call run_births()
+  case ('nan-offer'); call run_nan_offer()
   case default
-    write(*,'(a)') ' usage: test_exchange track|absorb|remove|births'
+    write(*,'(a)') ' usage: test_exchange track|absorb|remove|births|nan-offer'
     nFail = 1
   end select
   call mpi_finalize_env()
@@ -426,5 +435,49 @@ contains
       end associate
     enddo
   end subroutine run_births
+
+
+  subroutine run_nan_offer()
+    real(R8), parameter :: T0 = 300._R8, TG = 600._R8, TSEG = 0.02_R8
+    character(len=:), allocatable :: why
+    character(len=200) :: line
+    type(exchange_t) :: x
+    real(R8) :: p(5), npv, vol, tp
+    integer :: sweep, c(3), fam
+    logical :: fin(3), ok
+
+    call igloo%setup_static()
+    fam = igloo%material(1)%group(1)%famID
+    do sweep = 1, 3
+      call igloo%reset_state()
+      call igloo%solve()
+      associate (e => igloo%euler(1, fam), q => igloo%material(1)%group(1)%particle(1))
+      fin(sweep) = all(ieee_is_finite(e%density)) .and. all(ieee_is_finite(e%np)) .and. &
+                   all(ieee_is_finite(e%velocity)) .and. all(ieee_is_finite(e%temperature))
+      if (sweep == 1) then
+        c = q%i(2:4)
+        p = absorption_packet(igloo, 1, 1.e-6_R8, [ieee_value(1._R8, ieee_quiet_nan), 0._R8, 0._R8], TG)
+        call add_absorption_rate(igloo, 1, 1, c(1), c(2), c(3), p, why)
+        call gate('N0', len(why) == 0, 'the offer accepted in the drop''s cell ('//why//')')
+      endif
+      x = exchange_rate(igloo, 1, 1, c(1), c(2), c(3))
+      if (sweep == 2) then
+        write(line,'(a,l1,a,l1,a,es10.3,a)') 'sweeps 1 and 2 finite: ', fin(1), ', ', fin(2), '; sweep 2 absorbed ', &
+          x%absorbed(1), ' kg/s'
+        call gate('N1', fin(1) .and. fin(2) .and. x%absorbed(1) == 0._R8, trim(line))
+      elseif (sweep == 3) then
+        vol = igloo%geoblock(1)%cellVol(c(1), c(2), c(3))
+        npv = e%np(c(1), c(2), c(3))*vol
+        tp  = e%temperature(c(1), c(2), c(3))
+        ok  = fin(3) .and. x%absorbed(1) > 0._R8 .and. .not. ieee_is_finite(x%absorbed(2))
+        if (ok) ok = abs(npv/(q%npdot*TSEG) - 1._R8) <= 1.e-12_R8 .and. tp > T0 .and. tp < TG .and. &
+                     all(e%velocity(:, c(1), c(2), c(3)) == 0._R8)
+        write(line,'(a,l1,a,es10.3,a,es12.5,a,es12.5,a,f12.6,a)') 'sweep 3 finite: ', fin(3), '; absorbed ', &
+          x%absorbed(1), ' kg/s; n_p V ', npv, ' (npdot 0.02 s ', q%npdot*TSEG, '), T_p ', tp, ' K'
+        call gate('N2', ok, trim(line))
+      endif
+      end associate
+    enddo
+  end subroutine run_nan_offer
 
 end program test_exchange

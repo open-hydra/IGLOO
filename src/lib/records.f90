@@ -604,10 +604,11 @@ contains
 
 
   !> Close stream k's file and its spill file (a scratch file, deleted). Decomposed: the index must tile the file, and it
-  !  is gathered on the root rank into idx (collective: every rank closes the same streams in the same order). A file
-  !  of ps_create takes its name, or is removed after a failure; decomposed, a failure of one rank's shard removes
-  !  every rank's and idx%status says so to the merge. A failure of a file that is not merged is a warning of the root
-  !  rank; the run goes on.
+  !  is gathered on the root rank into idx after the close, so the root opens no shard before its rank closed it
+  !  (collective: every rank closes the same streams in the same order). A file of ps_create takes its name, or is
+  !  removed after a failure. Decomposed, the ranks agree on idx%status, the first failure of any rank's shard: a
+  !  failure removes every rank's shard and the merge warns. A failure of a file that is not merged is a warning of the
+  !  root rank; the run goes on.
   subroutine ps_close(k, idx)
     integer, intent(in) :: k
     type(partIndex), intent(inout) :: idx
@@ -620,7 +621,6 @@ contains
         inquire(unit=ps(k)%unit, pos=p)
         if (p /= ps(k)%pos) call mpi_abort_all('IGLOO: a particle file holds bytes its block index does not')
       endif
-      call mpi_gather_i8(ps(k)%ix, 4*ps(k)%nix, idx%rows, idx%cnt)
     endif
     if (ps(k)%spillOpen) close(ps(k)%spill)
     ps(k)%spillOpen = .false.
@@ -631,30 +631,30 @@ contains
     endif
     ps(k)%on = .false.
     ps(k)%opened = .false.
-    idx%status = ps(k)%ios
+    if (indexOn) call mpi_gather_i8(ps(k)%ix, 4*ps(k)%nix, idx%rows, idx%cnt)
     if (allocated(ps(k)%part)) then
       if (ps(k)%ios == 0) then
         ps(k)%ios = atomic_commit(ps(k)%part, ps(k)%name, ps(k)%mode)
       else
         call atomic_abort(ps(k)%part, ps(k)%name)
       endif
-      idx%status = ps(k)%ios
-      if (indexOn) then
-        !> every rank's status, so that the shards are all in place or none
-        allocate(st(0:mpi_size_-1))
-        st = 0
-        st(mpi_rank_) = ps(k)%ios
-        call mpi_allreduce_sum_i4_array(st, mpi_size_)
-        idx%status = 0
-        do r = 0, mpi_size_-1
-          if (st(r) == 0) cycle
-          idx%status = st(r)
-          exit
-        enddo
-        !> a shard is a part of the merged file: none stays when one failed (the merge warns)
-        if (idx%status /= 0) call remove_path(ps(k)%name)
-        return
-      endif
+    endif
+    idx%status = ps(k)%ios
+    if (indexOn) then
+      !> every rank's status, so that the shards are all in place or none
+      allocate(st(0:mpi_size_-1))
+      st = 0
+      st(mpi_rank_) = ps(k)%ios
+      call mpi_allreduce_sum_i4_array(st, mpi_size_)
+      idx%status = 0
+      do r = 0, mpi_size_-1
+        if (st(r) == 0) cycle
+        idx%status = st(r)
+        exit
+      enddo
+      !> a shard is a part of the merged file: none stays when one failed (the merge warns)
+      if (idx%status /= 0) call remove_path(ps(k)%name)
+      return
     endif
     if (idx%status /= 0 .and. mpi_is_root) &
       write(*,'(A,I0,A)') ' [WARNING] '//ps(k)%name//' was not written (status ', idx%status, ')'

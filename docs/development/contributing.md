@@ -107,7 +107,10 @@ The particle files (`trajectories-`, `outloc-`, `scatter-`, `snapshot-` and
 `planes-<mat>.dat`) hold their records in parcel order: by group, then parcel ID, each
 parcel's records in the order it wrote them. One binary on one input writes the same
 bytes at every OpenMP thread count and, merged, at every MPI rank count, so two of its
-runs compare with `cmp`. A different build can move the last printed digit: an oracle
+runs compare with `cmp`. A time-accurate run writes its exit records step by step, in the order the parcels leave,
+and its snapshots in slot order; under an owner map (block mode) it writes each step's exit records and each snapshot
+by group, then parcel ID, so its files compare with a one-rank run's row by row, keyed by parcel
+(`tests/tools/rank_compare.py`), not with `cmp`. A different build can move the last printed digit: an oracle
 never compares a file with stored bytes. The grid fields (`*.tec`) are sums whose
 `!$OMP ATOMIC` deposits land in scheduling order; compare them on the field scale
 (`tests/tools/compare_tec.py`).

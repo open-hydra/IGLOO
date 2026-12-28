@@ -80,6 +80,29 @@ def rewrite_inlets(path, fn):
     open(os.path.join(path, "bc.txt"), "w").write("\n".join(out))
 
 
+def rewrite_inlets_bf(path, fn):
+    """As rewrite_inlets, with fn(b, face, m, n, fam, payload): fam the record's family, the k-th record of one
+    (b, face, m, n) in the file (the generator writes the family copies inside the block loop)."""
+    lines = open(os.path.join(path, "bc.txt")).read().split("\n")
+    out, seen, i = [], {}, 0
+    while i < len(lines):
+        w = lines[i].split()
+        if len(w) == 6 and w[5] == "401":
+            key = tuple(int(x) for x in w[:4])
+            seen[key] = seen.get(key, 0) + 1
+            r = fn(key[0], key[1], key[2], key[3], seen[key], lines[i + 1])
+            if r is None:
+                out.append(lines[i][:-3] + "400")
+            else:
+                out.append(lines[i][:-3] + "%3d" % r[0])
+                out.append(r[1])
+            i += 2
+            continue
+        out.append(lines[i])
+        i += 1
+    open(os.path.join(path, "bc.txt"), "w").write("\n".join(out))
+
+
 def write_case(dd, deck, what, drag="NoDrag", heat="NoHeat", order=1, fmt="binary", bc="parcels-per-cell = 3",
                pop="", ta="true", extra="", io=""):
     """dd/input.ini (INI above; io: more [IGLOO-IO] lines; pop: the [IGLOO-Parameters] keys, the section written only

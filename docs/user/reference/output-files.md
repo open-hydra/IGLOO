@@ -23,7 +23,8 @@ A parcel's rows reach the particle files (trajectories, scatter cloud, exit loca
 plane crossings) when
 its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID. For
 one executable and one input, the files are therefore the same bytes at every thread count and, merged, at every MPI
-rank count.
+rank count. The time-accurate files under an owner map (block mode) are the exception named below: the exit records and
+the snapshots of such a run hold the same rows and values as the one-rank run's, in another order.
 
 - **Memory.** A block that is ready before those of the parcels ahead of it waits for them: in memory within a budget
   over all the files, and beyond it in a scratch file deleted when the file closes. The budget is 64 MiB;
@@ -201,12 +202,14 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
 
 - `outloc-<mat>.dat` (`.bin`): the exit records of the whole run, `X Y Z T |u_p| alpha M Af ID time bc d_p` (`M` the
   parcel's mass, `time` the simulation time of the step it ended in), under one zone `Zone T="Mat <mat> exits"`, in
-  the order the parcels leave; a run continued from a binary population file appends to it (a binary file keeps its
-  one header) and stops on a file of other columns, or when the file of the other particle format holds this run's
-  records: a continued run keeps the format of the run before it;
+  the order the parcels leave, step after step: on one rank each step's records by group, then by the parcel's slot
+  (a released parcel takes a freed slot, so a later ID can come first), in block mode by group, then parcel ID; a run
+  continued from a binary population file appends to it (a binary file keeps its one header) and stops on a file of
+  other columns, or when the file of the other particle format holds this run's records: a continued run keeps the
+  format of the run before it;
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
-  order;
+  order (block mode: by group, then parcel ID; the same parcels and values as the one-rank file);
 - `injection-<mat>.dat` (`.bin`), with `[IGLOO-BC] parcels-per-cell` > 0 and `out-injection` on: one row per
   release, `X Y Z U V W T d_p m_p M N ID time` (`M` the parcel's mass, `N` its number of particles, `time` the
   simulation time of the step it is released at), under one zone `Zone T="Mat <mat> releases"`, written at each

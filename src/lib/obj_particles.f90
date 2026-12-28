@@ -66,6 +66,8 @@ module IGLOO_particles
     integer      :: Ncell     !> number of integration loops in the same cell
     integer(I8)  :: ID        !> ID number (a breakup child's: childID of its parent's ID and its ordinal)
     integer(I8)  :: parentID = 0_I8   !> ID of the parcel that shed this one; 0 = injected
+    integer      :: nShed = 0  !> block mode, steady: the children this parcel shed on the ranks it left (ordinal base)
+    integer      :: handTo = 0 !> block mode, steady: the block whose rank continues it (stopped at its face); 0: none
     integer      :: mID       !> material ID number
     integer      :: gID       !> group ID number
     integer      :: famID     !> family ID number

@@ -23,6 +23,14 @@ module IGLOO_Lib_Statistics
     !> Injection-diameter sampling
     public :: sampleDiameter, sampleDiameterS, lawCode, isLawName, initRandomSeed
     public :: loadPSDTable, isPSDFile
+    !> called before a stream draw's error stop when associated: block mode sets it to abort every rank (a release's
+    !  draw is made on its site's rank alone)
+    abstract interface
+        subroutine statAbortIface(message)
+            character(len=*), intent(in) :: message
+        end subroutine statAbortIface
+    end interface
+    procedure(statAbortIface), pointer, public :: statAbort => null()
     public :: DiracDistr, NormalDistr, LogNorDistr, RosRamDistr, TableDistrBase
 
     !> Distribution-law codes (stored as col-8 of cell%properties; see IO.f90)
@@ -52,6 +60,13 @@ module IGLOO_Lib_Statistics
     integer(I8), parameter :: SM_MIX_B  = -7723592293110705685_I8
 
 contains
+
+    !> A stream draw's failure: statAbort first when set (block mode: every rank), then the stop.
+    subroutine statFail(abortText, stopText)
+        character(len=*), intent(in) :: abortText, stopText
+        if (associated(statAbort)) call statAbort(abortText)
+        error stop stopText
+    end subroutine statFail
 
     !> Per-particle deterministic RNG stream (splitmix64, Steele-Lea-Flood 2014): seeded from
     !  (rng_seed, famID, ID) and advanced only by that particle's own draws.
@@ -419,9 +434,11 @@ contains
                 d = NormalS(p1, p2, state)
                 if (d > 0._R8) exit
             enddo
-            if (d <= 0._R8) error stop ( ' [ERROR] sampleDiameter: Normal truncation failed (mean << sigma?).' )
+            if (d <= 0._R8) call statFail('sampleDiameter: Normal truncation failed (mean << sigma?)', &
+                                          ' [ERROR] sampleDiameter: Normal truncation failed (mean << sigma?).')
         case (LogNorDistr)
-            if (p1 <= 0._R8) error stop ( ' [ERROR] sampleDiameter: LogNormal mean must be positive.' )
+            if (p1 <= 0._R8) call statFail('sampleDiameter: LogNormal mean must be positive', &
+                                           ' [ERROR] sampleDiameter: LogNormal mean must be positive.')
             sig2 = log(1._R8 + (p2/p1)**2)
             d = LogNormalS(log(p1) - 0.5_R8*sig2, sqrt(sig2), state)
         case (RosRamDistr)

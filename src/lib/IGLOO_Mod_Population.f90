@@ -4,7 +4,7 @@ module IGLOO_Mod_Population
   use, intrinsic :: iso_fortran_env, only: R8 => real64, I4 => int32, I8 => int64
   implicit none
   private
-  public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation
+  public :: takeSlot, primFromCons, consFromPrim, readPopulation, writePopulation, loadPopulation, keepOwned
   public :: resetSites, siteClocks, basesAtLast
 
   !> The binary file's first bytes and layout versions (2: the wall window after the slots; 3: birth records and sites;
@@ -144,6 +144,28 @@ contains
       part%stateVar(7) = part%tp
     endif
   end subroutine parcelTemperature
+
+
+  !> Block mode: every parcel whose cell's block this rank does not own is freed (time = -1, slot positions kept,
+  !  nparticles recounted). Nothing at one rank or without a map.
+  subroutine keepOwned(material)
+    use IGLOO_data_phases, only: obj_material
+    use IGLOO_Mod_MPI,     only: block_mode, owns_block
+    type(obj_material), intent(inout) :: material(:)
+    integer :: m, g, ip
+    if (.not. block_mode()) return
+    do m = 1, size(material)
+      do g = 1, material(m)%ngroups
+        associate(gr => material(m)%group(g))
+        do ip = 1, gr%nactive
+          if (gr%particle(ip)%time < 0._R8) cycle
+          if (.not. owns_block(gr%particle(ip)%i(1))) gr%particle(ip)%time = -1._R8
+        enddo
+        gr%nparticles = count(gr%particle(1:gr%nactive)%time >= 0._R8)
+        end associate
+      enddo
+    enddo
+  end subroutine keepOwned
 
 
   !> Setup of a time-accurate run: every group must be ODE model 1 without breakup, then the initial
@@ -584,6 +606,7 @@ contains
           part%parentID = 0; part%newborn = .false.; part%shedChild = .false.; part%iold = part%i; part%igas = 0
           part%iInj = int(inj(1:4)); part%fInj = int(inj(5))
           part%exitFace = 0; part%gasExitFace = 0; part%lost = .false.; part%exitCode = 0; part%exitCell = 0
+          part%angle = 0._R8; part%Af = 0._R8
           part%gone = part%time < 0._R8; part%wasin = .not. part%gone
           if (.not. part%gone) then
             call primFromCons(part, material(m)%hTab, material(m)%rhoTab)
