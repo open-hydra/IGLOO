@@ -72,6 +72,17 @@ sequenceDiagram
 
 Offers and births stay until `clear_import_rates`: a parent that sets them again every iteration clears them first.
 
+Under an owner map ([Block mode](parallelization.md#block-mode)) a sweep integrates each parcel's path one
+rank-to-rank piece per sweep: what `exchange_rate` and `gas_rate` return equals the one-rank run's from the
+(K + 1)-th sweep after the gas, the births, the offers, the removals or the switch of the Eulerian moments last
+changed, K the most rank faces one trajectory crosses, which root's hand-over line prints as the most of one parcel
+since set-up: with m that number as the line stands after the sweep judged (0 before any hand-over), at least
+m + 1 sweeps since that last change is a safe test that they are the one-rank run's, late at times, never early
+([how to get K](parallelization.md#rank-invariance-is-the-hard-part)).
+A material that absorbs from an offer or loses mass to a removal is the exception: its sweeps iterate the mass held in
+the sweep before, which block mode runs with that lag, so they meet the one-rank sweeps at the converged state only. A
+parent that tests the coupling for convergence compares sweeps from that one on.
+
 ---
 
 ## What a coupler reads
@@ -380,6 +391,13 @@ ghost ring from the interior; on
 this route the faces `set_ghost_face` provided stay in force, with the values last given, until the parent gives
 them again, since only `reset_state` drops them. Every routine is called outside a parallel region and opens its
 own.
+
+Under MPI the interface runs with an owner map (`set_block_owner`, [Block
+mode](parallelization.md#block-mode)): every rank calls the routines in the same order; `next_step`,
+`relaxation_time` and `parcel_totals` return the value over every rank, the same on every rank, and `next_step` and
+`relaxation_time` are called between steps only. With injection sites, a site's releases are made by the owner of
+its face cell's block; `injected_totals` returns the totals over every site, the same on every rank and in the same
+order at every rank count; the release record is one file, the one-rank file byte for byte.
 
 `give_step` refuses a step that `next_step` has not offered for this step (`next_step has not given the step IGLOO
 can take`), one longer than the offer by more than $10^{-12}$ of it (`the step is longer than IGLOO can take

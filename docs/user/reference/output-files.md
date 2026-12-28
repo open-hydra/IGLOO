@@ -21,7 +21,9 @@ with `field-format = szplt` each grid file is `.szplt`.
 
 A parcel's rows reach the particle files (trajectories, scatter cloud, exit locations, injection records, snapshot,
 plane crossings) when
-its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID. For
+its integration ends, one block per file. Every file holds the blocks in parcel order: by group, then parcel ID (in
+block mode, a parcel's pieces then by segment; two items of one key, which a steady sweep writes while its gas
+changes, by rank, then in the rank's file order). For
 one executable and one input, the files are therefore the same bytes at every thread count and, merged, at every MPI
 rank count. The time-accurate files under an owner map (block mode) are the exception named below: the exit records and
 the snapshots of such a run hold the same rows and values as the one-rank run's, in another order.
@@ -37,7 +39,8 @@ for a material that sheds breakup children or whose largest possible ID is above
 burnout residues and its births: the IDs run from 1 to their count). Every other material keeps 8 characters (the plane
 file's ID and parent 10 each). Either way an ID prints whole and with a blank before it, so a reader that splits a row
 on blanks gets each of its columns. The binary particle files hold every ID exactly; the header names the ID column's
-text width (`I8` or `I20`; the plane file's `I10` or `I20`).
+text width (`I8` or `I20`; the plane file's `I10` or `I20`). A breakup child's ID is computed from its
+parent's ID and its position on the parent's shed list (`childID`), the same at every rank count.
 
 ## Trajectories
 
@@ -91,7 +94,11 @@ ZONE T="Mat <mat> Group <g> ID <id> parent <pid>", I=<rows>, ZONETYPE=ORDERED, D
   one, titled `… parent <pid> image <k>` with k the number of wraps so far. The zone ends on the exit row and the next
   begins with the re-entry row (with `print-dcell`, with the first row written after the wrap). An image without rows
   is left out. A wedge's sector fold does not split the zone.
-- The zones follow by group, then parcel ID, then image, whatever the thread and rank counts.
+- **In block mode** (an owner map, several ranks) a steady sweep stops a parcel at a rank face and the next sweep
+  continues it on the next rank: each rank's piece of its trajectory is a zone of its own, titled `… parent <pid>
+  segment <s>` (before ` image <k>`), s = 0, 1, … the rank faces passed before the piece. `tests/tools/rank_compare.py`
+  joins the pieces.
+- The zones follow by group, then parcel ID, then segment, then image, whatever the thread and rank counts.
 
 ## Scatter cloud
 

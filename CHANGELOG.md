@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Block mode under MPI: a parent that partitions the mesh by blocks passes its map (`set_block_owner`); each rank
+  integrates the parcels of its blocks and hands a parcel to the rank of the block it enters (`IGLOO_Mod_Packet`,
+  `IGLOO_Mod_Handover`). The time-accurate step interface runs under ranks with a map; `next_step`,
+  `relaxation_time` and `parcel_totals` return the value over every rank. At gas order 2 the parent hands the gas
+  of the two partner layers behind each shared face (`set_partner_face`, `rank_faces`). An offer or a removal is
+  posted on the rank that owns its block: `add_absorption_rate` and `add_removal_rate`, as `add_birth_rate`, refuse a
+  block another rank owns.
+- A steady sweep under block mode stops a parcel at the rank face it reaches and the next sweep continues it on the
+  rank of the block it enters: once the gas, the births, the offers, the removals and the switch of the Eulerian
+  moments hold, the sources and particle files are the one-rank ones from sweep K + 1 on, K the most rank faces one
+  trajectory crosses; a material that absorbs from an offer or loses mass to a removal meets them at its converged
+  state only. With steady sweeps root's hand-over line, `[IGLOO] block mode: parcels handed over <h> (stages <a>,
+  events <b>, sweeps <c>), the most of one parcel <m>`, gives K as m: the largest hand-over count of any parcel a
+  steady sweep handed since set-up (the time-0 hand-over counted, a child or a residue starting from its parent's);
+  with m as the line stands after the sweep judged (0 before any hand-over), at least m + 1 sweeps since the last
+  change of what a sweep integrates is a safe test of the one-rank result (late at times, never early; a material
+  that absorbs from an offer or loses mass to a removal meets it at its converged state only). A time-accurate run's
+  line has no such count. Each rank's piece of a trajectory is a zone of its own (`segment
+  <s>` in its title). Block mode stops every rank on a material with more than 1023 groups and on a parcel that
+  crosses more than 1023 rank faces.
+- Injection in a time-accurate run under block mode: a site is evaluated and releases on the rank of its face cell's
+  block; `injected_totals` returns the totals over every rank, the same on every rank; the release record is written
+  as one file; a population file written on some ranks is read on any number of ranks.
+
 ### Changed
 
 - A released parcel's ID is its site's: the k-th release (from 0) of site s of a group with S sites takes the ID

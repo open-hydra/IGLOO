@@ -9,7 +9,7 @@ change in its header, never by guessing a width. rows(path) concatenates the row
 group(title) is the group of a zone title. A trajectory file holds one zone per parcel image, titled
 `Mat <mat> Group <g> ID <id> parent <pid>[ segment <s>][ image <k>]` (the segment: a block-mode run's piece of the
 trajectory on one rank, when the parcel has more than one): parcel(title) reads those fields but the segment,
-segment(title) the segment (0 without one), and
+segment(title) reads the segment (0 without one), and
 parcel_zones(path) returns a trajectory file's zones with them, after checking the file's form.
 solid_phase(f, T, Tmelt) is the phase of a solidifying material's row: the files carry f, not the phase.
 

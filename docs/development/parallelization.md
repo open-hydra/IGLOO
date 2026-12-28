@@ -82,6 +82,22 @@ in a loop condition without inhibiting optimisation.
     `solve` overwrites `nparticles` with `nactive` once children exist. Using it would make
     ownership rank-dependent — and therefore make results depend on the rank count.
 
+### Block mode
+
+A parent that partitions the mesh by blocks gives IGLOO its map, `set_block_owner(owner)` before `setup_static`
+(`owner(b)` = the rank of block b, the same array on every rank: `setup_static` compares it with rank 0's and stops
+every rank on a difference). Each rank then integrates the parcels in its blocks; a parcel that enters another
+rank's block is handed to that rank (`IGLOO_Mod_Handover`: one exchange of 64-bit packets, `IGLOO_Mod_Packet`, an
+`MPI_Alltoall` of the counts and an `MPI_Alltoallv` of the words; a receiver takes them in source-rank, then send
+order). Without a map, or at one rank, ownership is striped as above. Every rank still pins every block (the
+pin-time draws run over all blocks in one stream), from the inflow-cell gas flow each block's owner broadcasts.
+
+- **A time-accurate step** hands a parcel over at a stage (its stage state lies in another rank's block) and at the
+  step's end (its end-of-step cell does).
+- **A steady sweep** stops a parcel at the rank face it reaches, after its cell update and before any gas of the
+  next block is read, and hands it over with the integration's state at the end of the sweep; the next sweep
+  continues it on its new rank from that state. A parcel passes one rank face per sweep.
+
 ### The three choke points
 
 The whole MPI surface is three places. Everything else is serial-identical code.
@@ -132,6 +148,46 @@ before every product), without the ownership filter. A residue's ID is its group
 parent's ID, both rank-invariant, so its RNG stream and its scatter emission do not depend on the
 partition; the product's banner count is a sum over the ranks.
 
+**5 — Block mode.** The time-accurate step gives the one-rank parcels bit for bit at a fixed step; the sums over
+parcels (the books, the offer's per-cell rate sums, the stage source) are summed per rank and then in rank order:
+they differ from one rank's by the order of a sum.
+
+A steady sweep in block mode integrates a parcel's path one rank-to-rank piece per sweep: the parcel stops at the
+rank face it reaches, and the next sweep continues it on the rank of the block it enters, from the state it
+stopped in. K is the most rank faces one trajectory crosses; a parcel released in another rank's block counts one
+more, and a breakup child or a burnout residue counts its parent's crossings before its birth. A steady block-mode
+run prints it: root's hand-over line ends with `the most of one parcel <m>`, the largest hand-over count of any
+parcel a steady sweep handed on any rank since set-up, over the whole run and not the last sweep (each parcel's count
+travels with it, the time-0 hand-over included, and a child or a residue starts from its parent's at its birth); a
+time-accurate run's line carries no such count. With m read from the line as it stands after the sweep being judged
+(m = 0 while no parcel has been handed over: there is no line), "the sweeps since the last change of what a sweep
+integrates are at least m + 1" is a safe test that that sweep equals the one-rank sweep: it can come late, never
+early, except for a material that absorbs from an offer or loses mass to a removal, which meets the one-rank sweeps
+at its converged state only. K also comes before the run from the
+trajectories of a one-rank run and the owner map: along each trajectory, count the changes of the rank that owns the
+block the path runs through (`tests/tools/steady_rank.py`, `handovers`, does it for the test boxes, rows written per
+cell crossing).
+
+Once what a sweep integrates holds (the gas, the births, the coupler's offers and removals, the switch of the
+Eulerian moments), the particle files and the sources are the one-rank run's from the (K + 1)-th sweep after the last
+change on. The parcels in transit survive each change (across a switch of the moments a parcel's state keeps its
+physical slots and the moments start at zero, as at any cell entry); the moments enter the solver's error norm, so a
+switch moves the steps as a change of the gas does. While the gas changes, each
+piece is integrated on the gas of the sweep that runs it, from the state at the rank face where the previous
+sweep's piece stopped; the dimensionless columns of its first row, and a breakup decision at its start, read the gas
+sample that piece ended with. The part of a path beyond its j-th rank face therefore lags j sweeps, and its exit and
+snapshot rows arrive j sweeps late: a sweep's exit file can hold two rows of one parcel or none, and a breakup child or
+a burnout residue can appear twice, born from the parcel's new piece and from the arrival of its earlier one. The
+merge writes both items of one key, rank 0's first, then in each rank's file order, and root prints, for each sweep
+that writes its files, `[IGLOO] block mode: particle-file items sharing a parcel key: <n>`; once what a sweep
+integrates holds, n is 0 from sweep K + 1. A
+material that absorbs from an offer or loses mass to a removal takes each cell's share from the mass the parcels held
+there in the sweep before, so its sweeps are an iteration of that held mass, which block mode runs with the lag: they
+differ from the one-rank sweeps on a fixed gas too, and the two runs share only their converged state (a held mass
+that reproduces itself gives every sweep the same pieces). A host must not compare with a one-rank run, nor take as converged, the sources
+or particle files of the first K sweeps after the gas, the births, the offers, the removals or the switch of the
+moments last changed: they hold pieces integrated in earlier sweeps and lack the parts still in transit.
+
 !!! note "The `dNscat` pre-pass stays fully replicated"
     Do **not** add an ownership guard there. It computes the scatter quantum; striping it
     would give each rank a different quantum and desynchronise the cloud.
@@ -160,7 +216,8 @@ and group loops are fully replicated (only the parcels inside them are striped),
 shard holds the same shared lines: root writes each once and checks its bytes against every
 shard. The merged file is the one-rank file byte for byte. Structural disagreement is
 **fatal**, never patched over: a shared line that differs between shards, one parcel's block
-in two shards, or an index that does not tile its shard or leaves (group, ID) order aborts
+in two shards (a steady sweep in block mode writes both items of one key: above), or an index that does not tile its
+shard or leaves (group, ID) order aborts
 the run, because merging anyway would produce a file that loads in Tecplot and is wrong.
 
 At one rank the suffix is empty and nothing is indexed or merged, so **a serial run keeps
@@ -212,6 +269,25 @@ For a parent solver driving IGLOO:
 - **Block mode at gas order 2:** a `reset_state(gas)` zeroes the gas of the blocks other ranks own, and with it the
   partner layers. The parent hands both layers of every face in `rank_faces` (`set_partner_face`) after every
   `reset_state(gas)`. Otherwise the partner check stops the run (`... was never handed (set_partner_face)`).
+- **Block mode, life cycle:** the parent calls `MPI_Init_thread` (`MPI_THREAD_FUNNELED`), then `mpi_init_env()` on
+  every rank before `mpi_bcast_orion`, and finalises MPI itself. IGLOO communicates on `MPI_COMM_WORLD` from the
+  master thread outside its parallel regions; its only point-to-point messages are the rank-ordered sum's, tag 7101.
+- **Block mode, gas:** the mesh carrier is the same on every rank; the gas of block b is read on its owner only (the
+  carrier holds every block with its full bounds, the values of the blocks other ranks own are free: IGLOO zeroes
+  them), and so are the gas mass flow and velocity of the owned blocks' inflow cells (`cell%mdotGas`,
+  `cell%uGasFace`).
+- **Block mode, collective entry points** (every rank calls them, in the same order): `setup_static`, `solve`,
+  `writeout`, `next_step`, `Shared_Step_Begin` (every rank must give the same step), `Shared_Step_Stage`,
+  `Shared_Step_Events`, `Shared_Step_End`, `relaxation_time`, `parcel_totals`, `write_population`,
+  `read_population`. `next_step`, `relaxation_time` and `parcel_totals` return the value over every rank, the same
+  on every rank; `next_step` and `relaxation_time` stop inside a step. Local: `set_partner_face`, `rank_faces`,
+  `exchange_rate`, `gas_rate`, `add_birth_rate`, `birth_pass`, `add_absorption_rate`, `add_removal_rate`,
+  `set_output`, `set_time`, `run_time`, `take_removed`, `injected_totals` (the same on every rank).
+  `add_absorption_rate` and `add_removal_rate`, as `add_birth_rate`, refuse a block another rank owns (`block b
+  belongs to rank r`): only the owner's parcels read it. `solve` and `Shared_Step_Begin` agree over the ranks that
+  some rank posted one, so every rank sums the absorbed, removed and held mass. `clear_import_rates` goes on every
+  rank: that agreement would raise again a flag cleared on one rank alone. `track_processed` goes on every rank: it
+  adds rows to the source arrays, which the ranks sum together.
 
 Recommended placement: one rank per NUMA domain, its threads on that domain's cores with
 `OMP_PLACES=cores` and `OMP_PROC_BIND=close` ([Measured performance](#measured-performance)). With Intel
@@ -467,6 +543,14 @@ Each case symlinks its parent case's `INPUT/`, `input.ini` and `check.py`, so th
 the oracle are shared with the serial gate — the MPI case adds only the launch and the
 witness.
 
+Block mode has cases of its own, at 2 to 4 ranks: `mpi-block-*`, `mpi-handover`, `mpi-partner-*` (the owner map and its refusals, the packets, the hand-over, the
+partner layers at gas order 2); `mpi-ta-rank-*` (the time-accurate step: the parcels, the books, the offer, the
+injection, the exit records and snapshots against the one-rank files); `mpi-steady-rank-*` (steady sweeps: from
+sweep K + 1 on every particle file and the source field the one-rank sweep's, the binary particle files byte for
+byte on seven decks (wrap, database, 101 with rows by distance and with the moments switched, KH-RT, evaporation,
+wedge, residue), each sweep up to K by the hand-over rule; the two limits of the record word). They ran with GNU
+Fortran 12.2.1 and Open MPI 4.1.4, TecIO off; not with the Intel compilers or Intel MPI.
+
 !!! warning "The rank witness is load-bearing"
     Every MPI case greps the solver log for `MPI ranks = <n>`. **Without it a serial binary
     launched under `mpiexec -n 4` passes every oracle while decomposing nothing** — four
@@ -570,6 +654,7 @@ about half of it geometry.
   (`MPI_Win_allocate_shared`) or genuine domain decomposition — neither is implemented.
 - **Block mode refuses some partitions** (an owner map, `set_block_owner`), at set-up, on every rank:
   - a chimera (102) overlap between blocks of two ranks: the blocks of an overlap must have one owner;
+  - a 103 connection between blocks of two ranks;
   - at gas order 2, a partition in which a ghost node of a block reads a cell of another rank's block outside the
     two cell layers next to the face the two blocks share. Each rank is handed only those two layers. The ghost
     nodes along the edge of a face read past that edge, so this happens in two cases: the block behind the face is
@@ -582,6 +667,8 @@ about half of it geometry.
 
   The same mesh is accepted under a map that puts those blocks on one rank. A run without a map, or on one rank,
   refuses neither.
+- **Block mode's record word** holds a parcel's group and the rank faces it has crossed in a steady run: a material
+  with more than 1023 groups, and a parcel that crosses more than 1023 rank faces, stop every rank.
 - The parallelization is **one-way**: the gas field is steady and read-only within a sweep.
   Two-way coupling would need the accumulators fed back, which changes the communication
   pattern entirely.
