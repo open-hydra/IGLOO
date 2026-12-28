@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-28
+
 ### Added
 
 - Block mode under MPI: a parent that partitions the mesh by blocks passes its map (`set_block_owner`); each rank
