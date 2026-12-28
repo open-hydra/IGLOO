@@ -91,7 +91,7 @@ for a full walkthrough.
 
 ## Dependencies
 
-A standalone build takes FiNeR as a Git submodule, and ORION (2.2 or a later 2.x) and OSLO (1.1.1 or a later 1.x) as
+A standalone build takes FiNeR as a Git submodule, and ORION (2.3 or a later 2.x) and OSLO (1.1.1 or a later 1.x) as
 the releases the configure checks out in `lib/` and records in `deps.lock`. The `--include-*` options share them with
 the Hydra suite.
 
