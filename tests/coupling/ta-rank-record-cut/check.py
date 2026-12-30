@@ -44,6 +44,26 @@ EXT = {"ascii": "dat", "binary": "bin"}
 NOTE = " rows after the restart state dropped ("
 
 
+def stop_texts(text):
+    """The stop texts of a run's output: the lines whose text, after an optional 'ERROR STOP' (gfortran's prefix; ifx
+    prints the text bare), starts with 'IGLOO: '."""
+    found = set()
+    for ln in text.splitlines():
+        t = ln.strip()
+        if t.startswith("ERROR STOP"):
+            t = t[len("ERROR STOP"):].strip()
+        if t.startswith("IGLOO: "):
+            found.add(t)
+    return found
+
+
+#: the rule on both shapes: gfortran's and ifx's line of one stop, a notice and a warning that are no stop
+SHAPES = stop_texts("ERROR STOP IGLOO: OUTPUT/a.bin x\nIGLOO: OUTPUT/a.bin x\n [IGLOO] OUTPUT/a.bin: notice\n"
+                    " [WARNING] IGLOO: no\nIGLOO: OUTPUT/b.bin y  ")
+if SHAPES != {"IGLOO: OUTPUT/a.bin x", "IGLOO: OUTPUT/b.bin y"}:
+    sys.exit("[FAIL] ta-rank-record-cut: the stop-text rule reads %r from its two shapes" % (SHAPES,))
+
+
 def main():
     mpiexec, flag, drv = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
     root = os.path.join(HERE, "OUTPUT")
@@ -158,7 +178,7 @@ def main():
                                         timeout=RUN_TIMEOUT)
             want_r = "IGLOO: OUTPUT/outloc-B.bin holds %d bytes, fewer than the %d the population file recorded at " \
                      "the save" % (lb - 10, lb)
-            stopl = {ln.split("ERROR STOP", 1)[1].strip() for ln in text.splitlines() if "ERROR STOP" in ln}
+            stopl = stop_texts(text)
             sa1 = (open(pa, "rb").read(), os.stat(pa).st_mtime_ns, os.stat(pa).st_ino)
             cut_a = os.path.getsize(pa) > rec["mats"][0]["exit"][0]
             print("  r: exit %s, %d distinct stop texts %r, outloc-A.bin (%s) unchanged %r" %
@@ -181,7 +201,7 @@ def main():
                                                            "OUTPUT/cont.bin", "OUTPUT/popout.bin"], d3, "w",
                                         timeout=RUN_TIMEOUT)
             os.chmod(files[0], stat.S_IRUSR | stat.S_IWUSR)
-            stopl = {ln.split("ERROR STOP", 1)[1].strip() for ln in text.splitlines() if "ERROR STOP" in ln}
+            stopl = stop_texts(text)
             sw1 = [(open(f, "rb").read(), os.stat(f).st_mtime_ns, os.stat(f).st_ino) for f in files]
             want_w = "IGLOO: OUTPUT/outloc-A.bin cannot be written (status "
             print("  w: exit %s, %d distinct stop texts %r, outloc-A.bin and outloc-B.bin unchanged %r" %

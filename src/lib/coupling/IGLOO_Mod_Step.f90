@@ -794,7 +794,7 @@ contains
         do k = 1, 2
           if (vd(k, m) /= V_CUT .and. (wide(k, m) == 0 .or. vd(k, m) >= R_COLS)) cycle
           fname = recPath(igloo, m, STR(k), partBin)
-          open(newunit=u, file=fname, status='old', access='stream', form='unformatted', action='readwrite', &
+          open(newunit=u, file=fname, status='old', access='stream', form='unformatted', action='write', &
                iostat=ios)
           if (ios /= 0) then
             fs(k, m) = ios
