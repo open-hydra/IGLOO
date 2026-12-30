@@ -35,9 +35,9 @@ Each refusal's input passes the checks before it (R2's check matches its length,
 check of each line removed (its leg runs on and appends); a refusal checked while the records are changed (R4: the
 exit record cut before the release record's stop); the writable check left out (T2: the exit record cut before the
 truncate of the release record fails); an unreadable record taken for other columns (Q: another text); a record
-whose end is not a row's end recorded at its size (Ut, Ub, Ufb: the continuation refuses the length) or at the end
-of its last whole row by the row grid (Ub, Ufb: the continuation's cut leaves a file the reader takes whole, rows of
-other rows' bytes among them); an unknown length
+whose end is not a row's end recorded at its size (Uh, Ut, Ub: a length recorded; Ufb: the continuation stops) or at the end
+of its last whole row by the row grid (Ub: a length recorded; Ufb: the continuation's cut leaves a file the reader
+takes whole, rows of other rows' bytes among them); an unknown length
 written as -1 or not recorded (U, Ut, Ub); the record not synced at a save with `atomic-output = true`, or synced with `nosync` (U, Un: the other reason); the reader refusing -2 (U: the continuation refused); the armed records of
 a read kept through a refused read (V: the first read's lengths saved).
 
