@@ -9,9 +9,11 @@ rewritten 400), NoDrag, NoHeat, dt = 1e-4; a refusal is read_population's: stepd
   V2  the sites (1, 1), (2, 1) -> k1.bin; a deck of sites (1, 1), (2, 2) reads it: refused, '2 injection sites in the
       file and 2 in the run: site 2 is face cell (1,1,2,1) in the file, (1,1,2,2) in the run'
   V3  deck J with N = 0 reads v3.bin: refused, 'holds 4 injection sites, the run 0'
-  V4  50 steps of deck J with N = 0 -> v1.bin (version 1, time 5e-3 s); deck J with N = 3 reads it and runs 50 steps:
+  V4  50 steps of deck J with N = 0 -> v1.bin (rewritten as version 1 by tools/step_tools.to_version1, time 5e-3 s);
+      deck J with N = 3 reads it and runs 50 steps:
       the first release at 6e-3 s (the file's time + 10 dt), M = 10 dt rate; INJ at START zero
-  V5  v3.bin with 8 bytes appended: refused, 'holds bytes past its injection sites'
+  V5  v3.bin without its record section (tools/step_tools.without_records) and with 8 bytes appended: refused, 'holds
+      bytes past its injection sites'
   V6  v3.bin as [IGLOO-Parameters] population of deck J (the set-up load): INJ at START = the file's totals, and
       each SITE line at START (pending, last release, releases) = the file's site, exactly (4 releases, 4e-3 s)
   V7  v3.bin with site 1's release count -1, read by deck J: refused, 'injection site 1 (face cell (1,1,1,1)) has a
@@ -22,7 +24,7 @@ rewritten 400), NoDrag, NoHeat, dt = 1e-4; a refusal is read_population's: stepd
   V10 material A's released mass NaN, its momentum z +inf: refused, 'material A has a released total that is not
       finite: mass <value> kg, ...', no step
   V11 nothing of a refused file's section reaches the run (stepdrive readstate): v3.bin read by deck J3 (the count),
-      v3.bin with site 4's pending mass NaN (the last value check), v3.bin with 8 bytes appended (refused after the
+      v3.bin with site 4's pending mass NaN (the last value check), V5's file (refused after the
       section): after each refusal INJ 0 is zero and every SITE line is the reset site (pending 0, last release the
       file's time, 0 releases), while v3.bin holds a mass > 0 and 4 releases a site
   V12 v3.bin (version 4, lastID 16) rewritten as IGLOO 2.2.0's version 3 with its lastID 1000 (tools/step_tools
@@ -42,8 +44,8 @@ rewritten 400), NoDrag, NoHeat, dt = 1e-4; a refusal is read_population's: stepd
       LIVE 4 4 (slots 1-4 in flight, the largest ID 4, not above the base)
   V17 v1.bin (version 1, no parcel) with group 1's lastID -5: refused, 'material A group 1 has a negative largest ID
       given: -5', no step
-  V18 v3.bin with its sections word 5 (bit 4 set beside the sites' 1): refused, 'holds the sections word 5: bits
-      other than 1 (sites) and 2 (wall window) are unknown', no step
+  V18 v3.bin with its sections word 13 (bit 8 set beside the sites' 1 and the records' 4): refused, 'holds the
+      sections word 13: bits other than 1 (sites), 2 (wall window) and 4 (records) are unknown', no step
   V19 v3.bin with site 1's release count 2147483647 (the largest default integer; its next ID 8589934589 fits
       int64), 50 steps of deck J: the run stops, 'material A group 1, injection site 1 has released 2147483647
       parcels, the most its release count holds'
@@ -163,13 +165,16 @@ def reset_state(tag, deck, pop, text, t0):
 v3 = write("v3", deckJ, 50)
 k1 = write("k1", deckK1, 50)
 v1 = write("v1", deckJ, 50, bc="parcels-per-cell = 0")
+if v1:
+    st.to_version1(v1, v1)
 if v3:
     if st.decode_pop(v3)[0] != 4:
         fails.append("V1: v3.bin is not version 4")
     refused("v1-count", deckJ3, v3, "material A group 1 holds 4 injection sites, the run 3")
     refused("v3-nosites", deckJ, v3, "material A group 1 holds 4 injection sites, the run 0", bc="parcels-per-cell = 0")
     tail = os.path.join(OUT, "v3-tail.bin")
-    open(tail, "wb").write(open(v3, "rb").read() + b"\0" * 8)
+    st.without_records(v3, tail)
+    open(tail, "ab").write(b"\0" * 8)
     refused("v5-tail", deckJ, tail, "holds bytes past its injection sites")
     dd = it.write_case(os.path.join(OUT, "v6"), deckJ, "v6", pop="population = OUTPUT/in.bin")
     shutil.copy(v3, os.path.join(dd, "OUTPUT", "in.bin"))
@@ -391,14 +396,14 @@ if v1:
         refused("v17-last-neg", deckJ, neg1, "material A group 1 has a negative largest ID given: -5")
 if v3 and st.decode_pop(v3)[0] == 4:
     b = bytearray(open(v3, "rb").read())
-    if struct.unpack_from("<i", b, 24)[0] != 1:
-        fails.append("V18: v3.bin's sections word is %d, not 1" % struct.unpack_from("<i", b, 24)[0])
+    if struct.unpack_from("<i", b, 24)[0] != 5:
+        fails.append("V18: v3.bin's sections word is %d, not 5" % struct.unpack_from("<i", b, 24)[0])
     else:
-        struct.pack_into("<i", b, 24, 5)
+        struct.pack_into("<i", b, 24, 13)
         word = os.path.join(OUT, "v18-word.bin")
         open(word, "wb").write(bytes(b))
-        refused("v18-word", deckJ, word, "holds the sections word 5: bits other than 1 (sites) and 2 (wall window) "
-                "are unknown")
+        refused("v18-word", deckJ, word, "holds the sections word 13: bits other than 1 (sites), 2 (wall window) and 4 "
+                "(records) are unknown")
     top = patched("v19-count", v3, "nReleased", 2 ** 31 - 1, 0)
     if top:
         stopped("v19-count", deckJ, top, "material A group 1, injection site 1 has released 2147483647 parcels, the "

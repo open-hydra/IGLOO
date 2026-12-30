@@ -10,7 +10,8 @@ module IGLOO_records
   use IGLOO_Mod_MPI, only: mpi_size_, mpi_rank_, mpi_is_root, mpi_gather_i8, mpi_abort_all, region_fail, &
                            mpi_allreduce_sum_i4_array, block_mode
   use IGLOO_variables, only: partBin
-  use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort, atomic_in_place, remove_path
+  use, intrinsic :: iso_c_binding, only: c_char, c_int, c_long, c_null_char
+  use Lib_AtomicFile, only: atomic_part_name, atomic_commit, atomic_abort, atomic_in_place, remove_path, sync_path
   use IGLOO_Mod_FileClose, only: close_output
   implicit none
   private
@@ -18,6 +19,23 @@ module IGLOO_records
             ps_zone, ps_close, ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
   public :: rec_id_layout, rec_wide_ids, ps_head_put
   public :: rec_slot_segment
+  public :: rec_tail_sum, rec_row_end, rec_at_row_end, rec_cut, rec_crc64
+
+  !> The bytes of a record's end that a population file checks at a continuation (rec_tail_sum)
+  integer(I8), parameter, public :: REC_TAIL = 4096_I8
+  !> CRC-64/XZ's table (rec_crc64), built at its first call
+  integer(I8) :: crcTab(0:255) = 0_I8
+  logical :: crcReady = .false.
+
+  interface
+    !> libc truncate(2): a file cut in place to length bytes (length an off_t: long on ILP32 and LP64 Linux)
+    function c_truncate(path, length) bind(C, name='truncate') result(rc)
+      import :: c_char, c_int, c_long
+      character(kind=c_char), intent(in) :: path(*)
+      integer(c_long), value :: length
+      integer(c_int) :: rc
+    end function c_truncate
+  end interface
 
   !> The largest parcel ID the narrow ID columns (J8; the plane file's 2J10) print apart from the field before them
   integer(I8), parameter, public :: ID_NARROW_MAX = 9999999_I8
@@ -1046,5 +1064,155 @@ contains
     as_i8 = -huge(1_I8)
     if (abs(x) < 9007199254740992._R8) as_i8 = nint(x, I8)
   end function as_i8
+
+
+  !> CRC-64/XZ of the bytes b: the reflected ECMA-182 polynomial, initial value and final xor all ones (check value of
+  !  '123456789': 995DC9BBDF1939FA). Shifts and xors only (serial: the table is built at the first call).
+  integer(I8) function rec_crc64(b) result(c)
+    character(len=*), intent(in) :: b
+    integer(I8) :: v, poly
+    integer :: i, j
+    if (.not. crcReady) then
+      poly = ior(ishft(int(z'C96C5795', I8), 32), int(z'D7870F42', I8))
+      do i = 0, 255
+        v = int(i, I8)
+        do j = 1, 8
+          if (btest(v, 0)) then
+            v = ieor(ishft(v, -1), poly)
+          else
+            v = ishft(v, -1)
+          endif
+        enddo
+        crcTab(i) = v
+      enddo
+      crcReady = .true.
+    endif
+    c = not(0_I8)
+    do i = 1, len(b)
+      c = ieor(crcTab(iand(ieor(c, iand(int(ichar(b(i:i)), I8), 255_I8)), 255_I8)), ishft(c, -8))
+    enddo
+    c = not(c)
+  end function rec_crc64
+
+
+  !> The check a population file keeps of a record: rec_crc64 of the last min(n, REC_TAIL) of the first n bytes of the
+  !  file at path; ios 0 when read.
+  subroutine rec_tail_sum(path, n, crc, ios)
+    character(len=*), intent(in)  :: path
+    integer(I8),      intent(in)  :: n
+    integer(I8),      intent(out) :: crc
+    integer,          intent(out) :: ios
+    character(len=:), allocatable :: b
+    integer(I8) :: k
+    integer :: u
+    crc = 0_I8
+    ios = 0
+    k = max(0_I8, min(n, REC_TAIL))
+    allocate(character(len=k) :: b)
+    if (k > 0_I8) then
+      open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+      if (ios /= 0) return
+      read(u, pos=n-k+1_I8, iostat=ios) b
+      close(u)
+      if (ios /= 0) return
+    endif
+    crc = rec_crc64(b)
+  end subroutine rec_tail_sum
+
+
+  !> The first n bytes of the record at path end a row (or its header) of a file whose header is head: binary, n is
+  !  the header's size H plus whole rows of its size R (both in head); text, n reaches past head and its byte n is a
+  !  line feed.
+  logical function rec_row_end(path, n, head, binary) result(ok)
+    character(len=*), intent(in) :: path, head
+    integer(I8),      intent(in) :: n
+    logical,          intent(in) :: binary
+    integer(I8) :: h, r
+    character :: c
+    integer :: u, ios
+    ok = .false.
+    if (binary) then
+      if (len(head) < 32) return
+      h = transfer(head(17:24), 0_I8)
+      r = transfer(head(25:32), 0_I8)
+      ok = r > 0_I8 .and. n >= h
+      if (ok) ok = mod(n - h, r) == 0_I8
+      return
+    endif
+    if (n < len(head, kind=I8)) return
+    open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+    if (ios /= 0) return
+    read(u, pos=n, iostat=ios) c
+    close(u)
+    ok = ios == 0 .and. c == LF
+  end function rec_row_end
+
+
+  !> The first n bytes of the record at path end a row of it, against its own header (rec_row_end: binary, the header
+  !  size and the row size the file holds; text, a line feed at byte n).
+  logical function rec_at_row_end(path, n, binary) result(ok)
+    character(len=*), intent(in) :: path
+    integer(I8),      intent(in) :: n
+    logical,          intent(in) :: binary
+    character(len=32) :: h
+    integer :: u, ios
+    ok = .false.
+    if (.not. binary) then
+      ok = rec_row_end(path, n, '', .false.)
+      return
+    endif
+    open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+    if (ios /= 0) return
+    read(u, pos=1, iostat=ios) h
+    close(u)
+    if (ios == 0) ok = rec_row_end(path, n, h, .true.)
+  end function rec_at_row_end
+
+
+  !> The record at path cut in place to its first n bytes (POSIX truncate: no copy, the inode and the mode kept), then
+  !  forced to the disk when sync; status 0 when cut, -1 a failed truncate, -2 a length past off_t, else the read's
+  !  status; synced: the sync's errno after a cut (0 when synced or not asked). bytes, rows: what the cut drops,
+  !  counted from the bytes past n (r > 0: the whole binary rows of r bytes; r = 0: the text lines, by their line
+  !  feeds).
+  subroutine rec_cut(path, n, sync, r, rows, bytes, status, synced)
+    character(len=*), intent(in)  :: path
+    integer(I8),      intent(in)  :: n, r
+    logical,          intent(in)  :: sync
+    integer(I8),      intent(out) :: rows, bytes
+    integer,          intent(out) :: status, synced
+    integer(I8), parameter :: CHUNK = 67108864_I8
+    character(len=:), allocatable :: b
+    integer(I8) :: sz, p, k, i
+    integer :: ui
+    rows = 0_I8; bytes = 0_I8
+    status = -2
+    synced = 0
+    if (n < 0_I8 .or. n > int(huge(0_c_long), I8)) return
+    open(newunit=ui, file=path, status='old', access='stream', form='unformatted', action='read', iostat=status)
+    if (status /= 0) return
+    inquire(unit=ui, size=sz)
+    bytes = sz - n
+    if (r > 0_I8) then
+      rows = bytes/r
+    else
+      p = n + 1_I8
+      do while (p <= sz .and. status == 0)
+        k = min(CHUNK, sz - p + 1_I8)
+        allocate(character(len=k) :: b)
+        read(ui, pos=p, iostat=status) b
+        if (status == 0) then
+          do i = 1_I8, k
+            if (b(i:i) == LF) rows = rows + 1_I8
+          enddo
+        endif
+        deallocate(b)
+        p = p + k
+      enddo
+    endif
+    close(ui)
+    if (status /= 0) return
+    status = int(c_truncate(trim(path)//c_null_char, int(n, c_long)))
+    if (status == 0 .and. sync) synced = sync_path(path)
+  end subroutine rec_cut
 
 end module IGLOO_records

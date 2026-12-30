@@ -11,7 +11,7 @@ Deck J: tools/make_box_case.py --nx 4 --ny 2 --nz 2 --kv 1 --kt 1 (four 401 cell
   S3  field 1 = 0 in cell (2, 1): dropZeroFlow's notice, 3 sites, (2, 1) not among them
   S4  --families 2 (one material, two groups): 8 sites, 4 per group, the same keys in each
   S5  parcels-per-cell = 0: no notice, no 'Placing particles', no SITE line; 20 steps, every offer huge, no release
-      record, the population file version 1
+      record, the population file version 4 with the sections word 4 (no injection section)
   S6  ds = 1.0 and out-injection = on with parcels-per-cell = 3: the time-accurate notice of keys without effect lists
       neither; with parcels-per-cell = 0 it lists both
   S7  a steady run (time-accurate = false) with parcels-per-cell = 3: the notice that a steady run ignores the key,
@@ -89,8 +89,8 @@ if rc == 0:
     if os.path.exists(os.path.join(dd, "OUTPUT", "injection-A.bin")):
         fails.append("S5: a release record was written")
     end = os.path.join(dd, "OUTPUT", "end.bin")
-    if not os.path.isfile(end) or st.decode_pop(end)[0] != 1:
-        fails.append("S5: the population file is missing or not version 1")
+    if not os.path.isfile(end) or st.decode_pop(end)[0] != 4 or open(end, "rb").read(28)[24:] != b"\x04\0\0\0":
+        fails.append("S5: the population file is missing or not version 4 with the sections word 4 (no sites)")
 
 # S6: the notice of keys without effect
 for tag, n, listed in (("s6-n3", 3, False), ("s6-n0", 0, True)):

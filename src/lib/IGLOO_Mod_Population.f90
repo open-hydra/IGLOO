@@ -11,6 +11,8 @@ module IGLOO_Mod_Population
   !> The binary file's first bytes and layout versions (2: the wall window after the slots; 3: birth records and sites;
   !  4: 64-bit IDs, the birth records, the parts word, the sites with each group's ID base; 3 is read, not written)
   character(len=8), parameter :: POP_MAGIC = 'IGLOOPOP', WIN_MAGIC = 'IGLOOWIN', INJ_MAGIC = 'IGLOOINJ'
+  !> Version 4's section of the records (bit 4 of the parts word): per material, the exit then the release record
+  character(len=8), parameter :: REC_MAGIC = 'IGLOOREC'
   integer(I4),      parameter :: POP_VERSION = 1_I4, POP_WALL_VERSION = 2_I4, POP_INJ_VERSION = 3_I4, &
                                  POP_ID64_VERSION = 4_I4
 
@@ -221,7 +223,8 @@ contains
   !> Read a population file into the groups, replacing their parcels: binary (it begins with POP_MAGIC), else text.
   !  time: the binary file's time [s], 0 for a text file. why = '' when read, else the reason and nothing replaced
   !  is guaranteed only up to the line or slot named.
-  subroutine readPopulation(material, geoblock, path, time, why, binary, wall, last, span, lastSpan, hasWin)
+  subroutine readPopulation(material, geoblock, path, time, why, binary, wall, last, span, lastSpan, hasWin, &
+                            records, hasRec)
     use IGLOO_data_phases, only: obj_material
     use IGLOO_data_block,  only: obj_block, obj_wallblock
     type(obj_material), intent(inout) :: material(:)
@@ -234,12 +237,16 @@ contains
     type(obj_wallblock), optional, intent(inout) :: wall(:), last(:)
     real(R8),            optional, intent(inout) :: span, lastSpan
     logical,             optional, intent(out)   :: hasWin
+    !> the record section (writePopulation's records), when the file holds one (hasRec)
+    integer(I8), allocatable, optional, intent(out) :: records(:,:,:)
+    logical,                  optional, intent(out) :: hasRec
     character(len=8) :: head
     integer :: u, ios
 
     why = ''; time = 0._R8
     if (present(binary)) binary = .false.
     if (present(hasWin)) hasWin = .false.
+    if (present(hasRec)) hasRec = .false.
     open(newunit=u, file=path, status='old', access='stream', form='unformatted', action='read', iostat=ios)
     if (ios /= 0) then
       why = 'IGLOO: the population file '//path//' cannot be opened'
@@ -250,7 +257,7 @@ contains
     close(u)
     if (ios == 0 .and. head == POP_MAGIC) then
       if (present(binary)) binary = .true.
-      call readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin)
+      call readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin, records, hasRec)
     else
       call readText(material, geoblock, path, why)
     endif
@@ -448,11 +455,11 @@ contains
   !> The binary population (layout in writePopulation): every slot of every group back in its place; a parcel in
   !  flight must lie in the cell it names (a file of this mesh); version 2: then the wall window (readWindow).
   !  Version 3: the birth records, then the sites (readSites); versions 1 and 2 start the sites empty at the file's time.
-  !  Version 4: 64-bit IDs and lastID, the parts word (1: sites, 2: wall window), each group's ID base with its sites;
-  !  without sites (and in versions 1 to 3) a group's ID base is its lastID.
+  !  Version 4: 64-bit IDs and lastID, the parts word (1: sites, 2: wall window, 4: the records), each group's ID base
+  !  with its sites; without sites (and in versions 1 to 3) a group's ID base is its lastID.
   !  A file sets the sites, the released totals and the ID bases only when read whole (else the sites and totals stay
   !  at resetSites' and readPopulation sets each group's base to its lastID).
-  subroutine readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin)
+  subroutine readBinary(material, geoblock, path, time, why, wall, last, span, lastSpan, hasWin, records, hasRec)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use IGLOO_data_phases,           only: obj_material
     use IGLOO_data_block,            only: obj_block, obj_wallblock
@@ -468,6 +475,8 @@ contains
     type(obj_wallblock), optional, intent(inout) :: wall(:), last(:)
     real(R8),            optional, intent(inout) :: span, lastSpan
     logical,             optional, intent(inout) :: hasWin    !> set .true. when the file held a wall window
+    integer(I8), allocatable, optional, intent(out) :: records(:,:,:)
+    logical,                  optional, intent(inout) :: hasRec
     character(len=8) :: head
     character(len=:), allocatable :: name
     integer(I4) :: ver, nmat, nlen, ng, lastID, nslot, id, loc(4), inj(5), flag, nsite, parts
@@ -483,6 +492,8 @@ contains
     integer(I4), allocatable :: sRel(:)
     !> and each group's ID base, (g, m): the file's lastID, or version 4's base read with the sites
     integer(I8), allocatable :: sBase(:,:)
+    !> the record section as read: (length, check) of the exit and the release record per material
+    integer(I8), allocatable :: rec(:,:,:)
     real(R8) :: vert(3,8)
     integer :: u, ios, m, g, ip, s, nrun
     logical :: outS
@@ -497,14 +508,14 @@ contains
     endif
     read(u, iostat=ios) time, nmat
     if (ios /= 0) goto 900
-    !> version 4: the sections after the slots (1: the injection section, 2: the wall window)
+    !> version 4: the sections after the slots (1: the injection section, 2: the wall window, 4: the records)
     parts = 0
     if (ver == POP_ID64_VERSION) then
       read(u, iostat=ios) parts
       if (ios /= 0) goto 900
-      if (iand(parts, not(3_I4)) /= 0) then
+      if (iand(parts, not(7_I4)) /= 0) then
         why = 'IGLOO: the population file '//path//' holds the sections word '//itoa(int(parts))// &
-              ': bits other than 1 (sites) and 2 (wall window) are unknown'
+              ': bits other than 1 (sites), 2 (wall window) and 4 (records) are unknown'
         close(u); return
       endif
     endif
@@ -635,10 +646,18 @@ contains
       if (.not. present(wall) .and. mpi_is_root) write(*,'(A)') ' [IGLOO] the population file '//path// &
         ' holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])'
     endif
+    if (iand(parts, 4_I4) /= 0) then
+      call readRecords()
+      if (len(why) > 0) then
+        close(u); return
+      endif
+    endif
     read(u, iostat=ios) extra
     close(u)
     if (ios == 0) then
-      if (flag == 1) then
+      if (iand(parts, 4_I4) /= 0) then
+        why = 'IGLOO: the population file '//path//' holds bytes past its records'
+      elseif (flag == 1) then
         why = 'IGLOO: the population file '//path//' holds bytes past its wall window'
       elseif (ver == POP_INJ_VERSION .or. iand(parts, 1_I4) /= 0) then
         why = 'IGLOO: the population file '//path//' holds bytes past its injection sites'
@@ -649,6 +668,10 @@ contains
     endif
     if (ver == POP_INJ_VERSION .or. iand(parts, 1_I4) /= 0) call setSites()
     call setBases()
+    if (iand(parts, 4_I4) /= 0 .and. present(records)) then
+      records = rec
+      if (present(hasRec)) hasRec = .true.
+    endif
     return
 900 continue
     close(u)
@@ -769,6 +792,30 @@ contains
 910   why = 'IGLOO: the population file '//path//' ends before its last injection site'
     end subroutine readSites
 
+    !> The record section into rec: per material, the exit then the release record's length [bytes] (-1: none at the
+    !  save, -2: unknown) and check.
+    subroutine readRecords()
+      character(len=8) :: tag
+      read(u, iostat=ios) tag
+      if (ios /= 0 .or. tag /= REC_MAGIC) then
+        why = 'IGLOO: the population file '//path//' holds no records where its sections word puts them'
+        return
+      endif
+      allocate(rec(2, 2, size(material)))
+      do m = 1, size(material)
+        read(u, iostat=ios) rec(:, :, m)
+        if (ios /= 0) then
+          why = 'IGLOO: the population file '//path//' ends before its last record'
+          return
+        endif
+        if (any(rec(1, :, m) < -2_I8)) then
+          why = 'IGLOO: the population file '//path//': material '//trim(material(m)%matName)//' has a record '// &
+                'length below -2: '//itoa8(minval(rec(1, :, m)))
+          return
+        endif
+      enddo
+    end subroutine readRecords
+
     !> The injection section read by readSites into the run's sites and released totals.
     subroutine setSites()
       integer :: k
@@ -814,25 +861,30 @@ contains
 
   !> Write the population to path (exactly that file; a caller that wants the previous file kept through the write
   !  gives it a temporary name and renames it, Lib_AtomicFile). A failed write or close, or a file the close left cut
-  !  (close_output), leaves no file at path, a failed open leaves it as it was: status, when present, is the failure's status (0: written), else the failure is a warning
-  !  and the run goes on. Layout, stream access, native byte order:
-  !    'IGLOOPOP' (8 bytes) | version int32 = 1 (2 with the wall window; 4 with sites or an ID past 32 bits) |
-  !      time real64 | nmat int32 | version 4: parts int32 (1: the injection section follows, + 2: the wall window)
+  !  (close_output), leaves no file at path, a failed open leaves it as it was: status, when present, is the
+  !  failure's status (0: written), else the failure is a warning and the run goes on. Version 4 (the reader also takes
+  !  1 to 3: 1 int32 IDs and lastID, no birth record, no parts word, 124 bytes a slot; 2 the same and the wall window
+  !  after the slots), stream access, native byte order:
+  !    'IGLOOPOP' (8 bytes) | version int32 = 4 | time real64 | nmat int32 | parts int32 (1: the injection section
+  !      follows, + 2: the wall window, + 4: the records, always written)
   !    per material: nameLen int32 | name (nameLen bytes) | ngroups int32
-  !      per group: lastID int32 (version 4: int64) | nslot int32
-  !        per slot 1..nslot (free slots too, time < 0): ID int32 | i(1:4) int32 | rngState int64 |
-  !          time, N, M, m, d, U(1:7) real64 (U = x(3), P(3), E)      -> 124 bytes a slot
-  !          version 4: ID int64, then iInj(1:4), fInj int32 (the birth record) -> 148 bytes a slot
-  !    version 4 with parts 1: 'IGLOOINJ' (8 bytes)
+  !      per group: lastID int64 | nslot int32
+  !        per slot 1..nslot (free slots too, time < 0): ID int64 | i(1:4) int32 | rngState int64 |
+  !          time, N, M, m, d, U(1:7) real64 (U = x(3), P(3), E) | iInj(1:4), fInj int32 (the birth record)
+  !          -> 148 bytes a slot
+  !    parts 1: 'IGLOOINJ' (8 bytes)
   !      per material: released mass, momentum(3), energy real64
   !        per group: idBase int64 | nsite int32 | per site: key (b, f, m, n) int32 | pending, tLast real64 |
   !          nReleased int32 -> 36 B
   !    (version 3, read only: version 1's slots + the birth record, 144 bytes; after them 'IGLOOINJ' | window int32,
   !    then version 4's section without idBase)
-  !    version 2, and version 4 with parts 2: 'IGLOOWIN' (8 bytes) | span, lastSpan real64 | nface int32
+  !    parts 2 (version 2 after its slots): 'IGLOOWIN' (8 bytes) | span, lastSpan real64 | nface int32
   !      per wall face (block-major, faces 1-6): block, face int32 | shape(acc) 4 x int32 |
   !        the open window's acc, then the last closed window's, real64 (column-major)
-  subroutine writePopulation(material, path, time, wall, last, span, lastSpan, status)
+  !    parts 4: 'IGLOOREC' (8 bytes)
+  !      per material: the exit record's length, check, the release record's length, check int64 -> 32 B (a length -1:
+  !      no record of the run at the save; -2: its length unknown)
+  subroutine writePopulation(material, path, time, wall, last, span, lastSpan, status, records)
     use IGLOO_data_phases, only: obj_material
     use IGLOO_data_block,  only: obj_wallblock
     type(obj_material), intent(in) :: material(:)
@@ -842,16 +894,15 @@ contains
     type(obj_wallblock), optional, intent(in) :: wall(:), last(:)
     real(R8),            optional, intent(in) :: span, lastSpan
     integer,             optional, intent(out) :: status
+    !> per material, exit then release record: its length at the save [bytes] (-1: none, -2: unknown) and its check
+    integer(I8),         intent(in) :: records(:,:,:)
     integer :: u, ios, cios, m, g, ip, b, f, nf, s
-    integer(I4) :: ver
-    logical :: inj, wide
+    logical :: inj
 
-    inj = .false.; wide = .false.
+    inj = .false.
     do m = 1, size(material)
       do g = 1, material(m)%ngroups
         if (allocated(material(m)%group(g)%site)) inj = inj .or. size(material(m)%group(g)%site) > 0
-        !> every ID of a group is at most its lastID
-        wide = wide .or. material(m)%group(g)%lastID > int(huge(1_I4), I8)
       enddo
     enddo
     open(newunit=u, file=path, status='replace', access='stream', form='unformatted', action='write', iostat=ios)
@@ -860,37 +911,18 @@ contains
       return
     endif
     !> each write after the first that failed is skipped
-    if (inj .or. wide) then
-      ver = POP_ID64_VERSION
-      write(u, iostat=ios) POP_MAGIC, ver, time, int(size(material), I4), &
-                           merge(1_I4, 0_I4, inj) + merge(2_I4, 0_I4, present(wall))
-    elseif (present(wall)) then
-      ver = POP_WALL_VERSION
-      write(u, iostat=ios) POP_MAGIC, ver, time, int(size(material), I4)
-    else
-      ver = POP_VERSION
-      write(u, iostat=ios) POP_MAGIC, ver, time, int(size(material), I4)
-    endif
+    write(u, iostat=ios) POP_MAGIC, POP_ID64_VERSION, time, int(size(material), I4), &
+                         merge(1_I4, 0_I4, inj) + merge(2_I4, 0_I4, present(wall)) + 4_I4
     do m = 1, size(material)
       if (ios == 0) write(u, iostat=ios) int(len_trim(material(m)%matName), I4), trim(material(m)%matName), &
                                          int(material(m)%ngroups, I4)
       do g = 1, material(m)%ngroups
         associate(gr => material(m)%group(g))
-        if (ver == POP_ID64_VERSION) then
-          if (ios == 0) write(u, iostat=ios) gr%lastID, int(gr%nactive, I4)
-        else
-          if (ios == 0) write(u, iostat=ios) int(gr%lastID, I4), int(gr%nactive, I4)
-        endif
+        if (ios == 0) write(u, iostat=ios) gr%lastID, int(gr%nactive, I4)
         do ip = 1, gr%nactive
           associate(part => gr%particle(ip))
-          if (ver == POP_ID64_VERSION) then
-            if (ios == 0) write(u, iostat=ios) part%ID, int(part%i, I4), part%rngState, part%time, part%npdot, &
-                                               part%mdot, part%m, part%d, part%taU, int(part%iInj, I4), &
-                                               int(part%fInj, I4)
-          else
-            if (ios == 0) write(u, iostat=ios) int(part%ID, I4), int(part%i, I4), part%rngState, part%time, &
-                                               part%npdot, part%mdot, part%m, part%d, part%taU
-          endif
+          if (ios == 0) write(u, iostat=ios) part%ID, int(part%i, I4), part%rngState, part%time, part%npdot, &
+                                             part%mdot, part%m, part%d, part%taU, int(part%iInj, I4), int(part%fInj, I4)
           end associate
         enddo
         end associate
@@ -930,6 +962,10 @@ contains
         enddo
       enddo
     endif
+    if (ios == 0) write(u, iostat=ios) REC_MAGIC
+    do m = 1, size(material)
+      if (ios == 0) write(u, iostat=ios) records(:, :, m)
+    enddo
     if (ios == 0) then
       ios = close_output(u, path)
       if (ios == 0) then

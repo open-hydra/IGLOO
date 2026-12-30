@@ -76,7 +76,7 @@ if len(slots) == 2:
     raw = bytearray(open(os.path.join(dd, "OUTPUT", "a.bin"), "rb").read())
     s = slots[1]
     xr, pr = wt.rot(s["U"][0:3], 2.0 * D), wt.rot(s["U"][3:6], 2.0 * D)
-    struct.pack_into("<6d", raw, s["off"] + 68, *(xr + pr))
+    struct.pack_into("<6d", raw, s["offx"], *(xr + pr))
     open(os.path.join(dd, "OUTPUT", "out.bin"), "wb").write(raw)
     cell = "(%s)" % ",".join(str(c) for c in s["i"])
     want = ("[FAIL] IGLOO: the population file OUTPUT/out.bin: parcel 2 of A lies outside the wedge sector, in cell "

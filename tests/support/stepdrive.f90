@@ -50,6 +50,9 @@
 !                                              population to OUTPUT/popout<tag>.bin; out.bin after the last output;
 !                                              the times are run_time's
 !    midout                                    one step of 1 stage begun, its stage taken, then writeout (stops)
+!    midpop                                    the same, then write_population(OUTPUT/midpop.bin) (stops)
+!    midpop0                                   one step of 1 stage begun (BEGUN), then write_population before its
+!                                              stage (stops)
 !    midrates <n> <dt>                         one step of n stages at dt; next_step(n) and relaxation_time before it
 !                                              and after its first stage, printed (stdout); the step then finished
 !    factor <points.txt>                       drag_factor at each line's Re, slip Mach number and Tp/Tg
@@ -73,7 +76,8 @@
 !  n values, d differing, -1 when a size differs); --pop-rank <r> <path> (readstate: rank r reads path; every rank
 !  writes its READ and BASE <m> <g> <idBase> <lastID> lines into its rank log); --reread <s> <path> (run: after step s,
 !  read_population(path), then REREAD <s> <t> in the log); --after-step <s> <command> (out: after the run's step s,
-!  rank 0 runs the shell command, an obstacle of a test removed between steps; every rank waits).
+!  rank 0 runs the shell command, an obstacle of a test removed between steps; every rank waits); --save <path>
+!  (readstate: after the reads, write_population(path) at run_time, then SAVED <status> in the log).
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3), written by rank 0; under a map each rank's PARCEL and FREE lines go
 !  to OUTPUT/step-log.rank<r>.txt. The case's check.py reads them. Exit 1 on a refused step.
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
@@ -103,7 +107,7 @@ program stepdrive
   integer :: nav, popRank, rereadStep, afterStep
   integer, allocatable :: owner(:)
   logical :: poisonOn, bookAbs, deposits, probeDep, srcRanks, blockRun
-  character(len=256) :: popRankPath, rereadPath, afterCmd
+  character(len=256) :: popRankPath, rereadPath, afterCmd, savePath
   real(R8) :: gasStage
   type(blockField), allocatable :: uStage(:)
 
@@ -140,6 +144,7 @@ program stepdrive
   case ('clockref'); call run_clockref()
   case ('out');   call run_out()
   case ('midout'); call run_midout()
+  case ('midpop', 'midpop0'); call run_midout()
   case ('midrates'); call run_midrates()
   case ('factor'); call run_factor()
   case ('reread'); call run_reread()
@@ -147,7 +152,7 @@ program stepdrive
   case ('refuse-inside'); call run_refuse_inside()
   case default
     write(*,'(a)') ' usage: stepdrive pop|popstat|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|' // &
-                   'clockref|out|midout|midrates|factor|reread|readstate|birth|refuse-inside ...'
+                   'clockref|out|midout|midpop|midpop0|midrates|factor|reread|readstate|birth|refuse-inside ...'
     error stop 1
   end select
   close(lg)
@@ -182,6 +187,7 @@ contains
     integer :: k, na, i, n, p0
     poisonOn = .false.; bookAbs = .false.; deposits = .false.; probeDep = .false.; srcRanks = .false.
     popRank = -1; popRankPath = ''; rereadStep = -1; rereadPath = ''; gasStage = 0._R8; afterStep = -1; afterCmd = ''
+    savePath = ''
     na = command_argument_count()
     allocate(av(max(na, 1))); av = ''
     nav = 0; k = 1
@@ -218,6 +224,8 @@ contains
       case ('--after-step')
         k = k + 1; call get_command_argument(k, a); read(a, *) afterStep
         k = k + 1; call get_command_argument(k, afterCmd)
+      case ('--save')
+        k = k + 1; call get_command_argument(k, savePath)
       case default
         nav = nav + 1; av(nav) = a
       end select
@@ -791,7 +799,7 @@ contains
   subroutine run_readstate()
     character(len=:), allocatable :: why
     real(R8) :: t
-    integer :: m, g, ip, nLive
+    integer :: m, g, ip, nLive, ios
     integer(int64) :: idMax
     call doSetup()
     if (popRank == mpi_rank_) then
@@ -827,6 +835,10 @@ contains
         write(lg, '(a,4(1x,i0))') 'LIVE ', m, g, nLive, idMax
       enddo
     enddo
+    if (len_trim(savePath) > 0) then
+      call write_population(igloo, trim(savePath), run_time(igloo), ios)
+      write(lg, '(a,i0)') 'SAVED ', ios
+    endif
   end subroutine run_readstate
 
 
@@ -1096,8 +1108,17 @@ contains
     off = next_step(igloo, 1)
     call give_step(igloo, off, why)
     call Shared_Step_Begin(igloo, 1)
-    call Shared_Step_Stage(igloo, 1)
-    write(lg, '(a)') 'STAGE 1 taken'
+    write(lg, '(a)') 'BEGUN'
+    if (trim(mode) /= 'midpop0') then
+      call Shared_Step_Stage(igloo, 1)
+      write(lg, '(a)') 'STAGE 1 taken'
+    endif
+    if (trim(mode) == 'midpop' .or. trim(mode) == 'midpop0') then
+      flush(lg)
+      call write_population(igloo, 'OUTPUT/midpop.bin', run_time(igloo))
+      write(lg, '(a)') 'RETURNED write_population'
+      return
+    endif
     call igloo%writeout()
     write(lg, '(a)') 'RETURNED writeout'
   end subroutine run_midout

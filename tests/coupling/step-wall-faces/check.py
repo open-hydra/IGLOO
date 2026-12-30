@@ -15,7 +15,7 @@ file's own nodes, so no face-index convention enters the oracle.
   F2  3-D: per zone cell, g-<mat> x area x duration = the sum of M of the binary exit records with bc 301 located in
       that cell; every such record lies in a wall cell (1e-13 relative)
   F3  2-D (OUTPUT/planar/): zone B1F2 only, its cells 1e-2 x 5e-2 m^2; F1's oracle and F2's sums on pop-2d.txt
-  F4  3-D, 10 steps, its population (version 2, two wall faces) rewritten with its first face twice and without the
+  F4  3-D, 10 steps, its population (version 4, two wall faces) rewritten with its first face twice and without the
       second: the continuation is refused ('names a wall face twice', exit 1)
 
 Usage: check.py <stepdrive> [--no-run]   (--no-run: judge the directories already in OUTPUT/)
@@ -75,13 +75,15 @@ def planar(drv, fails):
 
 
 def duplicate_face(src, dst):
-    """A version-2 population file whose wall window lists its first face twice and not its second."""
+    """A population file whose wall window lists its first face twice and not its second (its record section kept)."""
     b = open(src, "rb").read()
     w = st.decode_window(src)
+    rec = st.decode_pop(src, records=True)[3]
+    end = rec["off"] if rec else len(b)
     sizes = [24 + 16 * len(f["acc"]) for f in w["faces"]]
-    o = len(b) - 28 - sum(sizes)
+    o = end - 28 - sum(sizes)
     first = b[o + 28:o + 28 + sizes[0]]
-    open(dst, "wb").write(b[:o + 24] + struct.pack("<i", 2) + first + first)
+    open(dst, "wb").write(b[:o + 24] + struct.pack("<i", 2) + first + first + b[end:])
 
 
 def cells(zone):
