@@ -1,6 +1,7 @@
 """Helpers of the time-accurate step cases (tests/coupling/step-*/check.py): run the driver tests/support/stepdrive,
 read its step log, decode the binary population file (layout of src/lib/IGLOO_Mod_Population.f90 writePopulation)."""
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -466,3 +467,103 @@ def to_version3(src, dst, last=None):
 
 def rel(a, b):
     return abs(a - b) / max(abs(b), 1e-300)
+
+
+# a step's failed write to a record (IGLOO_Mod_Step dropStep): its rows dropped, the record cut back to the bytes it
+# held before the step; the file the step began removed, emptied and kept (a link, pipe or device; a removal refused),
+# kept and not emptied (a device), neither removed nor emptied; a cut-back that failed (the record's length unknown)
+DROPPED = re.compile(r"^ \[WARNING\] OUTPUT/(\S+): the step's rows dropped, the record cut back to the (\d+) bytes it "
+                     r"held before the step$", re.M)
+REMOVED = re.compile(r"^ \[WARNING\] OUTPUT/(\S+): the step's rows dropped, the file removed: the next step that "
+                     r"writes the record begins it$", re.M)
+EMPTIED = re.compile(r"^ \[WARNING\] OUTPUT/(\S+): the step's rows dropped, the file emptied \(kept at its path\): the "
+                     r"next step that writes the record begins it$", re.M)
+KEPT = re.compile(r"^ \[WARNING\] OUTPUT/(\S+): the step's rows dropped, the file kept at its path, not emptied "
+                  r"\(status -?\d+\): the next step that writes the record begins it$", re.M)
+NEITHER = re.compile(r"^ \[WARNING\] OUTPUT/(\S+): the step's rows dropped, the file could neither be removed nor "
+                     r"emptied \(status -?\d+\): the next step that writes the record begins it$", re.M)
+UNCUT = re.compile(r"^ \[WARNING\] OUTPUT/(\S+): the step's rows could not be cut off \(status -?\d+\): the "
+                   r"record's length is unknown to the saves of this run$", re.M)
+# a save's warning for such a record (recordsAtSave): % (record, population file)
+SAVE_UNCUT = (" [WARNING] OUTPUT/%s: its length at the save is unknown (a step's failed write could not be cut off): "
+              "OUTPUT/%s records none of it, and a run continued from it appends to the record as it stands")
+
+
+def record_sizes(log):
+    """{file: [its bytes after step 1, 2, ...]} of a step log's RECSIZE lines (stepdrive --sizes; -1: no file yet); log
+    its text or its lines."""
+    got = {}
+    for ln in (log.splitlines() if isinstance(log, str) else log):
+        w = ln.split()
+        if len(w) == 4 and w[0] == "RECSIZE":
+            got.setdefault(w[2], []).append((int(w[1]), int(w[3])))
+    return {f: [n for _, n in sorted(v)] for f, v in got.items()}
+
+
+def record_header(b):
+    """The size of a record's header: a binary file's H (its int64 at byte 16), a text file's two lines."""
+    if b[:8] == b"IGLOOPRT":
+        return struct.unpack_from("<q", b, 16)[0]
+    return b.index(b"\n", b.index(b"\n") + 1) + 1
+
+
+def record_steps(ref, sizes):
+    """A record written without a failure and its sizes after each step (record_sizes): (its header, [the bytes each
+    step added after the header and the earlier steps' rows])."""
+    h = record_header(ref)
+    rows, prev = [], h
+    for n in sizes:
+        if n < 0:
+            rows.append(b"")
+            continue
+        rows.append(ref[prev:n])
+        prev = n
+    if prev != len(ref):
+        raise ValueError("the sizes end at %d bytes, the record at %d" % (prev, len(ref)))
+    return ref[:h], rows
+
+
+def record_under(head, rows, limits, release=False):
+    """The record a run leaves when its step k may write files of up to limits[k - 1] bytes (None: no limit) and a
+    failed step leaves no row of it: a step that begins the record writes its header and rows, or leaves no file; a
+    later step appends its rows, or leaves the record as it was. The exit record is opened at every step, the release
+    record (release) at the first and at a step with rows. (the bytes, None without a file; [(step, the bytes the
+    record held before it, None for a step that was to begin it) of each step that failed])."""
+    cur, failed = None, []
+    for k, (r, lim) in enumerate(zip(rows, limits), 1):
+        if release and k > 1 and not r:
+            continue
+        if cur is None:
+            if lim is None or len(head) + len(r) <= lim:
+                cur = head + r
+            else:
+                failed.append((k, None))
+        elif r:
+            if lim is None or len(cur) + len(r) <= lim:
+                cur += r
+            else:
+                failed.append((k, len(cur)))
+    return cur, failed
+
+
+def record_whole(b, ncol=None):
+    """Whether a record's bytes are its header and whole rows: binary, rows of the size its header gives; text, lines
+    of ncol numbers, each ending in a line feed (a header cut short: False)."""
+    try:
+        h = record_header(b)
+    except (ValueError, struct.error):
+        return False
+    if b[:8] == b"IGLOOPRT":
+        r = struct.unpack_from("<q", b, 24)[0]
+        return r > 0 and (len(b) - h) % r == 0
+    if len(b) > h and not b.endswith(b"\n"):
+        return False
+    for ln in b[h:].splitlines():
+        w = ln.split()
+        if len(w) != ncol:
+            return False
+        try:
+            [float(x) for x in w]
+        except ValueError:
+            return False
+    return True

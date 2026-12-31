@@ -58,7 +58,21 @@ outloc-<mat>.bin merged at the step:
              kept, the link removed; the others K1's
   K11 fappend K9's clean run with the exit record replaced by the link after step 1 (stepdrive --after-step `ln -sf
              /dev/full OUTPUT/outloc-A.bin`): the step-2 rows appended in place to a full device: the warning once for
-             outloc-A.bin, the link still there, the two shards of step 2 kept; the others the clean run's
+             outloc-A.bin, the link still there, the two shards of step 2 kept; the others the clean run's; the root's
+             cut-back of the device fails, its warning once, both saves after it record the length -2 with the
+             save's warning
+  K12 cutback K8's parcels and a third leaving at step 3, 4 steps, the second exit's step limited on every rank one
+             byte past the record's size before it (stepdrive --fsize): the merge fails, the root cuts the record back
+             (its warning), the record the clean run's without that row, popout-1.bin records its length
+  K13 false  atomic-output = false, an exit on each rank at step 1, the step limited to the header and one row plus
+             one byte: the merged file in place fails and is removed, no file after step 1, begun at step 2
+  K14 link   K13's limit at the default mode with a link to a file not yet there at outloc-A.bin: the link kept, its
+             target emptied, the record begun through it at step 2
+  K14d device a link to /dev/full at outloc-A.bin: kept, not emptied, both steps fail, no record
+  K16 temp   the default mode, a link to /dev/full at the record's temporary name and a previous file: the first
+             step's merge fails after its open, the previous file kept, nothing removed, begun at step 2
+  K15 back   K11 on K12's parcels with the file put back after the failed step: the saves still record -2, the
+             later rows appended
 Where a leg changes the exit record (K5, K7, K9, K11), its population files are compared without their record
 section, which holds that record's length and check at the save.
 """
@@ -82,6 +96,7 @@ sys.path.insert(0, os.path.join(TESTS, "tools"))
 sys.path.insert(0, os.path.join(TESTS, "..", "scripts"))
 import block_run  # noqa: E402
 import igloo_particles as ipf  # noqa: E402
+import step_tools as stt  # noqa: E402
 fails = []
 
 
@@ -403,6 +418,29 @@ for f in files9:
         check(no_records(f, files.get(f)) == no_records(f, files9[f]), "K9: %s is not the clean run's" % f)
 
 
+def run_text(o):
+    """The run's stdout and stderr (every rank's) of the leg whose OUTPUT is o."""
+    d = os.path.dirname(o)
+    return "".join(open(os.path.join(d, "run." + e)).read() for e in ("out", "err")
+                   if os.path.isfile(os.path.join(d, "run." + e)))
+
+
+def uncut(o, tag, saves):
+    """The root's warning, once, that outloc-A.bin's failed rows could not be cut off (a link to /dev/full); each save
+    after it records its length unknown (-2) with the save's warning once, whatever the file at its path."""
+    out = run_text(o)
+    check(stt.UNCUT.findall(out) == ["outloc-A.bin"] and not stt.DROPPED.findall(out) and not stt.REMOVED.findall(out),
+          "%s: cut-backs that failed %s, cut back %s, removed %s (expected outloc-A.bin, none, none)"
+          % (tag, stt.UNCUT.findall(out), stt.DROPPED.findall(out), stt.REMOVED.findall(out)))
+    for p in saves:
+        rec = stt.pop_records(os.path.join(o, p), fails, "%s %s" % (tag, p))
+        if rec is not None:
+            check(rec["mats"][0]["exit"] == (-2, 0), "%s: %s records outloc-A.bin as %r, expected unknown (-2, 0)"
+                  % (tag, p, rec["mats"][0]["exit"]))
+        check(out.count(stt.SAVE_UNCUT % ("outloc-A.bin", p)) == 1, "%s: %s: the save's warning for outloc-A.bin %d "
+              "time(s)" % (tag, p, out.count(stt.SAVE_UNCUT % ("outloc-A.bin", p))))
+
+
 def plant_bfull(o):
     os.symlink(FULL, os.path.join(o, "snapshot-A-1.part.bin"))
     open(os.path.join(o, "snapshot-A-1.bin"), "wb").write(previous)
@@ -431,9 +469,146 @@ check(shards == ["outloc-A.rank0.bin", "outloc-A.rank1.bin"], "K11: shards %s, e
 for f in files9:
     if f != "outloc-A.bin" and not LOG.match(f):
         check(no_records(f, files.get(f)) == no_records(f, files9[f]), "K11: %s is not the clean run's" % f)
+uncut(o, "K11", ["popout-1.bin", "popout-e.bin"])
+
+# K12: a step's merged rows that do not fit (one byte past the record's size before it, every rank's step limited):
+# the root cuts the record back, every later step appends, the save after records its length as it stands
+POP_X3 = POP_X + [("A", 1, 0.15 - 2.5e-3, 0.019, 0.031, 100.0, 0.0, 0.0, 600.0, 3e-5, 1e5)]
+OUT4 = ["out", "1", "1e-5", "4", "4", "number", "0", "0", "0", "OUTPUT/popout-e.bin"]
+o12, files12, warned = bleg("k12-ref", args=OUT4 + ["--sizes"], pop=POP_X3)
+sz12 = stt.record_sizes(open(os.path.join(o12, "step-log.txt")).read()).get("outloc-A.bin", [])
+ref12 = files12.get("outloc-A.bin")
+ks = []
+if ref12 and len(sz12) == 4:
+    head, rows12 = stt.record_steps(ref12, sz12)
+    ks = [k for k in range(1, 5) if rows12[k - 1]]
+check(not warned and len(ks) >= 3, "K12 ref: warnings %s, steps with exit rows of A %s (expected three at least)"
+      % (warned, ks))
+if len(ks) >= 3:
+    k, lim = ks[1], sz12[ks[1] - 2] + 1
+    o, files, warned = bleg("k12-cutback", args=OUT4 + ["--fsize", str(k), str(lim), "--fsize", str(k + 1), "-1"],
+                            pop=POP_X3)
+    out = run_text(o)
+    want = head + b"".join(rows12[:k - 1]) + b"".join(rows12[k:])
+    got = files.get("outloc-A.bin")
+    check(got == want, "K12: outloc-A.bin holds %s bytes, expected %d (the clean run's without step %d's row)"
+          % (None if got is None else len(got), len(want), k))
+    check([w[0] for w in warned] == ["outloc-A.bin"] and stt.DROPPED.findall(out) == [("outloc-A.bin", str(lim - 1))]
+          and not stt.UNCUT.findall(out) and not stt.REMOVED.findall(out),
+          "K12: warnings %s, cut back %s, failed %s, removed %s (expected one each for outloc-A.bin, cut back to %d)"
+          % (warned, stt.DROPPED.findall(out), stt.UNCUT.findall(out), stt.REMOVED.findall(out), lim - 1))
+    rec = stt.pop_records(os.path.join(o, "popout-1.bin"), fails, "K12 popout-1.bin")
+    if rec is not None and got is not None:
+        check(rec["mats"][0]["exit"] == (len(want), stt.crc64(want[-4096:])), "K12: popout-1.bin records outloc-A.bin "
+              "as %r, expected its %d bytes and their check" % (rec["mats"][0]["exit"], len(want)))
+    check(files.get("outloc-B.bin") == files12.get("outloc-B.bin"), "K12: outloc-B.bin is not the clean run's")
+    check(not [f for f in files if SHARD.search(f) or PART.search(f)],
+          "K12: shards or temporary files: %s" % sorted(f for f in files if SHARD.search(f) or PART.search(f)))
+
+# K13: atomic-output = false, the step that begins the record fails in place after the shards are whole (an exit on
+# each rank at step 1, every rank's step limited to one byte past its header and one row): no file after it, begun
+# at the next step. K14: the same limit at the default mode with a link to a file not yet there at the record's path
+# (a link is written in place): the link kept, its target emptied, the record begun at the next step through it.
+# K14d: a link to /dev/full there: kept and not emptied (a device), both steps fail, no record
+POP_2R = POP_X[:2] + [("A", 1, 5e-4, 0.041, 0.017, -100.0, 0.0, 0.0, 600.0, 3e-5, 1e5)] + POP_X[2:]
+GONE_AFTER = "test ! -e OUTPUT/outloc-A.bin && test ! -L OUTPUT/outloc-A.bin"
+EMPTY_AFTER = "test -L OUTPUT/outloc-A.bin && test -f tgt-outloc-A.bin && test ! -s tgt-outloc-A.bin"
+o13, files13, warned = bleg("k13-ref", args=OUT2 + ["--sizes"], pop=POP_2R, mode="false")
+sz = stt.record_sizes(open(os.path.join(o13, "step-log.txt")).read()).get("outloc-A.bin", [])
+ref13 = files13.get("outloc-A.bin")
+rows13 = stt.record_steps(ref13, sz)[1] if ref13 and len(sz) == 2 else []
+rsz = ipf.read_header(ref13)["row_size"] if ref13 else 0
+check(not warned and rows13 and len(rows13[0]) == 2 * rsz and rows13[1],
+      "K13 ref: warnings %s, step rows %s (expected two rows at step 1, one per rank, and a row at step 2)"
+      % (warned, [len(r) for r in rows13]))
+if rows13:
+    hd = stt.record_header(ref13)
+    lim = ["--fsize", "1", str(hd + rsz + 1), "--fsize", "2", "-1"]
+    for tag, args, mode, plant, after in (
+            ("k13-false", lim, "false", None, GONE_AFTER),
+            ("k14-link", lim, None, lambda o: os.symlink("../tgt-outloc-A.bin", os.path.join(o, "outloc-A.bin")),
+             EMPTY_AFTER)):
+        o, files, warned = bleg(tag, args=OUT2 + args + ["--after-step", "1", after], pop=POP_2R, mode=mode,
+                                plant=plant)
+        out = run_text(o)
+        lg = open(os.path.join(o, "step-log.txt")).read() if os.path.isfile(os.path.join(o, "step-log.txt")) else ""
+        link = tag == "k14-link"
+        check("AFTER 1 " + after in lg, "%s: no AFTER line: after the failed first step %s" % (
+            tag.upper(), "the link gone or its target not empty" if link else "a file or link at outloc-A.bin"))
+        want = ref13[:hd] + rows13[1]
+        got = files.get("outloc-A.bin")
+        check(got == want and os.path.islink(os.path.join(o, "outloc-A.bin")) == link, "%s: outloc-A.bin holds %s "
+              "bytes, expected %d (the clean run's header and its step-2 row, %s)"
+              % (tag.upper(), None if got is None else len(got), len(want), "through the link" if link else "a file"))
+        how = stt.EMPTIED if link else stt.REMOVED
+        check([w[0] for w in warned] == ["outloc-A.bin"] and how.findall(out) == ["outloc-A.bin"] and
+              not (stt.EMPTIED if not link else stt.REMOVED).findall(out) and not stt.KEPT.findall(out) and
+              not stt.DROPPED.findall(out) and not stt.UNCUT.findall(out),
+              "%s: warnings %s, removed %s, emptied %s, kept %s, cut back %s, failed %s (expected one each for "
+              "outloc-A.bin, %s)" % (tag.upper(), warned, stt.REMOVED.findall(out), stt.EMPTIED.findall(out),
+                                     stt.KEPT.findall(out), stt.DROPPED.findall(out), stt.UNCUT.findall(out),
+                                     "emptied" if link else "removed"))
+        check(not [f for f in files if SHARD.search(f) or PART.search(f)],
+              "%s: shards or temporary files: %s" % (tag.upper(), sorted(f for f in files if SHARD.search(f) or
+                                                                         PART.search(f))))
+    o, files, warned = bleg("k14-device", args=OUT2, pop=POP_2R,
+                            plant=lambda o: os.symlink(FULL, os.path.join(o, "outloc-A.bin")))
+    out = run_text(o)
+    p = os.path.join(o, "outloc-A.bin")
+    check(os.path.islink(p) and os.readlink(p) == FULL and [w[0] for w in warned] == ["outloc-A.bin"] * 2 and
+          stt.KEPT.findall(out) == ["outloc-A.bin"] * 2 and not stt.REMOVED.findall(out) and
+          not stt.EMPTIED.findall(out), "K14D: outloc-A.bin %s, warnings %s, kept %s, removed %s, emptied %s "
+          "(expected the link to %s, two warnings and two kept, none removed or emptied)"
+          % ("a link" if os.path.islink(p) else "not a link", warned, stt.KEPT.findall(out),
+             stt.REMOVED.findall(out), stt.EMPTIED.findall(out), FULL))
+    rec = stt.pop_records(os.path.join(o, "popout-e.bin"), fails, "K14D popout-e.bin")
+    check(rec is not None and rec["mats"][0]["exit"] == (-1, 0), "K14D: popout-e.bin records outloc-A.bin as %r "
+          "(expected (-1, 0): no record of the run)" % (rec["mats"][0]["exit"] if rec else None,))
+    left = sorted(f for f in files if SHARD.search(f) or PART.search(f))
+    check(left == ["outloc-A.rank0.bin", "outloc-A.rank1.bin"], "K14D: shards or temporary files %s (expected the "
+          "two shards of the last step, which a failed merge keeps)" % left)
+
+# K16: the default mode, a link to /dev/full at the record's temporary name and a previous file: the step that begins
+# the record fails after its open, the temporary name removed, the previous file kept (nothing written in place),
+# the record begun at the next step
+def plant_tmpfull(o):
+    os.symlink(FULL, os.path.join(o, "outloc-A.part.bin"))
+    open(os.path.join(o, "outloc-A.bin"), "wb").write(previous_rec)
+
+
+if rows13:
+    o, files, warned = bleg("k16-temp", args=OUT2 + ["--after-step", "1", "cmp -s OUTPUT/outloc-A.bin prev.bin && "
+                                                     "test ! -e OUTPUT/outloc-A.part.bin"],
+                            pop=POP_2R, plant=lambda o: (plant_tmpfull(o), open(os.path.join(os.path.dirname(o),
+                                                         "prev.bin"), "wb").write(previous_rec)))
+    out = run_text(o)
+    lg = open(os.path.join(o, "step-log.txt")).read() if os.path.isfile(os.path.join(o, "step-log.txt")) else ""
+    check("AFTER 1 cmp" in lg, "K16: no AFTER line: the previous file changed or the temporary name left after the "
+          "failed first step")
+    check([w[0] for w in warned] == ["outloc-A.bin"] and not stt.REMOVED.findall(out) and not stt.DROPPED.findall(out),
+          "K16: warnings %s, removed %s, cut back %s (expected one warning, nothing removed or cut)"
+          % (warned, stt.REMOVED.findall(out), stt.DROPPED.findall(out)))
+    got = files.get("outloc-A.bin")
+    check(got == ref13[:stt.record_header(ref13)] + rows13[1], "K16: outloc-A.bin holds %s bytes, expected the clean "
+          "run's header and its step-2 row" % (None if got is None else len(got)))
+
+# K15: K11 with the record put back after the failed step (a file of whole rows): the saves still record its length
+# unknown, and the later steps append to it
+o, files, warned = bleg("k15-back", args=OUT4 + ["--after-step", "1", "cp OUTPUT/outloc-A.bin keep.bin && ln -sf %s "
+                                                 "OUTPUT/outloc-A.bin" % FULL, "--after-step", "2",
+                                                 "rm OUTPUT/outloc-A.bin && cp keep.bin OUTPUT/outloc-A.bin"],
+                        pop=POP_X3)
+if ref12 and len(ks) >= 3:
+    head, rows12 = stt.record_steps(ref12, sz12)
+    want = head + rows12[0] + b"".join(rows12[2:])
+    got = files.get("outloc-A.bin")
+    check(got == want and not os.path.islink(os.path.join(o, "outloc-A.bin")), "K15: outloc-A.bin holds %s bytes, "
+          "expected %d (the clean run's without step 2's row)" % (None if got is None else len(got), len(want)))
+    check([w[0] for w in warned] == ["outloc-A.bin"], "K15: warnings %s, expected one for outloc-A.bin" % warned)
+uncut(o, "K15", ["popout-1.bin", "popout-e.bin"])
 
 for f in fails:
     print("[FAIL] " + f)
 if fails:
     sys.exit(1)
-print("[PASS] mpi-atomic-output: P1-P5 (%s, %s), K1-K11" % (traj, outl))
+print("[PASS] mpi-atomic-output: P1-P5 (%s, %s), K1-K16" % (traj, outl))

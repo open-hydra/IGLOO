@@ -19,7 +19,7 @@ module IGLOO_records
             ps_zone, ps_close, ps_begin, ps_end, ps_head, rec_layout, ps_layout, ps_head_fits, ps_head_bin
   public :: rec_id_layout, rec_wide_ids, ps_head_put
   public :: rec_slot_segment
-  public :: rec_tail_sum, rec_row_end, rec_at_row_end, rec_cut, rec_crc64
+  public :: rec_tail_sum, rec_row_end, rec_at_row_end, rec_cut, rec_truncate, rec_crc64
 
   !> The bytes of a record's end that a population file checks at a continuation (rec_tail_sum)
   integer(I8), parameter, public :: REC_TAIL = 4096_I8
@@ -1211,8 +1211,19 @@ contains
     endif
     close(ui)
     if (status /= 0) return
-    status = int(c_truncate(trim(path)//c_null_char, int(n, c_long)))
+    status = rec_truncate(path, n)
     if (status == 0 .and. sync) synced = sync_path(path)
   end subroutine rec_cut
+
+
+  !> The file at path set in place to a length of n bytes (POSIX truncate: past its end, zero bytes added; a symbolic
+  !  link followed): 0 when set, -1 a truncate that failed, -2 a length below 0 or past off_t.
+  integer function rec_truncate(path, n) result(status)
+    character(len=*), intent(in) :: path
+    integer(I8),      intent(in) :: n
+    status = -2
+    if (n < 0_I8 .or. n > int(huge(0_c_long), I8)) return
+    status = int(c_truncate(trim(path)//c_null_char, int(n, c_long)))
+  end function rec_truncate
 
 end module IGLOO_records
