@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-31
+
 ### Changed
 
 - The population file `write_population` writes is always version 4 and ends with a record section (bit 4 of its
