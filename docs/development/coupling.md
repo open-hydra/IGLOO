@@ -561,6 +561,41 @@ the slots come the injection section (bit 1), the wall window (bit 2) and the re
 the record section is the file's last 8 + 32 × (number of materials) bytes. A reader that stops after the slots, or
 after the wall window, reads such a file as it read version 4 with the same sections.
 
+### The records of a step
+
+The exit and the release records are written in place, a step's rows at a time (in block mode the root merges the
+ranks' parts of the step into the file). Each record stands alone: a step whose rows of one record cannot be written
+(a full disk, a quota, a part of a rank that failed) warns ` [WARNING] <file> was not written (status <n>)` and drops
+that record's rows of the step whole, not the other record's:
+
+- an append whose open fails, and a rank's part that fails (block mode), reach no byte of the record: nothing is cut,
+  and that warning is the only one;
+- a record the step appends to, when the failure reached its bytes, is cut back in place to the bytes it held before
+  the step (POSIX `truncate`), with a second warning, ` [WARNING] <file>: the step's rows dropped, the record cut back
+  to the <n> bytes it held before the step`: the record holds the whole rows of the earlier steps, and a later step
+  that fits appends after them;
+- the step that begins the record leaves none of its bytes, with a second warning that says how and ends `: the next
+  step that writes the record begins it`: a regular file it wrote is removed (`the file removed`), or emptied when its
+  directory refuses the removal (`the file emptied (kept at its path)`); a symbolic link, a pipe or a device at the
+  path, which is written in place, is kept: a link to a file has its target cut to zero bytes (`the file emptied (kept
+  at its path)`), a pipe or a device holds nothing and cannot be emptied (`the file kept at its path, not emptied
+  (status <n>)`); a file neither removed nor emptied: `the file could neither be removed nor emptied (status <n>)`. In
+  block mode with `[IGLOO-IO] atomic-output = true` or `nosync` and a regular file or none at the path, the merged
+  file is written under its temporary name, and when it fails the previous file stays (`false` writes it in place). A
+  file the step could not open is left as it was. The record stays to begin, and a save before the next step that
+  writes it records no record of the run (−1). A file left empty at the path (a link's target, or a file whose removal
+  was refused) stops, before any change, a run continued from a binary population file that does not record that
+  record as absent (one saved before the failure, one that records its length as unknown, one without the record
+  section): `IGLOO: <file> holds no exit records of this run's columns: a continued run appends to it` (`release` for
+  the release record); delete the empty file (for a link, its target: the record is then begun through the link) and
+  the continued run begins the record anew;
+- a cut-back that fails (`truncate` refuses the file: a device) warns once, ` [WARNING] <file>: the step's rows could
+  not be cut off (status <n>): the record's length is unknown to the saves of this run`, and every later save
+  records the length unknown (−2) whatever the file then holds, until the record is begun anew; the later steps
+  append to it.
+
+In block mode the root writes, cuts, removes and empties, and every rank takes its status and outcome.
+
 ### A continued run's records
 
 At each save, between two steps (`write_population` inside a step stops: `IGLOO: write_population: inside a
@@ -575,13 +610,15 @@ them. What a save records of each record:
   its first step has written it): its file as it stands, with `[IGLOO-IO] atomic-output = true` forced to the disk
   (fsync) first, so that a population file that reached the disk never describes rows that did not (IGLOO does not
   sync the population file itself; with `nosync` or `false` nothing is synced); a file whose end is not a row's end
-  (binary: not its header and whole rows; text: no line feed at its end: a row cut short by a full disk), or that
-  cannot be read or forced to the disk: −2, unknown, with one warning, ` [WARNING] <file>: its length at the save is
+  (binary: not its header and whole rows; text: no line feed at its end), or that cannot be read or forced to the
+  disk, and a record with a step's failed write that could not be cut off ([The records of a
+  step](#the-records-of-a-step)): −2, unknown, with one warning, ` [WARNING] <file>: its length at the save is
   unknown (<reason>): <path> records none of it, and a run continued from it appends to the record as it stands`
   (as to a record of a population file without the record section); no file at its path: −1 (a continuation then
-  begins it anew). A save sees a row cut short only at the record's end: a binary record with rows behind a cut row
-  is off its row grid (its length unknown), a text record is not seen (its size is recorded, the cut row glued to
-  the next);
+  begins it anew). The run's own failed writes leave whole rows (each is cut back at its step), so an end off a row
+  is a write the run did not see fail (a killed run) or a cut made outside it, and the save sees it at the record's
+  end only: when rows follow such a cut, a binary record is off its row grid unless the bytes cut add up to whole
+  rows, and a text record ends with a line feed (its size recorded, the cut row glued to the next);
 - every other record, no file looked at: what the population file read gave (the length and check read, −1 or −2;
   −2 for every record of a file without the record section), at a save before the first step of a continued run
   and at every save of a record the run does not write; −1 when the run read no population file.
