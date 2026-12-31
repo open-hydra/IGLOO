@@ -13,21 +13,21 @@ START or STEP line, no output file). The patched files are V1's `v3.bin` with va
 | V1 | a 4-site file read by a 3-site deck: `material A group 1 holds 4 injection sites, the run 3` |
 | V2 | sites (1,1), (2,1) read by sites (1,1), (2,2): `2 injection sites in the file and 2 in the run: site 2 is face cell (1,1,2,1) in the file, (1,1,2,2) in the run` |
 | V3 | read by N = 0: `holds 4 injection sites, the run 0` |
-| V4 | a version-1 file (N = 0, 50 steps, 5e-3 s) read by N = 3: first release at 6e-3 s, M = 10 dt rate; totals zero |
-| V5 | 8 bytes appended: `holds bytes past its injection sites` |
+| V4 | a version-1 file (N = 0, 50 steps, 5e-3 s; written as version 4, rewritten by `step_tools.to_version1`) read by N = 3: first release at 6e-3 s, M = 10 dt rate; totals zero |
+| V5 | v3.bin without its record section (`step_tools.without_records`), 8 bytes appended: `holds bytes past its injection sites` |
 | V6 | the set-up load (`[IGLOO-Parameters] population`): the file's totals at START, and each site's pending mass, last release (4e-3 s) and count (4) exactly |
 | V7 | site 1's release count -1: `material A group 1, injection site 1 (face cell (1,1,1,1)) has a negative release count: -1` |
 | V8 | site 1's pending mass NaN, -1 and +inf: `... has a pending mass that is not finite and >= 0: NaN kg` (`-1.000000E+00 kg`) |
 | V9 | site 1's last release NaN: `... has a last release time that is not finite: NaN s` |
 | V10 | the released mass NaN, the momentum's z +inf: `material A has a released total that is not finite: mass NaN kg, momentum (...) kg m/s, energy ... J` |
-| V11 | `stepdrive readstate` after a refused read (v3.bin by deck J3; site 4's pending mass NaN, the last value check; v3.bin with 8 bytes appended, refused after the section): INJ 0 zero, every site at its reset (pending 0, last release the file's time, 0 releases), exactly; v3.bin holds a mass > 0 and 4 releases a site |
+| V11 | `stepdrive readstate` after a refused read (v3.bin by deck J3; site 4's pending mass NaN, the last value check; V5's file, refused after the section): INJ 0 zero, every site at its reset (pending 0, last release the file's time, 0 releases), exactly; v3.bin holds a mass > 0 and 4 releases a site |
 | V12 | V1's file rewritten as version 3 with its lastID 1000 (`tools/step_tools.to_version3`), read by deck J, 50 steps: the ID base is the file's lastID and the counts its sites' (4 each): the first four releases at 5e-3 s are IDs 1017-1020 |
 | V13 | group 1's ID base -1 (every site's count raised to 100, so that no later check refuses the file): `material A group 1 has a negative ID base: -1`; its base 17, above its lastID 16: `... has the ID base 17, above its largest ID given, 16`; site 1's count 3 with parcel 13 (0 + 1 + 4 × 3) in flight: `...: parcel 13 holds an ID that injection site 1 gives again from its release count 3 (ID base 0)` |
 | V14 | `stepdrive readstate`, its `BASE` line: the base 5 from a file read whole; 16, the group's last ID given as the refused read leaves it, from the same file with site 4's count 1, refused by the section's last check (parcel 13 = 5 + 4 + 4 × 1) |
 | V15 | group 1's last ID given 15 with parcel 16 in flight (every other check passes): `parcel 16 of A holds an ID above its group's largest ID given, 15`, no step |
 | V16 | `stepdrive readstate v3.bin <cut>`, its `BASE` and `LIVE` lines: v3.bin read whole, then the same file with group 1's last ID given 8, cut after its slot 4, refused (`ends before its last slot`): BASE 8, LIVE 4 4 (slots 1-4 in flight, the largest ID 4, not above the base) |
 | V17 | v1.bin (version 1, no parcel) with group 1's last ID given -5: refused, `material A group 1 has a negative largest ID given: -5`, no step |
-| V18 | v3.bin with its sections word 5 (bit 4 beside the sites' bit 1): refused, `holds the sections word 5: bits other than 1 (sites) and 2 (wall window) are unknown`, no step |
+| V18 | v3.bin with its sections word 13 (bit 8 beside the sites' 1 and the records' 4): refused, `holds the sections word 13: bits other than 1 (sites), 2 (wall window) and 4 (records) are unknown`, no step |
 | V19 | v3.bin with site 1's release count 2147483647 (the largest default integer, the population file's 32 bits; its next ID 8589934589 fits int64), 50 steps of deck J: the run stops, `material A group 1, injection site 1 has released 2147483647 parcels, the most its release count holds` |
 | V20 | k1.bin (2 sites) with group 1's last ID given and ID base 2^63 - 2 and both release counts 0, 50 steps of deck K1: site 1 may release 2^63 - 1, site 2's ID would pass it, so the run stops with the 64-bit limit's text and every release ID is in (2^63 - 2, 2^63 - 1] |
 | V21 | two groups (one material, `--families 2`, 4 sites a group): 50 steps write f2.bin (last IDs 16, bases 0); group 2's ID base set to its last ID 16; 50 more steps from it: the release record's (group, ID) pairs are each group's own base + s + 4 k over its sites' counts before and after (group 1 from 17, group 2 from 33), each group releasing |

@@ -57,7 +57,8 @@ and the run's clock starts at the file's time, which its parcels carry (` [IGLOO
 <file> (binary): a new run from its parcels at its time, its exit records replaced (read_population continues a
 run)`). The parcels of a text file take the run's clock: 0, or the simulation time the parent gives (`set_time`). A
 parent continues a run with `read_population` ([The step interface](../../development/coupling.md#the-step-interface)),
-which appends to the exit records.
+which cuts the exit and release records back to the population file's save, then appends to them: the rows a run
+wrote after its save are written once, by the continuation.
 
 A time-accurate run takes drag and heat only (no evaporation, burning, solidification or breakup), writes the source
 only (`[IGLOO-IO] out-file` absent means `S`) and does not mollify it. It refuses at set-up:

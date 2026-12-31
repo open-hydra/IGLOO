@@ -67,6 +67,10 @@ module IGLOO_module
     !> The records of the steps (exit, release; by stream, material) this run must still begin, header lines and
     !  replace: set at the first step, cleared by the step that begins the record (IGLOO_Mod_Step, openStepRecord)
     logical, allocatable :: recBegin(:,:)
+    !> Each record (by stream, material) for the population file (IGLOO_Mod_Step): its state, and the length [bytes]
+    !  and check a binary population file recorded, to cut it to before this run's first rows
+    integer,     allocatable :: recState(:,:)
+    integer(I8), allocatable :: recLen(:,:), recSum(:,:)
     !> The offer's releases (next_step between steps): their parcels, (material, group, site), the step they are for
     type(obj_particle), allocatable :: offerCand(:)
     integer,            allocatable :: offerAt(:,:)

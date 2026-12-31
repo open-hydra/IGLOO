@@ -22,8 +22,11 @@ site with the same release count r); legs W read it patched at tools/step_tools.
       C2 binary: the header 2.3.0's with the ID descriptor I20, no other byte changed; 2.3.0's rows first,
          unchanged, then at least one; read back whole (igloo_particles.read) and converted (--to-tec): every
          converted row as long as the wide layout, split into its columns, its ID the binary row's
-      C3 C2 with 2.3.0's binary exit file read-only, so that its header cannot be rewritten: the run stops at the
-         first step (`its header cannot be rewritten`, a non-zero exit), the file as it was
+      C3 C2 with 2.3.0's binary exit file read-only, so that its header cannot be widened: the run stops at the
+         first step (`cannot be written (status N): its header is to take this run's ID width, I20 (...)`, a
+         non-zero exit), both files as they were
+      C4 C3 with the release file read-only instead (the exit file, settled first, writable): the release file's
+         stop, the exit file's header not widened
   R   refusals of a continuation, every file left as it was: R1 2.3.0's binary exit file with the bc descriptor I6
       (a column other than the ID's differs): `holds no exit records of this run's columns`; R2 its ID descriptor
       I9: the same; R3 a text run beside 2.3.0's binary release file: `holds release records of this run in the
@@ -266,25 +269,30 @@ for fmt, ext in FMT.items():
                          (name, new[:H] == want, new[H:len(old)] == old[H:], len(brows), nold,
                           None if trows is None else len(trows)))
 
-# C3: 2.3.0's binary exit file read-only: its header cannot be rewritten, the run stops at the first step
-tag = "c3-readonly"
-dd = cont_dir(tag, "binary", ["outloc-A.bin", "injection-A.bin"])
-q = os.path.join(dd, "OUTPUT", "outloc-A.bin")
-os.chmod(q, 0o444)
-if os.access(q, os.W_OK):
-    fails.append("C3: OUTPUT/outloc-A.bin, made read-only, is writable by this user (root?): the leg cannot plant its "
-                 "obstacle")
-else:
-    before = md5(q)
+# C3, C4: one of 2.3.0's binary files read-only (the exit file, then the release file, the exit file writable): its
+# header cannot be widened, the run stops at the first step, before any change: both files as they were
+WIDEN = ("cannot be written (status ", "): its header is to take this run's ID width, I20 (make it writable, or move "
+         "it aside under a name not yet used: the continued run then begins it anew)")
+for tag, ro in (("c3-readonly", "outloc-A.bin"), ("c4-readonly-release", "injection-A.bin")):
+    dd = cont_dir(tag, "binary", ["outloc-A.bin", "injection-A.bin"])
+    q = os.path.join(dd, "OUTPUT", ro)
+    os.chmod(q, 0o444)
+    if os.access(q, os.W_OK):
+        fails.append("%s: OUTPUT/%s, made read-only, is writable by this user (root?): the leg cannot plant its "
+                     "obstacle" % (tag, ro))
+        continue
+    files = [os.path.join(dd, "OUTPUT", f) for f in ("outloc-A.bin", "injection-A.bin")]
+    before = [md5(x) for x in files]
     rc, out, err, log = it.leg(drv, dd, ["run", 3, 1e-4, 200, "OUTPUT/cont.bin", "OUTPUT/half.bin"], tag, threads=1,
                                expect_rc=None)
-    said = "OUTPUT/outloc-A.bin: its header cannot be rewritten" in out + err
+    said = ("IGLOO: OUTPUT/%s %s" % (ro, WIDEN[0])) in err and WIDEN[1] in err
     steps = sum(1 for ln in log if ln.startswith("STEP "))
-    print("  C3: exit %d, the stop's text %s, steps logged %d, outloc-A.bin untouched %s" % (rc, said, steps,
-                                                                                          md5(q) == before))
-    if rc == 0 or not said or steps != 0 or md5(q) != before:
-        fails.append("C3: exit %d, the stop's text %s, steps logged %d, outloc-A.bin untouched %s"
-                     % (rc, said, steps, md5(q) == before))
+    kept = [md5(x) == b for x, b in zip(files, before)]
+    print("  %s: exit %d, the stop's text %s, steps logged %d, outloc-A.bin and injection-A.bin untouched %r" %
+          (tag, rc, said, steps, kept))
+    if rc == 0 or not said or steps != 0 or not all(kept):
+        fails.append("%s: exit %d, the stop's text %s, steps logged %d, outloc-A.bin and injection-A.bin untouched %r"
+                     % (tag.upper(), rc, said, steps, kept))
 
 # R: what a continuation still refuses
 EXITS = "holds no exit records of this run's columns"

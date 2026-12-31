@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The population file `write_population` writes is always version 4 and ends with a record section (bit 4 of its
+  sections word, magic `IGLOOREC`): per material the length in bytes of the exit record and of the release record at
+  the save (−1: no record of the run yet; −2: unknown) and a CRC-64 of their last 4096 bytes up to that length. A
+  file without sites and with every ID below 2147483648 also carries version 4's 64-bit IDs and birth records; its
+  sections word is 4, 5 (with sites), 6 (with the wall window) or 7. IGLOO 2.5 and older do not read such a file. A
+  save records a record the run has opened as its file stands (with `[IGLOO-IO] atomic-output = true` forced to the
+  disk first; one whose end is not a row's end, or that cannot be read or synced, recorded unknown with one warning,
+  so that a continuation appends to it as it stands: a record never fails a save), and every other record, a record
+  the run does not write included, as the population file it continued from gave it, no file looked at.
+- `write_population` between `Shared_Step_Begin` and `Shared_Step_End` stops the run, as `writeout` there does.
+
+### Fixed
+
+- A time-accurate run continued from a binary population file appended to its exit record (`outloc-<mat>`) and its
+  release record (`injection-<mat>`) without looking at the rows already there, so the rows the run before it wrote
+  after its save were in them twice. At its first step, before it writes anything, the continuation now settles
+  every record it writes against the lengths the population file recorded: one that is longer is cut back to its
+  length in place (POSIX `truncate`; one notice with the rows and bytes dropped), on one rank and in block mode, text
+  and binary, then appended to; one the save did not hold is begun anew (a file there replaced, with one notice); a
+  record shorter than its length, one whose length does not end a row or whose last bytes are not those checked at
+  the save, one it cannot read, or one to cut or to widen it cannot open for writing stops the run before any file is
+  changed, naming the file to move aside under a name not yet used. A record whose length is unknown, and every
+  record of a population file of IGLOO 2.5 or older, is appended to as it stands, with one warning per record file. A
+  record a continuation does not write (`out-injection = off`, no sites) keeps at its saves what the population file
+  it read recorded, so a later continuation that writes it again cuts and appends to the earlier run's file.
+
 ## [2.5.0] - 2026-12-28
 
 ### Added

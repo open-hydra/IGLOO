@@ -214,9 +214,13 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   parcel's mass, `time` the simulation time of the step it ended in), under one zone `Zone T="Mat <mat> exits"`, in
   the order the parcels leave, step after step: on one rank each step's records by group, then by the parcel's slot
   (a released parcel takes a freed slot, so a later ID can come first), in block mode by group, then parcel ID; a run
-  continued from a binary population file appends to it (a binary file keeps its one header) and stops on a file of
-  other columns, or when the file of the other particle format holds this run's records: a continued run keeps the
-  format of the run before it. A file whose ID column is 8 characters wide (IGLOO 2.3) is continued too: a text file
+  continued from a binary population file cuts it back in place to what it held when that file was written (the rows
+  the run before it wrote after its save are dropped with one notice), then appends to it (a binary file keeps its
+  one header); at its first step, before any file is changed, it stops on a file of other columns, on one it cannot
+  read or, to cut it or widen its header, cannot write, on one that does not match the length and check the
+  population file recorded ([A continued run's records](../../development/coupling.md#a-continued-runs-records)), or
+  when the file of the other particle format
+  holds this run's records: a continued run keeps the format of the run before it. A file whose ID column is 8 characters wide (IGLOO 2.3) is continued too: a text file
   keeps its rows at 8 and goes on at 20 (a reader that splits on blanks reads both while the old rows' IDs are at most
   9 999 999: IGLOO 2.3 printed a larger one against the field before it, and those rows stay as they are), a binary
   file keeps its rows and its header takes the width `I20`, its one difference from this run's columns (IGLOO 2.3
@@ -229,8 +233,8 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   release, `X Y Z U V W T d_p m_p M N ID time` (`M` the parcel's mass, `N` its number of particles, `time` the
   simulation time of the step it is released at), under one zone `Zone T="Mat <mat> releases"`, written at each
   step's start in site order; created with its header at a run's first step (or at the next step that writes it,
-  when the first could not), replaced by a new run and appended to by a continued one, with the exit records'
-  checks.
+  when the first could not), replaced by a new run and, by a continued one, cut back and appended to with the exit
+  records' checks.
 
 `igloo_particles.py --to-tec` of a binary exit file writes its one zone and its rows in file order.
 

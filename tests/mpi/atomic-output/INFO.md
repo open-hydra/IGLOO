@@ -76,6 +76,9 @@ merged at the step.
   -sf /dev/full OUTPUT/outloc-A.bin"`): the second step's rows appended in place to a full device: the warning once
   for `outloc-A.bin`, the link still there, the two shards of that step kept; the other files the clean run's.
 
+Where a leg changes the exit record (K5, K7, K9, K11), its population files are compared without their record
+section, which holds that record's length and check at the save.
+
 RED (each on its own build): the merge going on after a rank's shard failed: K2 and K5 stop (`cannot open shard`,
 exit 1); the merged snapshot written in place: K3 no warning, the previous file replaced, no shard; the ranks'
 agreement left to the files of `ps_create` (not the exit record's shards): K5 stops (`cannot open shard

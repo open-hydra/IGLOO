@@ -54,13 +54,13 @@ if not fails:
     if open("OUTPUT/text/OUTPUT/o.bin", "rb").read() != open("OUTPUT/new/OUTPUT/o.bin", "rb").read():
         fails.append("N3 the runs from the text and from the binary population differ")
 
-# Z: a parcel of d = 0 or m = 0 in a binary file is refused at the read (d at byte 60 of a slot, m at 52)
+# Z: a parcel of d = 0 or m = 0 in a binary file is refused at the read (d 8 bytes before the position, m 16)
 if os.path.isfile("OUTPUT/a.bin"):
     slot = st.decode_pop("OUTPUT/a.bin")[2][0][1][0][1][0]
     raw = open("OUTPUT/a.bin", "rb").read()
-    for name, at in (("zero-d", 60), ("zero-m", 52)):
-        open("OUTPUT/%s.bin" % name, "wb").write(raw[:slot["off"] + at] + struct.pack("<d", 0.0) +
-                                                 raw[slot["off"] + at + 8:])
+    for name, at in (("zero-d", -8), ("zero-m", -16)):
+        open("OUTPUT/%s.bin" % name, "wb").write(raw[:slot["offx"] + at] + struct.pack("<d", 0.0) +
+                                                 raw[slot["offx"] + at + 8:])
         d = os.path.join("OUTPUT", name)
         os.makedirs(os.path.join(d, "OUTPUT"), exist_ok=True)
         open(os.path.join(d, "input.ini"), "w").write(ini.replace("population  = pop.txt",

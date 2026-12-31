@@ -262,7 +262,7 @@ def decode_window(path):
     return decode_pop(path, window=True)[3]
 
 
-def decode_pop(path, window=False, sites=False):
+def decode_pop(path, window=False, sites=False, records=False):
     """The binary population file: version, time, [(material, [(lastID, [slot, ...]) per group])]; a slot's off is its
     byte offset (versions 1-3: ID int32 at off, the cell (block, i, j, k) int32 at off + 4, the position real64 at
     off + 68; version 4: ID int64 at off, the cell at off + 8, the position at off + 72), offi and offx the offsets of
@@ -272,9 +272,12 @@ def decode_pop(path, window=False, sites=False):
     returned fifth, after the window, as [dict(mass, momentum, energy, off, groups=[[dict(key, pending, tLast,
     nReleased, off)] per group], bases=[idBase per group], boffs=[its offset per group])] per material (version 3:
     each group's base its lastID, its offset None); None without one), then the wall window when its flag is 1
-    (version 4: its parts word, 1 the sites, 2 the window). The totals' off: the mass real64 at off, the momentum at
-    off + 8, the energy at off + 32; a site's off: its key int32 at off, pending and tLast real64 at off + 16 and
-    off + 24, nReleased int32 at off + 32; a base's offset: its int64."""
+    (version 4: its parts word, 1 the sites, 2 the window, 4 the records). The totals' off: the mass real64 at off, the
+    momentum at off + 8, the energy at off + 32; a site's off: its key int32 at off, pending and tLast real64 at
+    off + 16 and off + 24, nReleased int32 at off + 32; a base's offset: its int64.
+    Version 4's record section (parts 4) after the window (records=True: returned last, dict(parts, off, mats=[dict(
+    exit=(length, check), release=(length, check), off)]) per material; None without one): per material the exit and
+    the release record's length [bytes] (-1: none at the save, -2: unknown) and check (record_check), int64 each."""
     b = open(path, "rb").read()
     if b[:8] != b"IGLOOPOP":
         raise ValueError("%s: no IGLOOPOP magic" % path)
@@ -344,13 +347,93 @@ def decode_pop(path, window=False, sites=False):
                             boffs=boffs))
     if flag:
         win, o = _window(b, o, path)
+    rec = None
+    if ver == 4 and parts & 4:
+        if b[o:o + 8] != b"IGLOOREC":
+            raise ValueError("%s: no IGLOOREC magic after the sections" % path)
+        rec = dict(parts=parts, off=o, mats=[])
+        o += 8
+        for _ in mats:
+            v = struct.unpack_from("<4q", b, o)
+            rec["mats"].append(dict(exit=(v[0], v[1]), release=(v[2], v[3]), off=o))
+            o += 32
     if o != len(b):
         raise ValueError("%s: %d bytes past the last slot" % (path, len(b) - o))
+    out = (ver, t, mats)
+    if window or sites:
+        out += (win,)
     if sites:
-        return ver, t, mats, win, inj
-    if window:
-        return ver, t, mats, win
-    return ver, t, mats
+        out += (inj,)
+    if records:
+        out += (rec,)
+    return out
+
+
+_CRC64 = []
+
+
+def crc64(data):
+    """CRC-64/XZ of bytes (records.f90 rec_crc64): reflected polynomial 0xC96C5795D7870F42, initial value and final xor
+    all ones; crc64(b"123456789") = 0x995DC9BBDF1939FA. As a signed int64, the file's int64."""
+    if not _CRC64:
+        for i in range(256):
+            v = i
+            for _ in range(8):
+                v = (v >> 1) ^ 0xC96C5795D7870F42 if v & 1 else v >> 1
+            _CRC64.append(v)
+    c = 0xFFFFFFFFFFFFFFFF
+    for x in data:
+        c = _CRC64[(c ^ x) & 0xFF] ^ (c >> 8)
+    c ^= 0xFFFFFFFFFFFFFFFF
+    return c - (1 << 64) if c >= 1 << 63 else c
+
+
+def record_check(path, n):
+    """The check a population file keeps of the record at path at length n: crc64 of the last min(n, 4096) of its
+    first n bytes."""
+    b = open(path, "rb").read()[:n]
+    return crc64(b[max(0, n - 4096):])
+
+
+def pop_records(path, fails=None, what=None):
+    """decode_pop's record section of path (None without one); a file decode_pop refuses: None, its reason in fails."""
+    try:
+        return decode_pop(path, records=True)[3]
+    except (OSError, ValueError, struct.error) as e:
+        if fails is not None:
+            fails.append("%s: %s" % (what or path, e))
+        return None
+
+
+def without_records(src, dst):
+    """A version-4 population file without its record section, bit 4 of its sections word cleared: the file as IGLOO
+    2.5 wrote it (version 4 with sites or an ID past int32)."""
+    rec = decode_pop(src, records=True)[3]
+    b = bytearray(open(src, "rb").read())
+    if rec is None:
+        raise ValueError("%s: no record section" % src)
+    struct.pack_into("<i", b, 24, rec["parts"] & ~4)
+    open(dst, "wb").write(bytes(b[:rec["off"]]))
+
+
+def to_version1(src, dst):
+    """A version-4 population file without sites (any wall window and record section dropped) as version 1 (int32 IDs
+    and lastID, no birth records, no sections): an older IGLOO's file without a window; every ID must fit int32."""
+    ver, t, mats, win, inj = decode_pop(src, sites=True)
+    b = open(src, "rb").read()
+    if ver != 4 or inj is not None:
+        raise ValueError("%s: not a version-4 file without sites" % src)
+    if any(not -2 ** 31 <= x < 2 ** 31 for _, groups in mats for gl, slots in groups
+           for x in [gl] + [s["ID"] for s in slots]):
+        raise ValueError("%s: an ID or lastID past int32" % src)
+    out = bytearray(b"IGLOOPOP") + struct.pack("<idi", 1, t, len(mats))
+    for name, groups in mats:
+        out += struct.pack("<i", len(name)) + name.encode() + struct.pack("<i", len(groups))
+        for glast, slots in groups:
+            out += struct.pack("<ii", glast, len(slots))
+            for s in slots:
+                out += struct.pack("<i", s["ID"]) + b[s["off"] + 8:s["off"] + 128]
+    open(dst, "wb").write(bytes(out))
 
 
 def to_version3(src, dst, last=None):

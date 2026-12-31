@@ -2,7 +2,7 @@
 """step-pop: the population of pop.txt (the group column, material A of two groups) written to a binary file, read back, written again (stepdrive pop).
 
   P1  a.bin == b.bin byte for byte (write, read, write is a fixed point)
-  P2  a.bin decoded: version 1, time 0, material A with two groups; group 1 lastID 2 with the file's rows 1 and 3 (IDs 1, 2), group 2 lastID 2 with rows 2 and 4 (IDs 1, 2); per slot block 1, the cell holding x,
+  P2  a.bin decoded: version 4, time 0, material A with two groups; group 1 lastID 2 with the file's rows 1 and 3 (IDs 1, 2), group 2 lastID 2 with rows 2 and 4 (IDs 1, 2); per slot block 1, the cell holding x,
       time 0, N, m = pi/6 rho d^3, M = N m, U = (x, M v, M (c_p T + |v|^2/2)) to 1e-14 of the text's values; the
       four RNG states distinct and non-zero
   P3  no "read without a group" notice
@@ -37,7 +37,7 @@ if rc == 0:
         if w:
             rows.append([float(x) for x in w[-9:]])
     ver, t, mats = st.decode_pop("OUTPUT/a.bin")
-    if ver != 1 or t != 0.0 or len(mats) != 1 or mats[0][0] != "A" or len(mats[0][1]) != 2:
+    if ver != 4 or t != 0.0 or len(mats) != 1 or mats[0][0] != "A" or len(mats[0][1]) != 2:
         fails.append("P2 header: version %d, time %r, materials %r" % (ver, t, [(m[0], len(m[1])) for m in mats]))
     else:
         rngs = []

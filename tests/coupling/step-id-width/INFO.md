@@ -18,7 +18,8 @@ r = 4 parcels); legs W read it with values replaced at `tools/step_tools.decode_
 | W (each) | text: every row splits on blanks into its file's columns, is as long as the wide layout (exit 152, release 178, snapshot 146 characters) and holds its ID right-justified in its 20-character column; binary: the ID descriptor `I20`, the text file's IDs in its order, `scripts/igloo_particles.py --to-tec` = the text file byte for byte |
 | C1 | 2.3.0's text exit and release files (`fixtures/`), 200 more steps from its population file: 2.3.0's bytes kept first (its rows 140 and 166 characters), then rows at the wide layout, each split into its columns |
 | C2 | the same in binary: the header 2.3.0's with the ID descriptor `I20` (no other byte changed), 2.3.0's rows kept, then the continuation's; read back whole and converted (`--to-tec`), every converted row at the wide layout, its ID the binary row's |
-| C3 | C2 with 2.3.0's binary exit file read-only, so that its header cannot be rewritten: the run stops at the first step (`OUTPUT/outloc-A.bin: its header cannot be rewritten`, a non-zero exit, no step logged), the file as it was |
+| C3 | C2 with 2.3.0's binary exit file read-only, so that its header cannot be widened: the run stops at the first step (`IGLOO: OUTPUT/outloc-A.bin cannot be written (status N): its header is to take this run's ID width, I20 (make it writable, or move it aside under a name not yet used: the continued run then begins it anew)`, a non-zero exit, no step logged), both files as they were |
+| C4 | C3 with the release file read-only instead, the exit file (settled first) writable | the release file's stop; the exit file's header not widened |
 | R1 | 2.3.0's binary exit file with the `bc` descriptor `I6` (a column other than the ID's differs): `holds no exit records of this run's columns`, the file untouched |
 | R2 | its ID descriptor `I9`: the same |
 | R3 | a text continuation beside 2.3.0's binary release file: `holds release records of this run in the other particle-format`, both files untouched |
@@ -48,4 +49,5 @@ Plants, each RED on this case:
 | the twin check blind to an 8-character binary file | R3 runs and appends to the text release file |
 | the descriptor rewritten ahead of the twin check | R4 leaves the binary release file changed |
 | 2.3.0's header compared on its first 56 bytes (a header that differs in another column accepted) | R1 and R2 run and append to the exit file |
-| the header that cannot be rewritten a warning, the run going on | C3: exit 0, 200 steps logged, no stop (21 warnings with ifx 2023.1) |
+| the header that cannot be rewritten a warning, the run going on | no test: the write check refuses a read-only file first (C3); the stop stays for a file changed after the check |
+| a header to widen left out of the write check before any change | C3: another stop text; C4: the exit file's header widened before the release file's stop |

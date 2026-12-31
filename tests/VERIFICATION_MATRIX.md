@@ -1,8 +1,8 @@
 # Verification matrix
 
-One row per registered CTest entry (542 in a serial build: 437 e2e + 104 unit incl. `self_test`,
-`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 89 `mpi-*`
-rows in their own section, 631), with three exceptions: the 79 time-accurate coupling entries (`step-*`, `ta-refuse-*` and
+One row per registered CTest entry (545 in a serial build: 439 e2e + 105 unit incl. `self_test`,
+`registry-docs`, `exe-per-tree`, `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool` and `history-census` + the optional `vortex-cloud-3way`; a `USE_MPI` build adds the 90 `mpi-*`
+rows in their own section, 635), with three exceptions: the 82 time-accurate coupling entries (`step-*`, `ta-refuse-*` and
 `test_chord_ahead`) have their rows in [`coupling/README.md`](coupling/README.md), the `ta-refuse-*` in one, and the four
 `vortex-cloud-st*` entries share one row, and the block-mode `mpi-*` entries have one row per family.
 Companion to [`REFERENCES.md`](REFERENCES.md) (bibliography — all `[tags]`
@@ -589,7 +589,7 @@ box/BC. Sub-test IDs in parentheses.
 | **rank-compare** | — (kind 8) | *the comparison tool*: `tools/rank_compare.py` on files written by the test, no solver run: green on a one-rank file set against its block-mode form (trajectory pieces, rows in another order, other slots, a snapshot merged by group and ID), then each planted difference red (`tools/test_rank_compare.py`) | — | — |
 | **steady-rank-tool** | — (kind 8) | *the hand-over rule's tool*: `tools/steady_rank.py --selftest` on one-rank trajectory files written by the test, no solver run: a path along +x one hand-over, a path that crosses the rank face again after a 201 wrap three; refused: rows not per cell crossing, a path that crosses the face back, a first row on the face, a last row 0.4 µm from it | — | — |
 
-## MPI build only (`USE_MPI=ON`, 89 entries)
+## MPI build only (`USE_MPI=ON`, 90 entries)
 
 Each directory symlinks its parent case's `INPUT/`, `input.ini` and `check.py` — the oracle is the
 same inode — and every case first asserts the solver printed `MPI ranks = <n>`: a serial binary
@@ -642,6 +642,7 @@ under `mpiexec` would otherwise pass every oracle while decomposing nothing.
 | **mpi-ta-rank-tee-ord2** | — (kind 8) | the time-accurate step at gas order 2 on a face met by two blocks of other ranks, at 3 ranks (one block each) and 2, the gas changed at every stage, the other ranks' gas poisoned: as `mpi-ta-rank-101` (`coupling/ta-rank-tee-ord2/INFO.md`) | lattice tee | 6 parcels |
 | **mpi-ta-rank-wall** | — (kind 8) | the wall file and window, a run continued inside a window, the merged snapshot of an empty shard, of no parcel and after a hand-over, a parcel lost in a slot another freed, a parcel read into a used slot (`coupling/ta-rank-wall/INFO.md`) | 2-, 4-block boxes | 301 wall |
 | **mpi-ta-rank-wedge** | — (kind 8) | the time-accurate step on a two-block axisymmetric wedge at 1 and 2 ranks; its hand-over lines without the steady sweeps' count (`coupling/ta-rank-wedge/INFO.md`) | wedge | — |
+| **mpi-ta-rank-record-cut** | — (kind 8) | a continued run's exit and release records cut by the root in block mode at 2 ranks: the one-go run's files byte for byte, text and binary, two materials; a refusal that stops every rank alike before any change; a record whose begin failed (`coupling/ta-rank-record-cut/INFO.md`) | 2-block box | four 401 sites |
 | **mpi-ta-refuse-inside** | — (kind 8, refusal) | `next_step` and `relaxation_time` inside a step refused on every rank (`coupling/ta-refuse-inside/INFO.md`) | 2-block box | — |
 | **mpi-ta-rank-inj**, `-restart`, `-stop`, `-face` | — (kind 8) | time-accurate injection in block mode: the release train against its closed forms and one rank, a restart from 2 ranks onto 4, the refusals, the 64-bit ID limit, releases that cross a rank face in their first step, the exit file's order (`coupling/ta-rank-inj/INFO.md`) | 4-block box | 401/402 inlets |
 | **mpi-steady-rank-{101,zigzag,db,evap,wrapx}** (each also `-ord2`), **-khrt-{b2,b4,cap,ramp,euler,cut,shed}**, **-khrt-ord2-{b2,b4,bin}**, **-injmove**, **-wrap**, **-births**, **-wedge**, **-residue-{r1,after,before,inside}**, **-rest**, **-tee** | — (kind 8) | steady block mode (the KH-RT and residue decks in independent parts, their 1-rank legs on 2 sweeps, sweep 2 asserted equal to sweep 1 byte for byte and standing for the later ones): from sweep K + 1 on every particle file and the source field the one-rank sweep's, K computed per parcel from the one-rank path and the owner map, each sweep up to K by the hand-over rule, the hand-over witness and its most of one parcel equal to K; a changing gas, a moved injection point, alternating owners, breakup children on both sides of a face, database streams, periodic faces inside a block and as a rank face, a two-temperature liquid, births, a wedge, burnout residues born on either side of a face and on it, the Eulerian moments switched on and off between sweeps; the Eulerian field per cell and variable against the one-rank one by the bound of the Eulerian deposits' tally (`-101`, `-wedge` at gas order 2, `-khrt-euler`, `-rest`); drops that come to rest, one across a face and one handed at time 0, against the d² law, and one without evaporation at rest past the face, against its residence (`-rest`); a database point handed at time 0 and at a face (`-db`); the ID columns' width chosen over every rank's births, text and binary (`-births`); breakup children and burnout residues whose hand-over count starts from their parents' (`-khrt-cut` on a 3-block cut, `-residue-r1`'s twin); a parent shedding on rank 0, rank 1 and rank 0 again, its children's IDs one each (`-khrt-shed`); an offer and a removal posted by one rank only, the sums and particle files against the one-rank run's one sweep behind where the held mass lags, one kind alone at gas order 2, and both refused in another rank's block (`-101`); binary particle files byte for byte (`-wrap`, `-db-ord2`, `-khrt-ord2-bin`, `-evap-ord2`, `-wedge`, `-residue-*`; `-101` and `-wrap` with rows by distance) (`mpi/steady-rank-*/INFO.md`) | 2-, 3-, 4-block boxes, a wedge | as each deck |
@@ -649,21 +650,21 @@ under `mpiexec` would otherwise pass every oracle while decomposing nothing.
 
 ## Reconciliation
 
-437 `e2e`-labelled + 104 `unit`-labelled + the optional `vortex-cloud-3way` = **542 CTest entries** in a
-serial build (+89 `mpi-*` under `USE_MPI`, 631), all green (counted from `tests/CMakeLists.txt`). The 437
+439 `e2e`-labelled + 105 `unit`-labelled + the optional `vortex-cloud-3way` = **545 CTest entries** in a
+serial build (+90 `mpi-*` under `USE_MPI`, 635), all green (counted from `tests/CMakeLists.txt`). The 439
 `e2e` entries are the 206 `igloo_e2e_case` solver cases, `thin-block-ord2` (a one-cell-thick block's ghost ring at
 gas order 2), two further oracles on `khrt-e2e`'s run
 (`khrt-e2e-rt`, the KHRT RT-shatter persistence gate, and `khrt-e2e-threads`, the same case at 1/2/4
 threads), the five `threads-*` thread-count gates, `window-khrt-e2e` (the particle files' ordered window under a
 64 KiB budget), the sixteen `repeat-*` two-sweep gates, the three `out-sweep*` sweeps without files, the one hundred and
 thirty-eight `refuse-*` setup-refusal gates, the `stop-delta-march-nonfinite` run-time stop gate, the nine `exchange-*`
-coupling gates, the 51 time-accurate step cases `step-*` labelled `e2e`, `khrt-deep` (breakup children to the fourth generation, on a deck its check builds), `atomic-output` (a sweep's files under the three output
+coupling gates, the 53 time-accurate step cases `step-*` labelled `e2e`, `khrt-deep` (breakup children to the fourth generation, on a deck its check builds), `atomic-output` (a sweep's files under the three output
 modes, its own `check.py`), `vv-order`
 (the record-order independence of fourteen V&V figures) and `check-order` (of nine gate printouts). The
-104 `unit` entries are 59 compiled unit tests (`test_chord_ahead` and `test_packet` among them), `test_packet`'s two
+105 `unit` entries are 59 compiled unit tests (`test_chord_ahead` and `test_packet` among them), `test_packet`'s two
 refusal modes, `packet-fields`, `rank-compare`, `steady-rank-tool`, the property-table reader on its six fixtures
 (`test_properties_reader`, `-two-material`, `-atlas-water`, `-sigma-mu`, `-columns`, `-boiling-pressure`), the nineteen
-time-accurate set-up refusals `ta-refuse-*`, the eight time-accurate step cases `step-*` labelled `unit`, `self_test`, `registry-docs`, `exe-per-tree`,
+time-accurate set-up refusals `ta-refuse-*`, the nine time-accurate step cases `step-*` labelled `unit`, `self_test`, `registry-docs`, `exe-per-tree`,
 `e2e-rc-gate`, `lint-test-inputs`, `psd-plane-tool`, `history-census`, `test_packet`'s two refusal modes
 (`test_packet-magic`, `test_packet-length`), `rank-compare` and `packet-fields`. Unit
 families that emit a production-vs-reference overlay (`verif_dump` → `tools/plot_curves.py` →

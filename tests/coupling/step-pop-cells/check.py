@@ -33,10 +33,10 @@ if not fails:
                                                                                                     slot["i"]))
     raw = bytearray(open("OUTPUT/a.bin", "rb").read())
     idx = bytearray(raw)
-    struct.pack_into("<i", idx, slot["off"] + 8, 63)
+    struct.pack_into("<i", idx, slot["offi"] + 4, 63)
     open("OUTPUT/index.bin", "wb").write(idx)
     plc = bytearray(raw)
-    struct.pack_into("<d", plc, slot["off"] + 68, slot["U"][0] + 0.0025)
+    struct.pack_into("<d", plc, slot["offx"], slot["U"][0] + 0.0025)
     open("OUTPUT/place.bin", "wb").write(plc)
     want = {"a": None,
             "index": "[FAIL] IGLOO: the population file OUTPUT/index.bin: parcel 1 of A names cell (1,63,3,3), outside "

@@ -442,22 +442,25 @@ call write_population(igloo, path, run_time(igloo))   ! when the restart field i
 The exit records of a time-accurate run, `OUTPUT/<prefix>outloc-<material>.dat` (`.bin` with `particle-format =
 binary`), are written at each step's events: the columns of the steady exit row with `M`, the parcel's mass, and
 `time`, the simulation time of the step's end. A new run replaces the file at its first step; a run continued with
-`read_population` appends to it (a binary file keeps its one header). At its first step the continued run checks
+`read_population` (a binary file read before its first step) appends to it (a binary file keeps its one header),
+once cut back to what it held when the population file was written ([A continued run's
+records](#a-continued-runs-records)). At its first step, before it changes any file, the continued run checks
 the file it appends to begins with this run's header, the whole of it: the material, the column names and, in a
 binary file, the stream, groups, layout and zone; another stops the run: `IGLOO: <file> holds no exit records of this
 run's columns: a continued run appends to it`. It also stops when the file of the other particle format holds this
-run's exit records (a continuation in another format would leave them there): `IGLOO: <other> holds exit records of
-this run in the other particle-format: a continued run appends to <file> (continue in that format, or move <other>
-aside)`. So a format can change only at a new run, or once the other format's file is moved aside. A parcel
+run's exit records (a continuation in another format would leave them there), also when the record is to begin
+anew: `IGLOO: <other> holds exit records of this run in the other particle-format: a continued run appends to <file>
+(continue in that format, or move <other> aside)`. So a format can change only at a new run, or once the other
+format's file is moved aside. A parcel
 whose end-of-step position no cell holds
 ends there with bc 0, and the events warn once for the step: ` [WARNING] step <n>: <k> parcel(s) whose end position
 no cell holds: ended, bc 0 in the exit records`. A binary population file named by
 `[IGLOO-Parameters] population` starts a new run (its records are replaced). `write_population` writes exactly `path`: a
 coupler that needs an atomic file writes `<file>.part` and renames it. The file is written in the machine's native
 byte order and carries no marker of it: it is read back on a machine of the same order (on another, its layout
-version reads as a different number and the file is refused). The binary layout (version 1; version 2 with
-`[IGLOO-Erosion]`, the same with the version field 2 and the wall window after the slots; version 4 with injection
-sites or a parcel ID past 2147483647, below; stream access):
+version reads as a different number and the file is refused). `write_population` writes version 4 (below); IGLOO
+reads the versions of earlier releases too: version 1, version 2 (with `[IGLOO-Erosion]`: the same with the version
+field 2 and the wall window after the slots) and version 3. The binary layout of version 1 (stream access):
 
 | Field | Type |
 | :--- | :--- |
@@ -479,18 +482,20 @@ The wall window of version 2, after the last slot:
 | per wall face (by block, faces 1 to 6): block, face, the shape of its sums (2, materials, $N_m$, $N_n$) | int32, int32, 4 × int32 |
 | then its sums of the open window and of the last closed one: per cell and material the eroded mass $\sum ME$ and the mass $\sum M$ [kg] | real64 each, column-major |
 
-A run without `[IGLOO-Erosion]` writes version 1. Read by `read_population` with `[IGLOO-Erosion]`, a version-2 file
-gives back both windows (its wall faces must be the run's, each once and of the run's shape; the file is refused
-otherwise, the run's window untouched); a version-1 or text file opens an empty window (an open one is dropped)
-and says so: ` [IGLOO] time-accurate: <file> holds no wall window: the wall window opens empty here`. A version-2 file read
-without `[IGLOO-Erosion]`, or named by `[IGLOO-Parameters] population`, starts no window: its window is read past,
+Read by `read_population` with `[IGLOO-Erosion]`, a file with a wall window (version 2, or 4 with its bit 2) gives
+back both windows (its wall faces must be the run's, each once and of the run's shape; the file is refused
+otherwise, the run's window untouched); a file without one, or a text file, opens an empty window (an open one is
+dropped) and says so: ` [IGLOO] time-accurate: <file> holds no wall window: the wall window opens empty here`. A file
+with a window read without `[IGLOO-Erosion]`, or named by `[IGLOO-Parameters] population`, starts no window: its
+window is read past,
 ` [IGLOO] the population file <file> holds a wall window: read past (a new run, or a run without [IGLOO-Erosion])`.
 
-A run with injection sites (`parcels-per-cell` > 0), or one whose parcel IDs pass 2147483647, writes version 4: after
-the number of materials an int32 says which sections follow the slots (1: the injection section, + 2: the wall
-window), a group's last ID given is an int64, and each slot's ID is an int64 followed by its birth record, the block
-and cell and the face of the site that released it (5 × int32; 0 for a parcel of a population file). After the last
-slot come the injection section (with sites), then the wall window (with `[IGLOO-Erosion]`):
+Version 4: after the number of materials an int32, the sections word, says which sections follow the slots (1: the
+injection section, with injection sites; + 2: the wall window, with `[IGLOO-Erosion]`; + 4: the records, always
+written), a group's last ID given is an int64, and each slot's ID is an int64 and the slot ends with its birth
+record, the block and cell and the face of the site that released it (5 × int32; 0 for a parcel of a population
+file): 148 bytes a slot. After the last slot come the injection section (with sites), then the wall window (with
+`[IGLOO-Erosion]`), then the records:
 
 | Field | Type |
 | :--- | :--- |
@@ -527,3 +532,105 @@ window flag after `IGLOOINJ`, no ID base) is read as well: a group's base is its
 stored. A version-1 or -2 file, a version-4 file without sites, or a text file, read by a run with sites starts them
 with nothing pending, nothing released, the base at the group's last ID given and their last release at the file's
 time (a text file's: the run's clock).
+
+The record section, last:
+
+| Field | Type |
+| :--- | :--- |
+| `IGLOOREC` | 8 characters |
+| per material: the length [bytes] and the check of its exit record, then of its release record | 4 × int64 |
+
+A length of −1 says the run had not written that record at the save, −2 that the save could not take its length
+(the check 0 in both). A record the run does not write (a material without injection sites, or `[IGLOO-IO]
+out-injection = off`) keeps what the save it continued from recorded, its file neither read nor changed: the length
+and check read, −1, or −2 (also when that file had no record section); a new run saves −1 for it. A file whose
+sections word holds another bit is refused (`IGLOO: the population file <file> holds the sections word <n>: bits
+other than 1 (sites), 2 (wall window) and 4 (records) are unknown`), and so is one
+whose record section is not where the word puts it (`... holds no records where its sections word puts them`), ends
+early (`... ends before its last record`), holds a length below −2 (`IGLOO: the population file <file>: material
+<mat> has a record length below -2: <n>`) or is followed by more bytes (`... holds bytes past its records`). IGLOO
+2.5 and older do not read a file with the record section: they know bits 1 and 2 only.
+
+For a foreign reader: every file `write_population` writes is version 4, also without sites and with every ID below
+2147483648: `IGLOOPOP`, the version 4 (int32), the time (real64), the number of materials (int32), the sections word
+(int32, bytes 25-28 of the file); per material its name length, name and group count; per group the last ID given as
+an int64, then the slot count (int32); per slot the ID (int64), block and cell (4 × int32), RNG state (int64), the 12
+real64 of version 1 and the birth record (5 × int32, zero for a parcel read from a population file), 148 bytes. The
+sections word is 4 (the records alone), 5 (sites and records), 6 (wall window and records) or 7 (all three); after
+the slots come the injection section (bit 1), the wall window (bit 2) and the record section (bit 4), in this order:
+the record section is the file's last 8 + 32 × (number of materials) bytes. A reader that stops after the slots, or
+after the wall window, reads such a file as it read version 4 with the same sections.
+
+### A continued run's records
+
+At each save, between two steps (`write_population` inside a step stops: `IGLOO: write_population: inside a
+time-accurate step (Shared_Step_End first)`), the population file records per material the length of its exit
+record and of its release record (the file's end after the rows of the steps up to the save; in block mode the
+merged file the root writes) and a check of their last bytes: the CRC-64 of the last $\min(L, 4096)$ of the first
+$L$ bytes (the polynomial of ECMA-182, reflected, `0xC96C5795D7870F42`, the initial value and final xor all ones, as
+xz's: the check of `123456789` is `0x995DC9BBDF1939FA`). The rows of the next step, its releases too, come after
+them. What a save records of each record:
+
+- a record the run has opened since the population file it continued from was read (every record of a new run once
+  its first step has written it): its file as it stands, with `[IGLOO-IO] atomic-output = true` forced to the disk
+  (fsync) first, so that a population file that reached the disk never describes rows that did not (IGLOO does not
+  sync the population file itself; with `nosync` or `false` nothing is synced); a file whose end is not a row's end
+  (binary: not its header and whole rows; text: no line feed at its end: a row cut short by a full disk), or that
+  cannot be read or forced to the disk: −2, unknown, with one warning, ` [WARNING] <file>: its length at the save is
+  unknown (<reason>): <path> records none of it, and a run continued from it appends to the record as it stands`
+  (as to a record of a population file without the record section); no file at its path: −1 (a continuation then
+  begins it anew). A save sees a row cut short only at the record's end: a binary record with rows behind a cut row
+  is off its row grid (its length unknown), a text record is not seen (its size is recorded, the cut row glued to
+  the next);
+- every other record, no file looked at: what the population file read gave (the length and check read, −1 or −2;
+  −2 for every record of a file without the record section), at a save before the first step of a continued run
+  and at every save of a record the run does not write; −1 when the run read no population file.
+
+A save never fails for a record's sake.
+
+A run continued from such a file (`read_population` before its first step) settles every record it writes (the exit
+record of each material; the release record of each material with injection sites, unless `[IGLOO-IO]
+out-injection = off`) at its first step, before that step writes anything: first each record's verdict, materials
+in order, the exit record before the release record, after the header checks above; then, when no record is
+refused, the changes:
+
+- the length recorded and the check equal: appended to as it stands, the file not rewritten;
+- longer, the length recorded at the end of a row (a binary file: its header and whole rows; a text file: at least
+  its header lines, and a line feed at that byte) and the check of its first $L$ bytes equal: cut to $L$ in place
+  (POSIX `truncate`: the file keeps its inode and mode, a symbolic link is followed, no room is needed), forced to the
+  disk with `atomic-output = true`, one notice, ` [IGLOO] <file>: <n> rows after the restart state dropped (<b>
+  bytes)`, then appended to: the rows the first run wrote after its save are written once, those of the
+  continuation;
+- no record at the save (length −1): begun anew, a file at its path replaced with one notice, ` [IGLOO] <file>: the
+  population file records no row of it at the save: begun anew, the file there replaced`; no file at its path:
+  begun;
+- the length unknown (−2): appended to as it stands, with the warning of a population file without the record
+  section (below);
+- shorter than recorded, a length that does not end a row of it, or another check: the run stops, `IGLOO: <file> holds
+  <n> bytes, fewer than the <L> the population file recorded at the save (rows that never reached the disk, or
+  another run's file): the record and the population file do not belong together (move <file> aside under a name not
+  yet used: the continued run then begins it anew)` (`IGLOO: <file>: the length the population file recorded at the
+  save, <L> bytes, does not end a row of it: ...`, `IGLOO: <file>: its first <L> bytes are not those the population
+  file checked at the save: ...`);
+- a file it cannot read, or a record to cut or whose header is to be widened (an IGLOO 2.3 binary record) it cannot
+  open for writing (each is opened once, nothing written): the run stops, `IGLOO: <file> cannot be read (status <n>):
+  a continued run checks it against the population file (make it readable, or move it aside under a name not yet
+  used: the continued run then begins it anew)`, `IGLOO: <file> cannot be written (status <n>): it is to be cut to
+  the <L> bytes the population file recorded at the save (make it writable, or move it aside under a name not yet
+  used: ...)`, `IGLOO: <file> cannot be written (status <n>): its header is to take this run's ID width, I20 (...)`.
+
+A refusal stops the run before any file is changed: every record of every material keeps its bytes, modification
+time and inode. After the remedy the record begun anew holds the rows the continuation writes, those after the save;
+the earlier rows are in the file moved aside (a name already used would lose the file there). A `truncate` that fails
+all the same (the file changed after its check) stops the run, `IGLOO: <file> could not be cut to the <L> bytes the
+population file recorded at the save (status <n>): the record is as it was`; the records settled before it in the
+order above may be cut already, and a second continuation from the same file finds them at their lengths. A cut
+whose sync fails is made all the same and warns, as an output whose sync fails at its commit does, and the run goes
+on: ` [WARNING] <file> was cut to the <L> bytes the population file recorded at the save, but could not be forced to
+the disk (status <n>)`. In block mode the root reads, checks and cuts the merged
+files, and every rank takes the verdicts and stops alike. A population file without the record section (IGLOO 2.5
+and older) cuts nothing: its records are appended to as they stand, with one warning per record file, ` [WARNING]
+<file>: the population file read records no length of it: appended to as it stands, so its rows after the restart
+state, if any, stay in it twice (a population file written by this IGLOO is cut exactly)`. A text population file,
+or a binary one read inside a run (after a step), leaves the run's records as they are; a refused read leaves none of
+them to settle.

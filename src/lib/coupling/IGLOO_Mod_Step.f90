@@ -62,6 +62,22 @@ module IGLOO_Mod_Step
   !> A notice per stage count when the cap first binds
   logical :: capTold(3) = .false.
 
+  !> A record's state (obj_IGLOO recState): no record of the run at the path; the run's record; from a binary
+  !  population file, to settle at the first step (settleRecords): cut to recLen, begun anew, appended to as it stands
+  !  (a record the run does not write keeps it for its saves)
+  integer, parameter :: RS_NONE = 0, RS_RUN = 1, RS_CUT = 2, RS_ANEW = 3, RS_OLD = 4
+  !> settleRecords' verdicts: not written by this run, as it stands, cut, begun anew over a file, begun (no file),
+  !  appended to without a length; and its refusals: other columns, the other format's twin, shorter, a length off
+  !  a row, other bytes, a file that cannot be read, one to cut that cannot be written
+  integer, parameter :: V_SKIP = 0, V_ASIS = 1, V_CUT = 2, V_ANEW = 3, V_NEW = 4, V_OLD = 5, &
+                        R_COLS = 21, R_TWIN = 22, R_SHORT = 23, R_ROW = 24, R_CHECK = 25, R_READ = 26, R_WRITE = 27, &
+                        R_WIDE = 28
+  !> The column names of the exit and the release records
+  character(len=*), parameter :: EXIT_VARS = ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","M",'// &
+                                             '"Af","ID","time","bc","d<sub>p</sub>"'//achar(10)
+  character(len=*), parameter :: INJ_VARS = ' variables="X","Y","Z","U","V","W","T","d<sub>p</sub>","m<sub>p</sub>",'// &
+                                            '"M","N","ID","time"'//achar(10)
+
   !> Per geometry cell of a block (dual cell at gas order 2): the largest parcel rate and the sum of the gas-side rates
   type :: cellRates
     real(R8), allocatable :: mx(:,:,:,:), sm(:,:,:,:)
@@ -392,6 +408,7 @@ contains
     igloo%taEvents = .false.
     sourceSwitch = .true.
     eulerSwitch  = .false.
+    if (igloo%taStep == 1) call startRecords(igloo)
     call commitReleases(igloo)
     do m = 1, size(igloo%material)
       do g = 1, igloo%material(m)%ngroups
@@ -541,22 +558,14 @@ contains
     logical :: newFile
     type(recList)   :: rows
     logical, allocatable :: skip(:)
-    character(len=:), allocatable :: vars
-    character, parameter :: LF = achar(10)
     integer :: m, g, c, k, n
-    logical :: has
 
     call rec_setup()
-    vars = ' variables="X","Y","Z","U","V","W","T","d<sub>p</sub>","m<sub>p</sub>","M","N","ID","time"'//LF
     do m = 1, size(igloo%material)
-      has = .false.
-      do g = 1, igloo%material(m)%ngroups
-        if (allocated(igloo%material(m)%group(g)%site)) has = has .or. size(igloo%material(m)%group(g)%site) > 0
-      enddo
-      if (.not. has) cycle
+      if (.not. hasSites(igloo, m)) cycle
       !> the material's releases over every rank: each rank opens (and closes, collectively) the same files
       if (nRel(m) == 0 .and. igloo%taStep /= 1) cycle
-      call openStepRecord(igloo, m, STR_INJ, 'injection-', 'releases', 'release', vars, L_INJ_T, fname, newFile)
+      call openStepRecord(igloo, m, STR_INJ, fname, newFile)
       do g = 1, igloo%material(m)%ngroups
         n = 0
         do c = 1, igloo%nCand
@@ -584,95 +593,45 @@ contains
   end subroutine writeReleases
 
 
-  !> Opens stream's file of material m for a step's rows: a record this run must begin (a new run's, or one it finds
-  !  no file of) replaces it with the header lines, else the rows are appended after its checks. A record of the steps,
-  !  written in place: a file that cannot be opened or written is a warning at ps_close, its rows dropped (block mode:
-  !  a rank's shard, the step's rows of every rank dropped, the root's warning at the merge). The record stays to
+  !> Opens stream's file of material m for a step's rows: a record this run must begin (a new run's, one settled to
+  !  begin anew, or one it finds no file of) replaces it with the header lines, else the rows are appended (a run
+  !  continued from a binary population file settled each record at its first step, settleRecords). A record of the
+  !  steps, written in place: a file that cannot be opened or written is a warning at ps_close, its rows dropped (block
+  !  mode: a rank's shard, the step's rows of every rank dropped, the root's warning at the merge). The record stays to
   !  begin (igloo%recBegin) while the step that was to begin it left the previous file: one rank, the open of the new
   !  file failed (an open that replaced it begins it, a later write that fails leaves this run's file, appended to
   !  after); block mode, a shard, the merged file or its commit failed (closeStepRecord). The next step that writes
   !  the record begins it again, never appending to the previous run's file.
-  subroutine openStepRecord(igloo, m, stream, stem, zoneWord, recWord, vars, lay, fname, newFile)
-    use IGLOO_variables, only: IGLOO_phase_prefix, partBin
-    use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_, mpi_bcast_i4
-    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_head_fits, ps_head_bin, ps_text, rec_id_layout, &
-                               ps_head_put, STR_EXIT, STR_INJ
+  subroutine openStepRecord(igloo, m, stream, fname, newFile)
+    use IGLOO_variables, only: partBin
+    use IGLOO_Mod_MPI,   only: block_mode, mpi_rank_, mpi_bcast_i4
+    use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_text, rec_id_layout
     use IGLOO_IO,        only: shard_name
     type(obj_IGLOO),  intent(inout) :: igloo
-    integer,          intent(in) :: m, stream, lay
-    character(len=*), intent(in) :: stem, zoneWord, recWord, vars
+    integer,          intent(in) :: m, stream
     !> the file of the step's rows (block mode: the root's merge target), and whether this step begins it
     character(len=:), allocatable, intent(out) :: fname
     logical,                       intent(out) :: newFile
-    character(len=:), allocatable :: twin, zone, binHead, txtHead, oldHead
+    character(len=:), allocatable :: stem, zoneWord, recWord, vars, zone, shard
     character, parameter :: LF = achar(10)
-    integer :: u, ios, fl(3)
-    logical :: fresh, there
-    character(len=:), allocatable :: shard
+    integer :: u, ios, lay, fl(1)
+    logical :: there
 
     !> a time-accurate run's IDs grow with every release: its ID columns are 20 characters wide
     call rec_id_layout(.true.)
-    fresh = igloo%taStep == 1 .and. .not. igloo%taContinued
-    fname = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.bin', '.dat', partBin)
-    twin  = 'OUTPUT/'//trim(IGLOO_phase_prefix)//stem//trim(igloo%material(m)%matName)//merge('.dat', '.bin', partBin)
+    call recordDef(stream, stem, zoneWord, recWord, vars, lay)
+    fname = recPath(igloo, m, stream, partBin)
     zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
-    !> the files' state: fl = (fname exists, its header is this run's (2: at the 8-character ID column, its only
-    !  difference), the twin holds this run's records); in block mode the root's answers, broadcast (another node's
-    !  file-system cache may lag)
+    !> whether fname exists: in block mode the root's answer, broadcast (another node's file-system cache may lag)
     fl = 0
     if (.not. block_mode() .or. mpi_rank_ == 0) then
       inquire(file=fname, exist=there)
       if (there) fl(1) = 1
-      if (igloo%taStep == 1 .and. igloo%taContinued) then
-        binHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
-        oldHead = ps_head_bin(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone, &
-                              narrow=.true.)
-        txtHead = vars//zone//LF
-        if (there) then
-          if (partBin) then
-            if (ps_head_fits(fname, binHead)) then
-              fl(2) = 1
-            elseif (ps_head_fits(fname, oldHead)) then
-              fl(2) = 2
-            endif
-          else
-            if (ps_head_fits(fname, txtHead)) fl(2) = 1
-          endif
-        endif
-        inquire(file=twin, exist=there)
-        if (there) then
-          if (partBin) then
-            if (ps_head_fits(twin, txtHead)) fl(3) = 1
-          else
-            if (ps_head_fits(twin, binHead) .or. ps_head_fits(twin, oldHead)) fl(3) = 1
-          endif
-        endif
-      endif
     endif
-    if (block_mode()) call mpi_bcast_i4(fl, 3)
+    if (block_mode()) call mpi_bcast_i4(fl, 1)
     there = fl(1) == 1
-    !> the record to begin: at the first step a new run's or one without a file, then until a step has begun it
-    if (igloo%taStep == 1) then
-      if (allocated(igloo%recBegin)) then
-        if (size(igloo%recBegin, 2) /= size(igloo%material)) deallocate(igloo%recBegin)
-      endif
-      if (.not. allocated(igloo%recBegin)) then
-        allocate(igloo%recBegin(max(STR_EXIT, STR_INJ), size(igloo%material)))
-        igloo%recBegin = .false.
-      endif
-      igloo%recBegin(stream, m) = fresh .or. .not. there
-    endif
     newFile = igloo%recBegin(stream, m) .or. .not. there
-    if (igloo%taStep == 1 .and. igloo%taContinued) then
-      if (there .and. fl(2) == 0) call stop_text('IGLOO: '//fname//' holds no '//recWord//' records of this run''s '// &
-                                                 'columns: a continued run appends to it')
-      if (fl(3) == 1) call stop_text('IGLOO: '//twin//' holds '//recWord//' records of this run in the other '// &
-                                     'particle-format: a continued run appends to '//fname//' (continue in that format, '// &
-                                     'or move '//twin//' aside)')
-      !> a binary file begun at the 8-character ID column takes the wide descriptor once its checks have passed (its
-      !  rows hold every ID exactly), written by the rank that writes the file
-      if (fl(2) == 2 .and. (.not. block_mode() .or. mpi_rank_ == 0)) call ps_head_put(fname, binHead)
-    endif
+    igloo%recState(stream, m) = RS_RUN
     u = 0
     shard = fname
     if (block_mode()) then
@@ -686,7 +645,10 @@ contains
     endif
     call ps_open(stream, u, shard, ios)
     !> one rank: begun when the open replaced the file
-    if (newFile .and. .not. block_mode()) igloo%recBegin(stream, m) = ios /= 0
+    if (newFile .and. .not. block_mode()) then
+      igloo%recBegin(stream, m) = ios /= 0
+      if (ios /= 0) igloo%recState(stream, m) = RS_NONE
+    endif
     if (newFile) then
       call ps_head(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
       call ps_text(stream, zone//LF, 0, 0)
@@ -694,6 +656,309 @@ contains
       call ps_layout(stream, lay)
     endif
   end subroutine openStepRecord
+
+
+  !> The records at a run's first step (Shared_Step_Begin, before it writes anything): a new run begins each; a run
+  !  continued from a binary population file settles them (settleRecords).
+  subroutine startRecords(igloo)
+    use IGLOO_records, only: STR_EXIT, STR_INJ
+    type(obj_IGLOO), intent(inout) :: igloo
+    if (allocated(igloo%recBegin)) then
+      if (size(igloo%recBegin, 2) /= size(igloo%material)) deallocate(igloo%recBegin)
+    endif
+    if (.not. allocated(igloo%recBegin)) allocate(igloo%recBegin(max(STR_EXIT, STR_INJ), size(igloo%material)))
+    igloo%recBegin = .not. igloo%taContinued
+    call recStates(igloo)
+    if (igloo%taContinued) call settleRecords(igloo)
+  end subroutine startRecords
+
+
+  !> A continued run's records, every one this run writes, before its first step writes anything, materials in order,
+  !  the exit record before the release record. First each record's verdict against what the population file read
+  !  recorded (recState, recLen, recSum): as it stands when it has that length and check; cut when longer, the length
+  !  ends a row and the check matches; begun anew when the save held no record of the run (a file there replaced, a
+  !  notice); appended to as it stands, with a warning, when the file recorded no length; refused for other columns,
+  !  the run's records in the other particle format, a file shorter than the length, a length off a row, other
+  !  bytes, a file it cannot read, or one to cut it cannot open for writing. A refusal stops the run with every file
+  !  as it was; else the cuts are made, in place: a truncate that fails stops the run (that record as it was), a sync
+  !  that fails after it warns. A record the run does not write keeps the state read. Block mode: the root reads,
+  !  checks and cuts; every rank takes its verdicts and stops alike.
+  subroutine settleRecords(igloo)
+    use IGLOO_variables, only: partBin, atomic_output
+    use IGLOO_Mod_MPI,   only: stop_text, block_mode, mpi_rank_, mpi_bcast_i4, mpi_bcast_r8_array
+    use IGLOO_records,   only: ps_head_fits, ps_head_bin, ps_head_put, STR_EXIT, STR_INJ, rec_row_end, rec_tail_sum, &
+                               rec_cut, rec_setup, rec_id_layout
+    type(obj_IGLOO), intent(inout) :: igloo
+    integer, parameter :: STR(2) = [STR_EXIT, STR_INJ]
+    character, parameter :: LF = achar(10)
+    character(len=:), allocatable :: fname, twin, zone, binHead, oldHead, txtHead, stem, zoneWord, recWord, vars, why
+    !> per (record, material): the verdict, the root's file size for a refusal's text (int64 bits), a header to widen
+    integer, allocatable :: vd(:,:), wide(:,:), fs(:,:)
+    real(R8), allocatable :: sz(:,:)
+    integer :: m, k, lay, nm, st(3), ios, u, synced
+    integer(I8) :: fsize, chk, nrow, nbyte
+    logical :: there, twinOn, ok
+
+    !> the records' layouts, as at their opening
+    call rec_setup()
+    call rec_id_layout(.true.)
+    nm = size(igloo%material)
+    allocate(vd(2, nm), wide(2, nm), sz(2, nm), fs(2, nm))
+    vd = V_SKIP; wide = 0; sz = 0._R8; fs = 0
+    if (.not. block_mode() .or. mpi_rank_ == 0) then
+      do m = 1, nm
+        do k = 1, 2
+          if (.not. recWritten(igloo, m, STR(k))) cycle
+          call recordDef(STR(k), stem, zoneWord, recWord, vars, lay)
+          fname = recPath(igloo, m, STR(k), partBin)
+          twin  = recPath(igloo, m, STR(k), .not. partBin)
+          zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
+          binHead = ps_head_bin(STR(k), vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
+          oldHead = ps_head_bin(STR(k), vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone, &
+                                narrow=.true.)
+          txtHead = vars//zone//LF
+          inquire(file=fname, exist=there)
+          inquire(file=twin, exist=twinOn)
+          if (twinOn) then
+            if (partBin) then
+              twinOn = ps_head_fits(twin, txtHead)
+            else
+              twinOn = ps_head_fits(twin, binHead) .or. ps_head_fits(twin, oldHead)
+            endif
+          endif
+          if (twinOn) then
+            vd(k, m) = R_TWIN
+            cycle
+          endif
+          if (igloo%recState(STR(k), m) == RS_ANEW) then
+            vd(k, m) = merge(V_ANEW, V_NEW, there)
+            cycle
+          endif
+          if (.not. there) then
+            vd(k, m) = V_NEW
+            cycle
+          endif
+          !> a file it cannot read is refused as such, not as other columns
+          open(newunit=u, file=fname, status='old', access='stream', form='unformatted', action='read', iostat=ios)
+          if (ios /= 0) then
+            vd(k, m) = R_READ
+            fs(k, m) = ios
+            cycle
+          endif
+          close(u)
+          if (partBin) then
+            if (ps_head_fits(fname, binHead)) then
+              ok = .true.
+            elseif (ps_head_fits(fname, oldHead)) then
+              ok = .true.
+              wide(k, m) = 1
+            else
+              ok = .false.
+            endif
+          else
+            ok = ps_head_fits(fname, txtHead)
+          endif
+          if (.not. ok) then
+            vd(k, m) = R_COLS
+            cycle
+          endif
+          if (igloo%recState(STR(k), m) /= RS_CUT) then
+            vd(k, m) = V_OLD
+            cycle
+          endif
+          inquire(file=fname, size=fsize)
+          sz(k, m) = transfer(fsize, 0._R8)
+          if (partBin) then
+            ok = rec_row_end(fname, igloo%recLen(STR(k), m), binHead, .true.)
+          else
+            ok = rec_row_end(fname, igloo%recLen(STR(k), m), txtHead, .false.)
+          endif
+          if (fsize < igloo%recLen(STR(k), m)) then
+            vd(k, m) = R_SHORT
+          elseif (.not. ok) then
+            vd(k, m) = R_ROW
+          else
+            call rec_tail_sum(fname, igloo%recLen(STR(k), m), chk, ios)
+            if (ios /= 0 .or. chk /= igloo%recSum(STR(k), m)) then
+              vd(k, m) = R_CHECK
+            elseif (fsize > igloo%recLen(STR(k), m)) then
+              vd(k, m) = V_CUT
+            else
+              vd(k, m) = V_ASIS
+            endif
+          endif
+        enddo
+      enddo
+      !> a record the changes write into (a cut, a header widened) must take them: opened for writing, nothing written
+      do m = 1, nm
+        do k = 1, 2
+          if (vd(k, m) /= V_CUT .and. (wide(k, m) == 0 .or. vd(k, m) >= R_COLS)) cycle
+          fname = recPath(igloo, m, STR(k), partBin)
+          open(newunit=u, file=fname, status='old', access='stream', form='unformatted', action='write', &
+               iostat=ios)
+          if (ios /= 0) then
+            fs(k, m) = ios
+            vd(k, m) = merge(R_WRITE, R_WIDE, vd(k, m) == V_CUT)
+          else
+            close(u)
+          endif
+        enddo
+      enddo
+    endif
+    if (block_mode()) then
+      call mpi_bcast_i4(vd, 2*nm)
+      call mpi_bcast_i4(fs, 2*nm)
+      call mpi_bcast_r8_array(sz, 2*nm, 0)
+    endif
+    !> a refusal before any change: the first in order, the same text on every rank
+    do m = 1, nm
+      do k = 1, 2
+        if (vd(k, m) < R_COLS) cycle
+        call recordDef(STR(k), stem, zoneWord, recWord, vars, lay)
+        fname = recPath(igloo, m, STR(k), partBin)
+        twin  = recPath(igloo, m, STR(k), .not. partBin)
+        why = ': the record and the population file do not belong together (move '//fname//' aside under a name not '// &
+              'yet used: the continued run then begins it anew)'
+        select case (vd(k, m))
+        case (R_TWIN)
+          why = 'IGLOO: '//twin//' holds '//recWord//' records of this run in the other particle-format: a continued '// &
+                'run appends to '//fname//' (continue in that format, or move '//twin//' aside)'
+        case (R_COLS)
+          why = 'IGLOO: '//fname//' holds no '//recWord//' records of this run''s columns: a continued run appends to it'
+        case (R_SHORT)
+          why = 'IGLOO: '//fname//' holds '//i8text(transfer(sz(k, m), 0_I8))//' bytes, fewer than the '// &
+                i8text(igloo%recLen(STR(k), m))//' the population file recorded at the save (rows that never reached '// &
+                'the disk, or another run''s file)'//why
+        case (R_ROW)
+          why = 'IGLOO: '//fname//': the length the population file recorded at the save, '// &
+                i8text(igloo%recLen(STR(k), m))//' bytes, does not end a row of it'//why
+        case (R_READ)
+          why = 'IGLOO: '//fname//' cannot be read (status '//i8text(int(fs(k, m), I8))//'): a continued run checks '// &
+                'it against the population file (make it readable, or move it aside under a name not yet used: the '// &
+                'continued run then begins it anew)'
+        case (R_WRITE)
+          why = 'IGLOO: '//fname//' cannot be written (status '//i8text(int(fs(k, m), I8))//'): it is to be cut to '// &
+                'the '//i8text(igloo%recLen(STR(k), m))//' bytes the population file recorded at the save (make it '// &
+                'writable, or move it aside under a name not yet used: the continued run then begins it anew)'
+        case (R_WIDE)
+          why = 'IGLOO: '//fname//' cannot be written (status '//i8text(int(fs(k, m), I8))//'): its header is to '// &
+                'take this run''s ID width, I20 (make it writable, or move it aside under a name not yet used: the '// &
+                'continued run then begins it anew)'
+        case default
+          why = 'IGLOO: '//fname//': its first '//i8text(igloo%recLen(STR(k), m))//' bytes are not those the '// &
+                'population file checked at the save'//why
+        end select
+        call stop_text(why)
+      enddo
+    enddo
+    !> the changes, by the rank that writes the files: the cuts, the notices and warnings, a header widened
+    st = 0
+    if (.not. block_mode() .or. mpi_rank_ == 0) then
+      outer: do m = 1, nm
+        do k = 1, 2
+          if (vd(k, m) == V_SKIP) cycle
+          fname = recPath(igloo, m, STR(k), partBin)
+          select case (vd(k, m))
+          case (V_CUT)
+            call recordDef(STR(k), stem, zoneWord, recWord, vars, lay)
+            zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
+            binHead = ps_head_bin(STR(k), vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
+            call rec_cut(fname, igloo%recLen(STR(k), m), trim(atomic_output) == 'true', &
+                         merge(transfer(binHead(25:32), 0_I8), 0_I8, partBin), nrow, nbyte, ios, synced)
+            if (ios /= 0) then
+              st = [ios, k, m]
+              exit outer
+            endif
+            write(*,'(A,I0,A,I0,A)') ' [IGLOO] '//fname//': ', nrow, ' rows after the restart state dropped (', &
+              nbyte, ' bytes)'
+            !> as an output whose sync fails at its commit: a warning, the run goes on
+            if (synced /= 0) write(*,'(A,I0,A)') ' [WARNING] '//fname//' was cut to the '// &
+              i8text(igloo%recLen(STR(k), m))//' bytes the population file recorded at the save, but could not be '// &
+              'forced to the disk (status ', synced, ')'
+          case (V_ANEW)
+            write(*,'(A)') ' [IGLOO] '//fname//': the population file records no row of it at the save: begun anew, '// &
+              'the file there replaced'
+          case (V_OLD)
+            write(*,'(A)') ' [WARNING] '//fname//': the population file read records no length of it: appended to '// &
+              'as it stands, so its rows after the restart state, if any, stay in it twice (a population file '// &
+              'written by this IGLOO is cut exactly)'
+          end select
+          !> a binary file begun at the 8-character ID column takes the wide descriptor once its checks have passed
+          if (wide(k, m) == 1) then
+            call recordDef(STR(k), stem, zoneWord, recWord, vars, lay)
+            zone = 'Zone T="Mat '//trim(igloo%material(m)%matName)//' '//zoneWord//'"'
+            call ps_head_put(fname, ps_head_bin(STR(k), vars, igloo%material(m)%matName, igloo%material(m)%ngroups, &
+                                                lay, zone))
+          endif
+        enddo
+      enddo outer
+    endif
+    if (block_mode()) call mpi_bcast_i4(st, 3)
+    if (st(1) /= 0) then
+      fname = recPath(igloo, st(3), STR(st(2)), partBin)
+      call stop_text('IGLOO: '//fname//' could not be cut to the '//i8text(igloo%recLen(STR(st(2)), st(3)))// &
+                     ' bytes the population file recorded at the save (status '//i8text(int(st(1), I8))// &
+                     '): the record is as it was')
+    endif
+    do m = 1, nm
+      do k = 1, 2
+        igloo%recBegin(STR(k), m) = vd(k, m) == V_ANEW .or. vd(k, m) == V_NEW
+        !> a record this run does not write keeps the state read, for every later save (recordsAtSave)
+        if (vd(k, m) /= V_SKIP) igloo%recState(STR(k), m) = RS_RUN
+      enddo
+    enddo
+  end subroutine settleRecords
+
+
+  !> A record of the steps: its file stem, zone word, row word, column names and layout.
+  subroutine recordDef(stream, stem, zoneWord, recWord, vars, lay)
+    use IGLOO_records, only: STR_EXIT, L_EXIT_T, L_INJ_T
+    integer, intent(in) :: stream
+    character(len=:), allocatable, intent(out) :: stem, zoneWord, recWord, vars
+    integer, intent(out) :: lay
+    if (stream == STR_EXIT) then
+      stem = 'outloc-'; zoneWord = 'exits'; recWord = 'exit'; vars = EXIT_VARS; lay = L_EXIT_T
+    else
+      stem = 'injection-'; zoneWord = 'releases'; recWord = 'release'; vars = INJ_VARS; lay = L_INJ_T
+    endif
+  end subroutine recordDef
+
+
+  !> The path of material m's record of stream, in the binary or the text particle format.
+  function recPath(igloo, m, stream, binary) result(path)
+    use IGLOO_variables, only: IGLOO_phase_prefix
+    use IGLOO_records,   only: STR_EXIT
+    type(obj_IGLOO), intent(in) :: igloo
+    integer,         intent(in) :: m, stream
+    logical,         intent(in) :: binary
+    character(len=:), allocatable :: path
+    path = 'OUTPUT/'//trim(IGLOO_phase_prefix)//trim(merge('outloc-   ', 'injection-', stream == STR_EXIT))// &
+           trim(igloo%material(m)%matName)//merge('.bin', '.dat', binary)
+  end function recPath
+
+
+  !> Material m has injection sites (it writes a release record).
+  logical function hasSites(igloo, m) result(has)
+    type(obj_IGLOO), intent(in) :: igloo
+    integer,         intent(in) :: m
+    integer :: g
+    has = .false.
+    do g = 1, igloo%material(m)%ngroups
+      if (allocated(igloo%material(m)%group(g)%site)) has = has .or. size(igloo%material(m)%group(g)%site) > 0
+    enddo
+  end function hasSites
+
+
+  !> This run writes material m's record of stream: the exit record always, the release record with sites and
+  !  [IGLOO-IO] out-injection on.
+  logical function recWritten(igloo, m, stream) result(on)
+    use IGLOO_variables, only: injOn
+    use IGLOO_records,   only: STR_EXIT
+    type(obj_IGLOO), intent(in) :: igloo
+    integer,         intent(in) :: m, stream
+    on = stream == STR_EXIT
+    if (.not. on) on = injOn .and. hasSites(igloo, m)
+  end function recWritten
 
 
   !> Stage k: every parcel's rates at U_(k-1) against the gas handed last, their deposit into igloo%source (zeroed
@@ -770,8 +1035,7 @@ contains
     !> per slot: the wall cell its parcel left through (block, face, m, n; 0: none), its eroded mass and mass [kg]
     integer,  allocatable :: hit(:,:)
     real(R8), allocatable :: dep(:,:)
-    character(len=:), allocatable :: vars, fname
-    character, parameter :: LF = achar(10)
+    character(len=:), allocatable :: fname
     integer :: m, g, ip, nLost
     logical :: newFile
 
@@ -780,9 +1044,8 @@ contains
       error stop 'IGLOO: Shared_Step_Events: after the last stage, once a step'
     call rec_setup()
     nLost = 0
-    vars = ' variables="X","Y","Z","T","|u<sub>p</sub>|","<greek>a</greek>","M","Af","ID","time","bc","d<sub>p</sub>"'//LF
     do m = 1, size(igloo%material)
-      call openStepRecord(igloo, m, STR_EXIT, 'outloc-', 'exits', 'exit', vars, L_EXIT_T, fname, newFile)
+      call openStepRecord(igloo, m, STR_EXIT, fname, newFile)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         if (gr%nactive == 0) cycle
@@ -854,11 +1117,12 @@ contains
   end subroutine Shared_Step_End
 
 
-  !> The population to path (binary, exact) at the run's clock: version 1; 2 with the wall window; 3 with sites.
-  !  time: the parent's clock [s], equal to run_time. A failed write leaves no file at path (a failed open leaves it as
-  !  it was): status, when present, is its status (0: written), else a warning and the run goes on. path is written
-  !  in place: the caller that keeps the previous file through the write gives a temporary name (Lib_AtomicFile).
-  !  Block mode: the root writes, every rank returns its status.
+  !> The population to path (binary, exact) at the run's clock, between steps: version 4, with the sites, the wall
+  !  window and the exit and release records' lengths and checks (recordsAtSave: a record never fails the save). time:
+  !  the parent's clock [s], equal to run_time. A failed write leaves no file, a failed open leaves path as it was:
+  !  status, when present, is its status (0: written), else a warning and the run goes on. path is written in place:
+  !  the caller that keeps the previous file through the write gives a temporary name (Lib_AtomicFile). Block mode:
+  !  the root writes, every rank returns its status.
   subroutine write_population(igloo, path, time, status)
     use IGLOO_Mod_Population, only: writePopulation
     use IGLOO_Mod_MPI,        only: stop_text, block_mode, mpi_sum_wall, mpi_is_root, mpi_barrier_env, mpi_bcast_i4
@@ -871,20 +1135,24 @@ contains
     integer, optional, intent(out) :: status
     type(obj_wallblock), allocatable :: last(:), openW(:)
     type(obj_material),  allocatable :: gathered(:)
+    integer(I8), allocatable :: recs(:,:,:)
     integer :: st(1)
     character(len=160) :: msg
+    if (igloo%taStages /= 0) error stop 'IGLOO: write_population: inside a time-accurate step (Shared_Step_End first)'
     if (.not. sameTime(time, igloo%taClock)) then
       write(msg, '(A,ES24.16E3,A,ES24.16E3,A)') 'IGLOO: write_population: time ', time, ' s is not the run''s clock ', &
         igloo%taClock, ' s (run_time)'
       call stop_text(trim(msg))
     endif
+    !> the records as they stand, by the writing rank
+    if (.not. block_mode() .or. mpi_is_root) call recordsAtSave(igloo, path, recs)
     !> block mode: every rank's live parcels on root (collective), which alone writes the file
     if (block_mode()) call gatherPopulation(igloo, gathered)
     if (.not. erosionOn) then
       if (.not. block_mode()) then
-        call writePopulation(igloo%material, path, igloo%taClock, status=status)
+        call writePopulation(igloo%material, path, igloo%taClock, status=status, records=recs)
       elseif (mpi_is_root) then
-        call writePopulation(gathered, path, igloo%taClock, status=status)
+        call writePopulation(gathered, path, igloo%taClock, status=status, records=recs)
       endif
     else
       !> block mode: the open window of every rank, summed in rank order (a copy: each rank's own sums go on)
@@ -898,10 +1166,10 @@ contains
       endif
       if (.not. block_mode()) then
         call writePopulation(igloo%material, path, igloo%taClock, openW, last, igloo%winSpan, igloo%lastSpan, &
-                             status=status)
+                             status=status, records=recs)
       elseif (mpi_is_root) then
         call writePopulation(gathered, path, igloo%taClock, openW, last, igloo%winSpan, igloo%lastSpan, &
-                             status=status)
+                             status=status, records=recs)
       endif
     endif
     if (block_mode()) then
@@ -917,34 +1185,44 @@ contains
 
 
   !> The population from path, text or binary by its first bytes, replacing the parcels; time: the binary file's
-  !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: exit records are appended, its
-  !  time is the clock (set_time's, if given before, to 1e-12) and, with [IGLOO-Erosion], its wall window goes on (a
-  !  file without one: the window opens empty here); a text file's parcels take the clock.
+  !  time [s] (0 for a text file); why = '' when read. A binary file continues a run: read before the first step,
+  !  its exit and release records are cut to what they were at its save (settleRecords, at the first step) and
+  !  appended to; its time is the clock (set_time's, if given before, to 1e-12) and, with [IGLOO-Erosion], its wall
+  !  window goes on (a file without one: the window opens empty here); a text file's parcels take the clock.
   !  Injection sites: a version-3 or -4 file with sites restores their state and the released totals; any other
   !  starts them at the clock.
   subroutine read_population(igloo, path, time, why)
     use IGLOO_Mod_Population, only: readPopulation, siteClocks, keepOwned, basesAtLast
     use IGLOO_Lib_Erosion,    only: erosionOn, zeroWall
     use IGLOO_Mod_MPI,        only: stop_text, mpi_is_root, block_mode, mpi_allreduce_max_i4_array
+    use IGLOO_records,        only: STR_EXIT, STR_INJ
     type(obj_IGLOO),  intent(inout) :: igloo
     character(len=*), intent(in)    :: path
     real(R8),         intent(out)   :: time
     character(len=:), allocatable, intent(out) :: why
     character(len=160) :: msg
-    logical :: binary, hasWin
-    integer :: m, g, ip, fl(1)
+    logical :: binary, hasWin, hasRec
+    integer :: m, g, ip, fl(1), k
+    integer(I8), allocatable :: recs(:,:,:)
+    integer, parameter :: STR(2) = [STR_EXIT, STR_INJ]
+    !> before the first step no record stays armed by an earlier read (a refused read arms none)
+    if (igloo%taStep == 0) then
+      call recStates(igloo)
+      igloo%recState = RS_NONE
+    endif
     !> the offer's releases are of the population replaced
     igloo%nCand = 0
     igloo%candStep = -1
+    hasWin = .false.
     if (.not. erosionOn) then
-      call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary)
+      call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary, records=recs, hasRec=hasRec)
     else
       if (.not. allocated(igloo%wallLast)) then
         igloo%wallLast = igloo%wall
         call zeroWall(igloo%wallLast)
       endif
       call readPopulation(igloo%material, igloo%geoblock, path, time, why, binary, igloo%wall, igloo%wallLast, &
-                          igloo%winSpan, igloo%lastSpan, hasWin)
+                          igloo%winSpan, igloo%lastSpan, hasWin, recs, hasRec)
       if (len(why) == 0 .and. .not. hasWin) then
         call zeroWall(igloo%wall)
         call zeroWall(igloo%wallLast)
@@ -967,6 +1245,30 @@ contains
     endif
     igloo%taContinued = len(why) == 0 .and. binary
     if (len(why) > 0) return
+    !> a binary file read before the first step continues a run: each record to settle at its first step (to cut, to
+    !  begin anew, as it stands without a length); a file read inside a run leaves its records as they are
+    call recStates(igloo)
+    if (igloo%taStep == 0) then
+      do m = 1, size(igloo%material)
+        do k = 1, 2
+          if (.not. binary) then
+            igloo%recState(STR(k), m) = RS_NONE
+          elseif (.not. hasRec) then
+            igloo%recState(STR(k), m) = RS_OLD
+          else
+            igloo%recLen(STR(k), m) = recs(1, k, m)
+            igloo%recSum(STR(k), m) = recs(2, k, m)
+            if (recs(1, k, m) == -1_I8) then
+              igloo%recState(STR(k), m) = RS_ANEW
+            elseif (recs(1, k, m) < 0_I8) then
+              igloo%recState(STR(k), m) = RS_OLD
+            else
+              igloo%recState(STR(k), m) = RS_CUT
+            endif
+          endif
+        enddo
+      enddo
+    endif
     !> a binary file's parcels keep their times and its time is the clock; a text file's take the clock
     igloo%taClockFixed = binary
     if (binary) then
@@ -2094,8 +2396,108 @@ contains
     call ps_close(stream, idx)
     if (.not. block_mode()) return
     call mergeStepShards(fname, idx, newFile, st)
-    if (newFile) igloo%recBegin(stream, m) = st /= 0
+    if (newFile) then
+      igloo%recBegin(stream, m) = st /= 0
+      if (st /= 0) igloo%recState(stream, m) = RS_NONE
+    endif
   end subroutine closeStepRecord
+
+
+  !> The records' states for the run's materials, allocated as none.
+  subroutine recStates(igloo)
+    use IGLOO_records, only: STR_EXIT, STR_INJ
+    type(obj_IGLOO), intent(inout) :: igloo
+    if (allocated(igloo%recState)) then
+      if (size(igloo%recState, 2) == size(igloo%material)) return
+      deallocate(igloo%recState, igloo%recLen, igloo%recSum)
+    endif
+    allocate(igloo%recState(max(STR_EXIT, STR_INJ), size(igloo%material)))
+    allocate(igloo%recLen(max(STR_EXIT, STR_INJ), size(igloo%material)), &
+             igloo%recSum(max(STR_EXIT, STR_INJ), size(igloo%material)))
+    igloo%recState = RS_NONE
+    igloo%recLen = -1_I8
+    igloo%recSum = 0_I8
+  end subroutine recStates
+
+
+  !> What the population file at path records of each record at a save, per material, exit then release: its length
+  !  [bytes] and its check (rec_tail_sum). A record the run has opened (recState RS_RUN): its file as it stands, forced
+  !  to the disk first when atomic-output = true; a file whose end is not a row's end, or that cannot be read or
+  !  synced: -2, unknown, with one warning; no file: -1. Every other record, no file looked at: what the population
+  !  file read gave (the length and check of a record to settle, -1, or -2 for one without a length), -1 without a
+  !  read. A save never fails for a record's sake.
+  subroutine recordsAtSave(igloo, path, recs)
+    use IGLOO_variables, only: partBin, atomic_output
+    use IGLOO_records,   only: STR_EXIT, STR_INJ, rec_tail_sum, rec_at_row_end
+    use Lib_AtomicFile,  only: sync_path
+    type(obj_IGLOO),  intent(in) :: igloo
+    character(len=*), intent(in) :: path
+    integer(I8), allocatable, intent(out) :: recs(:,:,:)
+    integer, parameter :: STR(2) = [STR_EXIT, STR_INJ]
+    character(len=:), allocatable :: fname, why
+    integer(I8) :: n, crc
+    integer :: m, k, st, u
+    logical :: there, sync
+    allocate(recs(2, 2, size(igloo%material)))
+    recs(1, :, :) = -1_I8
+    recs(2, :, :) = 0_I8
+    sync = trim(atomic_output) == 'true'
+    do m = 1, size(igloo%material)
+      do k = 1, 2
+        st = RS_NONE
+        if (allocated(igloo%recState)) then
+          if (size(igloo%recState, 2) == size(igloo%material)) st = igloo%recState(STR(k), m)
+        endif
+        select case (st)
+        case (RS_CUT)
+          recs(:, k, m) = [igloo%recLen(STR(k), m), igloo%recSum(STR(k), m)]
+        case (RS_OLD)
+          recs(:, k, m) = [-2_I8, 0_I8]
+        case (RS_RUN)
+          fname = recPath(igloo, m, STR(k), partBin)
+          inquire(file=fname, exist=there)
+          if (.not. there) cycle
+          why = ''
+          if (sync) then
+            st = sync_path(fname)
+            if (st /= 0) why = 'its sync failed (status '//i8text(int(st, I8))//')'
+          endif
+          if (len(why) == 0) then
+            open(newunit=u, file=fname, status='old', access='stream', form='unformatted', action='read', iostat=st)
+            if (st /= 0) then
+              why = 'it cannot be read (status '//i8text(int(st, I8))//')'
+            else
+              inquire(unit=u, size=n)
+              close(u)
+              !> a row cut short is seen only at the record's end
+              if (.not. rec_at_row_end(fname, n, partBin)) why = 'its last row is cut short'
+            endif
+          endif
+          if (len(why) == 0) then
+            call rec_tail_sum(fname, n, crc, st)
+            if (st /= 0) why = 'it cannot be read (status '//i8text(int(st, I8))//')'
+          endif
+          if (len(why) > 0) then
+            recs(:, k, m) = [-2_I8, 0_I8]
+            write(*,'(A)') ' [WARNING] '//fname//': its length at the save is unknown ('//why//'): '//path// &
+              ' records none of it, and a run continued from it appends to the record as it stands'
+          else
+            recs(:, k, m) = [n, crc]
+          endif
+        end select
+      enddo
+    enddo
+  end subroutine recordsAtSave
+
+
+  !> An int64 as text.
+  function i8text(n) result(t)
+    integer(I8), intent(in) :: n
+    character(len=:), allocatable :: t
+    character(len=24) :: b
+    write(b, '(I0)') n
+    t = trim(b)
+  end function i8text
 
 
   !> Block mode: a step's shards of one record (exit: keyed by ID; release: by site) into fname by the root, by (group,

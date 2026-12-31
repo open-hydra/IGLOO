@@ -17,7 +17,8 @@
 #                       population and step interface): step-{pop,pop-nogroup,order-slip,order-heat,books,books-ord2,
 #                       offer,offer-ord2,offer-tie,offer-drag,drag-mach,offer-mach,offer-cap,begin,sequence,stages,pop-cells,
 #                       offer-gas,pop-binary,radiation,lost,stage-gas,clock,zero-time,events-e1,events-e2,events-e2s,
-#                       restart,out-tag,out-midstep,exit-binary,id-width,snapshot,atomic,wall,wall-restart}, step-inj-{sites,refuse,
+#                       restart,out-tag,out-midstep,exit-binary,record-cut,record-refuse,record-legacy,id-width,snapshot,atomic,wall,
+#                       wall-restart}, step-inj-{sites,refuse,
 #                       train,offer,ownborn,rotation,threads,codes,ids,restart,v3,wedge},
 #                       step-wedge{,-spin,-offer,-pop,-wall}; ta-refuse-* (19 refusals)
 #   mpi/                registered only under USE_MPI (`ctest -N -R '^mpi-'` counts them): rank-count cases, consistency
@@ -1181,6 +1182,14 @@ igloo_step_case(step-out-tag     coupling/step-out-tag     "e2e;coupling;time-ac
 igloo_step_case(step-out-midstep coupling/step-out-midstep "unit;coupling;refusal")
 # Binary exit records: one header, rows appended on a continuation, the text file through igloo_particles.py
 igloo_step_case(step-exit-binary coupling/step-exit-binary "e2e;coupling;time-accurate")
+# A continued run's exit and release records cut to the population file's save before it appends: written once
+# (text, binary, two groups at printed-time ties), untouched with nothing to cut, begun anew without a record at the save
+igloo_step_case(step-record-cut    coupling/step-record-cut    "e2e;coupling;time-accurate;output")
+# Records that do not match the population file stop the continuation before any change, as does a cut not made; a
+# broken record section is refused when read; a record the save cannot measure is saved unknown and appended to
+igloo_step_case(step-record-refuse coupling/step-record-refuse "unit;coupling;refusal;output")
+# A population file without the record section (IGLOO 2.5.0's, fixtures/): its records appended to, one warning each
+igloo_step_case(step-record-legacy coupling/step-record-legacy "e2e;coupling;time-accurate;output")
 # The ID column of the time-accurate files at 20 characters (IDs on both sides of 10 000 000 and 100 000 000, text and
 # binary), IGLOO 2.3.0's 8-character files continued (fixtures/), the refusals that stay
 igloo_step_case(step-id-width    coupling/step-id-width    "e2e;coupling;time-accurate;output")
@@ -2366,8 +2375,10 @@ if(USE_MPI AND MPIEXEC_EXECUTABLE)
     # mpi-partner-gas: the ghost ring at gas order 2 across a 101 and a 201 face, the 1-rank ring
     # time-accurate block mode (tools/ta_rank.py): each deck at 1 and 2 ranks, its 4-block twin at 1 and 4, stepdrive
     # ta-rank-tee-ord2: a face met by two blocks of other ranks, the gas changed at every stage, 1 vs 3 and 2 ranks
+    # ta-rank-record-cut: a continued run's records cut by the root at 2 ranks, the one-go files; a refusal on every rank
     foreach(c ta-rank-101 ta-rank-101-ord2 ta-rank-201 ta-rank-201-ord2 ta-rank-two-faces ta-rank-two-faces-ord2
-              ta-rank-wall ta-rank-wedge ta-refuse-inside ta-rank-offer ta-rank-offer-ord2 ta-rank-tee-ord2)
+              ta-rank-wall ta-rank-wedge ta-refuse-inside ta-rank-offer ta-rank-offer-ord2 ta-rank-tee-ord2
+              ta-rank-record-cut)
         add_test(NAME mpi-${c}
             COMMAND bash -c "ulimit -s unlimited; python3 -B check.py ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${CMAKE_CURRENT_BINARY_DIR}/stepdrive"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/coupling/${c}")

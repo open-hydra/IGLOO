@@ -59,10 +59,13 @@ outloc-<mat>.bin merged at the step:
   K11 fappend K9's clean run with the exit record replaced by the link after step 1 (stepdrive --after-step `ln -sf
              /dev/full OUTPUT/outloc-A.bin`): the step-2 rows appended in place to a full device: the warning once for
              outloc-A.bin, the link still there, the two shards of step 2 kept; the others the clean run's
+Where a leg changes the exit record (K5, K7, K9, K11), its population files are compared without their record
+section, which holds that record's length and check at the save.
 """
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -256,10 +259,19 @@ if len(fails) > nk:
     sys.exit(1)
 
 
+def no_records(f, b):
+    """A population file without its record section (the lengths of records a leg made differ), else b."""
+    if b is None or not f.startswith("popout") or b[:8] != b"IGLOOPOP" or struct.unpack_from("<i", b, 8)[0] != 4 or \
+            not struct.unpack_from("<i", b, 24)[0] & 4:
+        return b
+    return b[:-(8 + 32 * struct.unpack_from("<i", b, 20)[0])]
+
+
 def same_as_ref(tag, files, skip):
+    cut = no_records if "outloc-A.bin" in skip else (lambda f, b: b)
     for f, b in bref.items():
         if f not in skip:
-            check(files.get(f) == b, "%s: %s is not K1's" % (tag, f))
+            check(cut(f, files.get(f)) == cut(f, b), "%s: %s is not K1's" % (tag, f))
 
 
 def plant_bshard(o):
@@ -388,7 +400,7 @@ check(not [f for f in files if SHARD.search(f) or PART.search(f)],
       "K9: shards or temporary files: %s" % sorted(f for f in files if SHARD.search(f) or PART.search(f)))
 for f in files9:
     if f != "outloc-A.bin" and not LOG.match(f):
-        check(files.get(f) == files9[f], "K9: %s is not the clean run's" % f)
+        check(no_records(f, files.get(f)) == no_records(f, files9[f]), "K9: %s is not the clean run's" % f)
 
 
 def plant_bfull(o):
@@ -418,7 +430,7 @@ check(shards == ["outloc-A.rank0.bin", "outloc-A.rank1.bin"], "K11: shards %s, e
       % shards)
 for f in files9:
     if f != "outloc-A.bin" and not LOG.match(f):
-        check(files.get(f) == files9[f], "K11: %s is not the clean run's" % f)
+        check(no_records(f, files.get(f)) == no_records(f, files9[f]), "K11: %s is not the clean run's" % f)
 
 for f in fails:
     print("[FAIL] " + f)
