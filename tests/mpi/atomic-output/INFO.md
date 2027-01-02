@@ -74,10 +74,52 @@ merged at the step.
   the link removed; the others K1's.
 - K11 `fappend`: K9's clean run with the exit record replaced by the link after the first step (`--after-step 1 "ln
   -sf /dev/full OUTPUT/outloc-A.bin"`): the second step's rows appended in place to a full device: the warning once
-  for `outloc-A.bin`, the link still there, the two shards of that step kept; the other files the clean run's.
+  for `outloc-A.bin`, the link still there, the two shards of that step kept; the root's cut-back of the device fails
+  (`truncate` refuses it): ` [WARNING] OUTPUT/outloc-A.bin: the step's rows could not be cut off (status <n>): the
+  record's length is unknown to the saves of this run` once, and both saves after it (`popout-1.bin`,
+  `popout-e.bin`) record the length -2 with the warning ` ... its length at the save is unknown (a step's failed
+  write could not be cut off): ...` once each; the other files the clean run's.
+- K12 `cutback`: K8's parcels and a third of A that leaves at the third step, 4 steps, against the same run with
+  `--sizes`; the step of the second exit limited on every rank to one byte past the record's size before it
+  (`stepdrive --fsize k L --fsize k+1 -1`; the shard of a rank holds one row, under L): the root's merge fails, the
+  warning once and ` [WARNING] OUTPUT/outloc-A.bin: the step's rows dropped, the record cut back to the <n> bytes it
+  held before the step` with its size before the step; `outloc-A.bin` the clean run's without that step's row (the
+  later step appended); `popout-1.bin` records its length and check; no shard left.
+- K13 `false`: `atomic-output = false`, K8's parcels and one of A at x = 0.5 mm leaving through the outlet at x = 0
+  at the first step (an exit on each rank), 2 steps; the first step limited to its header and one row plus one byte
+  (each rank's shard fits, the merged file does not): the merged file written in place fails, ` [WARNING]
+  OUTPUT/outloc-A.bin: the step's rows dropped, the file removed: the next step that writes the record begins it`;
+  no file after the first step (`--after-step 1 "test ! -e ..."`: the driver stops on a file there), the record the
+  clean run's header and its step-2 row.
+- K14 `link`: K13's limit at the default mode with a link at `outloc-A.bin` to a file not yet there
+  (`../tgt-outloc-A.bin`; a link is written in place: its temporary name is the link itself, and the merge's open
+  makes the target): the warning once, ` [WARNING] OUTPUT/outloc-A.bin: the step's rows dropped, the file emptied
+  (kept at its path): the next step that writes the record begins it` once, after the first step the link there and
+  its target 0 bytes (`--after-step 1 "test -L ... && test -f ... && test ! -s ..."`), the record begun at the second
+  step through the link: read through it, the clean run's header and its step-2 row.
+- K14d `device`: a link to `/dev/full` at `outloc-A.bin`, 2 steps: each step begins the record and fails, the warning
+  and ` ... the file kept at its path, not emptied (status <n>): ...` twice, the link to `/dev/full` kept, the two
+  shards of the last step kept (as after every failed merge), `popout-e.bin` records no exit record of the run (-1).
+- K16 `temp`: the default mode, a link to `/dev/full` at the record's temporary name `outloc-A.part.bin` and a
+  previous `outloc-A.bin`, K13's parcels: the first step's merge fails after its open: the warning once, nothing
+  removed or cut back, after the first step the previous file unchanged and no temporary name (`--after-step 1 "cmp -s
+  ... && test ! -e ..."`), the record begun at the second step: the clean run's header and its step-2 row. It passes
+  also on the library that keeps a failed step's bytes: it pins that only a file written in place is removed.
+- K15 `back`: K12's parcels, 4 steps, the exit record replaced by the link after the first step and put back (the
+  first step's file) after the second: K11's warnings, the saves at step 4 and at the end record the length -2
+  though the file put back ends a row, and the later steps' rows appended to it: the clean run's record without the
+  second step's row.
 
 Where a leg changes the exit record (K5, K7, K9, K11), its population files are compared without their record
 section, which holds that record's length and check at the save.
+
+RED on main's library, which keeps a failed step's bytes: 22 failing checks, K11 3, K12 3, K13 5, K14 5, K14d 1, K15
+5; K11 and K15 no warning of a cut-back, the saves record the other reason or K15's file put back; K12 the merged byte
+of the failed step kept, the later row behind it, the save -2; K13 a fragment left after the first step (the driver
+stops); K14 the target keeps the failed step's bytes (the driver stops); K14d the link kept, no warning of what was
+done with it. On the library that removes whatever a failed first write began, K14 and K14d fail (8 failing checks:
+K14 5, the link removed after the first step, the driver stops; K14d 3, the link removed after the first step and the
+record written as a file at the second).
 
 RED (each on its own build): the merge going on after a rank's shard failed: K2 and K5 stop (`cannot open shard`,
 exit 1); the merged snapshot written in place: K3 no warning, the previous file replaced, no shard; the ranks'

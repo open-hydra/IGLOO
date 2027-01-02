@@ -65,7 +65,7 @@ module IGLOO_module
     real(R8) :: offerDt = 0._R8, givenDt = 0._R8, taDt = 0._R8
     logical  :: taEvents = .false., taContinued = .false.
     !> The records of the steps (exit, release; by stream, material) this run must still begin, header lines and
-    !  replace: set at the first step, cleared by the step that begins the record (IGLOO_Mod_Step, openStepRecord)
+    !  replace: set at the first step, cleared by the step that begins the record (IGLOO_Mod_Step, closeStepRecord)
     logical, allocatable :: recBegin(:,:)
     !> Each record (by stream, material) for the population file (IGLOO_Mod_Step): its state, and the length [bytes]
     !  and check a binary population file recorded, to cut it to before this run's first rows

@@ -64,8 +64,9 @@ module IGLOO_Mod_Step
 
   !> A record's state (obj_IGLOO recState): no record of the run at the path; the run's record; from a binary
   !  population file, to settle at the first step (settleRecords): cut to recLen, begun anew, appended to as it stands
-  !  (a record the run does not write keeps it for its saves)
-  integer, parameter :: RS_NONE = 0, RS_RUN = 1, RS_CUT = 2, RS_ANEW = 3, RS_OLD = 4
+  !  (a record the run does not write keeps it for its saves); the run's record with a step's failed write it could
+  !  not cut off, its length unknown until the record is begun anew
+  integer, parameter :: RS_NONE = 0, RS_RUN = 1, RS_CUT = 2, RS_ANEW = 3, RS_OLD = 4, RS_LOST = 5
   !> settleRecords' verdicts: not written by this run, as it stands, cut, begun anew over a file, begun (no file),
   !  appended to without a length; and its refusals: other columns, the other format's twin, shorter, a length off
   !  a row, other bytes, a file that cannot be read, one to cut that cannot be written
@@ -556,6 +557,7 @@ contains
     integer,         intent(in)    :: nRel(:)
     character(len=:), allocatable :: fname
     logical :: newFile
+    integer(I8) :: held
     type(recList)   :: rows
     logical, allocatable :: skip(:)
     integer :: m, g, c, k, n
@@ -565,7 +567,7 @@ contains
       if (.not. hasSites(igloo, m)) cycle
       !> the material's releases over every rank: each rank opens (and closes, collectively) the same files
       if (nRel(m) == 0 .and. igloo%taStep /= 1) cycle
-      call openStepRecord(igloo, m, STR_INJ, fname, newFile)
+      call openStepRecord(igloo, m, STR_INJ, fname, newFile, held)
       do g = 1, igloo%material(m)%ngroups
         n = 0
         do c = 1, igloo%nCand
@@ -588,7 +590,7 @@ contains
         call ps_end()
         deallocate(skip)
       enddo
-      call closeStepRecord(igloo, m, STR_INJ, fname, newFile)
+      call closeStepRecord(igloo, m, STR_INJ, fname, newFile, held)
     enddo
   end subroutine writeReleases
 
@@ -596,13 +598,15 @@ contains
   !> Opens stream's file of material m for a step's rows: a record this run must begin (a new run's, one settled to
   !  begin anew, or one it finds no file of) replaces it with the header lines, else the rows are appended (a run
   !  continued from a binary population file settled each record at its first step, settleRecords). A record of the
-  !  steps, written in place: a file that cannot be opened or written is a warning at ps_close, its rows dropped (block
-  !  mode: a rank's shard, the step's rows of every rank dropped, the root's warning at the merge). The record stays to
-  !  begin (igloo%recBegin) while the step that was to begin it left the previous file: one rank, the open of the new
-  !  file failed (an open that replaced it begins it, a later write that fails leaves this run's file, appended to
-  !  after); block mode, a shard, the merged file or its commit failed (closeStepRecord). The next step that writes
-  !  the record begins it again, never appending to the previous run's file.
-  subroutine openStepRecord(igloo, m, stream, fname, newFile)
+  !  steps, written in place: a file that cannot be opened or written is a warning at ps_close, and the step's rows are
+  !  dropped whole (closeStepRecord): a file the step appended to is cut back to the bytes it held at the open, one the
+  !  step began is removed (a link, pipe or device kept, a link's target emptied; a file whose removal is refused
+  !  emptied), one it could not open is left as it was (block mode: the same at the root's merge). The record stays to
+  !  begin (igloo%recBegin) while the step that was to begin it failed; the next step that writes it begins it again,
+  !  never appending to the previous run's file. held: the bytes fname held at the open of a file appended to (-1
+  !  unknown), 0 for one begun, -2 when no byte of the step reaches fname here (the open failed; block mode: the root's
+  !  merge writes it).
+  subroutine openStepRecord(igloo, m, stream, fname, newFile, held)
     use IGLOO_variables, only: partBin
     use IGLOO_Mod_MPI,   only: block_mode, mpi_rank_, mpi_bcast_i4
     use IGLOO_records,   only: ps_open, ps_head, ps_layout, ps_text, rec_id_layout
@@ -612,6 +616,7 @@ contains
     !> the file of the step's rows (block mode: the root's merge target), and whether this step begins it
     character(len=:), allocatable, intent(out) :: fname
     logical,                       intent(out) :: newFile
+    integer(I8),                   intent(out) :: held
     character(len=:), allocatable :: stem, zoneWord, recWord, vars, zone, shard
     character, parameter :: LF = achar(10)
     integer :: u, ios, lay, fl(1)
@@ -631,8 +636,10 @@ contains
     if (block_mode()) call mpi_bcast_i4(fl, 1)
     there = fl(1) == 1
     newFile = igloo%recBegin(stream, m) .or. .not. there
-    igloo%recState(stream, m) = RS_RUN
+    !> a length lost by a failed cut-back stays unknown until the record is begun anew
+    if (newFile .or. igloo%recState(stream, m) /= RS_LOST) igloo%recState(stream, m) = RS_RUN
     u = 0
+    held = 0_I8
     shard = fname
     if (block_mode()) then
       !> block mode: this rank's shard, a new one each step (the root merges the shards into fname, mergeStepShards)
@@ -641,14 +648,14 @@ contains
     elseif (newFile) then
       open(newunit=u, file=fname, access='stream', form='unformatted', status='replace', iostat=ios)
     else
-      open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append', iostat=ios)
+      !> the size of the closed file by its name, as settleRecords takes it
+      inquire(file=fname, size=held)
+      !> for writing only: a file it cannot write fails the open under every compiler (nothing to cut back)
+      open(newunit=u, file=fname, access='stream', form='unformatted', status='old', position='append', &
+           action='write', iostat=ios)
     endif
+    if (block_mode() .or. ios /= 0) held = -2_I8
     call ps_open(stream, u, shard, ios)
-    !> one rank: begun when the open replaced the file
-    if (newFile .and. .not. block_mode()) then
-      igloo%recBegin(stream, m) = ios /= 0
-      if (ios /= 0) igloo%recState(stream, m) = RS_NONE
-    endif
     if (newFile) then
       call ps_head(stream, vars, igloo%material(m)%matName, igloo%material(m)%ngroups, lay, zone)
       call ps_text(stream, zone//LF, 0, 0)
@@ -1038,6 +1045,7 @@ contains
     character(len=:), allocatable :: fname
     integer :: m, g, ip, nLost
     logical :: newFile
+    integer(I8) :: held
 
     if (igloo%taStages == 0) error stop 'IGLOO: Shared_Step_Events: no step has begun (Shared_Step_Begin first)'
     if (igloo%taStage /= igloo%taStages .or. igloo%taEvents) &
@@ -1045,7 +1053,7 @@ contains
     call rec_setup()
     nLost = 0
     do m = 1, size(igloo%material)
-      call openStepRecord(igloo, m, STR_EXIT, fname, newFile)
+      call openStepRecord(igloo, m, STR_EXIT, fname, newFile, held)
       do g = 1, igloo%material(m)%ngroups
         associate(gr => igloo%material(m)%group(g))
         if (gr%nactive == 0) cycle
@@ -1083,7 +1091,7 @@ contains
         end associate
       enddo
       !> block mode: the ranks' exit records of this step into the file, by (group, ID)
-      call closeStepRecord(igloo, m, STR_EXIT, fname, newFile)
+      call closeStepRecord(igloo, m, STR_EXIT, fname, newFile, held)
     enddo
     !> block mode: every parcel to the rank of its end-of-step cell; the lost parcels of every rank
     if (block_mode()) then
@@ -2382,25 +2390,79 @@ contains
 
 
   !> Closes stream's record of material m after a step's rows (collective); block mode: the ranks' shards merged into
-  !  fname. A step that was to begin the record (newFile) and whose merge failed leaves it to begin (block mode; one
-  !  rank: openStepRecord).
-  subroutine closeStepRecord(igloo, m, stream, fname, newFile)
+  !  fname by the root. A step whose write failed leaves no row of it (dropStep, by the writing rank): the file it
+  !  appended to cut back to held, the one it began removed or emptied and the record left to begin; a cut-back that
+  !  fails leaves the record's length unknown (RS_LOST). Block mode: every rank takes the root's status and outcome.
+  subroutine closeStepRecord(igloo, m, stream, fname, newFile, held)
     use IGLOO_records, only: ps_close, partIndex
     use IGLOO_Mod_MPI, only: block_mode
     type(obj_IGLOO),  intent(inout) :: igloo
     integer,          intent(in)    :: m, stream
     character(len=*), intent(in)    :: fname
     logical,          intent(in)    :: newFile
+    integer(I8),      intent(in)    :: held
     type(partIndex) :: idx
-    integer :: st
+    integer :: st(2)
     call ps_close(stream, idx)
-    if (.not. block_mode()) return
-    call mergeStepShards(fname, idx, newFile, st)
+    if (block_mode()) then
+      call mergeStepShards(fname, idx, newFile, st)
+    else
+      st = [idx%status, 0]
+      if (st(1) /= 0 .and. held > -2_I8) st(2) = dropStep(fname, newFile, held)
+    endif
     if (newFile) then
-      igloo%recBegin(stream, m) = st /= 0
-      if (st /= 0) igloo%recState(stream, m) = RS_NONE
+      igloo%recBegin(stream, m) = st(1) /= 0
+      if (st(1) /= 0) igloo%recState(stream, m) = RS_NONE
+    elseif (st(2) /= 0) then
+      igloo%recState(stream, m) = RS_LOST
     endif
   end subroutine closeStepRecord
+
+
+  !> The rows of a step whose write to fname failed, dropped by the rank that wrote it in place: a file the step began
+  !  removed (a path the atomic files write in place kept, emptied through it when it can be; one whose removal is
+  !  refused emptied), else cut back to the held bytes it held before the step; one warning. 0, else the cut-back's
+  !  status (a begun file: 0).
+  integer function dropStep(fname, newFile, held) result(st)
+    use IGLOO_records,  only: rec_truncate
+    use Lib_AtomicFile, only: remove_path, atomic_part_name
+    character(len=*), intent(in) :: fname
+    logical,          intent(in) :: newFile
+    integer(I8),      intent(in) :: held
+    character(len=:), allocatable :: how
+    logical :: there
+    integer :: k
+    st = 0
+    if (newFile) then
+      if (atomic_part_name(fname, 'true') == fname) then
+        !> a link, pipe or device stays: emptied through it (a pipe or device refuses, holding nothing)
+        k = rec_truncate(fname, 0_I8)
+        how = 'emptied (kept at its path)'
+        if (k /= 0) how = 'kept at its path, not emptied (status '//i8text(int(k, I8))//')'
+      else
+        call remove_path(fname)
+        inquire(file=fname, exist=there)
+        how = 'removed'
+        if (there) then
+          !> a removal refused (a directory without write permission): emptied instead
+          k = rec_truncate(fname, 0_I8)
+          how = 'emptied (kept at its path)'
+          if (k /= 0) how = 'could neither be removed nor emptied (status '//i8text(int(k, I8))//')'
+        endif
+      endif
+      write(*,'(A)') ' [WARNING] '//fname//': the step''s rows dropped, the file '//how//': the next step that '// &
+        'writes the record begins it'
+      return
+    endif
+    st = rec_truncate(fname, held)
+    if (st == 0) then
+      write(*,'(A)') ' [WARNING] '//fname//': the step''s rows dropped, the record cut back to the '//i8text(held)// &
+        ' bytes it held before the step'
+    else
+      write(*,'(A)') ' [WARNING] '//fname//': the step''s rows could not be cut off (status '//i8text(int(st, I8))// &
+        '): the record''s length is unknown to the saves of this run'
+    endif
+  end function dropStep
 
 
   !> The records' states for the run's materials, allocated as none.
@@ -2423,7 +2485,8 @@ contains
   !> What the population file at path records of each record at a save, per material, exit then release: its length
   !  [bytes] and its check (rec_tail_sum). A record the run has opened (recState RS_RUN): its file as it stands, forced
   !  to the disk first when atomic-output = true; a file whose end is not a row's end, or that cannot be read or
-  !  synced: -2, unknown, with one warning; no file: -1. Every other record, no file looked at: what the population
+  !  synced: -2, unknown, with one warning; no file: -1. A record with a step's failed write it could not cut off
+  !  (RS_LOST): -2 with the warning, no file looked at. Every other record, no file looked at: what the population
   !  file read gave (the length and check of a record to settle, -1, or -2 for one without a length), -1 without a
   !  read. A save never fails for a record's sake.
   subroutine recordsAtSave(igloo, path, recs)
@@ -2453,12 +2516,16 @@ contains
           recs(:, k, m) = [igloo%recLen(STR(k), m), igloo%recSum(STR(k), m)]
         case (RS_OLD)
           recs(:, k, m) = [-2_I8, 0_I8]
-        case (RS_RUN)
+        case (RS_RUN, RS_LOST)
           fname = recPath(igloo, m, STR(k), partBin)
-          inquire(file=fname, exist=there)
-          if (.not. there) cycle
           why = ''
-          if (sync) then
+          if (st == RS_LOST) then
+            why = 'a step''s failed write could not be cut off'
+          else
+            inquire(file=fname, exist=there)
+            if (.not. there) cycle
+          endif
+          if (len(why) == 0 .and. sync) then
             st = sync_path(fname)
             if (st /= 0) why = 'its sync failed (status '//i8text(int(st, I8))//')'
           endif
@@ -2469,8 +2536,8 @@ contains
             else
               inquire(unit=u, size=n)
               close(u)
-              !> a row cut short is seen only at the record's end
-              if (.not. rec_at_row_end(fname, n, partBin)) why = 'its last row is cut short'
+              !> an end off the rows: a write the run did not see fail, or a cut from outside it
+              if (.not. rec_at_row_end(fname, n, partBin)) why = 'its end is not a row''s end'
             endif
           endif
           if (len(why) == 0) then
@@ -2503,8 +2570,10 @@ contains
   !> Block mode: a step's shards of one record (exit: keyed by ID; release: by site) into fname by the root, by (group,
   !  key) (the header lines once, when newFile; else appended), then every rank waits, so that its next inquire of
   !  fname sees the file. Collective: every rank receives the root's status (0: written; else the step's rows of every
-  !  rank dropped, the root's warning). The step that begins the record replaces it whole, or keeps the previous file
-  !  ([IGLOO-IO] atomic-output); the later steps append in place.
+  !  rank dropped, the root's warning) and the outcome of its dropStep (0, else a cut-back that failed). The step that
+  !  begins the record replaces it whole, or keeps the previous file ([IGLOO-IO] atomic-output; false, or a link, pipe
+  !  or device at fname: the file it wrote in place dropped, dropStep); the later steps append in place, a failed append
+  !  cut back to the size before the merge.
   subroutine mergeStepShards(fname, idx, newFile, status)
     use IGLOO_IO,      only: merge_sorted_stream
     use IGLOO_records, only: partIndex
@@ -2512,12 +2581,19 @@ contains
     character(len=*), intent(in)  :: fname
     type(partIndex),  intent(in)  :: idx
     logical,          intent(in)  :: newFile
-    integer,          intent(out) :: status
-    integer :: st(1)
-    st = 0
-    if (mpi_is_root) call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile, status=st(1))
-    call mpi_bcast_i4(st, 1)
-    status = st(1)
+    integer,          intent(out) :: status(2)
+    integer(I8) :: held
+    logical :: touched
+    status = 0
+    if (mpi_is_root) then
+      held = 0_I8
+      !> the size of the closed file by its name, as settleRecords takes it
+      if (.not. newFile) inquire(file=fname, size=held)
+      call merge_sorted_stream(fname(1:len(fname)-4), idx, fname(len(fname)-3:), .not. newFile, status=status(1), &
+                               touched=touched)
+      if (status(1) /= 0 .and. touched) status(2) = dropStep(fname, newFile, held)
+    endif
+    call mpi_bcast_i4(status, 2)
     call mpi_barrier_env()
   end subroutine mergeStepShards
 

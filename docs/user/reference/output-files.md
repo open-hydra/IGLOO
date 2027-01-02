@@ -225,7 +225,9 @@ With `[IGLOO-Numerics] time-accurate = true` ([Time-accurate runs](../configure/
   9 999 999: IGLOO 2.3 printed a larger one against the field before it, and those rows stay as they are), a binary
   file keeps its rows and its header takes the width `I20`, its one difference from this run's columns (IGLOO 2.3
   then no longer continues it); a new run whose first step could not write it begins it at the next step
-  that does, never appending to the previous run's file;
+  that does, never appending to the previous run's file; a step whose rows do not fit leaves none of them (the record
+  cut back to its size before the step, or the file it began removed, or emptied when it is a link to a file or its
+  removal is refused, a pipe or a device kept as it is);
 - `snapshot-<mat><tag>.dat` (`.bin`) at each output: every parcel in flight, `X Y Z U V W T d_p N ID time` (`N` the
   number of particles of the parcel, `time` the simulation time of the output), a zone per group, the parcels in slot
   order (block mode: by group, then parcel ID; the same parcels and values as the one-rank file);

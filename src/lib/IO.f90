@@ -1649,9 +1649,10 @@ contains
   !  the temporary name of Lib_AtomicFile ([IGLOO-IO] atomic-output; false: in place) and renamed when whole. shared:
   !  two parcel items of one key are both written, by rank then slot, and counted in it; absent, they stop the run.
   !  Root only; the shards are deleted then. A shard that was not written (idx%status, every rank's shard removed at
-  !  ps_close) or a write that fails is one warning: the previous file stays (append: without the shards' rows), and
-  !  so do the shards of a failed write. status, when present: 0 written, else that failure's status.
-  subroutine merge_sorted_stream(base, idx, ext, append, shared, status)
+  !  ps_close) or a write that fails is one warning: the previous file stays, but a file written in place (append, or
+  !  mode false) as the failure left it, and so do the shards of a failed write. status, when present: 0 written, else
+  !  that failure's status; touched, when present: the failure came after the open of `<base><ext>` in place.
+  subroutine merge_sorted_stream(base, idx, ext, append, shared, status, touched)
     use, intrinsic :: iso_fortran_env, only: I8 => int64
     use IGLOO_Mod_MPI, only: mpi_size_, mpi_abort_all
     use IGLOO_records, only: partIndex, SEG_RADIX
@@ -1664,12 +1665,14 @@ contains
     logical,          intent(in) :: append
     integer(I8),      intent(inout), optional :: shared
     integer, optional, intent(out) :: status
+    logical, optional, intent(out) :: touched
     integer, allocatable :: u(:), head(:), last(:), it(:), ord(:), wk(:)
     integer(I8), allocatable :: key(:,:)
     character(len=:), allocatable :: blk, ref, part
     integer(I8) :: sz, pos, g, k
     integer :: r, j, n, n0, uo, ios, i, j0, wios
 
+    if (present(touched)) touched = .false.
     if (present(status)) status = idx%status
     if (idx%status /= 0) then
       call warn_unwritten(base//ext, idx%status)
@@ -1782,6 +1785,7 @@ contains
       !> a file written in place (append, or mode false) stays as the failure left it
       call atomic_abort(part, base//ext)
       call warn_unwritten(base//ext, wios)
+      if (present(touched)) touched = part == base//ext
     endif
     do r = 0, mpi_size_-1
       if (wios == 0) then

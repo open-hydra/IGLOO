@@ -19,8 +19,10 @@ NoDrag, NoHeat, 3 stages, dt = 1.37e-3 s (a release at every site at every step,
 | H | A's binary population read and written again (0 steps); the record section (`tools/step_tools.decode_pop`); the sections word of each kind of file | the same bytes; each length and check those of the one-go file (the CRC-64 of its last 4096 bytes up to the length, `step_tools.crc64`, its check value first); words 4 (no sites), 5 (sites), 6 (wall window), 7 (both) |
 | M | two materials (A, B), binary, ballistic parcels toward a 301 wall: A's exits at steps 10 and 31, B's at 5 and 21 (B's record one row longer than A's at the save); `run 1 1e-5 40` against `out 1 1e-5 35 25 none 0 0 0` continued by `run 1 1e-5 15` | both exit records the one-go run's byte for byte; one notice, for `outloc-A.bin`; `outloc-B.bin`'s bytes, modification time and inode unchanged |
 | M2 | M's carried run with `outloc-B.bin` cut 10 bytes short of its length at the save | the stop naming `outloc-B.bin`; `outloc-A.bin` (to cut, settled before B) with its bytes, modification time and inode unchanged |
+| F | text and binary: A's carried run with step 15 limited to one byte past the smaller record's size before it (`stepdrive --fsize 15 L --fsize 16 -1`), so that neither record takes step 15's rows; the one-go run with `--sizes` | one cut-back warning per record at step 15; the save at step 20 records each record's length and check as its file stands (the one-go file's at step 20 without step 15's rows), not -2; the continuation's `outloc-A`, `injection-A` = the one-go files without step 15's rows, byte for byte |
 
-RED: IGLOO 2.5.0 (A, G, Z: the rows after the save twice; E: the other run's rows kept; H: no record section; M:
+RED: the library that keeps a failed step's bytes (F: the smaller record keeps one byte of step 15, the later rows
+after it, the continued file not the one-go file without step 15's rows); IGLOO 2.5.0 (A, G, Z: the rows after the save twice; E: the other run's rows kept; H: no record section; M:
 A's row of step 31 twice; M2: no stop); the cut left out (A, G); a file rewritten when nothing is to cut (C: a new
 inode); a population without a record at the save read as a record to cut (E: the run stops); a population that
 records nothing for a record still to cut (H: the round trip differs); material A's length taken for B (M: the

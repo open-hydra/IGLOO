@@ -43,6 +43,9 @@ dt = 1.37e-3 (a release at every site at every step, four exits at every step fr
       kept, and cont.bin records no release record (-1) of either material; M2: the carried run's outloc-B.bin cut 10
       bytes short of its length at the save: the continuation stops naming it, outloc-A.bin (to cut, settled first)
       with its bytes, modification time and inode unchanged
+  F   text and binary: A's carried run with step 15 limited (stepdrive --fsize) to one byte past the smaller record's
+      size before it: each record's step-15 rows dropped (one cut-back warning each); the save at step 20 records each
+      record's length and check as it stands; the continuation gives the one-go records without step 15's rows
 
 Usage: check.py <stepdrive>"""
 import os
@@ -428,6 +431,53 @@ if r1 == 0 and r2 == 0 and os.path.isfile(fb):
         if when != {"A": [10, 31], "B": [5, 21]} or sorted(got) != ["outloc-A.bin"] or not all(kept):
             fails.append("M: exit steps %r (want A 10, 31; B 5, 21), notices %r (want outloc-A.bin), outloc-B.bin "
                          "kept %r" % (when, got, kept))
+
+# F: a step whose rows do not fit before the save (its rows dropped whole in both records): the save records each
+# record's length as it stands, and the continuation from it gives the one-go records without that step's rows
+FS = 15
+for fmt in ("binary", "ascii"):
+    tag = "f-" + fmt[:3]
+    ext = EXT[fmt]
+    recs = ["outloc-A." + ext, "injection-A." + ext]
+    one, two = case(tag + "-one", deck, fmt), case(tag + "-cut", deck, fmt)
+    r1, _, _, log1 = it.leg(drv, one, ["run", 3, DT, N, "OUTPUT/full.bin", "--sizes"], tag + "-one", threads=1,
+                            fails=fails)
+    if r1:
+        continue
+    sizes = st.record_sizes(log1)
+    full = {f: open(os.path.join(one, "OUTPUT", f), "rb").read() for f in recs}
+    parts = {f: st.record_steps(full[f], sizes[f]) for f in recs}
+    want = {f: parts[f][0] + b"".join(parts[f][1][:FS - 1]) + b"".join(parts[f][1][FS:]) for f in recs}
+    # one byte past the smaller record's size after step FS - 1: neither record takes step FS's rows
+    lim = min(sizes[f][FS - 2] for f in recs) + 1
+    r2, out2, _, _ = it.leg(drv, two, ["out", 3, DT, K + J, K, "none", 0, 0, 0, "OUTPUT/junk.bin", "--fsize", FS, lim,
+                                       "--fsize", FS + 1, -1], tag + "-carry", threads=1, fails=fails)
+    if r2:
+        continue
+    cut = [ln for ln in out2.splitlines() if "the step's rows dropped, the record cut back to the" in ln]
+    print("  %s: step %d limited to %d bytes, the carried run's cut-backs %r" % (tag, FS, lim, cut))
+    if len(cut) != 2 or any(len(parts[f][1][FS - 1]) == 0 for f in recs):
+        fails.append("F %s: %d cut-back warnings at step %d (expected one per record, each with rows there)"
+                     % (fmt, len(cut), FS))
+    rec = st.pop_records(os.path.join(two, "OUTPUT", "popout.bin"), fails, "F %s popout.bin" % fmt)
+    if rec is not None:
+        for f, key in zip(recs, ("exit", "release")):
+            n = sizes[f][K - 1] - len(parts[f][1][FS - 1])
+            got = rec["mats"][0][key]
+            print("  %s: %s at the save %r, expected (%d, check)" % (tag, f, got, n))
+            if got != (n, st.crc64(want[f][max(0, n - 4096):n])):
+                fails.append("F %s: the save records %s as %r, expected its %d bytes as they stand and their check"
+                             % (fmt, f, got, n))
+    r3 = it.leg(drv, two, ["run", 3, DT, N - K, "OUTPUT/cont.bin", "OUTPUT/popout.bin"], tag + "-cont", threads=1,
+                fails=fails)[0]
+    if r3:
+        continue
+    for f in recs:
+        got = open(os.path.join(two, "OUTPUT", f), "rb").read()
+        print("  %s: %s continued %d bytes, the one-go file without step %d's rows %d bytes, %s"
+              % (tag, f, len(got), FS, len(want[f]), "the same" if got == want[f] else "DIFFERENT"))
+        if got != want[f]:
+            fails.append("F %s: the continued %s is not the one-go file without the rows of step %d" % (fmt, f, FS))
 
 it.finish(fails, "step-record-cut", "a continued run's exit and release records cut to the save: written once, "
           "untouched when nothing is to cut, begun anew without a record at the save")
