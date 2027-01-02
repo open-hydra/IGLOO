@@ -2,34 +2,67 @@
 
 A time-accurate run's whole files when one cannot be written, and with `atomic-output = false`; the status of
 `write_population`, a coupler's call; a record of the steps begun again at the next step after its first step
-failed.
+failed; a step whose rows of a record do not fit dropped whole (the record cut back to its size before the step, or
+the file the step began removed), and a cut-back that fails.
 
 Deck: step-snapshot's (`erosion/wall-flux`'s `INPUT`, materials A in two groups and B in one, its 15 parcels, three
 more of A that leave at the second step and two of A at rest, `pop.txt`, `NoDrag`, `NoHeat`). `stepdrive out` runs 10
 steps of `1e-4` s with 1 stage, an output after the 5th (tag `-1`) and at the end (untagged): each output writes the source grid file (`source<tag>.tec`), the snapshots
 (`snapshot-<mat><tag>.dat`, under a temporary name) and the population (`popout<tag>.bin`, `write_population`
 without a status, in place); `end.bin` after the last; the exit records (`outloc-<mat>.dat`) are appended at every
-step, in place. Each leg in `OUTPUT/<leg>/`, one thread.
+step, in place (T1 with `--sizes`: each record's size after each step, from which the legs below compute the record
+a limited run leaves, `tools/step_tools.record_under`: a step whose header and rows, or rows, do not fit under the
+limit leaves none of them, the next step that fits appends). Each leg in `OUTPUT/<leg>/`, one thread.
 
 | id | gate |
 | :--- | :--- |
 | T1 | exit 0, every file, no temporary file left, no warning |
 | T2 | a directory at the temporary names of `snapshot-A-1.dat` and `source-1.tec`, a previous `snapshot-A-1.dat`: exit 0, `[WARNING] OUTPUT/<file> was not written (status N)`, N > 0, once for each of the two; `snapshot-A-1.dat` the previous file, no `source-1.tec`, the other files T1's byte for byte |
 | T3 | `atomic-output = false` with T2's directories: no warning, every file T1's, the directories untouched |
-| T4 | every file limited to one byte less than T1's `outloc-A.dat` (`RLIMIT_FSIZE`, `SIGXFSZ` blocked: a program of gfortran catches the signal even when it starts ignored, and dies of it): each file of T1 within the limit T1's; the larger snapshot (`snapshot-A-1`), grid and population files absent, one warning each; the larger exit record (`outloc-A`) cut at most at the limit, with a warning; no temporary file |
+| T4 | every file limited to one byte less than T1's `outloc-A.dat` (`RLIMIT_FSIZE`, `SIGXFSZ` blocked: a program of gfortran catches the signal even when it starts ignored, and dies of it): each file of T1 within the limit T1's; the larger snapshot (`snapshot-A-1`), grid and population files absent, one warning each; each exit record the one `record_under` gives (a step of `outloc-A` fails), its header and whole rows, per failed step the warning `was not written` and ` [WARNING] OUTPUT/<file>: the step's rows dropped, the record cut back to the <n> bytes it held before the step` with its size before the step; no temporary file |
 | T5 | `stepdrive popstat`: to `OUTPUT/p.part.bin` POPSTAT 0 and the file; to `OUTPUT/q.bin`, a directory, POPSTAT > 0 and the directory untouched; to `OUTPUT/r.bin` under T4's limit, smaller than `p.part.bin`, POPSTAT > 0 and no file; no warning in any of the three (the caller warns) |
 | T6 | `popstat` on a deck with injection sites (`tools/make_box_case.py --nx 4 --ny 2 --nz 2`, four 401 cells, `parcels-per-cell = 3`, 20 parcels of A in `pop4.txt`, written by `check.py`), so the population file is version 4 (64-bit IDs, the sites): to `OUTPUT/p4.part.bin` POPSTAT 0, version word 4, more than 1024 bytes and a slot; to `OUTPUT/r4.bin` limited to 1024 bytes, inside its slots, POPSTAT > 0, no warning, no file |
 | T7 | T6's deck, `out 1 2e-3 2 2 number 0 0 0 OUTPUT/end.bin` (2 steps; an exit at the first, exits and releases at the second), against the same run of 1 step and of 2: a previous `outloc-A.bin` made read-only (the open of the record fails at step 1, the file left), its write permission given back after step 1 by the driver (`--after-step 1 "chmod 0644 OUTPUT/outloc-A.bin"`): exit 0, the warning once for `outloc-A.bin`, the record begun again at step 2 (the 2-step run's header and its bytes after the 1-step run's), not the previous file with this run's rows after it; `injection-A.bin`, on its own state, the 2-step run's byte for byte |
 | T8 | T7 with the previous file at `injection-A.bin`: the release record begun again at step 2, `outloc-A.bin` (begun at step 1) the 2-step run's byte for byte |
 | T9 | T4's gate at limits placed in each file of T1, at half of it, 600 bytes and one byte before its end, each limit of at least 1024 bytes once, T4's aside (8 limits, from 1141 to 103621 bytes); and T5's and T6's popstat at the limits placed so in `p.part.bin` and `p4.part.bin` (3 each): POPSTAT > 0, no warning, no file. A run-time library's buffer (128 KiB for gfortran's unformatted units) loses a cut late in a file at the close, an early one at a write |
+| T10 | `stepdrive --fsize a L` (the driver lowers its own soft file-size limit to L bytes for the steps from a on, back after each step, `SIGXFSZ` blocked; so only the records take it): a step a of T1's exit record whose rows are more than those of a later step b, L its size before step a plus step b's rows: step a fails, a later step appends (the leg fails when none does); then only step a limited, at its size before it plus one byte: the record T1's without step a's rows; both exit records `record_under`'s |
+| T11 | the exit record `outloc-A.dat` replaced by a link to `/dev/full` after step j - 1 and put back (T1's file of step j - 1) after step j (`--after-step` twice), outputs every j steps: step j's write fails and so does its cut-back (`truncate` refuses a device): one `was not written`, one ` [WARNING] OUTPUT/outloc-A.dat: the step's rows could not be cut off (status <n>): the record's length is unknown to the saves of this run`; every save after it (`popout-<k>.bin`, `end.bin`) records `outloc-A`'s length -2 with the warning ` ... its length at the save is unknown (a step's failed write could not be cut off): ...` once, though the file put back ends a row, and `outloc-B`'s length and check at its step; the record T1's without step j's rows (the later steps append) |
+| T11b | T11's link after step j - 1, removed after step j: the save of step j (`popout-1.bin`, after the removal: the driver's `--after-step` commands run before a step's outputs) records `outloc-A`'s length -2 with the save's warning once, though no file is at its path; the next step begins the record anew (header and T1's rows after step j), and `end.bin` records its length and check again |
+| T11c | T11 with the file put back write-only (`chmod 200`) after step j: every save after step j records `outloc-A`'s length -2 with the reason of the failed cut-back once (the save looks at no file of it: a sync, which opens it for reading, would fail with another reason); the record T1's without step j's rows (skipped as root) |
+| T11d | T11's link after step j - 1 and the file put back after step j, then the next step k with rows limited to one byte past the record's size before it (`--fsize k S+1 --fsize k+1 -1`): its write fails and its cut-back works (` ... cut back to the <S> bytes ...` once), yet the record stays lost: every save from step k on records `outloc-A`'s length -2 with the save's warning once; the record T1's without the rows of steps j and k |
+| T12 | `stepdrive truncate <path> <n>` (the cut-back, `IGLOO_records` `rec_truncate`): a 10-byte file to 4 bytes, 0 and 4 bytes, twice; to -1, -2 and the file as it was; a directory, `/dev/full` and a missing path, -1, no file made |
+| T13 | deck D (`tools/make_box_case.py --nx 4 --ny 2 --nz 2 --kv 1 --kt 1`: a release at its four sites at every step, four exits at every step from step 11), text and binary, `run 3 1.37e-3 14` with `--sizes`, then once per limit with `--fsize 1 L`: L at each record's header end, one byte inside it and past it, one byte inside the first row of the first step with rows, a step's end, a row's end inside a step, one byte inside the first row of a middle and of the last step with rows, the one-go file's end; both records `record_under`'s (a failed first step: no file, the warning ` [WARNING] OUTPUT/<file>: the step's rows dropped, the file removed: the next step that writes the record begins it`) |
+| T14 | text and binary: deck D's records (both begun with their header alone at step 1) limited at step 1 only to one byte inside the smaller header (`--fsize 1 L --fsize 2 -1`), `--after-step 1 "test ! -e ..."` (the driver stops on a file there): no file of either after step 1, each step-1 begin a failure with the warning of the file removed, both records the one-go files; deck D's release record removed after step 4 (`--after-step 4 "rm ..."`) and step 5, which begins it again with rows, limited to one byte past its header: no file after step 5, the record the one-go header and the rows of steps 6-14, one warning that it was not written and one of the file removed, `outloc-A` the one-go file |
+| T16 | text and binary, deck D: the release record removed after step 4 and replaced by a link to a file not yet there (`ln -s ../tgt-injection-A.<ext> OUTPUT/injection-A.<ext>`), step 5 (which begins the record through the link, the target made by the open) limited to one byte past the header: the link kept and its target 0 bytes after step 5 (`--after-step 5 "test -L ... && test -f ... && test ! -s ..."`), ` [WARNING] OUTPUT/injection-A.<ext>: the step's rows dropped, the file emptied (kept at its path): the next step that writes the record begins it` once, the record read through the link the one-go header and the rows of steps 6-14, `outloc-A` the one-go file; a link to `/dev/full` at `outloc-A.<ext>` from the start: every step begins the record and fails, ` ... the file kept at its path, not emptied (status <n>): ...` once a step (14), the link to `/dev/full` kept, `end.bin` records no exit record of the run (-1) |
+| T17 | text and binary, deck D, both records limited at steps 1-2 to one byte inside the smaller header; after step 1 (both files removed) a file at `outloc-A.<ext>` and `OUTPUT` made read-only (`chmod 555`), after step 2 writable again: step 2 begins `outloc-A` over that file and fails, its removal is refused, the file is emptied (` ... the file emptied (kept at its path): ...` once; after step 2 a file of 0 bytes, `injection-A` not there: its open could not make the file); both records the one-go header and the rows of steps 3-14 (skipped as root) |
+| T15 | T1's `outloc-A.dat` read-only for step j (`chmod 444` after step j - 1, `chmod 644` after step j; outputs every j steps): the open of step j fails (the records are opened for writing only, so under every compiler): one warning that it was not written, no cut-back and no warning of one; the record T1's without step j's rows; `popout-1.bin` at step j records its size before step j and its check (skipped as root) |
 
-RED (T7, T8): the library before the record's state: T7's `outloc-A.bin` and T8's `injection-A.bin` the previous
-file with this run's rows after it; one state for both records of a material: T7 and T8 the same (the other
-record's open clears the state). RED (T4, T5, T6, T9) on a gfortran build without the size check at the close: no
-warning, the files cut in silence, POPSTAT 0 with a cut file.
+RED on main's library, which keeps a failed step's bytes (the driver's `truncate` mode a stub there: main has no
+`rec_truncate`): 221 failing checks, T4 3, T9 3, T10 7, T11 13, T11b 2, T11c 6, T11d 6, T12 6 (the stub), T13 135, T14
+20, T16 12, T17 8; T1-T3, T5-T8 and T15 pass. T4, T9, T10, T13, T14: the records hold a fragment of the failed step,
+the later steps' rows behind it, no cut-back warning; T14's driver stops (the fragment there after step 1, and after
+step 5 again). T11: no warning of a cut-back, the saves record the length of the file put back. T11b: no such warning,
+and `popout-1.bin`, saved after the removal, records (-1, 0) and no warning. T11c: no such warning, the saves -2 for
+another reason. T11d: nothing cut back, no save gives the lost record's reason (the first two -2 for another reason,
+the later ones a length). T16: the target keeps the failed step's bytes, the driver stops after step 5; the device's
+link warned at 4 of the 14 steps, `end.bin` records -2. T17: the file put there after step 1 neither removed nor
+emptied at step 2, the driver stops. T15 pins that an append the open refuses has nothing cut back and that a
+read-only record is not taken for a lost one (an open of the default action reads a read-only file under gfortran, its
+write fails, and the cut-back that follows is refused). On the library that removes whatever a failed first write
+began and says so without looking, T16 and T17 fail (20 failing checks: T16 12, the link removed and the record begun
+as a file at its path, the device's link removed after step 1 and the record written from step 2; T17 8, the file left
+with the bytes the write left, the warning saying `the file removed`); T11b's save after the removal and T11d pass
+there: a mutant that looks for the file before the lost state (T11b: -1 recorded) and one that puts the record back to
+the run's state after a cut-back that works (T11d: its length recorded) make them fail. RED (T7, T8): the library
+before the record's state: T7's `outloc-A.bin` and T8's `injection-A.bin` the previous file with this run's rows after
+it; one state for both records of a material: T7 and T8 the same (the other record's open clears the state). RED (T4,
+T5, T6, T9) on a gfortran build without the size check at the close: no warning, the files cut in silence, POPSTAT 0
+with a cut file.
 
-Every file-size limit is at least 1024 bytes, and `check.py` refuses a smaller one before it starts the driver: under
-1024 bytes the Intel OpenMP runtime cannot size its registration file `/dev/shm/__KMP_REGISTERED_LIB_<pid>_<uid>` and
-leaves it empty, and a later program of the same user given that PID dies on it (SIGBUS), also when the test is killed
-before it ends. The exits of `pop.txt` make T1's `outloc-A.dat` larger than 1024 bytes, and its parcels at rest make
+Every file-size limit `check.py` gives the driver at its start is at least 1024 bytes, and `check.py` refuses a
+smaller one before it starts the driver: under 1024 bytes the Intel OpenMP runtime cannot size its registration file
+`/dev/shm/__KMP_REGISTERED_LIB_<pid>_<uid>` and leaves it empty, and a later program of the same user given that PID
+dies on it (SIGBUS), also when the test is killed before it ends. A limit of `--fsize` may be smaller: the driver sets
+it itself, around the steps only, once it has asked the OpenMP runtime for its thread count (the runtime is then set
+up). The exits of `pop.txt` make T1's `outloc-A.dat` larger than 1024 bytes, and its parcels at rest make
 `snapshot-A-1.dat` larger than `outloc-A.dat`.

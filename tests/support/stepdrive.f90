@@ -65,6 +65,8 @@
 !
 !    refuse-inside <what>                      under a map: a 2-stage step begun and its first stage taken, then
 !                                              next_step (next) or relaxation_time (tau) inside it (stops)
+!    truncate <path> <n>                       the records' cut-back (IGLOO_records rec_truncate) of path to n bytes:
+!                                              TRUNC <status>
 !
 !  Options, anywhere after the mode: --owner r1,r2,... (set_block_owner before setup_static); --poison (after set-up
 !  the gas of every block another rank owns, interior and ring, set to 1e30); --gas-stage <eps> (run: before stage k of
@@ -75,9 +77,13 @@
 !  allocated T|F); --source-ranks (after each stage SRCRANK <s> <k> <n> <d>: every rank's sources against rank 0's,
 !  n values, d differing, -1 when a size differs); --pop-rank <r> <path> (readstate: rank r reads path; every rank
 !  writes its READ and BASE <m> <g> <idBase> <lastID> lines into its rank log); --reread <s> <path> (run: after step s,
-!  read_population(path), then REREAD <s> <t> in the log); --after-step <s> <command> (out: after the run's step s,
-!  rank 0 runs the shell command, an obstacle of a test removed between steps; every rank waits); --save <path>
-!  (readstate: after the reads, write_population(path) at run_time, then SAVED <status> in the log).
+!  read_population(path), then REREAD <s> <t> in the log); --after-step <s> <command> (out and run, repeatable: after
+!  the run's step s, rank 0 runs the shell command, an obstacle of a test placed or removed between steps; every rank
+!  waits); --fsize <s> <n> (out and run, repeatable: from the run's step s on, each step runs with the soft file-size
+!  limit at n bytes, n < 0 none, and every rank back at the start's after it, so that only the records of the steps
+!  take it; SIGXFSZ blocked: a write past it fails); --sizes (out and run: RECSIZE <s> <file> <bytes> of each
+!  material's exit and release record after each step, -1 without a file); --save <path> (readstate: after the reads,
+!  write_population(path) at run_time, then SAVED <status> in the log).
 !  Numbers go to OUTPUT/step-log.txt (ES24.16E3), written by rank 0; under a map each rank's PARCEL and FREE lines go
 !  to OUTPUT/step-log.rank<r>.txt. The case's check.py reads them. Exit 1 on a refused step.
 !  With injection sites, run writes SITE m g s (face cell, cell, code, points, pending, last, releases) and POINT at START.
@@ -99,17 +105,60 @@ program stepdrive
                                 relaxation_time, parcel_totals, set_time, run_time, drag_factor, injected_totals
   use IGLOO_Mod_Exchange, only: gas_rate, add_birth_rate
   use IGLOO_variables,    only: axisym, ord2, depTally
+  use, intrinsic :: iso_c_binding, only: c_int, c_long, c_ptr, c_null_ptr
+  !$ use omp_lib, only: omp_get_max_threads
   implicit none
+  !> libc's struct rlimit (rlim_t: unsigned long; RLIM_INFINITY reads -1)
+  type, bind(C) :: rlimitT
+    integer(c_long) :: cur, mx
+  end type rlimitT
+  interface
+    integer(c_int) function c_getrlimit(res, rl) bind(C, name='getrlimit')
+      import :: c_int, rlimitT
+      integer(c_int), value :: res
+      type(rlimitT) :: rl
+    end function c_getrlimit
+    integer(c_int) function c_setrlimit(res, rl) bind(C, name='setrlimit')
+      import :: c_int, rlimitT
+      integer(c_int), value :: res
+      type(rlimitT) :: rl
+    end function c_setrlimit
+    !> sigset_t: 1024 bits
+    integer(c_int) function c_sigemptyset(set) bind(C, name='sigemptyset')
+      import :: c_int, c_long
+      integer(c_long) :: set(16)
+    end function c_sigemptyset
+    integer(c_int) function c_sigaddset(set, sig) bind(C, name='sigaddset')
+      import :: c_int, c_long
+      integer(c_long) :: set(16)
+      integer(c_int), value :: sig
+    end function c_sigaddset
+    integer(c_int) function c_sigprocmask(how, set, old) bind(C, name='sigprocmask')
+      import :: c_int, c_long, c_ptr
+      integer(c_int), value :: how
+      integer(c_long) :: set(16)
+      type(c_ptr), value :: old
+    end function c_sigprocmask
+  end interface
+  !> Linux: RLIMIT_FSIZE, SIGXFSZ, SIG_BLOCK
+  integer(c_int), parameter :: RLIM_FSIZE = 1, SIG_XFSZ = 25, SIG_BLOCK_ = 0
   type(obj_IGLOO) :: igloo
   character(len=256) :: mode, arg
   integer :: lg, lgp, lgd
   character(len=256), allocatable :: av(:)
-  integer :: nav, popRank, rereadStep, afterStep
+  integer :: nav, popRank, rereadStep
   integer, allocatable :: owner(:)
-  logical :: poisonOn, bookAbs, deposits, probeDep, srcRanks, blockRun
-  character(len=256) :: popRankPath, rereadPath, afterCmd, savePath
+  logical :: poisonOn, bookAbs, deposits, probeDep, srcRanks, blockRun, sizesOn
+  character(len=256) :: popRankPath, rereadPath, savePath
   real(R8) :: gasStage
   type(blockField), allocatable :: uStage(:)
+  !> --after-step: the steps and their commands; --fsize: the steps from which a file-size limit holds, its bytes
+  integer, allocatable :: afterSteps(:), fsSteps(:)
+  character(len=256), allocatable :: afterCmds(:)
+  integer(int64), allocatable :: fsBytes(:)
+  !> the soft file-size limit at the start, read at the first --fsize step
+  type(rlimitT) :: fsStart
+  logical :: fsRead = .false.
 
   call mpi_init_env()
   call parseArgs()
@@ -150,9 +199,10 @@ program stepdrive
   case ('reread'); call run_reread()
   case ('readstate'); call run_readstate()
   case ('refuse-inside'); call run_refuse_inside()
+  case ('truncate'); call run_truncate()
   case default
     write(*,'(a)') ' usage: stepdrive pop|popstat|run|reoffer|reoffer2|impact|vary|offer|begin|seq|stages|gas|lost|' // &
-                   'clockref|out|midout|midpop|midpop0|midrates|factor|reread|readstate|birth|refuse-inside ...'
+                   'clockref|out|midout|midpop|midpop0|midrates|factor|reread|readstate|birth|refuse-inside|truncate ...'
     error stop 1
   end select
   close(lg)
@@ -185,9 +235,13 @@ contains
   subroutine parseArgs()
     character(len=256) :: a
     integer :: k, na, i, n, p0
+    integer :: s
+    integer(int64) :: nb
+    integer(c_long) :: set(16)
     poisonOn = .false.; bookAbs = .false.; deposits = .false.; probeDep = .false.; srcRanks = .false.
-    popRank = -1; popRankPath = ''; rereadStep = -1; rereadPath = ''; gasStage = 0._R8; afterStep = -1; afterCmd = ''
-    savePath = ''
+    popRank = -1; popRankPath = ''; rereadStep = -1; rereadPath = ''; gasStage = 0._R8
+    savePath = ''; sizesOn = .false.
+    allocate(afterSteps(0), afterCmds(0), fsSteps(0), fsBytes(0))
     na = command_argument_count()
     allocate(av(max(na, 1))); av = ''
     nav = 0; k = 1
@@ -222,8 +276,22 @@ contains
         k = k + 1; call get_command_argument(k, a); read(a, *) rereadStep
         k = k + 1; call get_command_argument(k, rereadPath)
       case ('--after-step')
-        k = k + 1; call get_command_argument(k, a); read(a, *) afterStep
-        k = k + 1; call get_command_argument(k, afterCmd)
+        k = k + 1; call get_command_argument(k, a); read(a, *) s
+        k = k + 1; call get_command_argument(k, a)
+        afterSteps = [afterSteps, s]
+        afterCmds = [character(len=256) :: afterCmds, a]
+      case ('--fsize')
+        k = k + 1; call get_command_argument(k, a); read(a, *) s
+        k = k + 1; call get_command_argument(k, a); read(a, *) nb
+        !> SIGXFSZ blocked before the OpenMP threads start: a write past the limit fails with EFBIG
+        if (size(fsSteps) == 0) then
+          if (c_sigemptyset(set) /= 0) error stop 'stepdrive: --fsize: sigemptyset failed'
+          if (c_sigaddset(set, SIG_XFSZ) /= 0) error stop 'stepdrive: --fsize: sigaddset failed'
+          if (c_sigprocmask(SIG_BLOCK_, set, c_null_ptr) /= 0) error stop 'stepdrive: --fsize: SIGXFSZ not blocked'
+        endif
+        fsSteps = [fsSteps, s]
+        fsBytes = [fsBytes, nb]
+      case ('--sizes');          sizesOn = .true.
       case ('--save')
         k = k + 1; call get_command_argument(k, savePath)
       case default
@@ -622,6 +690,7 @@ contains
         enddo
         write(lg, '(a,i0,2(1x,es24.16e3))') 'VARY ', s, fs, dt
       endif
+      call stepLimit(s)
       if ((reoffer .and. s == 2) .or. (window .and. s == 3)) then
         off = off2
       else
@@ -652,6 +721,7 @@ contains
         if (k == n) call Shared_Step_Events(igloo)
       enddo
       call Shared_Step_End(igloo)
+      call stepDone(s)
       t = run_time(igloo)
       write(lg, '(a,i0,7(1x,es24.16e3))') 'STEP ', s, t, off, parcelTotals()
       if (bookAbs) call writeBookAbs(s)
@@ -1075,8 +1145,9 @@ contains
     t = run_time(igloo)
     do s = 1, nSteps
       if (rule == 'reset') call igloo%reset_state()
+      call stepLimit(s)
       call oneStep(n, dts(2 - mod(s0 + s, 2)))
-      if (s == afterStep) call afterStepCommand()
+      call stepDone(s)
       t = run_time(igloo)
       if (mod(s0 + s, every) /= 0 .or. (s == nSteps .and. last == 1)) cycle
       k = k + 1
@@ -1088,17 +1159,89 @@ contains
   end subroutine run_out
 
 
-  !> --after-step: rank 0 runs afterCmd (its failure stops every rank), then every rank waits for it.
-  subroutine afterStepCommand()
-    integer :: es, cs
-    if (mpi_rank_ == 0) then
-      es = -1; cs = -1
-      call execute_command_line(trim(afterCmd), exitstat=es, cmdstat=cs)
-      if (cs /= 0 .or. es /= 0) call mpi_abort_all('stepdrive: --after-step: '//trim(afterCmd)//' failed')
-      write(lg, '(a,i0,a)') 'AFTER ', afterStep, ' '//trim(afterCmd)
+  !> --fsize: before step s, the soft file-size limit of the last --fsize at or before s (none: as at the start; a
+  !  limit below 0: the start's), so that only the files the step writes take it.
+  subroutine stepLimit(s)
+    integer, intent(in) :: s
+    type(rlimitT) :: rl
+    integer :: i, nthr
+    if (.not. any(fsSteps <= s)) return
+    if (.not. fsRead) then
+      !> the OpenMP runtime set up before any limit (its files written whole)
+      nthr = 1
+      !$ nthr = omp_get_max_threads()
+      if (nthr < 1) error stop 'stepdrive: --fsize: no OpenMP thread'
+      if (c_getrlimit(RLIM_FSIZE, fsStart) /= 0) error stop 'stepdrive: --fsize: getrlimit failed'
+      fsRead = .true.
     endif
-    call mpi_barrier_env()
-  end subroutine afterStepCommand
+    rl = fsStart
+    do i = 1, size(fsSteps)
+      if (fsSteps(i) <= s) rl%cur = merge(fsStart%cur, int(fsBytes(i), c_long), fsBytes(i) < 0_int64)
+    enddo
+    if (c_setrlimit(RLIM_FSIZE, rl) /= 0) error stop 'stepdrive: --fsize: setrlimit failed'
+  end subroutine stepLimit
+
+
+  !> After step s: the file-size limit of the start back (--fsize), the records' sizes (--sizes), the commands of
+  !  --after-step s.
+  subroutine stepDone(s)
+    integer, intent(in) :: s
+    if (fsRead) then
+      if (c_setrlimit(RLIM_FSIZE, fsStart) /= 0) error stop 'stepdrive: --fsize: setrlimit failed'
+    endif
+    call recSizes(s)
+    call afterStepCommands(s)
+  end subroutine stepDone
+
+
+  !> --sizes: RECSIZE <s> <file> <bytes> of each material's exit and release record after step s (-1: no file).
+  subroutine recSizes(s)
+    use IGLOO_variables, only: IGLOO_phase_prefix, partBin
+    integer, intent(in) :: s
+    character(len=10), parameter :: STEM(2) = [character(len=10) :: 'outloc-', 'injection-']
+    character(len=:), allocatable :: f
+    integer(int64) :: nb
+    integer :: m, k
+    logical :: there
+    if (.not. sizesOn .or. mpi_rank_ /= 0) return
+    do m = 1, size(igloo%material)
+      do k = 1, 2
+        f = trim(IGLOO_phase_prefix)//trim(STEM(k))//trim(igloo%material(m)%matName)//merge('.bin', '.dat', partBin)
+        inquire(file='OUTPUT/'//f, exist=there)
+        nb = -1_int64
+        if (there) inquire(file='OUTPUT/'//f, size=nb)
+        write(lg, '(a,i0,a,i0)') 'RECSIZE ', s, ' '//f//' ', nb
+      enddo
+    enddo
+  end subroutine recSizes
+
+
+  !> --after-step: rank 0 runs the commands of step s in their order (a failure stops every rank), then every rank
+  !  waits for each.
+  subroutine afterStepCommands(s)
+    integer, intent(in) :: s
+    integer :: i, es, cs
+    do i = 1, size(afterSteps)
+      if (afterSteps(i) /= s) cycle
+      if (mpi_rank_ == 0) then
+        es = -1; cs = -1
+        call execute_command_line(trim(afterCmds(i)), exitstat=es, cmdstat=cs)
+        if (cs /= 0 .or. es /= 0) call mpi_abort_all('stepdrive: --after-step: '//trim(afterCmds(i))//' failed')
+        write(lg, '(a,i0,a)') 'AFTER ', s, ' '//trim(afterCmds(i))
+      endif
+      call mpi_barrier_env()
+    enddo
+  end subroutine afterStepCommands
+
+
+  !> truncate <path> <n>: rec_truncate's status, no set-up.
+  subroutine run_truncate()
+    use IGLOO_records, only: rec_truncate
+    integer(int64) :: n
+    arg = sarg(3)
+    read(arg, *) n
+    write(lg, '(a,i0)') 'TRUNC ', rec_truncate(trim(sarg(2)), n)
+  end subroutine run_truncate
 
 
   subroutine run_midout()

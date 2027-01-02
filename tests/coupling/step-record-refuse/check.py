@@ -35,8 +35,8 @@ its bytes, modification time and inode unchanged (both records have rows past th
       and its release length >= 0; the mode restored, the continuation from step 10: the old-population warning for
       outloc-A.dat (appended to as it stands, its first bytes kept), injection-A.dat the one-go run's (skipped as root)
   Un  U with atomic-output = nosync: no sync, the warning 'unknown (it cannot be read (status'; the same continuation
-  Uh  outloc-A.dat cut to 10 bytes after step 10 (part of its header): 'unknown (its last row is cut short)', -2
-  Ut  text, the last byte of injection-A.dat removed after step 10: 'unknown (its last row is cut short)', its length
+  Uh  outloc-A.dat cut to 10 bytes after step 10 (part of its header): 'unknown (its end is not a row's end)', -2
+  Ut  text, the last byte of injection-A.dat removed after step 10: 'unknown (its end is not a row's end)', its length
       -2; the continuation appends to it after its bytes as they were (the old-population warning)
   Ub  binary, 8 bytes removed from injection-A.bin after step 10: the same; then tools/igloo_particles refuses the
       continued file (it stays visibly broken)
@@ -47,8 +47,8 @@ its bytes, modification time and inode unchanged (both records have rows past th
       without the 8 bytes cut, refused by igloo_particles (if it reads it: its rows counted against the one-go
       file's); text (uft) not seen at the save, its end being a line feed: its size and check recorded, no warning,
       the continued file = the file at the save + the bare continuation's rows = the one-go file without the cut
-      row's line feed, exactly one line not of 13 fields (the cut row glued to the next: what a failed append leaves
-      in a text record). uft is a pin of that behaviour, the same before and after this change
+      row's line feed, exactly one line not of 13 fields (the cut row glued to the next: a cut made outside the run,
+      which a save cannot see in a text record)
   V   readstate popout.bin, then popout.bin with 8 bytes appended (refused), then a save (--save): both lengths -1
   S   a read-only previous outloc-A.dat: a 2-step run whose exit record cannot begin (one warning a step), its
       population s.bin records no exit record (length -1), the previous file kept; the file made writable, the
@@ -324,7 +324,7 @@ else:
             it.same_bytes(os.path.join(one, "OUTPUT", "injection-A.dat"),
                           os.path.join(got[0], "OUTPUT", "injection-A.dat"), tag.upper() + " injection-A.dat", fails)
 # Uh: a record holding part of its header at a save
-unknown("uh", "ascii", "truncate -s 10 OUTPUT/outloc-A.dat", "outloc-A.dat", "its last row is cut short")
+unknown("uh", "ascii", "truncate -s 10 OUTPUT/outloc-A.dat", "outloc-A.dat", "its end is not a row's end")
 
 
 def refused_by_reader(tag, path):
@@ -341,7 +341,7 @@ def refused_by_reader(tag, path):
 # stands, the binary record refused by the reader after it
 for tag, fmt, cut in (("ut", "ascii", 1), ("ub", "binary", 8)):
     f = "injection-A." + EXT[fmt]
-    got = unknown(tag, fmt, "truncate -s -%d OUTPUT/%s" % (cut, f), f, "its last row is cut short")
+    got = unknown(tag, fmt, "truncate -s -%d OUTPUT/%s" % (cut, f), f, "its end is not a row's end")
     if got and continued(tag, got[0], f, got[1]) == 0 and fmt == "binary":
         ok, n = refused_by_reader(tag, os.path.join(got[0], "OUTPUT", f))
         if not ok:
@@ -365,7 +365,7 @@ for tag, fmt, cut in (("uft", "ascii", 1), ("ufb", "binary", 8)):
     at = open(p, "rb").read()
     rec = st.pop_records(os.path.join(dd, "OUTPUT", "popout-1.bin"), fails, tag + " popout-1.bin")
     got = rec["mats"][0]["release"] if rec else None
-    warn = lines_with(out, " [WARNING] OUTPUT/%s: its length at the save is unknown (its last row is cut short" % f,
+    warn = lines_with(out, " [WARNING] OUTPUT/%s: its length at the save is unknown (its end is not a row's end" % f,
                       "): OUTPUT/popout-1.bin records none of it, and a run continued from it appends to the record as "
                       "it stands")
     want = (-2, 0) if fmt == "binary" else (len(at), st.record_check(p, len(at)))

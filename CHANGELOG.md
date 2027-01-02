@@ -33,6 +33,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   record of a population file of IGLOO 2.5 or older, is appended to as it stands, with one warning per record file. A
   record a continuation does not write (`out-injection = off`, no sites) keeps at its saves what the population file
   it read recorded, so a later continuation that writes it again cuts and appends to the earlier run's file.
+- A time-accurate step whose rows of the exit or the release record could not be written (a full disk, a quota) left
+  the part it wrote in the file, and the later steps appended behind it: a binary record was off its row grid for
+  good, a text record kept a row glued to the next. The step's rows of that record are now dropped whole (each record
+  stands alone): a record the step appended to is cut back in place to the bytes it held before the step, a file the
+  step began is removed so that the next step that writes the record begins it (a symbolic link to a file is kept and
+  its target cut to zero bytes, a pipe or a device kept as it is; a file whose removal is refused is emptied), each
+  with one warning, on one rank and in block mode (the root cuts, removes or empties the merged file, every rank takes
+  the outcome). An append whose open fails, or a rank's part that fails, reaches no byte of the record: nothing is
+  cut. A cut-back that fails (a record that is a device) is one more warning, and every later save records that
+  record's length as unknown. A record a step appends to is opened for writing only, so that one that cannot be
+  written fails its open alike under every compiler, with nothing to cut back. A save's reason for a record whose end
+  is not a row's end reads `its end is not a row's end` (it was `its last row is cut short`, also for a header cut
+  short).
 
 ## [2.5.0] - 2026-12-28
 

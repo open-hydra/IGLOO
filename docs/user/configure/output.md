@@ -41,19 +41,26 @@ Inside a coupler the default is the coupler's (hydra's `[HYDRA-IO] atomic-output
 precedence. The run's log says which value is in force (`>> Output files: atomic-output = ...`).
 
 A file that cannot be written (a full disk, a quota, a permission) is a warning, `[WARNING] <file> was not written
-(status N)`, and the run goes on; the previous file stays as it was (with `false` the file is cut). A run-time
-library may lose the failure of the last write of its buffer (gfortran's, at a full disk or a file-size limit,
-returns no error on the write, the flush or the close): IGLOO compares the size of each file on the disk after its
-close with the size written, and a file shorter than that is such a failure (status 9001; 2 for a grid file). A file
-written by ORION's writer (the wall file, the `szplt` files, the grid files under `IGLOO_TEC_FAST=0` or that the
-stream writer declines) has the check from the first ORION release after 2.3.0. Under MPI each rank writes its own
-part of a particle file before the merge: when one rank's part fails, no rank's part stays and the merged file keeps
-the previous sweep's; when the merged file fails, the ranks' parts stay beside it. A time-accurate run under an owner
-map (block mode) merges its snapshots the same way, and the records of a step (`outloc-<mat>`, `injection-<mat>`) at
-the step that begins them; the later steps append to the records in place. When a rank's part of a step fails, the
-step's rows of every rank are dropped with the root's warning. A record a time-accurate run could not begin (its file
-not opened; under an owner map, a part, the merged file or its renaming failed) is begun again at the next step that
-writes it, never appended to the previous run's file; the rows of the failed steps are dropped.
+(status N)`, and the run goes on; the previous file stays as it was (with `false` the file is cut). A run-time library
+may lose the failure of the last write of its buffer (gfortran's, at a full disk or a quota, returns no error on the
+write, the flush or the close): IGLOO compares the size of each file on the disk after its close with the size
+written, and a file shorter than that is such a failure (status 9001; 2 for a grid file). A file written by ORION's
+writer (the wall file, the `szplt` files, the grid files under `IGLOO_TEC_FAST=0` or that the stream writer declines)
+has the check from the first ORION release after 2.3.0. Under MPI each rank writes its own part of a particle file
+before the merge: when one rank's part fails, no rank's part stays and the merged file keeps the previous sweep's;
+when the merged file fails, the ranks' parts stay beside it. A time-accurate run under an owner map (block mode)
+merges its snapshots the same way, and the records of a step (`outloc-<mat>`, `injection-<mat>`) at the step that
+begins them; the later steps append to the records in place. When a rank's part of a step fails, the step's rows of
+every rank are dropped with the root's warning. A step whose rows of a record cannot be written drops that record's
+rows of the step whole (each record stands alone): a record it appends to, when the failure reached its bytes, is cut
+back to the bytes it held before the step (one more warning; an append whose open fails, or a rank's part that fails,
+reaches no byte of it and has the one warning); a file it began is removed, or emptied and kept when its directory
+refuses the removal or when it is a symbolic link to a file (the target emptied), and a pipe or a device at the path
+is kept as it is (one more warning); so the record holds whole rows only and a later step that fits appends after
+them. A record a time-accurate run could not begin (its file not opened or removed; under an owner map, a part, the
+merged file or its renaming failed) is begun again at the next step that writes it, never appended to the previous
+run's file. A cut-back that fails (the record a device) is one more warning, and the population files written after it
+record that record's length as unknown.
 
 A killed run leaves the temporary file of the write it was doing; the next run removes the temporary files of
 IGLOO's outputs at its start (a line in the log counts them), and a run that ends normally at its end. Under MPI a
