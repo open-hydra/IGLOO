@@ -16,7 +16,7 @@ abstract: >-
   OpenMP and MPI.
 type: software
 version: 2.6.0
-date-released: 2026-12-31
+date-released: 2027-01-02
 authors:
   - family-names: Passarani
     given-names: Giacomo
